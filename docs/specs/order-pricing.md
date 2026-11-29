@@ -36,6 +36,30 @@ included) cover a rule — at add/adjust and as a `FORBIDDEN_COMBINATION`
 
 ## Requirements
 
+### ÁFA extraction (27% HU)
+
+The system SHALL carry a 27% HU `TaxRate` (Vendure stores `TaxRate.value` as a
+percent — 27, not 0.27) for the channel's default zone and the catalog's tax
+category, seeded idempotently at boot by the setup plugin (a stale value is
+repaired, not left standing). Stored prices stay gross; the rate only feeds
+the extraction, so no buyer-facing amount changes. Shipping carries the 27%
+too (the seeded calculator's `taxRate` argument — existing rows are repaired
+at boot). The order's tax summary then shows the 27% entries (product lines
+under the rate's name, the shipping line as "shipping tax" — descriptions
+differ, so they never merge) with `taxBase + taxTotal` summing to the gross
+total, and nothing at 0% remains. The invoice builder reads rates off the
+order's lines ([ADR 0021 §6](../adr/0021-barion-payment-integration.md)).
+
+- **Scenario: Placed order extracts ÁFA at 27%**
+  - WHEN any order is placed (any payment arrangement)
+  - THEN its tax summary carries only 27% entries, the gross total equals the
+    sum of the stored line and shipping prices, and the net total is the
+    extracted (×100/127) amount
+- **Scenario: Shipping is taxed at 27%**
+  - WHEN a buyer chooses any shipping method
+  - THEN the shipping line's gross price is unchanged and its tax is extracted
+    at 27%
+
 ### Price part composition
 
 The system SHALL compute an item's unit price as the sum of the product's base

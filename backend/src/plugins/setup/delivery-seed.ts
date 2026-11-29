@@ -75,6 +75,8 @@ async function withSeedLock(
   }
 }
 
+const SHIPMENT_TAX_RATE_PC = "27";
+
 async function seedShippingMethod(
   connection: TransactionalConnection,
   shippingMethodService: ShippingMethodService,
@@ -86,6 +88,21 @@ async function seedShippingMethod(
     .findOne({ where: { code: method.code }, withDeleted: true });
 
   if (existing !== null) {
+    // Shipping carries the 27% HU VAT too — the buyer's price is the gross
+    // rate, the rate only feeds the extraction (order tax summary, later
+    // invoices). Repair rows seeded while the rate was still 0.
+    const taxRateArg = existing.calculator.args.find((arg) => arg.name === "taxRate");
+
+    if (
+      existing.calculator.code === "default-shipping-calculator" &&
+      taxRateArg?.value !== SHIPMENT_TAX_RATE_PC
+    ) {
+      existing.calculator.args = existing.calculator.args.map((arg) =>
+        arg.name === "taxRate" ? { ...arg, value: SHIPMENT_TAX_RATE_PC } : arg
+      );
+      await connection.getRepository(ctx, ShippingMethod).save(existing);
+    }
+
     return;
   }
 
@@ -101,7 +118,7 @@ async function seedShippingMethod(
       arguments: [
         { name: "rate", value: String(method.rate) },
         { name: "includesTax", value: "include" },
-        { name: "taxRate", value: "0" },
+        { name: "taxRate", value: SHIPMENT_TAX_RATE_PC },
       ],
     },
     translations: [{ languageCode: LanguageCode.hu, name: method.name, description: "" }],

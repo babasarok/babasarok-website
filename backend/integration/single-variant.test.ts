@@ -52,7 +52,7 @@ const ProductSchema = z.object({
   product: z.object({
     optionGroups: z.array(z.object({ code: z.string() })),
     variants: z.array(
-      z.object({ id: z.string(), sku: z.string(), name: z.string(), price: z.number() })
+      z.object({ id: z.string(), sku: z.string(), name: z.string(), priceWithTax: z.number() })
     ),
   }),
 });
@@ -83,7 +83,7 @@ async function settled(): Promise<z.infer<typeof SyncStateSchema>["productDefini
 async function nativeProduct(id: number): Promise<z.infer<typeof ProductSchema>["product"]> {
   const { product } = await run(
     server.admin,
-    `query($id: ID!) { product(id: $id) { optionGroups { code } variants { id sku name price } } }`,
+    `query($id: ID!) { product(id: $id) { optionGroups { code } variants { id sku name priceWithTax } } }`,
     { id },
     ProductSchema
   );
@@ -128,9 +128,9 @@ describe("one variant per configurable product", () => {
     const product = await nativeProduct(state.nativeProductId ?? 0);
 
     expect(product.optionGroups).toEqual([]);
-    expect(product.variants.map(({ sku, name, price }) => ({ sku, name, price }))).toEqual([
-      { sku: CONFIGURABLE.id, name: "Sok választás", price: 1000 },
-    ]);
+    expect(
+      product.variants.map(({ sku, name, priceWithTax }) => ({ sku, name, priceWithTax }))
+    ).toEqual([{ sku: CONFIGURABLE.id, name: "Sok választás", priceWithTax: 1000 }]);
   });
 
   it("updates the same variant when the definition changes", async () => {
@@ -142,7 +142,7 @@ describe("one variant per configurable product", () => {
     const after = await nativeProduct(state.nativeProductId ?? 0);
 
     expect(state.syncState).toBe("synced");
-    expect(after.variants).toEqual([{ ...before.variants[0], price: 1500 }]);
+    expect(after.variants).toEqual([{ ...before.variants[0], priceWithTax: 1500 }]);
   });
 
   it("cannot gain a second variant through the stock admin API", async () => {
