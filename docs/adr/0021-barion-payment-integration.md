@@ -647,7 +647,13 @@ row in `Processing` (the confirmation page degrades to a stalled hint) —
 that is the slice's problem statement. The `BarionClient` seam is
 deepened in the same slice: the client returns a normalized status union
 (the raw Barion vocabulary stops at the client) and owns request-id
-generation.
+generation. _Delivered (slice 4):_ `reconcilePayment` — the callback job
+and the 5-minute worker-side sweep both call it (sweep: `Processing`
+rows older than 10 min, ≤20 per run, per-payment pacing, failures
+dropped not looped; a gateway 429 propagates through the callback
+queue and is swallowed by the sweep). The client answers
+`Succeeded/Failed/Expired/Pending` and derives `${orderCode}-${attempt}`
+request ids from the persisted attempt count.
 
 ### 6. Invoice automation (Számlázz.hu)
 
@@ -907,6 +913,16 @@ from the start:
   submits to NAV.
 - The test account needs **tesztüzem on** (documents issued there are
   test documents; per-few-minutes issuing limits apply — errors 167).
+- Register the **IPN URL** in the account (Fiók beállítások / Számlázás
+  alapadatok): `https://<PUBLIC_API_URL>/payments/szamlazz/ipn/<token>`
+  with the `SZAMLAZZ_IPN_TOKEN` (prod) / `TEST_SZAMLAZZ_IPN_TOKEN`
+  (preview) value; the receiver 404s without the secret. If the API sits
+  behind the Cloudflare proxy, set `SZAMLAZZ_IPN_IP_HEADER=
+  CF-Connecting-IP` so the allowlist checks the real sender IP. The
+  sender-IP allowlist (3.73.214.98 / 3.76.149.232 / 18.153.156.51) is
+  overridable via `SZAMLAZZ_IPN_IPS`.
+- Activating `szlahu_kifizdat` (payment dates on the IPN) goes through
+  Számlázz customer support — optional; the sweep covers its absence.
 
 ### Dual-domain (site on babasarok.net + babacot.eu)
 
