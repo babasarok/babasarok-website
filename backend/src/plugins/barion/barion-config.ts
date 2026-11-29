@@ -54,7 +54,7 @@ export function barionRedirectUrl(redirectBase: string, orderCode: string): stri
  * rule: RedirectUrl echoes it, cookies are per-domain) — the Origin header,
  * else the Referer's origin. Undefined outside an HTTP request (tests, jobs).
  */
-export function barionOriginFromRequest(req: RequestContext["req"]): string | undefined {
+export function barionOriginFromRequest(req?: RequestContext["req"]): string | undefined {
   const origin = req?.headers.origin;
 
   if (typeof origin === "string" && origin !== "null") {
