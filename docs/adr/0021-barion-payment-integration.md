@@ -918,7 +918,7 @@ from the start:
   with the `SZAMLAZZ_IPN_TOKEN` (prod) / `TEST_SZAMLAZZ_IPN_TOKEN`
   (preview) value; the receiver 404s without the secret. If the API sits
   behind the Cloudflare proxy, set `SZAMLAZZ_IPN_IP_HEADER=
-  CF-Connecting-IP` so the allowlist checks the real sender IP. The
+CF-Connecting-IP` so the allowlist checks the real sender IP. The
   sender-IP allowlist (3.73.214.98 / 3.76.149.232 / 18.153.156.51) is
   overridable via `SZAMLAZZ_IPN_IPS`.
 - Activating `szlahu_kifizdat` (payment dates on the IPN) goes through
