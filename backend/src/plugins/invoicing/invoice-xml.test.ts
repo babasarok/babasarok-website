@@ -111,4 +111,34 @@ describe("buildInvoiceXml", () => {
     expect(xml).toContain("<email>vevo@babasarok.test</email>");
     expect(xml).toContain("<sendEmail>true</sendEmail>");
   });
+
+  it("pairs the helyesbítő with the corrected document in the XSD's field order", () => {
+    const xml = buildInvoiceXml({
+      ...PAID_SZAMLA,
+      kind: "helyesbito",
+      helyesbitettSzamlaszam: "BAB-2026-6200",
+      lines: [{ name: "Visszatérítés", quantity: 1, gross: -5000, vatPercent: 27 }],
+    });
+
+    expect(xml).toContain("<helyesbitoszamla>true</helyesbitoszamla>");
+    expect(xml).toContain("<helyesbitettSzamlaszam>BAB-2026-6200</helyesbitettSzamlaszam>");
+    expect(xml.indexOf("<helyesbitettSzamlaszam>")).toBeLessThan(xml.indexOf("<szamlaszamElotag>"));
+    expect(xml.indexOf("<helyesbitettSzamlaszam>")).toBeGreaterThan(xml.indexOf("<rendelesSzam>"));
+    expect(xml).not.toContain("<elolegszamla>");
+    expect(xml).not.toContain("<vegszamla>");
+  });
+
+  it("keeps the Agent's per-line arithmetic on the helyesbítő's negative line", () => {
+    const xml = buildInvoiceXml({
+      ...PAID_SZAMLA,
+      kind: "helyesbito",
+      helyesbitettSzamlaszam: "BAB-2026-6200",
+      lines: [{ name: "Visszatérítés", quantity: 1, gross: -5000, vatPercent: 27 }],
+    });
+
+    expect(xml).toContain("<nettoEgysegar>-3937</nettoEgysegar>");
+    expect(xml).toContain("<nettoErtek>-3937</nettoErtek>");
+    expect(xml).toContain("<afaErtek>-1063</afaErtek>");
+    expect(xml).toContain("<bruttoErtek>-5000</bruttoErtek>");
+  });
 });

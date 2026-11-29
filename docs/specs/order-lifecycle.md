@@ -217,11 +217,98 @@ shipping ("ready-made" means materials at hand). Vendure fulfillments are
 created at shipping time and mark the wrong boundary, so the flag is ours.
 The dashboard's order page carries the "Munkafolyamat" block with the
 deposit recording and the fulfillment-start action; the first stamp wins
-(later calls are no-ops). The refund policy (a later slice) reads this flag.
+(later calls are no-ops). The refund policy reads this flag.
 
 - **Scenario: The boundary stamped once**
   - WHEN the owner marks the fulfillment started twice
   - THEN the first timestamp stands
+
+## Refunds and cancellations
+
+Refunds are **always owner-authorized on the dashboard** — nothing
+auto-refunds on cancellation (a customer-initiated cancellation arrives
+through the owner, who authorizes full or partial
+([ADR 0021](../adr/0021-barion-payment-integration.md) §7). The policy gate
+is an admin-API interceptor on the `refundOrder` mutation; the order page's
+read-only "Visszatérítés" block states the same rule for the owner (nothing
+auto-refunds, nothing auto-issues from the dashboard's readout).
+
+The gate refuses **only the policy Vendure lacks** — the COD deposit after
+the production started: a refund against a payment whose metadata carries
+`role: "deposit"` on an order whose `fulfillmentStartedAt` is set. The
+refusal names the rule (the előlegszámla stays valid). Everything else —
+unsettled payments, spent refund capacity, the order's state — is Vendure's
+own `refundOrder` validation and is not duplicated.
+
+| Fulfillment not started | Fulfillment started                                  |
+| ----------------------- | ---------------------------------------------------- |
+| full refund allowed     | COD: the deposit is **not** refundable (hard gate)   |
+|                         | prepaid: partial refunds, any amount, owner's choice |
+
+- **Scenario: The started order's deposit refund is refused**
+  - WHEN the owner refunds a `role: "deposit"` payment of an order whose
+    `fulfillmentStartedAt` is set
+  - THEN the mutation is refused with the Hungarian rule named, no Refund row
+    exists and no money moves
+- **Scenario: The fresh order's deposit refund rides the normal flow**
+  - WHEN the owner refunds the deposit payment before starting fulfillment
+  - THEN the Refund is created (Pending for a bank-transfer refund until the
+    owner settles it; Settled immediately for a Barion refund)
+
+### The settled refund's document follow-up
+
+Money first, document second: the document job is enqueued **only from the
+refund's settle** (`RefundStateTransitionEvent` → `Settled`, both the
+Barion's synchronous settle inside `refundOrder` and the owner's
+`settleRefund` on a bank-transfer refund), never from the refund's creation.
+The `refund-document` job re-reads the refund, finds the settlement document
+the refunded money rode in on (a `role: "deposit"` payment → the issued
+előlegszámla; otherwise the számla or the végszámla — the COD branch's
+settlement document when an előlegszámla exists) and issues:
+
+| Refund vs. the document it corrects                                        | Document                                                                                                                                                            |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| the refund covers the document                                             | **stornó** (`xmlszamlast`, `<tipus>SS</tipus>`, `<szamlaszam>` = the voided document's number), recorded as kind `storno` with the voided document's amount negated |
+| partial                                                                    | **helyesbítő számla** (`helyesbitoszamla` +                                                                                                                         |
+| `helyesbitettSzamlaszam` = the issued document's number) with one negative |
+| line for the refunded amount at the 27% HU rate (the same per-line         |
+| arithmetic holds for the negated amounts), recorded as kind `helyesbito`   |
+
+The COD deposit's kept money never fires a document: the gate blocked the
+refund, and the előlegszámla stays valid. When a refund does settle against
+a deposit payment (fulfillment not started — allowed), the előlegszámla
+follows the same stornó/helyesbítő rule as any other settlement document.
+Issuance is idempotent per refund: the IssuedDocument row carries the
+refund's id (`refundId`), so a repeated settle event or re-enqueued job
+issues nothing. A settlement document that has not appeared yet gives back
+and retries inside the attempt budget (the same rule as the paired
+végszámla); a Számlázz refusal is logged and not retried.
+
+Barion refunds move the money through the handler's `createRefund` against
+`POST /v2/Payment/Refund` (`POSKey`, `PaymentId`, per-transaction
+`TransactionsToRefund` — full or partial, on `Succeeded` payments; the
+wallet must hold the balance and card refunds can take up to 30 days to
+reach the buyer). Bank-transfer refunds are the owner's own outgoing
+transfer: the Refund row stays Pending until her `settleRefund` records the
+money — the document follow-up then applies identically.
+
+- **Scenario: The full refund storno's the document**
+  - WHEN a settled refund covers the settlement document it corrects
+  - THEN a stornó is issued carrying the voided document's number, and one
+    `storno` IssuedDocument row stamped with the refund's id exists
+- **Scenario: The partial refund issues the helyesbítő**
+  - WHEN a settled refund does not cover the document it corrects
+  - THEN a helyesbítő számla is issued paired to the document's number with
+    one negative line for the refunded amount
+- **Scenario: One document per refund**
+  - WHEN the same settled refund fires the follow-up twice
+  - THEN the Agent received one request and one IssuedDocument row exists
+- **Scenario: The kept deposit issues nothing**
+  - WHEN the started order's deposit refund is refused by the gate
+  - THEN no document job is enqueued and the előlegszámla stays valid
+- **Scenario: The bank-transfer refund settles into the same flow**
+  - WHEN the owner settles a Pending refund after sending the money back
+  - THEN the document follow-up runs exactly as for a Barion refund
 
 ## Returned
 

@@ -1,12 +1,13 @@
 import { DeepPartial, VendureEntity } from "@vendure/core";
 import { Column, Entity, Index } from "typeorm";
-import type { InvoiceKind } from "./invoice-xml";
+import type { DocumentKind } from "./invoice-xml";
 
 /**
  * One document issued through the Számla Agent for an order. Multiple
  * documents ride one order (díjbekérő + számla, előlegszámla + végszámla);
  * the document number is the correlation handle for stornó, helyesbítő and
- * the Agent's own queries.
+ * the Agent's own queries. A settled refund's stornó/helyesbítő carries the
+ * refund's id — one correction per refund.
  */
 @Entity()
 export class IssuedDocument extends VendureEntity {
@@ -20,7 +21,7 @@ export class IssuedDocument extends VendureEntity {
   orderCode!: string;
 
   @Column({ type: "varchar" })
-  kind!: InvoiceKind;
+  kind!: DocumentKind;
 
   @Index("IDX_issued_document_number", { unique: true })
   @Column({ type: "varchar" })
@@ -42,4 +43,9 @@ export class IssuedDocument extends VendureEntity {
    */
   @Column({ type: "timestamp", nullable: true })
   ownerFlaggedAt!: Date | null;
+
+  /** The settled refund this stornó/helyesbítő corrects, when one does. */
+  @Index("IDX_issued_document_refund")
+  @Column({ type: "int", nullable: true })
+  refundId!: number | null;
 }

@@ -7,6 +7,8 @@ import {
   Order,
   OrderStateTransitionEvent,
   Payment,
+  Refund,
+  RefundStateTransitionEvent,
   RequestContext,
   RequestContextService,
   TransactionalConnection,
@@ -17,6 +19,8 @@ import type { JobQueue } from "@vendure/core";
 import { z } from "zod";
 import { paymentArrangement } from "../../shared/arrangement";
 import { OrderDemandChosenEvent } from "./order-demand-chosen-event";
+import { buildStornoXml } from "./storno-xml";
+import { refundCorrectionLine, refundDocumentKind } from "./refund-document";
 import {
   COD_FIZMOD,
   INVOICE_PREFIX,
@@ -33,7 +37,12 @@ import {
   type IssueJobData,
   type OrderLineSlice,
 } from "./invoice-request";
-import { buildInvoiceXml, type InvoiceKind, type InvoiceRequest } from "./invoice-xml";
+import {
+  buildInvoiceXml,
+  type InvoiceBuyer,
+  type InvoiceKind,
+  type InvoiceRequest,
+} from "./invoice-xml";
 import { IssuedDocument } from "./issued-document.entity";
 import type { SzamlazzAgent } from "./szamlazz-agent";
 import type { SzamlazzConfig } from "./szamlazz-config";
@@ -55,6 +64,18 @@ const LOG_CONTEXT = "InvoicingService";
 
 const ISSUE_QUEUE_NAME = "issue-invoice";
 
+const REFUND_QUEUE_NAME = "refund-document";
+
+interface RefundJobData {
+  orderCode: string;
+  refundId: number;
+}
+
+const REFUND_JOB_SCHEMA = z.object({
+  orderCode: z.string().min(1).max(64),
+  refundId: z.number().int().positive(),
+});
+
 const ISSUE_JOB_SCHEMA = z.object({
   orderCode: z.string().min(1).max(64),
   kind: z.enum(["szamla", "dijbekero", "elolegszamla", "vegszamla"]),
@@ -72,6 +93,15 @@ const MAX_ATTEMPTS = 5;
  */
 class DocumentNotReady extends Error {}
 
+/**
+ * TypeORM's bigint columns read back as strings (the pg driver's int8
+ * handling) though the entity types them number — the read converts.
+ */
+function documentAmountOf(row: Pick<IssuedDocument, "amount">): number {
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-conversion -- the runtime type is the bigint column's string
+  return Number(row.amount);
+}
+
 interface ResolvedDocument {
   kind: InvoiceKind;
   elolegszamlaNumber?: string;
@@ -87,6 +117,8 @@ interface ResolvedDocument {
 @Injectable()
 export class InvoicingService implements OnApplicationBootstrap {
   private issueQueue: JobQueue<IssueJobData> | null = null;
+
+  private refundQueue: JobQueue<RefundJobData> | null = null;
 
   constructor(
     private readonly connection: TransactionalConnection,
@@ -108,12 +140,23 @@ export class InvoicingService implements OnApplicationBootstrap {
       },
     });
 
+    this.refundQueue = await this.jobQueueService.createQueue({
+      name: REFUND_QUEUE_NAME,
+      process: async (job) => {
+        await this.issueRefundDocument(REFUND_JOB_SCHEMA.parse(job.data));
+      },
+    });
+
     this.eventBus.ofType(OrderStateTransitionEvent).subscribe((event) => {
       this.handleTransition(event);
     });
 
     this.eventBus.ofType(OrderDemandChosenEvent).subscribe((event) => {
       this.handleDemandChosen(event);
+    });
+
+    this.eventBus.ofType(RefundStateTransitionEvent).subscribe((event) => {
+      this.handleRefundSettled(event);
     });
   }
 
@@ -144,6 +187,32 @@ export class InvoicingService implements OnApplicationBootstrap {
     }
 
     void this.enqueue(data);
+  }
+
+  /**
+   * The refund hook (ADR 0021 §7): only the money's arrival (Refund →
+   * Settled) fires the document follow-up — a refund's creation moves the
+   * money (or stays Pending for the owner's bank-transfer settle) and issues
+   * nothing. The event only carries the ids; the job re-reads everything.
+   */
+  handleRefundSettled(event: RefundStateTransitionEvent): void {
+    if (!this.firing || event.toState !== "Settled") {
+      return;
+    }
+
+    void this.enqueueRefund({ orderCode: event.order.code, refundId: Number(event.refund.id) });
+  }
+
+  /**
+   * The enqueue seam the refund hook uses; the integration suite fires the
+   * hook's shape through it too (the fake Agent serves whatever issues).
+   */
+  async enqueueRefund(data: RefundJobData): Promise<void> {
+    if (!this.refundQueue) {
+      throw new Error("A visszatérítési sor még nem áll rendelkezésre.");
+    }
+
+    await this.refundQueue.add(data, { retries: MAX_ATTEMPTS - 1 });
   }
 
   /**
@@ -206,6 +275,192 @@ export class InvoicingService implements OnApplicationBootstrap {
   }
 
   /**
+   * The refund's document follow-up (ADR 0021 §7): the settled refund
+   * corrects the settlement document its payment rode in on — full → stornó
+   * (xmlszamlast), partial → helyesbítő számla. Idempotent per refund (the
+   * IssuedDocument row stamped with the refund's id); a missing document
+   * gives the job back for the retry budget.
+   */
+  private async issueRefundDocument(data: RefundJobData): Promise<void> {
+    const ctx = await this.jobContext();
+    const refund = await this.connection.getRepository(ctx, Refund).findOne({
+      where: { id: data.refundId },
+      relations: { payment: true },
+    });
+
+    if (refund === null) {
+      Logger.error(
+        `A(z) ${data.refundId} azonosítójú visszatérítés nem található — dokumentum nem kiállítható.`,
+        LOG_CONTEXT
+      );
+      return;
+    }
+
+    const order = await this.loadOrder(ctx, data.orderCode);
+
+    if (!order) {
+      Logger.error(
+        `A(z) ${data.orderCode} rendelés nem található — a visszatérítés dokumentuma nem kiállítható.`,
+        LOG_CONTEXT
+      );
+      return;
+    }
+
+    const existing = await this.connection.getRepository(ctx, IssuedDocument).findOne({
+      where: { refundId: Number(refund.id) },
+    });
+
+    if (existing !== null) {
+      return;
+    }
+
+    const target = await this.settlementDocument(ctx, order.code, refund);
+
+    if (target === null) {
+      throw new DocumentNotReady(
+        `A(z) ${order.code} rendelés ${refund.payment.method} fizetésének dokumentuma még nem jelent meg — a korrekció nincs amire épülne.`
+      );
+    }
+
+    const kind = refundDocumentKind(refund.total, documentAmountOf(target));
+
+    if (kind === "storno") {
+      await this.issueStorno(ctx, order, target, refund);
+      return;
+    }
+
+    await this.issueCorrection(ctx, order, target, refund);
+  }
+
+  /** The document the refunded money rode in on: the deposit's előlegszámla,
+   * or the settlement's own számla/végszámla. */
+  private async settlementDocument(
+    ctx: RequestContext,
+    orderCode: string,
+    refund: Refund
+  ): Promise<IssuedDocument | null> {
+    if (refund.payment.metadata["role"] === "deposit") {
+      return this.connection.getRepository(ctx, IssuedDocument).findOne({
+        where: { orderCode, kind: "elolegszamla" },
+        order: { issuedAt: "DESC" },
+      });
+    }
+
+    const eloleg = await this.connection.getRepository(ctx, IssuedDocument).findOne({
+      where: { orderCode, kind: "elolegszamla" },
+    });
+
+    return this.connection.getRepository(ctx, IssuedDocument).findOne({
+      where: { orderCode, kind: settledDocumentKind(eloleg !== null) },
+      order: { issuedAt: "DESC" },
+    });
+  }
+
+  private async issueStorno(
+    ctx: RequestContext,
+    order: Order,
+    target: IssuedDocument,
+    refund: Refund
+  ): Promise<void> {
+    const response = await this.agent.createDocument({
+      action: "storno",
+      xml: buildStornoXml({
+        agentKey: this.agentKey(),
+        documentNumber: target.documentNumber,
+        voidedAt: new Date(),
+      }),
+    });
+
+    if (!response.ok) {
+      Logger.error(
+        `A(z) ${target.documentNumber} dokumentum stornóját a Számlázz.hu elutasította` +
+          `${response.errorCode === undefined ? "" : ` (hibakód ${String(response.errorCode)})`}: ${response.message}`,
+        LOG_CONTEXT
+      );
+      return;
+    }
+
+    await this.connection.getRepository(ctx, IssuedDocument).save(
+      new IssuedDocument({
+        orderCode: order.code,
+        kind: "storno",
+        documentNumber: response.documentNumber,
+        fizmod: target.fizmod,
+        amount: -documentAmountOf(target),
+        issuedAt: new Date(),
+        refundId: Number(refund.id),
+      })
+    );
+
+    Logger.info(
+      `A(z) ${order.code} rendelés ${target.documentNumber} dokumentuma stornózva: ${response.documentNumber}.`,
+      LOG_CONTEXT
+    );
+  }
+
+  private async issueCorrection(
+    ctx: RequestContext,
+    order: Order,
+    target: IssuedDocument,
+    refund: Refund
+  ): Promise<void> {
+    const fizmod = fizmodForMethod(refund.method);
+
+    if (fizmod === undefined) {
+      Logger.error(
+        `A(z) ${order.code} rendelés visszatérítésének fizetési módja nem ismert (${refund.method}) — helyesbítő számla nem kiállítható.`,
+        LOG_CONTEXT
+      );
+      return;
+    }
+
+    const now = new Date();
+    const request: InvoiceRequest = {
+      kind: "helyesbito",
+      orderCode: order.code,
+      prefix: INVOICE_PREFIX,
+      fizmod,
+      paid: true,
+      deadline: isoDate(now),
+      buyer: this.buyerOf(order),
+      lines: [refundCorrectionLine(order.code, refund.total)],
+      helyesbitettSzamlaszam: target.documentNumber,
+      agentKey: this.agentKey(),
+    };
+
+    const response = await this.agent.createDocument({
+      action: "invoice",
+      xml: buildInvoiceXml(request),
+    });
+
+    if (!response.ok) {
+      Logger.error(
+        `A(z) ${order.code} rendelés helyesbítő számláját a Számlázz.hu elutasította` +
+          `${response.errorCode === undefined ? "" : ` (hibakód ${String(response.errorCode)})`}: ${response.message}`,
+        LOG_CONTEXT
+      );
+      return;
+    }
+
+    await this.connection.getRepository(ctx, IssuedDocument).save(
+      new IssuedDocument({
+        orderCode: order.code,
+        kind: "helyesbito",
+        documentNumber: response.documentNumber,
+        fizmod,
+        amount: -refund.total,
+        issuedAt: now,
+        refundId: Number(refund.id),
+      })
+    );
+
+    Logger.info(
+      `A(z) ${order.code} rendelés ${target.documentNumber} dokumentumának helyesbítő számlája kiállítva: ${response.documentNumber}.`,
+      LOG_CONTEXT
+    );
+  }
+
+  /**
    * The "szamla" enqueue is the settlement branch and decides between számla
    * and végszámla: the deposit branch closes with a végszámla. Its
    * előlegszámla must already be a row — otherwise the pairing would be lost
@@ -243,18 +498,7 @@ export class InvoicingService implements OnApplicationBootstrap {
     data: IssueJobData
   ): Promise<InvoiceRequest | null> {
     const now = new Date();
-    const buyer = invoiceBuyer({
-      company: order.shippingAddress.company ?? null,
-      fullName: order.shippingAddress.fullName ?? null,
-      streetLine1: order.shippingAddress.streetLine1 ?? null,
-      streetLine2: order.shippingAddress.streetLine2 ?? null,
-      postalCode: order.shippingAddress.postalCode ?? null,
-      city: order.shippingAddress.city ?? null,
-      countryCode: order.shippingAddress.countryCode ?? null,
-      customerFirstName: order.customer?.firstName ?? null,
-      customerLastName: order.customer?.lastName ?? null,
-      customerEmailAddress: order.customer?.emailAddress ?? null,
-    });
+    const buyer = this.buyerOf(order);
 
     const base = {
       orderCode: order.code,
@@ -363,6 +607,22 @@ export class InvoicingService implements OnApplicationBootstrap {
       deadline: isoDate(now),
       lines: orderInvoiceLines(this.lineSlices(ctx, order), this.shippingSlice(order)),
     };
+  }
+
+  /** The order's buyer slice: the ship-to address, falling back to the customer's name. */
+  private buyerOf(order: Order): InvoiceBuyer {
+    return invoiceBuyer({
+      company: order.shippingAddress.company ?? null,
+      fullName: order.shippingAddress.fullName ?? null,
+      streetLine1: order.shippingAddress.streetLine1 ?? null,
+      streetLine2: order.shippingAddress.streetLine2 ?? null,
+      postalCode: order.shippingAddress.postalCode ?? null,
+      city: order.shippingAddress.city ?? null,
+      countryCode: order.shippingAddress.countryCode ?? null,
+      customerFirstName: order.customer?.firstName ?? null,
+      customerLastName: order.customer?.lastName ?? null,
+      customerEmailAddress: order.customer?.emailAddress ?? null,
+    });
   }
 
   /** The order's lines in the document's own units: gross line totals and the TaxLine percents. */

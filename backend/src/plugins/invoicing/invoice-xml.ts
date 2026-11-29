@@ -7,7 +7,10 @@
  * derives the amounts from the order's own numbers so the document can never
  * disagree with the order.
  */
-export type InvoiceKind = "szamla" | "dijbekero" | "elolegszamla" | "vegszamla";
+export type InvoiceKind = "szamla" | "dijbekero" | "elolegszamla" | "vegszamla" | "helyesbito";
+
+/** The IssuedDocument kinds (the stornó rides the `xmlszamlast` request, not this builder). */
+export type DocumentKind = InvoiceKind | "storno";
 
 export interface InvoiceLine {
   /** The document line's name (megnevezes). */
@@ -44,6 +47,8 @@ export interface InvoiceRequest {
   lines: InvoiceLine[];
   /** The előlegszámla's number the végszámla settles (explicit pairing). */
   elolegszamlaNumber?: string;
+  /** The corrected document's number (the helyesbítő's pairing). */
+  helyesbitettSzamlaszam?: string;
   agentKey: string;
 }
 
@@ -52,6 +57,7 @@ const KIND_FLAGS: Record<InvoiceKind, string | null> = {
   dijbekero: "dijbekero",
   elolegszamla: "elolegszamla",
   vegszamla: "vegszamla",
+  helyesbito: null,
 };
 
 const COUNTRY_NAMES: Record<string, string> = {
@@ -75,6 +81,10 @@ export function buildInvoiceXml(request: InvoiceRequest): string {
     request.kind === "vegszamla" && request.elolegszamlaNumber !== undefined
       ? `\n      <elolegSzamlaszam>${escape(request.elolegszamlaNumber)}</elolegSzamlaszam>`
       : "";
+  const corrective =
+    request.kind === "helyesbito" && request.helyesbitettSzamlaszam !== undefined
+      ? `\n    <helyesbitoszamla>true</helyesbitoszamla>\n    <helyesbitettSzamlaszam>${escape(request.helyesbitettSzamlaszam)}</helyesbitettSzamlaszam>`
+      : "";
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <xmlszamla xmlns="http://www.szamlazz.hu/xmlszamla" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="xmlszamla.xsd">
@@ -92,7 +102,7 @@ export function buildInvoiceXml(request: InvoiceRequest): string {
     <fizmod>${escape(request.fizmod)}</fizmod>
     <penznem>Ft</penznem>
     <szamlaNyelve>hu</szamlaNyelve>
-    <rendelesSzam>${escape(request.orderCode)}</rendelesSzam>${kindFlag === null ? "" : `\n    <${kindFlag}>true</${kindFlag}>`}${pairing}
+    <rendelesSzam>${escape(request.orderCode)}</rendelesSzam>${kindFlag === null ? "" : `\n    <${kindFlag}>true</${kindFlag}>`}${pairing}${corrective}
     <szamlaszamElotag>${escape(request.prefix)}</szamlaszamElotag>${request.paid ? "\n    <fizetve>true</fizetve>" : ""}
     <arresAfa>false</arresAfa>
     <eusAfa>false</eusAfa>

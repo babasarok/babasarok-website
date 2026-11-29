@@ -13,6 +13,10 @@ import { z } from "zod";
 import { api, Button, defineDashboardExtension, type PageContextValue } from "@vendure/dashboard";
 import { graphql } from "@/gql";
 import { ErrorNotice } from "../shared";
+import {
+  refundPolicyStatus,
+  type RefundPolicyStatus,
+} from "../../plugins/order-lifecycle/refund-policy";
 
 const recordDepositMutation = graphql(`
   mutation RecordDepositPayment($orderId: ID!, $transactionId: String) {
@@ -163,6 +167,78 @@ function OrderLifecycleBlock({ context }: { context: PageContextValue }): ReactE
   );
 }
 
+const RefundOrderSchema = z.object({
+  customFields: z
+    .object({
+      fulfillmentStartedAt: z.string().nullish(),
+    })
+    .nullish(),
+  payments: z
+    .array(
+      z.object({
+        amount: z.number(),
+        state: z.string(),
+        metadata: z.record(z.string(), z.unknown()).nullish(),
+        refunds: z
+          .array(
+            z.object({
+              state: z.string(),
+              total: z.number(),
+            })
+          )
+          .nullish(),
+      })
+    )
+    .nullish(),
+});
+
+const STATUS_TEXT: Record<RefundPolicyStatus, string> = {
+  none: "Nincs visszatéríthető fizetés.",
+  full: "Teljes visszatérítés elérhető (a gyártás még nincs elindítva).",
+  "partial-only":
+    "Részleges visszatérítés a tulaj döntése szerint, tetszőleges összegben; a COD-előleg nem visszatéríthető.",
+  "deposit-protected":
+    "A gyártás elindult, ezért a COD-előleg nem visszatéríthető (az előlegszámla érvényes marad).",
+};
+
+/** The refund-policy readout: why the gate lets or stops the owner's refund (ADR 0021 §7). */
+function RefundPolicyBlock({ context }: { context: PageContextValue }): ReactElement {
+  const parsed = RefundOrderSchema.safeParse(context.entity);
+
+  if (!parsed.success) {
+    return <ErrorNotice message="A rendelés visszatérítési állapota nem olvasható." />;
+  }
+
+  const settled = (parsed.data.payments ?? []).filter((payment) => payment.state === "Settled");
+  const refundableTotal = settled.reduce(
+    (sum, payment) =>
+      sum +
+      (payment.amount -
+        (payment.refunds ?? [])
+          .filter((refund) => refund.state !== "Failed")
+          .reduce((spent, refund) => spent + refund.total, 0)),
+    0
+  );
+  const status = refundPolicyStatus({
+    fulfillmentStarted: parsed.data.customFields?.fulfillmentStartedAt != null,
+    settledDeposits: settled.filter((payment) => payment.metadata?.["role"] === "deposit").length,
+    settledNonDeposits: settled.filter((payment) => payment.metadata?.["role"] !== "deposit")
+      .length,
+    refundableTotal,
+  });
+
+  return (
+    <div className="flex flex-col gap-1 text-sm">
+      <span>{STATUS_TEXT[status]}</span>
+      {refundableTotal > 0 && (
+        <span className="text-muted-foreground">
+          Visszatéríthető egyenleg: {refundableTotal.toLocaleString("hu-HU")} Ft
+        </span>
+      )}
+    </div>
+  );
+}
+
 // Extensions load for side effects only.
 defineDashboardExtension({
   pageBlocks: [
@@ -175,6 +251,16 @@ defineDashboardExtension({
         position: { blockId: "order-custom-fields", order: "after" },
       },
       component: OrderLifecycleBlock,
+    },
+    {
+      id: "refund-policy",
+      title: "Visszatérítés",
+      location: {
+        pageId: "order-detail",
+        column: "main",
+        position: { blockId: "order-custom-fields", order: "after" },
+      },
+      component: RefundPolicyBlock,
     },
   ],
 });

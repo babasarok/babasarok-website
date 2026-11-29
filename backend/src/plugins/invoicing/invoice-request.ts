@@ -17,7 +17,7 @@ const BANK_CARD_FIZMOD = "Bankkártya";
 const TRANSFER_FIZMOD = "Átutalás";
 const SHIPPING_LINE_NAME = "Szállítás";
 /** The deposit is collected against the 27% HU rate; the payment carries no rate of its own. */
-const DEPOSIT_VAT_PERCENT = 27;
+export const DEPOSIT_VAT_PERCENT = 27;
 
 /**
  * A line's VAT rate as a percent (Vendure's TaxLine values: 27 = 27%). An
@@ -148,7 +148,8 @@ export function isoDate(date: Date): string {
 
 export interface IssueJobData {
   orderCode: string;
-  kind: InvoiceKind;
+  /** The kinds the order events fire; the helyesbítő rides the refund flow. */
+  kind: Exclude<InvoiceKind, "helyesbito">;
   /** The díjbekérő's form, carried from the chosen option's demand instrument. */
   fizmod?: string;
   deadlineDays?: number;
