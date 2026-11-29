@@ -6,7 +6,7 @@ export const bankTransferHandler = new PaymentMethodHandler({
     {
       languageCode: LanguageCode.hu,
       value:
-        "Banki átutalás rögzítése a dashboardon — a vevő a fizetés lépésben sosem választhatja",
+        "Banki átutalás rögzítése a dashboardon — a vevő a fizetés lépésben választhatja; az online fizetési lehetőség a Barion",
     },
   ],
   args: {},
@@ -19,9 +19,10 @@ export const bankTransferChecker = new PaymentMethodEligibilityChecker({
   description: [
     {
       languageCode: LanguageCode.hu,
-      value: "Sosem jogosult: az átutalást a tulaj rögzíti a rendelésen, a vevő nem fizethet vele",
+      value:
+        "A vevő a fizetés lépésben választhatja az átutalást, ezért minden rendelésre jogosult",
     },
   ],
   args: {},
-  check: () => false,
+  check: () => true,
 });

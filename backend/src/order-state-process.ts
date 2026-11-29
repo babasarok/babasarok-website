@@ -49,6 +49,12 @@ export const lifecycleOrderProcess: OrderProcess<LifecycleOrderState> = {
         "ArrangingAdditionalPayment",
       ],
     },
+    Shipped: {
+      // The GLS worker's entry into Returned on returned-to-sender parcels
+      // (problem codes 23/40) — merged onto the default process's Shipped
+      // exits.
+      to: ["Returned"],
+    },
     Returned: {
       to: ["Cancelled", "Shipped", "Modifying"],
     },

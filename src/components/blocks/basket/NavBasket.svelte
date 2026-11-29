@@ -5,6 +5,7 @@
   import { onMount } from "svelte";
   import Icon from "@iconify/svelte";
   import { basket } from "@/lib/basket/basket.svelte";
+  import { paymentConfirmationUrl } from "@/lib/basket/barion";
   import { formatMoney } from "@/lib/basket/money";
 
   interface Props {
@@ -143,7 +144,7 @@
             </ul>
             {#if basket.pendingPayment && order}
               <a
-                href={`${localizedPath("/payment/confirmation", locale)}?orderCode=${encodeURIComponent(order.code)}`}
+                href={paymentConfirmationUrl(order.code, locale)}
                 class="mt-3 flex h-10 items-center justify-center rounded-md bg-brown-500 font-medium uppercase text-white transition-colors hover:bg-brown-700"
               >
                 {i18n.t("basket.resumePayment")}

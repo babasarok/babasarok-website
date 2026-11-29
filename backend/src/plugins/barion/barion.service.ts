@@ -23,7 +23,12 @@ import { z } from "zod";
 import { paymentArrangement } from "../../shared/arrangement";
 import { encodeRefusal } from "../../shared/refusal";
 import { BarionError, type BarionClient } from "./barion-client";
-import { barionCallbackUrl, barionRedirectUrl, type BarionConfig } from "./barion-config";
+import {
+  barionCallbackUrl,
+  barionOriginFromRequest,
+  barionRedirectUrl,
+  type BarionConfig,
+} from "./barion-config";
 import {
   barionDepositStartRequest,
   barionStartRequest,
@@ -32,9 +37,11 @@ import {
   type BarionStatus,
 } from "./barion-payment-items";
 import { BarionPayment } from "./barion-payment.entity";
-import { BARION_PAYMENT_METHOD_CODE, BarionPaymentMetadataSchema } from "./barion.handler";
-
-export const BARION_CLIENT: symbol = Symbol("BARION_CLIENT");
+import {
+  BARION_CLIENT,
+  BARION_PAYMENT_METHOD_CODE,
+  BarionPaymentMetadataSchema,
+} from "./barion-shared";
 
 export const BARION_CONFIG: symbol = Symbol("BARION_CONFIG");
 
@@ -138,10 +145,14 @@ export class BarionService implements OnApplicationBootstrap {
 
     const snapshot = orderSnapshot(order, lines, ctx.languageCode);
     const amount = arrangement.kind === "deposit" ? arrangement.deposit : order.totalWithTax;
+    // RedirectUrl echoes the origin the buyer started from (the multi-domain
+    // rule: cookies are per-domain); the env base is the fallback for
+    // non-HTTP callers.
+    const redirectOrigin = barionOriginFromRequest(ctx.req);
     const startOptions = {
       paymentRequestId: `${order.code}-${attempt + 1}`,
       payeeEmail: this.payeeEmail(),
-      redirectUrl: barionRedirectUrl(this.config.redirectBase, order.code),
+      redirectUrl: barionRedirectUrl(redirectOrigin ?? this.config.redirectBase, order.code),
       callbackUrl: barionCallbackUrl(this.config.callbackBase),
     };
 
@@ -173,6 +184,7 @@ export class BarionService implements OnApplicationBootstrap {
         role: arrangement.kind === "deposit" ? "deposit" : "full",
         amount,
         currencyCode: order.currencyCode,
+        redirectOrigin: redirectOrigin ?? null,
       })
     );
 

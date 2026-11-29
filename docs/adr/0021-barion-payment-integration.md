@@ -568,12 +568,24 @@ Two confirmation sources, one recording path into the order state:
   authentication is that only a real paymentId resolves (Mollie
   baseline). _TLS:_ callbacks require TLS 1.2+ and do not support
   TLS 1.3 yet — verification lives in PR #133's pre-merge checklist.
-  _HMAC-SHA512:_ **capable but inactive at first ship** — pointer-only
+  _HMAC-SHA512:_ **inactive at first ship; capability rides the
+  activation decision** — pointer-only
   trust makes a forged callback cost one idempotent, rate-limited
   re-query, while activation is a one-way street (signing becomes
-  mandatory in both directions, 5-minute clock tolerance). Build the
-  client signing-capable (verify `node-barion` support at build time);
-  activate-or-not is an explicit go-live decision with the owner.
+  mandatory in both directions, 5-minute clock tolerance).
+  _Amended 2026-11-29 (review point: "build the client signing-capable
+  up front"):_ the up-front capability constraint is dropped, with the
+  docs as evidence — Barion's documented API authentication is the
+  POSKey (request body, or the `x-pos-key` header since 2024-05), and
+  HMAC-SHA512 request/response signing is an **opt-in extra** that only
+  exists once the shop generates an HMAC key (official PHP library:
+  "if you use one… every request is then signed"). Building the
+  capability before any HMAC key exists means untestable code against a
+  contract we cannot exercise; activation (if the owner opts in at
+  go-live) ships as its own small slice touching the `BarionClient`
+  interface — signing is confined to our own client, the seam cost is
+  explicit there. Until then a forged callback remains exactly as
+  harmless as this paragraph describes: one idempotent re-query.
 - **The Számlázz.hu IPN** (all bank-side money: prepaid transfers, COD
   deposits via transfer, and the COD remainder — GLS remits after
   delivery, AutoKassza pairs the bank line via the order code, the IPN
@@ -625,6 +637,17 @@ mandated on the Barion side: `PaymentState` v4 is authoritative per
 `paymentId`, and bounded fallback polling is prescribed by Barion's docs
 (its 429 limit is per payment, 1 query / 5 s) — two sweeps, one
 reconciliation function, our DB indexing both.
+_Commitment for the Barion sweep's slice (2026-11-29 review):_ the
+shared reconciliation function — "given a `BarionPayment` row and a
+fresh gateway state, converge DB row, recorded Payment and order state
+to reality, idempotently" — is extracted from the existing callback path
+as the sweep slice's first move; the callback, the sweep and later
+consumers all call the one function. Today a lost callback strands the
+row in `Processing` (the confirmation page degrades to a stalled hint) —
+that is the slice's problem statement. The `BarionClient` seam is
+deepened in the same slice: the client returns a normalized status union
+(the raw Barion vocabulary stops at the client) and owns request-id
+generation.
 
 ### 6. Invoice automation (Számlázz.hu)
 
@@ -820,6 +843,12 @@ from the start:
   the placed order vs. clone its lines into a fresh active order) —
   not grounded in the gathered Vendure docs; the "basket intact" UX
   promise depends on it. Verify in source at build time.
+  _Resolved 2026-11-29 (PR #133, slice 1):_ neither — the wizard is a
+  one-step payment-only wizard over the immutable placed order
+  (`pendingPayment` in the basket store; the placed order is the
+  "basket" the buyer retries from), so no order resurrection or line
+  cloning happens. The basket is wiped only when the payment truly
+  settles.
 
 ## Going live (owner actions — tracked on PR #133's pre-merge checklist)
 

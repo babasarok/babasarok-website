@@ -41,17 +41,17 @@
 
     retrying = true;
     retryError = undefined;
-    const intent = await basket.api.createBarionPaymentIntent(params.orderCode);
+    const intent = await basket.api.startBarionPayment(params.orderCode);
 
-    if (intent.ok) {
-      globalThis.location.assign(intent.value.gatewayUrl);
+    if (!intent.ok) {
+      // A refused retry must be visible: the common case is a foreign session
+      // (the intent is session-scoped), which the backend refuses by code.
+      retryError = barionRetryErrorKey(intent.failure.detail);
+      retrying = false;
       return;
     }
 
-    // A refused retry must be visible: the common case is a foreign session
-    // (the intent is session-scoped), which the backend refuses by code.
-    retryError = barionRetryErrorKey(intent.failure.detail);
-    retrying = false;
+    globalThis.location.assign(intent.value.gatewayUrl);
   }
 
   const view = $derived<ConfirmationView>(

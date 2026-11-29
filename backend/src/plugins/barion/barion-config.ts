@@ -1,6 +1,7 @@
 import { z } from "zod";
+import type { RequestContext } from "@vendure/core";
 import type { BarionClient } from "./barion-client";
-import { barionApiBase, createBarionApiClient } from "./api-client";
+import { createBarionApiClient } from "./api-client";
 import { FakeBarionClient } from "./fake-barion-client";
 
 export type BarionConfig =
@@ -48,6 +49,31 @@ export function barionRedirectUrl(redirectBase: string, orderCode: string): stri
   return `${redirectBase.replace(/\/$/, "")}${REDIRECT_PATH}?orderCode=${encodeURIComponent(orderCode)}`;
 }
 
+/**
+ * The site origin the buyer started the payment from (ADR 0021's multi-domain
+ * rule: RedirectUrl echoes it, cookies are per-domain) — the Origin header,
+ * else the Referer's origin. Undefined outside an HTTP request (tests, jobs).
+ */
+export function barionOriginFromRequest(req: RequestContext["req"]): string | undefined {
+  const origin = req?.headers.origin;
+
+  if (typeof origin === "string" && origin !== "null") {
+    return origin;
+  }
+
+  const referer = req?.headers.referer;
+
+  if (typeof referer !== "string") {
+    return undefined;
+  }
+
+  try {
+    return new URL(referer).origin;
+  } catch {
+    return undefined;
+  }
+}
+
 export function barionCallbackUrl(callbackBase: string): string {
   return `${callbackBase.replace(/\/$/, "")}${BARION_CALLBACK_PATH}`;
 }
@@ -86,12 +112,6 @@ export function barionClientFor(config: BarionConfig): BarionClient {
   }
 
   return createBarionApiClient({ mode: config.mode, posKey: config.posKey });
-}
-
-export function barionApiBaseFor(config: BarionConfig): string {
-  return config.mode === "fake" || config.mode === "disabled"
-    ? barionApiBase("test")
-    : barionApiBase(config.mode);
 }
 
 function readBases(

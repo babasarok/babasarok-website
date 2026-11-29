@@ -292,6 +292,20 @@ describe("GLS status poll", () => {
     expect(returned.at(1)?.body).toContain("23");
   });
 
+  it("flags a returned-to-sender parcel by moving the order to Returned", async () => {
+    const { order, trackingCode } = await fulfilledOrder("gls-elore-utalas");
+
+    gls.setStatuses(trackingCode, [
+      status("1", 100),
+      status("23", 200, "Visszaküldve a feladónak."),
+    ]);
+    await poll();
+
+    const state = await orderState(order);
+
+    expect(state.state).toBe("Returned");
+  });
+
   it("polls through a run with no GLS parcels at all", async () => {
     await expect(poll()).resolves.toBeUndefined();
   });

@@ -37,7 +37,7 @@ describe("bankTransferHandler", () => {
 });
 
 describe("bankTransferChecker", () => {
-  it("refuses every order, so the shop checkout can never offer the method", async () => {
-    await expect(bankTransferChecker.check(ctx, order, [], method)).resolves.toBe(false);
+  it("is eligible for every order, so the shop checkout can offer the method", async () => {
+    await expect(bankTransferChecker.check(ctx, order, [], method)).resolves.toBe(true);
   });
 });

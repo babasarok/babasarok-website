@@ -43,7 +43,11 @@
   import type { Order, ShippingQuote } from "@/lib/basket/schemas";
   import { depositDisclosure } from "@/lib/basket/arrangement";
   import type { SetMembers } from "@/lib/basket/setDiscounts";
-  import { barionRetryErrorKey, type PaymentMethodId } from "@/lib/basket/barion";
+  import {
+    barionRetryErrorKey,
+    paymentConfirmationUrl,
+    type PaymentMethodId,
+  } from "@/lib/basket/barion";
   import {
     layoutSteps,
     nextStep,
@@ -387,14 +391,14 @@
     sending = true;
 
     try {
-      const intent = await basket.api.createBarionPaymentIntent(order.code);
+      const intent = await basket.api.startBarionPayment(order.code);
 
-      if (intent.ok) {
-        globalThis.location.assign(intent.value.gatewayUrl);
+      if (!intent.ok) {
+        showError(barionRetryErrorKey(intent.failure.detail));
         return;
       }
 
-      showError(barionRetryErrorKey(intent.failure.detail));
+      globalThis.location.assign(intent.value.gatewayUrl);
     } finally {
       sending = false;
     }
@@ -556,16 +560,14 @@
     }
 
     if (paymentFromForm(formData("payment")) === "barion") {
-      const intent = await basket.api.createBarionPaymentIntent(result.order.code);
+      const intent = await basket.api.startBarionPayment(result.order.code);
 
       if (!intent.ok) {
         // The placed order is inactive, so re-submitting the wizard cannot
         // retry: the confirmation page owns the retry (same session, the
         // placed order is still the intent's target). The basket stays — it
         // is only cleared once the payment is confirmed.
-        globalThis.location.assign(
-          `${localizedPath("/payment/confirmation", locale)}?orderCode=${encodeURIComponent(result.order.code)}`
-        );
+        globalThis.location.assign(paymentConfirmationUrl(result.order.code, locale));
         return;
       }
 

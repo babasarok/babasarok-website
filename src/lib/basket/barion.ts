@@ -1,9 +1,11 @@
 import { z } from "zod";
+import { localizedPath, type Locale } from "@/lib/i18n";
 
 /**
  * The Barion site-side contract (ADR 0021 §2, §5): the payment intent the
  * checkout opens, the status the confirmation page polls, and the coded
- * refusals the shop API answers with. Slice 1 is full-prepay only.
+ * refusals the shop API answers with. The payment menu offers both methods
+ * for every variant; a deferred variant's Barion payment charges the deposit.
  */
 
 export const PAYMENT_METHODS = ["barion", "bank-transfer"] as const;
@@ -16,6 +18,9 @@ export const BarionIntentSchema = z.object({
 });
 
 export type BarionIntent = z.output<typeof BarionIntentSchema>;
+
+/** The redirect target a started payment hands its caller. */
+export type BarionGateway = Pick<BarionIntent, "gatewayUrl">;
 
 export const BarionPaymentStatusSchema = z.object({
   paymentId: z.string().nullable(),
@@ -31,6 +36,11 @@ const ConfirmationParamsSchema = z.object({
 });
 
 export type ConfirmationParams = z.output<typeof ConfirmationParamsSchema>;
+
+/** The confirmation page's address for the order: the failure/retry hub. */
+export function paymentConfirmationUrl(orderCode: string, locale: Locale): string {
+  return `${localizedPath("/payment/confirmation", locale)}?orderCode=${encodeURIComponent(orderCode)}`;
+}
 
 /** The redirect's query (`orderCode` + optional `paymentId`), or undefined when it carries neither. */
 export function parseConfirmationParams(params: URLSearchParams): ConfirmationParams | undefined {

@@ -9,6 +9,7 @@ import {
 } from "@vendure/core";
 import { switchMap, tap, type Observable } from "rxjs";
 import { z } from "zod";
+import { isRestContext } from "../../shared/rest-guard";
 import { AuditEntryEvent, auditActor } from "./audit.event";
 import { productDetails, type ProductSnapshot } from "./details";
 import { huNameOf, readSnapshot } from "./product-snapshot";
@@ -38,8 +39,7 @@ export class ProductAuditInterceptor implements NestInterceptor {
   ) {}
 
   async intercept(context: ExecutionContext, next: CallHandler): Promise<Observable<unknown>> {
-    if (context.getType<"http" | "graphql">() !== "graphql") {
-      // REST controllers (e.g. the Barion callback) carry no GraphQL info.
+    if (isRestContext(context)) {
       return next.handle();
     }
 

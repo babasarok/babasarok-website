@@ -11,7 +11,7 @@ import {
   type Order,
   type ShippingQuote,
 } from "./schemas";
-import type { BarionIntent, BarionPaymentStatus } from "./barion";
+import type { BarionGateway, BarionIntent, BarionPaymentStatus } from "./barion";
 
 export interface TokenStore {
   get(): string | null;
@@ -87,7 +87,7 @@ export interface BasketApi {
   setOrderCustomFields(input: OrderCustomFieldsInput): Promise<Result<Order>>;
   transitionToArrangingPayment(): Promise<Result<Order>>;
   /** The gateway redirect for the placed order, addressed by its code. */
-  createBarionPaymentIntent(orderCode: string): Promise<Result<BarionIntent>>;
+  startBarionPayment(orderCode: string): Promise<Result<BarionGateway>>;
   /**
    * Closes the pending order's Barion track: the buyer pays the placed order
    * by bank transfer instead. Resolves the order's code.
@@ -306,6 +306,26 @@ export function createBasketApi(deps: BasketApiDeps): BasketApi {
     };
   }
 
+  async function requestBarionIntent(orderCode: string): Promise<Result<BarionIntent>> {
+    const result = await request(
+      `mutation BarionIntent($orderCode: String!) { createBarionPaymentIntent(orderCode: $orderCode) { paymentId gatewayUrl } }`,
+      { orderCode },
+      z.object({ createBarionPaymentIntent: BarionIntentSchema })
+    );
+
+    if (!result.ok) {
+      return {
+        ...result,
+        failure: {
+          ...result.failure,
+          reason: barionRefusalKey(result.failure.detail) ?? result.failure.reason,
+        },
+      };
+    }
+
+    return { ok: true, value: result.value.createBarionPaymentIntent };
+  }
+
   return {
     async activeOrder() {
       const result = await request(
@@ -391,24 +411,14 @@ export function createBasketApi(deps: BasketApiDeps): BasketApi {
         { state: "ArrangingPayment" },
         TRANSITION_FIELDS
       ),
-    async createBarionPaymentIntent(orderCode) {
-      const result = await request(
-        `mutation BarionIntent($orderCode: String!) { createBarionPaymentIntent(orderCode: $orderCode) { paymentId gatewayUrl } }`,
-        { orderCode },
-        z.object({ createBarionPaymentIntent: BarionIntentSchema })
-      );
+    async startBarionPayment(orderCode) {
+      const intent = await requestBarionIntent(orderCode);
 
-      if (!result.ok) {
-        return {
-          ...result,
-          failure: {
-            ...result.failure,
-            reason: barionRefusalKey(result.failure.detail) ?? result.failure.reason,
-          },
-        };
+      if (!intent.ok) {
+        return intent;
       }
 
-      return { ok: true, value: result.value.createBarionPaymentIntent };
+      return { ok: true, value: { gatewayUrl: intent.value.gatewayUrl } };
     },
     async switchPendingOrderToBankTransfer(orderCode) {
       const result = await request(

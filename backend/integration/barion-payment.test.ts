@@ -10,7 +10,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { FakeBarionClient } from "../dist/plugins/barion/fake-barion-client";
-import { BARION_CLIENT } from "../dist/plugins/barion/barion.service";
+import { BARION_CLIENT } from "../dist/plugins/barion/barion-shared";
 import { decodeRefusal } from "../src/shared/refusal";
 import { seedCatalog } from "./fixtures";
 import { run, startServer, type IntegrationServer } from "./harness";

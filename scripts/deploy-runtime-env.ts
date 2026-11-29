@@ -12,6 +12,10 @@ const BARION_LIVE_KEYS = ["BARION_POS_KEY", "BARION_PAYEE_EMAIL"] as const;
 
 const BARION_TEST_KEYS = ["TEST_BARION_POS_KEY", "TEST_BARION_PAYEE_EMAIL"] as const;
 
+const SZAMLAZZ_LIVE_KEYS = ["SZAMLAZZ_AGENT_KEY"] as const;
+
+const SZAMLAZZ_TEST_KEYS = ["TEST_SZAMLAZZ_AGENT_KEY"] as const;
+
 const CARRIED_KEYS = {
   prod: [
     "CLOUDFLARE_EMAIL_TOKEN",
@@ -19,8 +23,9 @@ const CARRIED_KEYS = {
     ...GLS_LIVE_KEYS,
     "GLS_LABEL_FORMAT",
     ...BARION_LIVE_KEYS,
+    ...SZAMLAZZ_LIVE_KEYS,
   ],
-  preview: [...GLS_TEST_KEYS, "GLS_LABEL_FORMAT", ...BARION_TEST_KEYS],
+  preview: [...GLS_TEST_KEYS, "GLS_LABEL_FORMAT", ...BARION_TEST_KEYS, ...SZAMLAZZ_TEST_KEYS],
 } as const satisfies Record<DeployStack, readonly string[]>;
 
 const REQUIRED_KEYS = {

@@ -1,24 +1,10 @@
 import { LanguageCode, PaymentMethodHandler } from "@vendure/core";
-import { z } from "zod";
 import type { BarionClient } from "./barion-client";
-import { BARION_CLIENT } from "./barion.service";
-
-/**
- * The metadata the callback job hands to the handler (the Mollie pattern:
- * the amount comes from the metadata — what the gateway actually charged —
- * not from the passed-in amount).
- */
-export const BarionPaymentMetadataSchema = z.object({
-  role: z.enum(["full", "deposit"]),
-  barionPaymentId: z.string().min(1),
-  amount: z.number().int().positive(),
-  currencyCode: z.string().min(3),
-  barionStatus: z.string().min(1),
-});
-
-export type BarionPaymentMetadata = z.output<typeof BarionPaymentMetadataSchema>;
-
-export const BARION_PAYMENT_METHOD_CODE = "barion";
+import {
+  BARION_CLIENT,
+  BARION_PAYMENT_METHOD_CODE,
+  BarionPaymentMetadataSchema,
+} from "./barion-shared";
 
 let client: BarionClient | undefined;
 

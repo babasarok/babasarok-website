@@ -47,4 +47,13 @@ export class BarionPayment extends VendureEntity {
 
   @Column({ type: "varchar" })
   currencyCode!: string;
+
+  /**
+   * The site origin the buyer started the payment from — RedirectUrl echoes
+   * it (cookies are per-domain; a cross-domain return must land her back on
+   * the domain her session lives on). Null when the intent came from a
+   * non-HTTP context.
+   */
+  @Column({ type: "varchar", nullable: true })
+  redirectOrigin!: string | null;
 }

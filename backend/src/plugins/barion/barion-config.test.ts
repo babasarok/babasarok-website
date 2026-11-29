@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
+import type { RequestContext } from "@vendure/core";
 import {
   barionClientFor,
   barionConfigFromEnv,
   barionCallbackUrl,
+  barionOriginFromRequest,
   barionRedirectUrl,
 } from "./barion-config";
 import { FakeBarionClient } from "./fake-barion-client";
@@ -109,6 +111,32 @@ describe("barionConfigFromEnv", () => {
     expect(barionCallbackUrl(BASES.PUBLIC_API_URL)).toBe(
       "https://api.babasarok.net/payments/barion/callback"
     );
+  });
+
+  it("reads the buyer's origin from the request — Origin first, Referer as fallback", () => {
+    expect(
+      barionOriginFromRequest({
+        headers: { origin: "https://babacot.eu" },
+      } as RequestContext["req"])
+    ).toBe("https://babacot.eu");
+    expect(
+      barionOriginFromRequest({
+        headers: { referer: "https://babacot.eu/hu/checkout#payment" },
+      } as RequestContext["req"])
+    ).toBe("https://babacot.eu");
+  });
+
+  it("answers nothing without a usable origin header", () => {
+    expect(barionOriginFromRequest()).toBeUndefined();
+    expect(
+      barionOriginFromRequest({ headers: { origin: "null" } } as RequestContext["req"])
+    ).toBeUndefined();
+    expect(barionOriginFromRequest({ headers: {} } as RequestContext["req"])).toBeUndefined();
+    expect(
+      barionOriginFromRequest({
+        headers: { referer: "not-a-url" },
+      } as RequestContext["req"])
+    ).toBeUndefined();
   });
 
   it("builds the fake client for fake and disabled", () => {
