@@ -1,0 +1,144 @@
+/**
+ * The Számla Agent invoice request (`xmlszamla`, XSD ground truth:
+ * www.szamlazz.hu/szamla/docs/xsds/agent/xmlszamla.xsd). The Agent does no
+ * arithmetic — the caller sends every amount and it only validates, per
+ * line, that `nettoEgysegar × mennyiseg = nettoErtek` and
+ * `nettoErtek + afaErtek = bruttoErtek` (errors 259–264). The builder
+ * derives the amounts from the order's own numbers so the document can never
+ * disagree with the order.
+ */
+export type InvoiceKind = "szamla" | "dijbekero" | "elolegszamla" | "vegszamla";
+
+export interface InvoiceLine {
+  /** The document line's name (megnevezes). */
+  name: string;
+  quantity: number;
+  /** The line's gross total in the order's stored minor units (HUF Ft). */
+  gross: number;
+  /** The line's VAT rate as a percent (Vendure's TaxLine values). */
+  vatPercent: number;
+}
+
+export interface InvoiceBuyer {
+  name: string;
+  zip: string;
+  city: string;
+  street: string;
+  /** ISO country code; HU is sent as its Hungarian name. */
+  countryCode: string;
+  email?: string;
+}
+
+export interface InvoiceRequest {
+  kind: InvoiceKind;
+  /** The order code everywhere: rendelesSzam and szamlaKulsoAzon. */
+  orderCode: string;
+  /** The registered szamlaszamElotag of the invoicing account. */
+  prefix: string;
+  fizmod: string;
+  /** Whether the document is issued already marked paid (Barion branches). */
+  paid: boolean;
+  /** The payment deadline (ISO date), the caller's computation. */
+  deadline: string;
+  buyer: InvoiceBuyer;
+  lines: InvoiceLine[];
+  /** The előlegszámla's number the végszámla settles (explicit pairing). */
+  elolegszamlaNumber?: string;
+  agentKey: string;
+}
+
+const KIND_FLAGS: Record<InvoiceKind, string | null> = {
+  szamla: null,
+  dijbekero: "dijbekero",
+  elolegszamla: "elolegszamla",
+  vegszamla: "vegszamla",
+};
+
+const COUNTRY_NAMES: Record<string, string> = {
+  HU: "Magyarország",
+  SK: "Szlovákia",
+};
+
+/**
+ * The net portion of a gross amount at `vatPercent`: with prices stored
+ * gross, the extraction is ×100/(100+rate), rounded to whole forint.
+ */
+export function netOf(gross: number, vatPercent: number): number {
+  return Math.round((gross * 100) / (100 + vatPercent));
+}
+
+export function buildInvoiceXml(request: InvoiceRequest): string {
+  const today = isoDate(new Date());
+  const kindFlag = KIND_FLAGS[request.kind];
+  const lines = request.lines.map((line) => invoiceLineXml(line)).join("\n");
+  const pairing =
+    request.kind === "vegszamla" && request.elolegszamlaNumber !== undefined
+      ? `\n      <elolegSzamlaszam>${escape(request.elolegszamlaNumber)}</elolegSzamlaszam>`
+      : "";
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<xmlszamla xmlns="http://www.szamlazz.hu/xmlszamla" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="xmlszamla.xsd">
+  <beallitasok>
+    <szamlaagentkulcs>${escape(request.agentKey)}</szamlaagentkulcs>
+    <eszamla>false</eszamla>
+    <szamlaLetoltes>false</szamlaLetoltes>
+    <valaszVerzio>2</valaszVerzio>
+    <szamlaKulsoAzon>${escape(request.orderCode)}</szamlaKulsoAzon>
+  </beallitasok>
+  <fejlec>
+    <keltDatum>${today}</keltDatum>
+    <teljesitesDatum>${today}</teljesitesDatum>
+    <fizetesiHataridoDatum>${request.deadline}</fizetesiHataridoDatum>
+    <fizmod>${escape(request.fizmod)}</fizmod>
+    <penznem>Ft</penznem>
+    <szamlaNyelve>hu</szamlaNyelve>
+    <rendelesSzam>${escape(request.orderCode)}</rendelesSzam>${kindFlag === null ? "" : `\n    <${kindFlag}>true</${kindFlag}>`}${pairing}
+    <szamlaszamElotag>${escape(request.prefix)}</szamlaszamElotag>${request.paid ? "\n    <fizetve>true</fizetve>" : ""}
+    <arresAfa>false</arresAfa>
+    <eusAfa>false</eusAfa>
+  </fejlec>
+  <elado>
+  </elado>
+  <vevo>
+    <nev>${escape(request.buyer.name)}</nev>
+    <orszag>${escape(COUNTRY_NAMES[request.buyer.countryCode] ?? request.buyer.countryCode)}</orszag>
+    <irsz>${escape(request.buyer.zip)}</irsz>
+    <telepules>${escape(request.buyer.city)}</telepules>
+    <cim>${escape(request.buyer.street)}</cim>${request.buyer.email === undefined ? "" : `\n    <email>${escape(request.buyer.email)}</email>`}
+    <sendEmail>true</sendEmail>
+  </vevo>
+  <tetelek>
+${lines}
+  </tetelek>
+</xmlszamla>`;
+}
+
+function invoiceLineXml(line: InvoiceLine): string {
+  const netTotal = netOf(line.gross, line.vatPercent);
+  const unitNet = line.quantity === 1 ? netTotal : Math.round(netTotal / line.quantity);
+  const productNet = unitNet * line.quantity;
+  const vatTotal = line.gross - productNet;
+
+  return `    <tetel>
+      <megnevezes>${escape(line.name)}</megnevezes>
+      <mennyiseg>${line.quantity}</mennyiseg>
+      <mennyisegiEgyseg>db</mennyisegiEgyseg>
+      <nettoEgysegar>${unitNet}</nettoEgysegar>
+      <afakulcs>${line.vatPercent}</afakulcs>
+      <nettoErtek>${productNet}</nettoErtek>
+      <afaErtek>${vatTotal}</afaErtek>
+      <bruttoErtek>${line.gross}</bruttoErtek>
+    </tetel>`;
+}
+
+function isoDate(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+function escape(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}

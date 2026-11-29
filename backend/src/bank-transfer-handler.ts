@@ -1,4 +1,5 @@
 import { LanguageCode, PaymentMethodEligibilityChecker, PaymentMethodHandler } from "@vendure/core";
+import type { DemandInstrument } from "./shared/demand";
 
 export const bankTransferHandler = new PaymentMethodHandler({
   code: "bank-transfer",
@@ -26,3 +27,13 @@ export const bankTransferChecker = new PaymentMethodEligibilityChecker({
   args: {},
   check: () => true,
 });
+
+/**
+ * The option's demand instrument (ADR 0021 §6): bank transfer cannot demand
+ * the money itself — the díjbekérő is the demand, emailed via Számlázz.hu.
+ */
+export const bankTransferDemand: DemandInstrument = {
+  kind: "dijbekero",
+  fizmod: "Átutalás",
+  deadlineDays: 8,
+};
