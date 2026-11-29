@@ -889,6 +889,42 @@ from the start:
 - Activate-or-not decision for HMAC signing (explicit go-live decision
   with the owner).
 
+### Számlázz.hu (slice 3, owner actions)
+
+- Register the **invoice prefix** the backend sends (`szamlaszamElotag`,
+  "BAB") on the account — an unregistered prefix fails with error 202 —
+  on both the test and the live account (Számlázz recommends one prefix
+  per webshop).
+- Set the live `SZAMLAZZ_AGENT_KEY` (Cloudflare Production build
+  variable; already carried by the deploy allowlist) — promote it to
+  `REQUIRED_KEYS.prod` in `scripts/deploy-runtime-env.ts` when invoice
+  automation goes live (carried-if-set until then).
+- Turn on the account's **"Rendelésszám ismétlődése tiltása"** setting —
+  the backend leans on it (errors 71/152) as the Agent-side idempotency
+  guard for automated issuing.
+- Connect the account's **NAV technical user** once — Online Számla
+  reporting then rides Számlázz.hu automatically; nothing in the backend
+  submits to NAV.
+- The test account needs **tesztüzem on** (documents issued there are
+  test documents; per-few-minutes issuing limits apply — errors 167).
+
+### Dual-domain (site on babasarok.net + babacot.eu)
+
+- The API stays single-origin (`api.babasarok.net`); the session cookie
+  is keyed to the API host, so a basket carries across both site
+  domains.
+- Add the second origin to **`API_ALLOWED_ORIGINS`** in the prod stack's
+  `.env` on the box when babacot.eu goes live — without it its API calls
+  die at the browser (CORS).
+- Register the **primary domain** in the Barion shop settings (the
+  mandatory shop Redirect URL); the second domain needs no Barion
+  registration — per-payment RedirectUrl echoes the buyer's starting
+  origin. No doc evidence of a live redirect-host whitelist (the sandbox
+  accepted an arbitrary preview origin); verify one live test payment
+  from each domain at cutover.
+- Apple Pay (not planned) would need every domain registered + verified
+  in the Barion shop.
+
 ## Consequences
 
 - **One design, sliced for rollout.** Barion, the invoice flow and the
