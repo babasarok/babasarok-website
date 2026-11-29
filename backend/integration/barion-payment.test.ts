@@ -491,6 +491,7 @@ describe("Barion full-prepay", () => {
     expect(started?.items[0]?.name).toContain("Előleg");
     expect(started?.items[0]?.name).toContain(order.code);
     expect(started?.items[0]?.total).toBe(6000);
+    expect(started?.items[0]?.description).toContain(order.code);
 
     const status = await statusFor(shopper, order.code);
 

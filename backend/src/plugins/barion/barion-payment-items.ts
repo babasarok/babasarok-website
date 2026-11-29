@@ -72,6 +72,15 @@ function itemUnit(languageCode: string): string {
   return barionLocale(languageCode) === "hu-HU" ? "db" : "pcs";
 }
 
+/** The bare deposit line's gateway description (the field is required). */
+function depositItemDescription(orderCode: string, languageCode: string): string {
+  if (barionLocale(languageCode) === "hu-HU") {
+    return `A(z) #${orderCode} rendelés előlege — a fennmaradó összeget a kézbesítéskor kell megfizetni.`;
+  }
+
+  return `The deposit for order #${orderCode} — the remainder is collected at delivery.`;
+}
+
 /**
  * The COD deposit's gateway line: a single bare deposit item — the gateway's
  * cardinal rule is what-you-see-is-what-you-pay, so no itemized order
@@ -114,6 +123,7 @@ export function barionDepositStartRequest(
     items: [
       {
         name: depositItemName(order.code, order.languageCode),
+        description: depositItemDescription(order.code, order.languageCode),
         quantity: 1,
         unit: itemUnit(order.languageCode),
         unitPrice: total,
