@@ -2,6 +2,7 @@ import { Inject, Injectable, OnApplicationBootstrap } from "@nestjs/common";
 import {
   ChannelService,
   ConfigService,
+  EventBus,
   isGraphQlErrorResult,
   JobQueueService,
   LanguageCode,
@@ -21,6 +22,8 @@ import type { FindOptionsWhere } from "typeorm";
 import type { ID } from "@vendure/core";
 import { z } from "zod";
 import { paymentArrangement } from "../../shared/arrangement";
+import { bankTransferDemand } from "../../bank-transfer-handler";
+import { OrderDemandChosenEvent } from "../invoicing/order-demand-chosen-event";
 import { encodeRefusal } from "../../shared/refusal";
 import { BarionError, type BarionClient } from "./barion-client";
 import {
@@ -62,6 +65,7 @@ export class BarionService implements OnApplicationBootstrap {
 
   constructor(
     private readonly connection: TransactionalConnection,
+    private readonly eventBus: EventBus,
     private readonly orderService: OrderService,
     private readonly paymentMethodService: PaymentMethodService,
     private readonly jobQueueService: JobQueueService,
@@ -281,6 +285,11 @@ export class BarionService implements OnApplicationBootstrap {
       note,
       isPublic: false,
     });
+
+    // The switch is where the buyer's bank-transfer choice becomes a
+    // server-side fact: the demand seam's event hands the option's instrument
+    // to the invoicing service (ADR 0021 §6).
+    await this.eventBus.publish(new OrderDemandChosenEvent(order.code, bankTransferDemand));
 
     return order.id;
   }

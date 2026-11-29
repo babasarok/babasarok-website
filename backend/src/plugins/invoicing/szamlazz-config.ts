@@ -5,6 +5,9 @@
  * orders still place and pay, no documents are issued.
  */
 import { z } from "zod";
+import { FakeSzamlazzAgent } from "./fake-szamlazz-agent";
+import { createSzamlazzHttpAgent } from "./szamlazz-http-agent";
+import type { SzamlazzAgent } from "./szamlazz-agent";
 
 export type SzamlazzConfig = { mode: "off" } | { mode: "test" | "live"; agentKey: string };
 
@@ -31,4 +34,13 @@ export function szamlazzConfigFromEnv(source: EnvSource, isProduction: boolean):
   }
 
   return { mode: isProduction ? "live" : "test", agentKey: parsed.data };
+}
+
+/** The in-process fake serves wherever no key is configured (local dev, tests). */
+export function szamlazzAgentFor(config: SzamlazzConfig): SzamlazzAgent {
+  if (config.mode === "off") {
+    return new FakeSzamlazzAgent();
+  }
+
+  return createSzamlazzHttpAgent({});
 }

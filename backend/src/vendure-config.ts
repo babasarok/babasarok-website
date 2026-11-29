@@ -32,6 +32,7 @@ import { glsProblemHandler, glsShippedHandler } from "./plugins/gls/gls-emails";
 import { glsStatusPollTask } from "./plugins/gls/gls-poll-task";
 import { BarionPlugin } from "./plugins/barion/barion.plugin";
 import { barionHandler } from "./plugins/barion/barion.handler";
+import { InvoicingPlugin } from "./plugins/invoicing/invoicing.plugin";
 import { z } from "zod";
 import { HandlebarsHtmlGenerator } from "./plugins/email/handlebars-html-generator";
 import { CloudflareEmailSender } from "./plugins/email/cloudflare-email-sender";
@@ -239,6 +240,7 @@ export const config: VendureConfig = {
     // ArrangingPayment submission (QuoteOrderPlacedStrategy) and the Barion
     // callback records the money afterwards.
     BarionPlugin,
+    InvoicingPlugin,
     OrderLifecyclePlugin,
     ChannelSetupPlugin,
     // Owns the material/product imagery (ADR 0009): uploads and previews are

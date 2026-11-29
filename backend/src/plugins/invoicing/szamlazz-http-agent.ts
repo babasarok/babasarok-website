@@ -103,7 +103,9 @@ export function xmlResponseOf(action: SzamlazzAction, body: string): AgentDocume
 }
 
 function elementText(body: string, element: string): string | undefined {
-  const cdata = body.match(new RegExp(`<${element}><!\\[CDATA\\[([\\s\\S]*?)\\]\\]></${element}>`));
+  const cdata = body.match(
+    new RegExp(String.raw`<${element}><!\[CDATA\[([\s\S]*?)\]\]></${element}>`)
+  );
 
   if (cdata !== null) {
     return cdata[1];

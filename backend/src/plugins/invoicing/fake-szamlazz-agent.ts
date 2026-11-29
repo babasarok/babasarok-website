@@ -1,8 +1,4 @@
-import type {
-  AgentDocumentResponse,
-  SzamlazzAction,
-  SzamlazzAgent,
-} from "./szamlazz-agent";
+import type { AgentDocumentResponse, SzamlazzAction, SzamlazzAgent } from "./szamlazz-agent";
 
 /**
  * The in-process fake Agent: used when no Számlázz.hu key is configured
@@ -19,7 +15,13 @@ export class FakeSzamlazzAgent implements SzamlazzAgent {
     this.failures.push(response);
   }
 
-  async createDocument({ action, xml }: { action: SzamlazzAction; xml: string }): Promise<AgentDocumentResponse> {
+  async createDocument({
+    action,
+    xml,
+  }: {
+    action: SzamlazzAction;
+    xml: string;
+  }): Promise<AgentDocumentResponse> {
     this.requests.push({ action, xml });
 
     const staged = this.failures.shift();

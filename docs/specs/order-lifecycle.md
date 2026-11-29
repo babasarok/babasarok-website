@@ -71,6 +71,83 @@ PaymentSettled`, the transition out being the owner's manual state change
     deposit
   - THEN it is refused (nothing to record)
 
+## Document firing
+
+The Számlázz.hu documents are issued by the invoicing plugin on the payment
+events ([ADR 0021](../adr/0021-barion-payment-integration.md) §6): the events
+only enqueue an `issue-invoice` job, the job re-reads the order and issues
+through the Számla Agent. The Agent is never called inline in an event handler
+(the Barion callback has a 15 s ACK budget), retries are bounded (at most 5
+attempts for the same request — Számlázz.hu's own guidance), a Számlázz
+refusal is logged with the order code and error code, never retried, and a
+committed fact the document needs (the payments, the issued előlegszámla)
+that is not readable yet gives back and retries inside that budget.
+
+| Event                                                                | Document fired                                                                                                                                                                  |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| transition into `DepositPaid`                                        | előlegszámla (paid, one "Előleg — …" line carrying the recorded deposit amount at 27%, the deposit payment's method as `fizmod`: barion → Bankkártya, bank-transfer → Átutalás) |
+| transition into `PaymentSettled` (the COD branch)                    | végszámla (paid, `fizmod` Utánvét, the full order lines, paired to the issued előlegszámla's number)                                                                            |
+| transition into `PaymentSettled` (no issued előlegszámla)            | számla (paid, the settling payment's method as `fizmod`)                                                                                                                        |
+| the buyer's bank-transfer switch on the pending order's payment page | díjbekérő (unpaid, the demand instrument's `fizmod`, deadline today + 8 days)                                                                                                   |
+
+The settlement branch is the COD branch when an előlegszámla is issued for
+the order; an order whose variant carries a deposit but has no előlegszámla
+row yet gives back instead of silently issuing a számla without the pairing.
+The dokument lines mirror the order: the product lines with their TaxLine
+percents (a line with no rate stays at 0 — never an invented rate) plus a
+shipping line when shipping is charged, so a számla/végszámla/díjbekérő
+totals the order exactly as the gateway does. The document prefix is the
+registered `BAB` szamlaszamElotag; every document sends `order.code` as
+`rendelesSzam` and `szamlaKulsoAzon`.
+
+- **Idempotency (two layers):** a (order code, kind) pair issues once — the
+  job skips when an IssuedDocument row already exists, and the Agent's own
+  `rendelesSzam` duplicate protection (errors 71/152, the one végszámla per
+  előlegszámla rule) is the second layer.
+- **Off mode:** without a configured Agent key the plugin boots with the
+  in-process fake, so local dev and the integration suite still exercise the
+  flow (documents land as fake-numbered rows). Production without a key
+  fires nothing: a fired document there would be a fake row claiming a real
+  Számlázz.hu number, and the Agent's later duplicate protection would refuse
+  the real issuance.
+- **The bank-transfer choice is visible server-side only on the switch:**
+  the checkout's fresh bank-transfer placement sends no payment choice to
+  the backend (the site's placement sequence ends at
+  `transitionToArrangingPayment`), so the díjbekérő fires on the
+  switch-pending-order event — the payment option's demand instrument rides
+  the event. A fresh bank-transfer placement's díjbekérő stays manual until
+  the site carries the choice server-side (site-cutover work, not this
+  slice).
+
+- **Scenario: Barion full payment issues the paid számla**
+  - WHEN a full-prepay Barion payment confirms and the order settles
+  - THEN a paid számla is issued with `fizmod` Bankkártya, its lines totaling
+    the order
+- **Scenario: The deposit issues the előlegszámla**
+  - WHEN a deposit-role payment settles (Barion callback, IPN or the
+    dashboard's `recordDepositPayment` alike)
+  - THEN a paid előlegszámla is issued with one deposit line at the recorded
+    deposit amount, `fizmod` from the deposit's payment method
+- **Scenario: The COD remainder closes with the végszámla**
+  - WHEN the remainder is recorded and the order moves into
+    `PaymentSettled`
+  - THEN a paid végszámla is issued for the full order, paired to the
+    előlegszámla's number, `fizmod` Utánvét
+- **Scenario: The bank-transfer switch issues the díjbekérő**
+  - WHEN the buyer switches the pending order to bank transfer
+  - THEN an unpaid díjbekérő is issued with the option's `fizmod` and an
+    8-day deadline
+- **Scenario: A repeated event never issues twice**
+  - WHEN the same document event fires twice for one order
+  - THEN one IssuedDocument row exists and the Agent received one request
+- **Scenario: A Számlázz refusal is not a loop**
+  - WHEN the Agent answers a request with an error
+  - THEN the failure is logged with the order code and error code, the job
+    settles, and no further attempt is made
+- **Scenario: Production without a key stays silent**
+  - WHEN the invoicing config is off in production
+  - THEN the plugin boots and no event enqueues a job
+
 ## The GLS label's deposit guard
 
 The `gls` fulfillment handler refuses the label for a deposit-bearing

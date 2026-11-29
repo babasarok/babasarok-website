@@ -6,4 +6,8 @@
  */
 export type DemandInstrument =
   | { kind: "gateway" }
-  | { kind: "dijbekero"; /** The document's payment-method line (free text). */ fizmod: string; deadlineDays: number };
+  | {
+      kind: "dijbekero";
+      /** The document's payment-method line (free text). */ fizmod: string;
+      deadlineDays: number;
+    };

@@ -1,4 +1,4 @@
-import { DeepPartial, VendureEntity, type ID } from "@vendure/core";
+import { DeepPartial, VendureEntity } from "@vendure/core";
 import { Column, Entity, Index } from "typeorm";
 import type { InvoiceKind } from "./invoice-xml";
 
@@ -15,14 +15,14 @@ export class IssuedDocument extends VendureEntity {
     super(input);
   }
 
-  @Index()
+  @Index("IDX_issued_document_order_code")
   @Column()
   orderCode!: string;
 
   @Column({ type: "varchar" })
   kind!: InvoiceKind;
 
-  @Index({ unique: true })
+  @Index("IDX_issued_document_number", { unique: true })
   @Column({ type: "varchar" })
   documentNumber!: string;
 

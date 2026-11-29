@@ -1,0 +1,450 @@
+import { Inject, Injectable, OnApplicationBootstrap } from "@nestjs/common";
+import {
+  ChannelService,
+  EventBus,
+  JobQueueService,
+  Logger,
+  Order,
+  OrderStateTransitionEvent,
+  Payment,
+  RequestContext,
+  RequestContextService,
+  TransactionalConnection,
+  TranslatorService,
+} from "@vendure/core";
+import type { InjectionToken } from "@nestjs/common";
+import type { JobQueue } from "@vendure/core";
+import { z } from "zod";
+import { paymentArrangement } from "../../shared/arrangement";
+import { OrderDemandChosenEvent } from "./order-demand-chosen-event";
+import {
+  COD_FIZMOD,
+  INVOICE_PREFIX,
+  deadlineIn,
+  demandJobData,
+  depositLine,
+  fizmodForMethod,
+  invoiceBuyer,
+  isoDate,
+  orderInvoiceLines,
+  settledDocumentKind,
+  transitionJobData,
+  vatPercentOf,
+  type IssueJobData,
+  type OrderLineSlice,
+} from "./invoice-request";
+import { buildInvoiceXml, type InvoiceKind, type InvoiceRequest } from "./invoice-xml";
+import { IssuedDocument } from "./issued-document.entity";
+import type { SzamlazzAgent } from "./szamlazz-agent";
+import type { SzamlazzConfig } from "./szamlazz-config";
+
+export const SZAMLAZZ_AGENT: InjectionToken<SzamlazzAgent> = Symbol("SZAMLAZZ_AGENT");
+
+export const SZAMLAZZ_CONFIG: InjectionToken<SzamlazzConfig> = Symbol("SZAMLAZZ_CONFIG");
+
+/**
+ * Whether the event hooks fire. With a key configured they always do; without
+ * one, the in-process fake serves so the flow stays visible and testable
+ * (local dev, the integration suite) — only production without a key sleeps,
+ * because a fired document there would be a fake row claiming a real
+ * Számlázz.hu number.
+ */
+export const INVOICING_FIRING: InjectionToken<boolean> = Symbol("INVOICING_FIRING");
+
+const LOG_CONTEXT = "InvoicingService";
+
+const ISSUE_QUEUE_NAME = "issue-invoice";
+
+const ISSUE_JOB_SCHEMA = z.object({
+  orderCode: z.string().min(1).max(64),
+  kind: z.enum(["szamla", "dijbekero", "elolegszamla", "vegszamla"]),
+  fizmod: z.string().min(1).max(50).optional(),
+  deadlineDays: z.number().int().min(1).max(60).optional(),
+});
+
+/** Számlázz.hu guidance: at most 5 attempts for the same request, never a loop. */
+const MAX_ATTEMPTS = 5;
+
+/**
+ * A committed fact the document needs (the order's payments, the issued
+ * előlegszámla) was not readable yet — the queue retries inside its own
+ * attempt budget.
+ */
+class DocumentNotReady extends Error {}
+
+interface ResolvedDocument {
+  kind: InvoiceKind;
+  elolegszamlaNumber?: string;
+}
+
+/**
+ * Fires the Számlázz.hu documents on the payment events (ADR 0021 §6). The
+ * events only enqueue: the job re-reads the order, issues through the Agent
+ * and records the IssuedDocument row. Issuance is idempotent per (order code,
+ * kind) — the Agent's own rendelesSzam duplicate protection is the second
+ * layer. In production without a configured key the hooks sleep entirely.
+ */
+@Injectable()
+export class InvoicingService implements OnApplicationBootstrap {
+  private issueQueue: JobQueue<IssueJobData> | null = null;
+
+  constructor(
+    private readonly connection: TransactionalConnection,
+    private readonly eventBus: EventBus,
+    private readonly jobQueueService: JobQueueService,
+    private readonly requestContextService: RequestContextService,
+    private readonly channelService: ChannelService,
+    private readonly translator: TranslatorService,
+    @Inject(SZAMLAZZ_AGENT) private readonly agent: SzamlazzAgent,
+    @Inject(SZAMLAZZ_CONFIG) private readonly config: SzamlazzConfig,
+    @Inject(INVOICING_FIRING) private readonly firing: boolean
+  ) {}
+
+  async onApplicationBootstrap(): Promise<void> {
+    this.issueQueue = await this.jobQueueService.createQueue({
+      name: ISSUE_QUEUE_NAME,
+      process: async (job) => {
+        await this.issueDocument(ISSUE_JOB_SCHEMA.parse(job.data));
+      },
+    });
+
+    this.eventBus.ofType(OrderStateTransitionEvent).subscribe((event) => {
+      this.handleTransition(event);
+    });
+
+    this.eventBus.ofType(OrderDemandChosenEvent).subscribe((event) => {
+      this.handleDemandChosen(event);
+    });
+  }
+
+  /** The hooks: the events only enqueue, and never in production without a key. */
+  handleTransition(event: OrderStateTransitionEvent): void {
+    if (!this.firing) {
+      return;
+    }
+
+    const data = transitionJobData(event.toState, event.order.code);
+
+    if (data === null) {
+      return;
+    }
+
+    void this.enqueue(data);
+  }
+
+  handleDemandChosen(event: OrderDemandChosenEvent): void {
+    if (!this.firing) {
+      return;
+    }
+
+    const data = demandJobData(event.orderCode, event.instrument);
+
+    if (data === null) {
+      return;
+    }
+
+    void this.enqueue(data);
+  }
+
+  /**
+   * The enqueue seam the hooks use; the integration suite fires the hooks'
+   * shapes through it too (the fake Agent serves whatever issues).
+   */
+  async enqueue(data: IssueJobData): Promise<void> {
+    if (!this.issueQueue) {
+      throw new Error("A számlázási sor még nem áll rendelkezésre.");
+    }
+
+    await this.issueQueue.add(data, { retries: MAX_ATTEMPTS - 1 });
+  }
+
+  private async issueDocument(data: IssueJobData): Promise<void> {
+    const ctx = await this.jobContext();
+    const order = await this.loadOrder(ctx, data.orderCode);
+
+    if (!order) {
+      Logger.error(
+        `A(z) ${data.orderCode} rendelés nem található — dokumentum nem kiállítható.`,
+        LOG_CONTEXT
+      );
+      return;
+    }
+
+    const resolved = await this.resolveKind(ctx, order, data.kind);
+    const documentNumber = await this.issuedNumber(ctx, order.code, resolved.kind);
+
+    if (documentNumber !== null) {
+      return;
+    }
+
+    const request = await this.buildRequest(ctx, order, resolved, data);
+
+    if (request === null) {
+      return;
+    }
+
+    const response = await this.agent.createDocument({
+      action: "invoice",
+      xml: buildInvoiceXml(request),
+    });
+
+    if (!response.ok) {
+      Logger.error(
+        `A(z) ${order.code} rendelés ${request.kind} dokumentumát a Számlázz.hu elutasította` +
+          `${response.errorCode === undefined ? "" : ` (hibakód ${String(response.errorCode)})`}: ${response.message}`,
+        LOG_CONTEXT
+      );
+      return;
+    }
+
+    await this.saveDocument(ctx, order, request, response.documentNumber);
+
+    Logger.info(
+      `A(z) ${order.code} rendelés ${request.kind} dokumentuma kiállítva: ${response.documentNumber}.`,
+      LOG_CONTEXT
+    );
+  }
+
+  /**
+   * The "szamla" enqueue is the settlement branch and decides between számla
+   * and végszámla: the deposit branch closes with a végszámla. Its
+   * előlegszámla must already be a row — otherwise the pairing would be lost
+   * silently, so the job gives back and retries within the attempt budget.
+   */
+  private async resolveKind(
+    ctx: RequestContext,
+    order: Order,
+    kind: InvoiceKind
+  ): Promise<ResolvedDocument> {
+    if (kind !== "szamla") {
+      return { kind };
+    }
+
+    const eloleg = await this.connection.getRepository(ctx, IssuedDocument).findOne({
+      where: { orderCode: order.code, kind: "elolegszamla" },
+    });
+
+    if (eloleg === null && paymentArrangement(order).kind === "deposit") {
+      throw new DocumentNotReady(
+        `A(z) ${order.code} rendelés előlegszámlája még nem jelent meg — a végszámla nem párítható.`
+      );
+    }
+
+    return {
+      kind: settledDocumentKind(eloleg !== null),
+      elolegszamlaNumber: eloleg?.documentNumber,
+    };
+  }
+
+  private async buildRequest(
+    ctx: RequestContext,
+    order: Order,
+    resolved: ResolvedDocument,
+    data: IssueJobData
+  ): Promise<InvoiceRequest | null> {
+    const now = new Date();
+    const buyer = invoiceBuyer({
+      company: order.shippingAddress.company ?? null,
+      fullName: order.shippingAddress.fullName ?? null,
+      streetLine1: order.shippingAddress.streetLine1 ?? null,
+      streetLine2: order.shippingAddress.streetLine2 ?? null,
+      postalCode: order.shippingAddress.postalCode ?? null,
+      city: order.shippingAddress.city ?? null,
+      countryCode: order.shippingAddress.countryCode ?? null,
+      customerFirstName: order.customer?.firstName ?? null,
+      customerLastName: order.customer?.lastName ?? null,
+      customerEmailAddress: order.customer?.emailAddress ?? null,
+    });
+
+    const base = {
+      orderCode: order.code,
+      prefix: INVOICE_PREFIX,
+      buyer,
+      agentKey: this.agentKey(),
+    };
+
+    if (resolved.kind === "elolegszamla") {
+      const deposit = settledDepositPayment(order);
+
+      if (deposit === undefined) {
+        throw new DocumentNotReady(
+          `A(z) ${order.code} rendelés előlegfizetése még nem látható — az előlegszámla nincs amire épülne.`
+        );
+      }
+
+      const fizmod = fizmodForMethod(deposit.method);
+
+      if (fizmod === undefined) {
+        Logger.error(
+          `A(z) ${order.code} rendelés előlegszámlájának fizetési módja nem ismert (${deposit.method}) — dokumentum nem kiállítható.`,
+          LOG_CONTEXT
+        );
+        return null;
+      }
+
+      return {
+        ...base,
+        kind: "elolegszamla",
+        fizmod,
+        paid: true,
+        deadline: isoDate(now),
+        lines: [depositLine(order.code, deposit.amount)],
+      };
+    }
+
+    if (resolved.kind === "dijbekero") {
+      if (data.fizmod === undefined || data.deadlineDays === undefined) {
+        Logger.error(
+          `A(z) ${order.code} rendelés díjbekérője hiányos soradattal érkezett — dokumentum nem kiállítható.`,
+          LOG_CONTEXT
+        );
+        return null;
+      }
+
+      if (order.state !== "ArrangingPayment") {
+        // The demand was satisfied on another path while the job waited.
+        Logger.info(
+          `A(z) ${order.code} rendelés már nem vár fizetésre (${order.state}) — díjbekérő nem kellett.`,
+          LOG_CONTEXT
+        );
+        return null;
+      }
+
+      const arrangement = paymentArrangement(order);
+
+      return {
+        ...base,
+        kind: "dijbekero",
+        fizmod: data.fizmod,
+        paid: false,
+        deadline: deadlineIn(data.deadlineDays, now),
+        lines:
+          arrangement.kind === "deposit"
+            ? [depositLine(order.code, arrangement.deposit)]
+            : orderInvoiceLines(this.lineSlices(ctx, order), this.shippingSlice(order)),
+      };
+    }
+
+    if (resolved.kind === "vegszamla") {
+      return {
+        ...base,
+        kind: "vegszamla",
+        fizmod: COD_FIZMOD,
+        paid: true,
+        deadline: isoDate(now),
+        lines: orderInvoiceLines(this.lineSlices(ctx, order), this.shippingSlice(order)),
+        elolegszamlaNumber: resolved.elolegszamlaNumber,
+      };
+    }
+
+    const settling = settledPayment(order);
+
+    if (settling === undefined) {
+      throw new DocumentNotReady(
+        `A(z) ${order.code} rendelés kiegyenlítő fizetése még nem látható — a számla nincs amire épülne.`
+      );
+    }
+
+    const fizmod = fizmodForMethod(settling.method);
+
+    if (fizmod === undefined) {
+      Logger.error(
+        `A(z) ${order.code} rendelés számlájának fizetési módja nem ismert (${settling.method}) — dokumentum nem kiállítható.`,
+        LOG_CONTEXT
+      );
+      return null;
+    }
+
+    return {
+      ...base,
+      kind: "szamla",
+      fizmod,
+      paid: true,
+      deadline: isoDate(now),
+      lines: orderInvoiceLines(this.lineSlices(ctx, order), this.shippingSlice(order)),
+    };
+  }
+
+  /** The order's lines in the document's own units: gross line totals and the TaxLine percents. */
+  private lineSlices(ctx: RequestContext, order: Order): OrderLineSlice[] {
+    return order.lines.map((line) => ({
+      name: this.translator.translate(line.productVariant, ctx).name,
+      quantity: line.quantity,
+      gross: line.linePriceWithTax,
+      vatPercent: vatPercentOf(line.taxLines),
+    }));
+  }
+
+  private shippingSlice(order: Order): { gross: number; vatPercent: number } | undefined {
+    if (order.shippingWithTax <= 0) {
+      return undefined;
+    }
+
+    return {
+      gross: order.shippingWithTax,
+      vatPercent: vatPercentOf(order.shippingLines[0]?.taxLines),
+    };
+  }
+
+  private async saveDocument(
+    ctx: RequestContext,
+    order: Order,
+    request: InvoiceRequest,
+    documentNumber: string
+  ): Promise<void> {
+    await this.connection.getRepository(ctx, IssuedDocument).save(
+      new IssuedDocument({
+        orderCode: order.code,
+        kind: request.kind,
+        documentNumber,
+        fizmod: request.fizmod,
+        amount: request.lines.reduce((sum, line) => sum + line.gross, 0),
+        issuedAt: new Date(),
+      })
+    );
+  }
+
+  private async issuedNumber(
+    ctx: RequestContext,
+    orderCode: string,
+    kind: InvoiceKind
+  ): Promise<string | null> {
+    const existing = await this.connection.getRepository(ctx, IssuedDocument).findOne({
+      where: { orderCode, kind },
+    });
+
+    return existing?.documentNumber ?? null;
+  }
+
+  private async loadOrder(ctx: RequestContext, orderCode: string): Promise<Order | null> {
+    return this.connection.getRepository(ctx, Order).findOne({
+      where: { code: orderCode },
+      relations: {
+        lines: { productVariant: true },
+        customer: true,
+        payments: true,
+        shippingLines: { shippingMethod: true },
+      },
+    });
+  }
+
+  private agentKey(): string {
+    return this.config.mode === "off" ? "" : this.config.agentKey;
+  }
+
+  private async jobContext(): Promise<RequestContext> {
+    const defaultChannel = await this.channelService.getDefaultChannel();
+
+    return this.requestContextService.create({ apiType: "admin", channelOrToken: defaultChannel });
+  }
+}
+
+function settledDepositPayment(order: Order): Payment | undefined {
+  return order.payments.findLast(
+    (payment) => payment.state === "Settled" && payment.metadata["role"] === "deposit"
+  );
+}
+
+function settledPayment(order: Order): Payment | undefined {
+  return order.payments.findLast((payment) => payment.state === "Settled");
+}
