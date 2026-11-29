@@ -109,7 +109,7 @@ test("a hand-edited variant shows as stale until the next save restores it", asy
     await expect(page.getByText(STALE_BADGE)).toHaveCount(0);
 
     expect((await nativeVariants(page, nativeProductId)).variants).toEqual([
-      expect.objectContaining({ sku: "e2e-d1", price: 15_000 }),
+      expect.objectContaining({ sku: "e2e-d1", priceWithTax: 15_000 }),
     ]);
   });
 });

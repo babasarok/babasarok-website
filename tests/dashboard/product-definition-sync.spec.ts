@@ -80,7 +80,9 @@ test("the async sync settles on one native variant", async ({ page }) => {
     const native = await nativeVariants(page, nativeProductId ?? 0);
 
     expect(native.optionGroups).toEqual([]);
-    expect(native.variants).toEqual([expect.objectContaining({ sku: "e2e-s1", price: 15_000 })]);
+    expect(native.variants).toEqual([
+      expect.objectContaining({ sku: "e2e-s1", priceWithTax: 15_000 }),
+    ]);
   });
 
   await test.step("the stock variants table renders the price as whole Forints", async () => {

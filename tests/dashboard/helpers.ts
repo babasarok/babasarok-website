@@ -52,7 +52,7 @@ const NATIVE_VARIANTS = `query NativeVariantsE2E($id: ID!) {
     variants {
       id
       sku
-      price
+      priceWithTax
     }
   }
 }`;
@@ -243,7 +243,7 @@ export async function nativeVariants(
   nativeProductId: number
 ): Promise<{
   optionGroups: string[];
-  variants: Array<{ id: string; sku: string; price: number }>;
+  variants: Array<{ id: string; sku: string; priceWithTax: number }>;
 }> {
   const { product } = await adminApi(
     page,
