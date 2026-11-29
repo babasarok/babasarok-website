@@ -215,7 +215,7 @@ describe("ready-made options", () => {
     const emails = await emailsFor(order.code, 2);
     const owner = emails.find((email) => email.recipient === OWNER_EMAIL);
 
-    expect(owner?.subject).toBe(`Új árajánlatkérés: ${order.code}`);
+    expect(owner?.subject).toBe(`Új rendelés: ${order.code}`);
     expect(emailText(owner?.body ?? "")).toContain("[RAKTÁRI]");
 
     for (const email of emails) {

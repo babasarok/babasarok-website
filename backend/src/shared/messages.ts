@@ -21,7 +21,7 @@ const hu = {
   productionTime: (days: number): string =>
     days >= 7 && days % 7 === 0 ? `${days / 7} hét` : `${days} nap`,
   orderConfirmationSubject: (orderCode: string): string => `Köszönjük a rendelésed: ${orderCode}`,
-  orderNotificationSubject: (orderCode: string): string => `Új árajánlatkérés: ${orderCode}`,
+  orderNotificationSubject: (orderCode: string): string => `Új rendelés: ${orderCode}`,
   glsShippedSubject: (orderCode: string): string => `Rendelésed úton van: ${orderCode}`,
   glsProblemSubject: (orderCode: string): string => `GLS-probléma a(z) ${orderCode} rendelésnél`,
   szamlazzFlagSubject: (orderCode: string): string =>
@@ -48,7 +48,7 @@ const en: Messages = {
     return days === 1 ? "1 day" : `${days} days`;
   },
   orderConfirmationSubject: (orderCode) => `Thank you for your order: ${orderCode}`,
-  orderNotificationSubject: (orderCode) => `New quote request: ${orderCode}`,
+  orderNotificationSubject: (orderCode) => `New order: ${orderCode}`,
   glsShippedSubject: (orderCode) => `Your order is on its way: ${orderCode}`,
   glsProblemSubject: (orderCode) => `GLS problem with order ${orderCode}`,
   szamlazzFlagSubject: (orderCode) => `Payment attention for order ${orderCode}`,

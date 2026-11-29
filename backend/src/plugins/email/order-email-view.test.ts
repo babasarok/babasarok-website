@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   addressLines,
   billingView,
+  depositView,
   formatMoney,
   orderEmailView,
   setDiscountSummary,
@@ -286,5 +287,43 @@ describe("setDiscountSummary", () => {
     expect(setDiscountSummary(numbered(order().lines), money, "en")).toBe(
       `Szett kedvezmény: ${formatMoney(-3000, money, "en")} (product 1, product 2)`
     );
+  });
+});
+
+describe("depositView", () => {
+  it("formats the deposit of a COD order (the remainder goes to the courier)", () => {
+    const order = {
+      totalWithTax: 20_000,
+      shippingLines: [{ shippingMethod: { customFields: { deposit: 6000 } } }],
+    };
+
+    expect(depositView(order, money, "hu")).toBe(formatMoney(6000, money, "hu"));
+  });
+
+  it("is undefined for a full-prepay order", () => {
+    const order = {
+      totalWithTax: 20_000,
+      shippingLines: [{ shippingMethod: { customFields: { deposit: 0 } } }],
+    };
+
+    expect(depositView(order, money, "hu")).toBeUndefined();
+  });
+
+  it("is undefined when the deposit covers the whole order — the prepay wording fits", () => {
+    const order = {
+      totalWithTax: 5000,
+      shippingLines: [{ shippingMethod: { customFields: { deposit: 6000 } } }],
+    };
+
+    expect(depositView(order, money, "hu")).toBeUndefined();
+  });
+
+  it("formats in the email's language", () => {
+    const order = {
+      totalWithTax: 20_000,
+      shippingLines: [{ shippingMethod: { customFields: { deposit: 6000 } } }],
+    };
+
+    expect(depositView(order, money, "en")).toBe(formatMoney(6000, money, "en"));
   });
 });

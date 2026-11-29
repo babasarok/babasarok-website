@@ -18,7 +18,7 @@ import {
 import { env } from "../../env";
 import { messages } from "../../shared/messages";
 import { loadNativeLineContent } from "./native-line-content";
-import { orderEmailView, type OrderEmailView } from "./order-email-view";
+import { depositView, orderEmailView, type OrderEmailView } from "./order-email-view";
 
 // Channel-level email config, editable in the dashboard's channel settings;
 // fall back to the env values while unset.
@@ -84,6 +84,7 @@ function onNativeOrderPlaced(
       orderEmailFrom: string;
       ownerEmail: string;
       view: OrderEmailView;
+      deposit: string | undefined;
     }
   >
 > {
@@ -111,12 +112,13 @@ function onNativeOrderPlaced(
         ],
       });
 
+      const precision = injector.get(ConfigService).entityOptions.moneyStrategy.precision ?? 2;
       const view = orderEmailView(
         order,
         await loadNativeLineContent(connection, ctx, order),
         {
           currencyCode: order.currencyCode,
-          precision: injector.get(ConfigService).entityOptions.moneyStrategy.precision ?? 2,
+          precision,
         },
         languageCode
       );
@@ -125,6 +127,7 @@ function onNativeOrderPlaced(
         order,
         subject: email.subject(order.code, languageCode),
         view,
+        deposit: depositView(order, { currencyCode: order.currencyCode, precision }, languageCode),
         ...(await loadChannelEmails(connection, ctx)),
       };
     })
@@ -133,6 +136,7 @@ function onNativeOrderPlaced(
       fromAddress: event.data.orderEmailFrom,
       adminOrderUrl: adminOrderUrl(event.data.order),
       subject: event.data.subject,
+      deposit: event.data.deposit,
       ...event.data.view,
     }));
 }

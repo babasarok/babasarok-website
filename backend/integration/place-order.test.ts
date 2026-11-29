@@ -45,7 +45,11 @@ afterAll(async () => {
   await server.stop();
 });
 
-async function placeNativeOrder(extraFeszek: number, languageCode?: string): Promise<Order> {
+async function placeNativeOrder(
+  extraFeszek: number,
+  languageCode?: string,
+  shippingCode = "gls-elore-utalas"
+): Promise<Order> {
   const shopper = newShopper(server, languageCode);
 
   await addLine(
@@ -60,7 +64,7 @@ async function placeNativeOrder(extraFeszek: number, languageCode?: string): Pro
 
   await setCustomer(shopper);
   await setAddress(shopper);
-  await chooseShipping(shopper, "gls-elore-utalas");
+  await chooseShipping(shopper, shippingCode);
   await setOrderNotes(shopper, {
     message: "Köszönöm",
     termsAccepted: true,
@@ -210,12 +214,39 @@ describe("the order emails' languages", () => {
     const owner = emails.find((email) => email.recipient === OWNER_EMAIL);
     const buyer = emails.find((email) => email.recipient === BUYER.emailAddress);
 
-    expect(owner?.subject).toBe(`Új árajánlatkérés: ${order.code}`);
+    expect(owner?.subject).toBe(`Új rendelés: ${order.code}`);
     expect(emailText(owner?.body ?? "")).toContain("Szállítási cím Fő u. 1. 3894 Telkibánya");
     expect(emailText(owner?.body ?? "")).toContain("Szegély: Igen");
     expect(buyer?.subject).toBe(`Thank you for your order: ${order.code}`);
     expect(emailText(buyer?.body ?? "")).toContain("Delivery address Fő u. 1. 3894 Telkibánya");
     expect(emailText(buyer?.body ?? "")).toContain(": Yes");
+  });
+});
+
+describe("the order emails' payment path", () => {
+  it("writes the deposit wording into the COD order's confirmation", async () => {
+    const order = await placeNativeOrder(0, undefined, "gls-utanvet");
+    const emails = await emailsFor(order.code, 2);
+    const buyer = emails.find((email) => email.recipient === BUYER.emailAddress);
+
+    const body = emailText(buyer?.body ?? "");
+
+    expect(body).toContain("előleg tartozik");
+    expect(body).toContain("előlegszámla");
+    expect(body).toContain("futárnak");
+    expect(body).not.toContain("teljes összegét");
+  });
+
+  it("writes the prepay wording into a full-prepay order's confirmation", async () => {
+    const order = await placeNativeOrder(0);
+    const emails = await emailsFor(order.code, 2);
+    const buyer = emails.find((email) => email.recipient === BUYER.emailAddress);
+
+    const body = emailText(buyer?.body ?? "");
+
+    expect(body).toContain("teljes összegét");
+    expect(body).toContain("díjbekérőt vagy számlát");
+    expect(body).not.toContain("előleg tartozik");
   });
 });
 

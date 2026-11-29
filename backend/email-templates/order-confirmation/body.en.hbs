@@ -31,13 +31,20 @@
             {{/if}}
             <p style="margin:0 0 12px 0;">Production takes roughly
               {{productionTime}}, counted from the receipt of your payment.</p>
-            <p style="margin:0 0 12px 0;">💳 If you chose the bank-transfer payment method:<br />
-              We will send the invoice by email within 1–2 working days. You can settle the invoice
-              by bank transfer or online card payment.</p>
-            <p style="margin:0 0 12px 0;">📦 If you chose cash on delivery:<br />
-              Because our products are made individually, specifically for your order, a deposit of
-              HUF 6,000 is required, payable by bank transfer or online card payment.<br />
-              You can pay the remaining amount to the courier when you receive the parcel.</p>
+            {{#if deposit}}
+              <p style="margin:0 0 12px 0;">📦 Because our products are made individually,
+                specifically for your order, your order carries a deposit of
+                {{deposit}}, payable on the payment page that opens after ordering, by card payment
+                or bank transfer.<br />
+                The deposit's payment is confirmed by a deposit invoice, emailed to you with your
+                order number as the reference.<br />
+                You can pay the remaining amount to the courier when you receive the parcel.</p>
+            {{else}}
+              <p style="margin:0 0 12px 0;">💳 You can settle the full amount of your order on the
+                payment page that opens after ordering: by card payment or bank transfer.<br />
+                The confirmation document — a pro forma or an invoice, by your chosen payment — will
+                be emailed to you with your order number as the reference.</p>
+            {{/if}}
             <p style="margin:0 0 12px 0;">Thank you for your trust and patience! 🤍<br />
               We hope you will soon hold your own, one-of-a-kind Babasarok products in your hands!
               🥰</p>

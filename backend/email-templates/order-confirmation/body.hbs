@@ -32,15 +32,22 @@
             {{/if}}
             <p style="margin:0 0 12px 0;">Az elkészítési idő várhatóan kb.
               {{productionTime}}, amely a fizetés beérkezésétől számítandó.</p>
-            <p style="margin:0 0 12px 0;">💳 Ha az előre utalásos fizetési módot választottad:<br />
-              A megrendeléshez tartozó számlát 1–2 munkanapon belül e-mailben küldjük. A számla
-              alapján a fizetést banki átutalással vagy online bankkártyás fizetéssel is
-              rendezheted.</p>
-            <p style="margin:0 0 12px 0;">📦 Ha utánvétes fizetést választottál:<br />
-              Mivel termékeink egyedileg, kifejezetten a megrendelésed alapján készülnek, 6 000 Ft
-              előleg befizetése szükséges, amit szintén átutalással vagy online bankkártyás
-              fizetéssel tudsz rendezni.<br />
-              A fennmaradó összeget a csomag átvételekor, a futárnak fizetheted ki.</p>
+            {{#if deposit}}
+              <p style="margin:0 0 12px 0;">📦 Mivel termékeink egyedileg, kifejezetten a
+                megrendelésed alapján készülnek, a rendeléshez
+                {{deposit}}
+                előleg tartozik, amelyet a rendelés után megnyíló fizetési oldalon tudsz rendezni:
+                bankkártyás fizetéssel vagy banki átutalással.<br />
+                Az előleg befizetését előlegszámla igazolja, amelyet e-mailben küldünk, a
+                rendelésszámodra hivatkozva.<br />
+                A fennmaradó összeget a csomag átvételekor, a futárnak fizetheted ki.</p>
+            {{else}}
+              <p style="margin:0 0 12px 0;">💳 A rendelés teljes összegét a rendelés után megnyíló
+                fizetési oldalon tudod rendezni: bankkártyás fizetéssel vagy banki átutalással.<br
+                />
+                A visszaigazoló dokumentumot — a választott fizetés szerint díjbekérőt vagy számlát
+                — e-mailben küldjük, a rendelésszámodra hivatkozva.</p>
+            {{/if}}
             <p style="margin:0 0 12px 0;">Köszönjük a bizalmadat és a türelmedet! 🤍<br />
               Reméljük, hamarosan már a kezedben tarthatod a saját, egyedi Babasarok termékeidet! 🥰</p>
             <p style="margin:0 0 12px 0;">Hogyha időközben bármi kérdés merül fel benned, keress
