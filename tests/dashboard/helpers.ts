@@ -39,7 +39,7 @@ const NativeVariants = z.object({
   product: z
     .object({
       optionGroups: z.array(z.object({ code: z.string() })),
-      variants: z.array(z.object({ id: z.string(), sku: z.string(), price: z.number() })),
+      variants: z.array(z.object({ id: z.string(), sku: z.string(), priceWithTax: z.number() })),
     })
     .nullable(),
 });
