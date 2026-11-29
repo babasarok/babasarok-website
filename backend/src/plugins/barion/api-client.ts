@@ -1,6 +1,8 @@
 import { z } from "zod";
 import {
   BarionError,
+  barionGatewayStatus,
+  barionPaymentRequestId,
   type BarionClient,
   type BarionPaymentState,
   type BarionRefundRequest,
@@ -138,7 +140,7 @@ export function createBarionApiClient(options: BarionApiClientOptions): BarionCl
     async getPaymentState(paymentId: string): Promise<BarionPaymentState> {
       // v4 authenticates with a header, not a body POSKey; the path is the
       // payment's GUID. At most one call per callback (the 429 rule).
-      return call(
+      const state = await call(
         "getPaymentState",
         `/v4/payment/${paymentId}/paymentstate`,
         {
@@ -147,6 +149,8 @@ export function createBarionApiClient(options: BarionApiClientOptions): BarionCl
         },
         PaymentStateResponseSchema
       );
+
+      return { status: barionGatewayStatus(state.status), transactions: state.transactions };
     },
 
     async refundPayment(request: BarionRefundRequest): Promise<void> {
@@ -215,12 +219,13 @@ interface WireStartRequest {
 }
 
 function startBody(request: BarionStartPaymentRequest, posKey: string): WireStartRequest {
+  const paymentRequestId = barionPaymentRequestId(request.orderCode, request.attempt);
   const wire: WireStartRequest = {
     POSKey: posKey,
     PaymentType: "Immediate",
     GuestCheckOut: true,
     FundingSources: ["Balance", "BankCard", "GooglePay", "ApplePay"],
-    PaymentRequestId: request.paymentRequestId,
+    PaymentRequestId: paymentRequestId,
     Currency: request.currencyCode,
     Locale: request.locale,
     Total: request.total,
@@ -228,7 +233,7 @@ function startBody(request: BarionStartPaymentRequest, posKey: string): WireStar
     CallbackUrl: request.callbackUrl,
     Transactions: [
       {
-        POSTransactionId: request.paymentRequestId,
+        POSTransactionId: paymentRequestId,
         Payee: request.payeeEmail,
         Total: request.total,
         Items: request.items.map((item) => ({

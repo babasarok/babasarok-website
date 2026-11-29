@@ -24,6 +24,8 @@ const hu = {
   orderNotificationSubject: (orderCode: string): string => `Új árajánlatkérés: ${orderCode}`,
   glsShippedSubject: (orderCode: string): string => `Rendelésed úton van: ${orderCode}`,
   glsProblemSubject: (orderCode: string): string => `GLS-probléma a(z) ${orderCode} rendelésnél`,
+  szamlazzFlagSubject: (orderCode: string): string =>
+    `Fizetés-figyelmeztetés a(z) ${orderCode} rendelésnél`,
 };
 
 type Messages = typeof hu;
@@ -49,6 +51,7 @@ const en: Messages = {
   orderNotificationSubject: (orderCode) => `New quote request: ${orderCode}`,
   glsShippedSubject: (orderCode) => `Your order is on its way: ${orderCode}`,
   glsProblemSubject: (orderCode) => `GLS problem with order ${orderCode}`,
+  szamlazzFlagSubject: (orderCode) => `Payment attention for order ${orderCode}`,
 };
 
 const TABLE: Record<MessageLanguage, Messages> = { hu, en };

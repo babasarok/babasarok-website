@@ -34,4 +34,12 @@ export class IssuedDocument extends VendureEntity {
 
   @Column()
   issuedAt!: Date;
+
+  /**
+   * The receiver/sweep flagged this document to the owner once (the COD
+   * remainder's confirmation, an unpaid deadline, a partial transfer); later
+   * notifications of the same kind stay quiet.
+   */
+  @Column({ type: "timestamp", nullable: true })
+  ownerFlaggedAt!: Date | null;
 }

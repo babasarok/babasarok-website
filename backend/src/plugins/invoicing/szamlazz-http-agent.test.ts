@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { SZAMLAZZ_URL, createSzamlazzHttpAgent, xmlResponseOf } from "./szamlazz-http-agent";
+import {
+  SZAMLAZZ_URL,
+  createSzamlazzHttpAgent,
+  documentStateOf,
+  queryXmlOf,
+  xmlResponseOf,
+} from "./szamlazz-http-agent";
 import type { FetchLike } from "./szamlazz-http-agent";
 
 const XML = "<xmlszamla/>";
@@ -67,3 +73,122 @@ describe("xmlResponseOf", () => {
     expect(result.message).toContain("nem volt értelmezhető");
   });
 });
+
+describe("queryDocument", () => {
+  it("posts the query request as the action-szamla_agent_xml field", async () => {
+    let captured: { contentType: string | null; body: string } | undefined;
+
+    const fetchImpl: FetchLike = async (_url, init) => {
+      const request = new Request(SZAMLAZZ_URL, init);
+      captured = { contentType: request.headers.get("content-type"), body: await request.text() };
+
+      return jsonResponse("<szamla/>");
+    };
+
+    const agent = createSzamlazzHttpAgent({ fetch: fetchImpl });
+    await agent.queryDocument({ agentKey: "KULCS", orderNumber: "BABASAROK-1" });
+
+    expect(captured?.contentType).toMatch(/^multipart\/form-data/);
+    expect(captured?.body).toContain(
+      `name="action-szamla_agent_xml"; filename="xmlszamlakerd-utf8.xml"`
+    );
+    expect(captured?.body).toContain("<szamlaagentkulcs>KULCS</szamlaagentkulcs>");
+    expect(captured?.body).toContain("<rendelesSzam>BABASAROK-1</rendelesSzam>");
+    expect(captured?.body).toContain("<szamlaszam></szamlaszam>");
+  });
+
+  it("queries by document number when one is given", async () => {
+    expect(queryXmlOf({ agentKey: "KULCS", documentNumber: "BAB-2026-1" })).toContain(
+      "<szamlaszam>BAB-2026-1</szamlaszam>"
+    );
+    expect(queryXmlOf({ agentKey: "KULCS", documentNumber: "BAB-2026-1" })).toContain(
+      "<rendelesSzam></rendelesSzam>"
+    );
+  });
+
+  it("parses the document XML response into the reconciliation state", async () => {
+    const fetchImpl: FetchLike = async () => jsonResponse(QUERY_RESPONSE);
+
+    const agent = createSzamlazzHttpAgent({ fetch: fetchImpl });
+    const result = await agent.queryDocument({ agentKey: "KULCS", orderNumber: "BABASAROK-1" });
+
+    if (!result.ok) {
+      throw new Error(`expected a document state, got: ${result.message}`);
+    }
+
+    expect(result.state).toEqual({
+      documentNumber: "BAB-2026-1",
+      tipus: "D",
+      gross: 15_000,
+      paymentDeadline: "2026-11-29",
+      payments: [
+        { date: "2026-11-28", method: "átutalás", amount: 6000 },
+        { date: "2026-11-29", method: "átutalás", amount: 9000 },
+      ],
+    });
+  });
+
+  it("answers the Agent's error body, including the unknown-document code", async () => {
+    const fetchImpl: FetchLike = async () =>
+      jsonResponse(
+        "<xmlszamlavalasz><sikeres>false</sikeres><hibakod>7</hibakod><hibauzenet>Hiányzó adat: számla xml.</hibauzenet></xmlszamlavalasz>"
+      );
+
+    const agent = createSzamlazzHttpAgent({ fetch: fetchImpl });
+    const result = await agent.queryDocument({ agentKey: "KULCS", orderNumber: "NOPE" });
+
+    expect(result).toEqual({ ok: false, errorCode: 7, message: "Hiányzó adat: számla xml." });
+  });
+
+  it("answers a failure for a garbled response body", async () => {
+    const result = documentStateOf("<html>boom</html>");
+
+    if (result.ok) {
+      throw new Error("expected a failure");
+    }
+
+    expect(result.message).toContain("nem volt értelmezhető");
+  });
+});
+
+/** The docs page's success shape: the document XML with the payment block (line bruttos before the totals). */
+const QUERY_RESPONSE = `<?xml version="1.0" encoding="UTF-8"?>
+<szamla xmlns="http://www.szamlazz.hu/szamla" xsi:schemaLocation="http://www.szamlazz.hu/szamla szamla.xsd">
+    <alap>
+        <szamlaszam>BAB-2026-1</szamlaszam>
+        <tipus>D</tipus>
+        <fizh>2026-11-29</fizh>
+        <fizmod>credit_card</fizmod>
+        <devizanem>HUF</devizanem>
+    </alap>
+    <tetelek>
+        <tetel>
+            <nev>Tétel</nev>
+            <mennyiseg>1</mennyiseg>
+            <brutto>456</brutto>
+        </tetel>
+    </tetelek>
+    <osszegek>
+        <afakulcsossz>
+            <afakulcs>20</afakulcs>
+            <brutto>557</brutto>
+        </afakulcsossz>
+        <totalossz>
+            <netto>464</netto>
+            <afa>93</afa>
+            <brutto>15000</brutto>
+        </totalossz>
+    </osszegek>
+    <kifizetesek>
+        <kifizetes>
+            <datum>2026-11-28</datum>
+            <jogcim><![CDATA[átutalás]]></jogcim>
+            <osszeg>6000</osszeg>
+        </kifizetes>
+        <kifizetes>
+            <datum>2026-11-29</datum>
+            <jogcim>átutalás</jogcim>
+            <osszeg>9000</osszeg>
+        </kifizetes>
+    </kifizetesek>
+</szamla>`;

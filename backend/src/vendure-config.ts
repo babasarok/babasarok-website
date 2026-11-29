@@ -31,8 +31,11 @@ import { GlsPlugin } from "./plugins/gls/gls.plugin";
 import { glsProblemHandler, glsShippedHandler } from "./plugins/gls/gls-emails";
 import { glsStatusPollTask } from "./plugins/gls/gls-poll-task";
 import { BarionPlugin } from "./plugins/barion/barion.plugin";
+import { barionReconcileTask } from "./plugins/barion/barion-reconcile-task";
 import { barionHandler } from "./plugins/barion/barion.handler";
 import { InvoicingPlugin } from "./plugins/invoicing/invoicing.plugin";
+import { szamlazzFlagHandler } from "./plugins/invoicing/szamlazz-flag-email";
+import { szamlazzSweepTask } from "./plugins/invoicing/szamlazz-sweep.task";
 import { z } from "zod";
 import { HandlebarsHtmlGenerator } from "./plugins/email/handlebars-html-generator";
 import { CloudflareEmailSender } from "./plugins/email/cloudflare-email-sender";
@@ -80,6 +83,7 @@ function emailPluginOptions(): EmailPluginOptions | EmailPluginDevModeOptions {
       nativeOrderNotificationHandler,
       glsShippedHandler,
       glsProblemHandler,
+      szamlazzFlagHandler,
     ],
     globalTemplateVars: { fromAddress: env.orderEmailFrom },
   };
@@ -223,9 +227,10 @@ export const config: VendureConfig = {
     // run by the server and worker on boot. No synchronize anywhere: server
     // and worker share one database.
   },
-  // The GLS poll runs in the worker only (the DefaultSchedulerStrategy's
-  // database bookkeeping keeps it exactly-once across processes).
-  schedulerOptions: { tasks: [glsStatusPollTask] },
+  // The GLS poll and the Barion reconciliation sweep run in the worker only
+  // (the DefaultSchedulerStrategy's database bookkeeping keeps them
+  // exactly-once across processes).
+  schedulerOptions: { tasks: [glsStatusPollTask, barionReconcileTask, szamlazzSweepTask] },
   plugins: [
     DefaultSchedulerPlugin.init(),
     MaterialPlugin,

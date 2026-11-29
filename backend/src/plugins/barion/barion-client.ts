@@ -29,7 +29,8 @@ export interface BarionItem {
  * stored minor units).
  */
 export interface BarionStartPaymentRequest {
-  paymentRequestId: string;
+  orderCode: string;
+  attempt: number;
   currencyCode: string;
   locale: string;
   total: number;
@@ -53,7 +54,7 @@ export interface BarionPaymentTransaction {
 }
 
 export interface BarionPaymentState {
-  status: string;
+  status: BarionGatewayStatus;
   transactions: BarionPaymentTransaction[];
 }
 
@@ -64,6 +65,38 @@ export interface BarionRefundRequest {
 }
 
 export type BarionOperation = "startPayment" | "getPaymentState" | "refundPayment";
+
+/**
+ * The gateway's verdict in our vocabulary: the raw Barion PaymentState values
+ * (`Prepared`/`Started`/`Waiting`/`Authorized`/`Canceled`/`Succeeded`/`Expired`,
+ * and anything new) stop at the client, which answers only these four.
+ * `Pending` is every unresolved state — the payment is on the gateway and no
+ * decision exists yet.
+ */
+export type BarionGatewayStatus = "Succeeded" | "Failed" | "Expired" | "Pending";
+
+/** The client's own mapping: Barion's `Canceled` is our `Failed`, everything unresolved is `Pending`. */
+export function barionGatewayStatus(rawStatus: string): BarionGatewayStatus {
+  switch (rawStatus) {
+    case "Succeeded":
+      return "Succeeded";
+    case "Failed":
+    case "Canceled":
+      return "Failed";
+    case "Expired":
+      return "Expired";
+    default:
+      return "Pending";
+  }
+}
+
+/**
+ * The gateway request id, unique per payment attempt: a retried payment after
+ * a failure gets its own id, so Barion never folds two attempts into one.
+ */
+export function barionPaymentRequestId(orderCode: string, attempt: number): string {
+  return `${orderCode}-${attempt}`;
+}
 
 export type BarionFailure =
   | { kind: "rejected"; errors: { code: string; description: string }[] }

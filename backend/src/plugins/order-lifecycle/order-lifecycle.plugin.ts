@@ -10,6 +10,7 @@ import { OrderLifecycleService } from "./order-lifecycle.service";
  */
 @VendurePlugin({
   imports: [PluginCommonModule],
+  exports: [OrderLifecycleService],
   adminApiExtensions: { schema: gql(orderLifecycleSchema), resolvers: [OrderLifecycleResolver] },
   providers: [OrderLifecycleService],
   dashboard: "../../dashboard/order-lifecycle/order-lifecycle.tsx",

@@ -3,25 +3,131 @@ import {
   barionDepositStartRequest,
   barionLocale,
   barionPhoneNumber,
+  barionReconcilePlan,
+  barionSettlePlan,
   barionStartRequest,
-  barionStatusDecision,
+  coveredByPayments,
   toBarionAmount,
 } from "./barion-payment-items";
 
-describe("barionStatusDecision", () => {
-  it("maps the terminal Barion states", () => {
-    expect(barionStatusDecision("Succeeded")).toBe("Succeeded");
-    expect(barionStatusDecision("Failed")).toBe("Failed");
-    expect(barionStatusDecision("Canceled")).toBe("Failed");
-    expect(barionStatusDecision("Expired")).toBe("Expired");
+describe("barionReconcilePlan", () => {
+  it("settles a Processing row on a fresh Succeeded state", () => {
+    expect(barionReconcilePlan("Processing", "Succeeded")).toEqual({ kind: "settle" });
   });
 
-  it("keeps everything else processing — the callback signal is never trusted", () => {
-    expect(barionStatusDecision("Started")).toBe("Processing");
-    expect(barionStatusDecision("Authorized")).toBe("Processing");
-    expect(barionStatusDecision("PartiallySucceeded")).toBe("Processing");
-    expect(barionStatusDecision("something new")).toBe("Processing");
-    expect(barionStatusDecision("")).toBe("Processing");
+  it("marks the row's verdict on a fresh Failed or Expired state", () => {
+    expect(barionReconcilePlan("Processing", "Failed")).toEqual({ kind: "mark", status: "Failed" });
+    expect(barionReconcilePlan("Processing", "Expired")).toEqual({
+      kind: "mark",
+      status: "Expired",
+    });
+  });
+
+  it("does nothing while the gateway has no verdict", () => {
+    expect(barionReconcilePlan("Processing", "Pending")).toEqual({ kind: "none" });
+  });
+
+  it("converges once: a row that already carries a verdict never re-converges", () => {
+    expect(barionReconcilePlan("Succeeded", "Succeeded")).toEqual({ kind: "none" });
+    expect(barionReconcilePlan("Failed", "Failed")).toEqual({ kind: "none" });
+    expect(barionReconcilePlan("Expired", "Expired")).toEqual({ kind: "none" });
+    expect(barionReconcilePlan("Switched", "Succeeded")).toEqual({ kind: "none" });
+  });
+});
+
+describe("barionSettlePlan", () => {
+  const orderId = "7";
+
+  function order(
+    overrides: Partial<{
+      id: string;
+      state: string;
+      totalWithTax: number;
+      payments: { state: string; amount: number }[];
+    }> = {}
+  ): {
+    id: string;
+    state: string;
+    totalWithTax: number;
+    payments: { state: string; amount: number }[];
+  } {
+    return {
+      id: orderId,
+      state: "ArrangingPayment",
+      totalWithTax: 21_500,
+      payments: [],
+      ...overrides,
+    };
+  }
+
+  it("records the full payment into an ArrangingPayment order", () => {
+    expect(barionSettlePlan(order(), "full")).toEqual({
+      kind: "record",
+      order: order(),
+      deposit: false,
+    });
+  });
+
+  it("records the deposit payment and moves the order to DepositPaid", () => {
+    expect(barionSettlePlan(order(), "deposit")).toEqual({
+      kind: "record",
+      order: order(),
+      deposit: true,
+    });
+  });
+
+  it("marks the row Succeeded without a second recording when the order is covered", () => {
+    const covered = order({
+      payments: [{ state: "Settled", amount: 21_500 }],
+    });
+
+    expect(barionSettlePlan(covered, "full")).toEqual({ kind: "markSucceeded" });
+  });
+
+  it("marks the row Succeeded when the deposit already settled the order", () => {
+    const depositPaid = order({
+      state: "DepositPaid",
+      payments: [{ state: "Settled", amount: 6000 }],
+    });
+
+    expect(barionSettlePlan(depositPaid, "deposit")).toEqual({ kind: "markSucceeded" });
+  });
+
+  it("records nothing into a settled order the payment cannot cover", () => {
+    const settled = order({ state: "PaymentSettled" });
+
+    expect(barionSettlePlan(settled, "full")).toEqual({
+      kind: "unrecordableState",
+      orderState: "PaymentSettled",
+    });
+  });
+
+  it("reports a vanished order", () => {
+    expect(barionSettlePlan(null, "full")).toEqual({ kind: "missingOrder" });
+  });
+});
+
+describe("coveredByPayments", () => {
+  it("counts only payments that are not Error, Declined or Cancelled", () => {
+    expect(
+      coveredByPayments({
+        totalWithTax: 21_500,
+        payments: [
+          { state: "Settled", amount: 15_000 },
+          { state: "Declined", amount: 10_000 },
+        ],
+      })
+    ).toBe(false);
+
+    expect(
+      coveredByPayments({
+        totalWithTax: 21_500,
+        payments: [
+          { state: "Settled", amount: 15_000 },
+          { state: "Settled", amount: 6500 },
+        ],
+      })
+    ).toBe(true);
   });
 });
 
@@ -40,7 +146,8 @@ describe("toBarionAmount", () => {
 describe("barionDepositStartRequest", () => {
   const precision = 0;
   const options = {
-    paymentRequestId: "ABCD1234-1",
+    orderCode: "ABCD1234",
+    attempt: 1,
     payeeEmail: "bolt@babasarok.test",
     redirectUrl: "https://babasarok.net/payment/confirmation?orderCode=ABCD1234",
     callbackUrl: "https://api.babasarok.net/payments/barion/callback",
@@ -92,7 +199,8 @@ describe("barionDepositStartRequest", () => {
 describe("barionStartRequest", () => {
   const precision = 0;
   const options = {
-    paymentRequestId: "ABCD1234-1",
+    orderCode: "ABCD1234",
+    attempt: 1,
     payeeEmail: "bolt@babasarok.test",
     redirectUrl: "https://babasarok.net/payment/confirmation?orderCode=ABCD1234",
     callbackUrl: "https://api.babasarok.net/payments/barion/callback",

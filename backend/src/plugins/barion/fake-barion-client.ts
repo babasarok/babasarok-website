@@ -1,5 +1,7 @@
 import {
   BarionError,
+  barionGatewayStatus,
+  barionPaymentRequestId,
   type BarionClient,
   type BarionPaymentState,
   type BarionPaymentTransaction,
@@ -8,12 +10,18 @@ import {
   type BarionStartResult,
 } from "./barion-client";
 
+/** The started payment as the fake keeps it for assertions: with the derived request id. */
+export interface BarionStartedPayment extends BarionStartPaymentRequest {
+  paymentRequestId: string;
+}
+
 /**
  * The fake's seam: production state changes arrive from Barion's callback +
- * a PaymentState re-query; tests drive them directly.
+ * a PaymentState re-query; tests drive them directly. `setStatus` takes the
+ * raw Barion vocabulary and normalizes it the way the real client does.
  */
 export class FakeBarionClient implements BarionClient {
-  private readonly payments = new Map<string, BarionStartPaymentRequest>();
+  private readonly payments = new Map<string, BarionStartedPayment>();
   private readonly states = new Map<string, BarionPaymentState>();
   private readonly refunds: BarionRefundRequest[] = [];
   private nextIndex = 0;
@@ -24,7 +32,7 @@ export class FakeBarionClient implements BarionClient {
     return [...this.refunds];
   }
 
-  requestsFor(paymentRequestIdPrefix: string): BarionStartPaymentRequest[] {
+  requestsFor(paymentRequestIdPrefix: string): BarionStartedPayment[] {
     return [...this.payments.values()].filter((request) =>
       request.paymentRequestId.startsWith(paymentRequestIdPrefix)
     );
@@ -35,13 +43,17 @@ export class FakeBarionClient implements BarionClient {
     status: string,
     transactions: BarionPaymentTransaction[] = []
   ): void {
-    this.states.set(paymentId, { status, transactions });
+    this.states.set(paymentId, { status: barionGatewayStatus(status), transactions });
   }
 
   async startPayment(request: BarionStartPaymentRequest): Promise<BarionStartResult> {
     const paymentId = `fake-payment-${this.nextIndex++}`;
-    this.payments.set(paymentId, request);
-    this.states.set(paymentId, { status: "Started", transactions: [] });
+
+    this.payments.set(paymentId, {
+      ...request,
+      paymentRequestId: barionPaymentRequestId(request.orderCode, request.attempt),
+    });
+    this.states.set(paymentId, { status: "Pending", transactions: [] });
 
     return {
       paymentId,

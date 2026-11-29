@@ -43,7 +43,8 @@ interface RecordedCall {
 }
 
 const START_REQUEST = {
-  paymentRequestId: "ABCD1234-1",
+  orderCode: "ABCD1234",
+  attempt: 1,
   currencyCode: "HUF",
   locale: "hu-HU",
   total: 26_500,
@@ -90,7 +91,7 @@ describe("createBarionApiClient", () => {
     expect(body).not.toHaveProperty("PayerHint");
   });
 
-  it("queries the v4 paymentstate with the x-pos-key header", async () => {
+  it("queries the v4 paymentstate with the x-pos-key header and answers the normalized verdict", async () => {
     const { client, calls } = clientFor([
       {
         status: 200,
@@ -99,13 +100,16 @@ describe("createBarionApiClient", () => {
           Transactions: [{ TransactionId: "tx-1", Total: 26_500, Type: "CardPayment" }],
         },
       },
+      { status: 200, body: { Status: "Canceled", Transactions: [] } },
     ]);
 
-    const state = await client.getPaymentState("guid-1");
-
-    expect(state).toEqual({
+    expect(await client.getPaymentState("guid-1")).toEqual({
       status: "Succeeded",
       transactions: [{ transactionId: "tx-1", total: 26_500, type: "CardPayment" }],
+    });
+    expect(await client.getPaymentState("guid-1")).toEqual({
+      status: "Failed",
+      transactions: [],
     });
     expect(calls[0].url).toBe("https://api.barion.com/v4/payment/guid-1/paymentstate");
     expect(calls[0].headers["x-pos-key"]).toBe(POS_KEY);

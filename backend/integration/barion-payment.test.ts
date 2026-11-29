@@ -14,25 +14,21 @@ import { BARION_CLIENT } from "../dist/plugins/barion/barion-shared";
 import { decodeRefusal } from "../src/shared/refusal";
 import { seedCatalog } from "./fixtures";
 import { run, startServer, type IntegrationServer } from "./harness";
-import { szalag } from "./lines";
 import {
-  activeOrder,
-  addLine,
-  chooseShipping,
-  newShopper,
-  setAddress,
-  setCustomer,
-  setOrderNotes,
-  transitionTo,
-  type Order,
-} from "./shop";
+  INTENT_QUERY,
+  paymentsOf,
+  placedCodOrder,
+  placedOrder,
+  postCallback,
+  startIntent,
+  statusFor,
+  waitFor,
+} from "./barion-flow";
+import { szalag } from "./lines";
+import { activeOrder, addLine, newShopper } from "./shop";
 
 let server: IntegrationServer;
 let barion: FakeBarionClient;
-
-const INTENT_QUERY = `mutation($orderCode: String!) { createBarionPaymentIntent(orderCode: $orderCode) { paymentId gatewayUrl } }`;
-
-const STATUS_QUERY = `query($code: String!) { barionPaymentStatus(orderCode: $code) { paymentId status } }`;
 
 const PENDING_QUERY = `query { barionPendingOrder { code state totalQuantity } }`;
 
@@ -45,54 +41,6 @@ const PendingSchema = z.object({
     })
     .nullable(),
 });
-
-const IntentSchema = z.object({
-  createBarionPaymentIntent: z.object({ paymentId: z.string(), gatewayUrl: z.string() }),
-});
-
-const StatusSchema = z.object({
-  barionPaymentStatus: z.object({ paymentId: z.string().nullable(), status: z.string() }),
-});
-
-const AdminOrderSchema = z.object({
-  orders: z.object({
-    items: z.array(
-      z.object({
-        id: z.string(),
-        code: z.string(),
-        state: z.string(),
-        payments: z.array(
-          z.object({
-            method: z.string(),
-            amount: z.number(),
-            state: z.string(),
-            transactionId: z.string().nullable(),
-            metadata: z.record(z.string(), z.unknown()),
-          })
-        ),
-      })
-    ),
-  }),
-});
-
-type OrderPayments = z.output<typeof AdminOrderSchema>["orders"]["items"][number];
-
-const ADMIN_ORDER_QUERY = `query($code: String!) {
-  orders(options: { filter: { code: { eq: $code } } }) {
-    items { id code state payments { method amount state transactionId metadata } }
-  }
-}`;
-
-async function paymentsOf(code: string): Promise<OrderPayments> {
-  const data = await run(server.admin, ADMIN_ORDER_QUERY, { code }, AdminOrderSchema);
-  const order = data.orders.items.at(0);
-
-  if (!order) {
-    throw new Error(`No order with code ${code}.`);
-  }
-
-  return order;
-}
 
 const DEPOSIT_MUTATION = `mutation($orderId: ID!, $transactionId: String) {
   recordDepositPayment(orderId: $orderId, transactionId: $transactionId) { id state }
@@ -112,86 +60,6 @@ const StartedSchema = z.object({
     customFields: z.object({ fulfillmentStartedAt: z.string().nullable() }),
   }),
 });
-
-/** Polls until the predicate holds, or throws (the callback job runs in-process). */
-async function waitFor(
-  code: string,
-  predicate: (current: OrderPayments) => Promise<boolean>
-): Promise<void> {
-  for (let attempt = 0; attempt < 60; attempt += 1) {
-    if (await predicate(await paymentsOf(code))) {
-      return;
-    }
-
-    await new Promise((resolve) => setTimeout(resolve, 500));
-  }
-
-  throw new Error(`The Barion callback job did not settle order ${code} in time.`);
-}
-
-async function statusFor(
-  shopper: ReturnType<typeof newShopper>,
-  code: string
-): Promise<{ paymentId: string | null; status: string }> {
-  const data = await run(shopper.client, STATUS_QUERY, { code }, StatusSchema);
-
-  return data.barionPaymentStatus;
-}
-
-async function postCallback(paymentId: string): Promise<Response> {
-  return fetch(
-    `http://localhost:4010/payments/barion/callback?paymentId=${encodeURIComponent(paymentId)}`,
-    {
-      method: "POST",
-    }
-  );
-}
-
-async function placedOrder(): Promise<{ shopper: ReturnType<typeof newShopper>; order: Order }> {
-  const shopper = newShopper(server);
-
-  await addLine(shopper, szalag(150));
-  await setCustomer(shopper);
-  await setAddress(shopper);
-  await chooseShipping(shopper, "gls-elore-utalas");
-  await setOrderNotes(shopper, { message: "", termsAccepted: true });
-
-  const result = await transitionTo(shopper, "ArrangingPayment");
-
-  if (!("order" in result)) {
-    throw new Error(JSON.stringify(result.refusal));
-  }
-
-  return { shopper, order: result.order };
-}
-
-/** The deferred variant's order: 6 000 Ft deposit now, the remainder at handover. */
-async function placedCodOrder(): Promise<{ shopper: ReturnType<typeof newShopper>; order: Order }> {
-  const shopper = newShopper(server);
-
-  await addLine(shopper, szalag(150));
-  await setCustomer(shopper);
-  await setAddress(shopper);
-  await chooseShipping(shopper, "gls-utanvet");
-  await setOrderNotes(shopper, { message: "", termsAccepted: true });
-
-  const result = await transitionTo(shopper, "ArrangingPayment");
-
-  if (!("order" in result)) {
-    throw new Error(JSON.stringify(result.refusal));
-  }
-
-  return { shopper, order: result.order };
-}
-
-async function startIntent(
-  shopper: ReturnType<typeof newShopper>,
-  orderCode: string
-): Promise<{ paymentId: string; gatewayUrl: string }> {
-  const data = await run(shopper.client, INTENT_QUERY, { orderCode }, IntentSchema);
-
-  return data.createBarionPaymentIntent;
-}
 
 beforeAll(async () => {
   server = await startServer();
@@ -238,7 +106,7 @@ describe("Barion full-prepay", () => {
   });
 
   it("starts the gateway payment for the full total and returns the gateway URL", async () => {
-    const { shopper, order } = await placedOrder();
+    const { shopper, order } = await placedOrder(server);
     const intent = await startIntent(shopper, order.code);
 
     expect(intent.paymentId).toBeTruthy();
@@ -269,7 +137,7 @@ describe("Barion full-prepay", () => {
   });
 
   it("records the payment on a Succeeded callback and settles the order", async () => {
-    const { shopper, order } = await placedOrder();
+    const { shopper, order } = await placedOrder(server);
     const intent = await startIntent(shopper, order.code);
 
     barion.setStatus(intent.paymentId, "Succeeded", [
@@ -280,9 +148,11 @@ describe("Barion full-prepay", () => {
 
     expect(ack.status).toBe(200);
 
-    await waitFor(order.code, (current) => Promise.resolve(current.state === "PaymentSettled"));
+    await waitFor(server, order.code, (current) =>
+      Promise.resolve(current.state === "PaymentSettled")
+    );
 
-    const settled = await paymentsOf(order.code);
+    const settled = await paymentsOf(server, order.code);
 
     expect(settled.state).toBe("PaymentSettled");
     expect(settled.payments).toEqual([
@@ -308,21 +178,23 @@ describe("Barion full-prepay", () => {
   });
 
   it("never records twice: a repeated Succeeded callback is a no-op", async () => {
-    const { shopper, order } = await placedOrder();
+    const { shopper, order } = await placedOrder(server);
     const intent = await startIntent(shopper, order.code);
 
     barion.setStatus(intent.paymentId, "Succeeded");
     await postCallback(intent.paymentId);
-    await waitFor(order.code, (current) => Promise.resolve(current.state === "PaymentSettled"));
+    await waitFor(server, order.code, (current) =>
+      Promise.resolve(current.state === "PaymentSettled")
+    );
 
     await postCallback(intent.paymentId);
     await postCallback(intent.paymentId);
 
-    expect((await paymentsOf(order.code)).payments).toHaveLength(1);
+    expect((await paymentsOf(server, order.code)).payments).toHaveLength(1);
   });
 
   it("records nothing on a Failed callback and the status poll reports Failed", async () => {
-    const { shopper, order } = await placedOrder();
+    const { shopper, order } = await placedOrder(server);
     const intent = await startIntent(shopper, order.code);
 
     barion.setStatus(intent.paymentId, "Failed");
@@ -332,18 +204,19 @@ describe("Barion full-prepay", () => {
     expect(ack.status).toBe(200);
 
     await waitFor(
+      server,
       order.code,
       async () => (await statusFor(shopper, order.code)).status === "Failed"
     );
 
-    const declined = await paymentsOf(order.code);
+    const declined = await paymentsOf(server, order.code);
 
     expect(declined.state).toBe("ArrangingPayment");
     expect(declined.payments).toEqual([]);
   });
 
   it("answers the status poll with no paymentId for another session's order code", async () => {
-    const { shopper, order } = await placedOrder();
+    const { shopper, order } = await placedOrder(server);
 
     await startIntent(shopper, order.code);
 
@@ -359,12 +232,13 @@ describe("Barion full-prepay", () => {
   });
 
   it("retries by code after Vendure evicted the session pointer, and refuses a foreign session", async () => {
-    const { shopper, order } = await placedOrder();
+    const { shopper, order } = await placedOrder(server);
     const intent = await startIntent(shopper, order.code);
 
     barion.setStatus(intent.paymentId, "Failed");
     await postCallback(intent.paymentId);
     await waitFor(
+      server,
       order.code,
       async () => (await statusFor(shopper, order.code)).status === "Failed"
     );
@@ -390,7 +264,7 @@ describe("Barion full-prepay", () => {
   });
 
   it("renders the failed payment's order as the session's pending basket until it settles", async () => {
-    const { shopper, order } = await placedOrder();
+    const { shopper, order } = await placedOrder(server);
 
     // Before any intent there is nothing pending.
     const before = await run(shopper.client, PENDING_QUERY, {}, PendingSchema);
@@ -402,6 +276,7 @@ describe("Barion full-prepay", () => {
     barion.setStatus(intent.paymentId, "Failed");
     await postCallback(intent.paymentId);
     await waitFor(
+      server,
       order.code,
       async () => (await statusFor(shopper, order.code)).status === "Failed"
     );
@@ -419,7 +294,9 @@ describe("Barion full-prepay", () => {
       { transactionId: "tx-2", total: order.totalWithTax, type: "CardPayment" },
     ]);
     await postCallback(retried.paymentId);
-    await waitFor(order.code, (current) => Promise.resolve(current.state === "PaymentSettled"));
+    await waitFor(server, order.code, (current) =>
+      Promise.resolve(current.state === "PaymentSettled")
+    );
 
     const settled = await run(shopper.client, PENDING_QUERY, {}, PendingSchema);
 
@@ -427,7 +304,7 @@ describe("Barion full-prepay", () => {
   });
 
   it("switches the pending order to bank transfer: the Barion track closes and the pending basket ends", async () => {
-    const { shopper, order } = await placedOrder();
+    const { shopper, order } = await placedOrder(server);
 
     // An abandoned Processing intent: the buyer closed the gateway page.
     await startIntent(shopper, order.code);
@@ -477,7 +354,7 @@ describe("Barion full-prepay", () => {
   });
 
   it("charges only the deposit on a deferred variant's gateway payment", async () => {
-    const { shopper, order } = await placedCodOrder();
+    const { shopper, order } = await placedCodOrder(server);
 
     expect(order.totalWithTax).toBeGreaterThan(6000);
 
@@ -499,16 +376,18 @@ describe("Barion full-prepay", () => {
   });
 
   it("records the deposit payment and moves the order to DepositPaid", async () => {
-    const { shopper, order } = await placedCodOrder();
+    const { shopper, order } = await placedCodOrder(server);
     const intent = await startIntent(shopper, order.code);
 
     barion.setStatus(intent.paymentId, "Succeeded", [
       { transactionId: "tx-dep", total: 6000, type: "CardPayment" },
     ]);
     await postCallback(intent.paymentId);
-    await waitFor(order.code, (current) => Promise.resolve(current.state === "DepositPaid"));
+    await waitFor(server, order.code, (current) =>
+      Promise.resolve(current.state === "DepositPaid")
+    );
 
-    const current = await paymentsOf(order.code);
+    const current = await paymentsOf(server, order.code);
 
     expect(current.payments).toHaveLength(1);
 
@@ -526,8 +405,8 @@ describe("Barion full-prepay", () => {
   });
 
   it("records the deposit from the dashboard and moves the order to DepositPaid", async () => {
-    const { order } = await placedCodOrder();
-    const current = await paymentsOf(order.code);
+    const { order } = await placedCodOrder(server);
+    const current = await paymentsOf(server, order.code);
 
     const recorded = await run(
       server.admin,
@@ -538,7 +417,7 @@ describe("Barion full-prepay", () => {
 
     expect(recorded.recordDepositPayment?.state).toBe("DepositPaid");
 
-    const after = await paymentsOf(order.code);
+    const after = await paymentsOf(server, order.code);
 
     expect(after.payments).toHaveLength(1);
 
@@ -563,8 +442,8 @@ describe("Barion full-prepay", () => {
   });
 
   it("refuses the deposit recording on a full-prepay order", async () => {
-    const { order } = await placedOrder();
-    const current = await paymentsOf(order.code);
+    const { order } = await placedOrder(server);
+    const current = await paymentsOf(server, order.code);
 
     const refused = await run(
       server.admin,
@@ -578,8 +457,8 @@ describe("Barion full-prepay", () => {
   });
 
   it("stamps the fulfillment-started boundary once", async () => {
-    const { order } = await placedOrder();
-    const current = await paymentsOf(order.code);
+    const { order } = await placedOrder(server);
+    const current = await paymentsOf(server, order.code);
 
     const stamped = await run(
       server.admin,

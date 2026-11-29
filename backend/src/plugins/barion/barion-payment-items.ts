@@ -1,11 +1,13 @@
 /**
- * The pure Barion decisions: the Barion-status → site-status mapping, the
+ * The pure Barion decisions: the payment-state convergence plans, the
  * stored-minor-units → Barion-major-units conversion, and the Payment/Start
  * request builder (items, payer hints). No I/O — the service and the tests
  * share these.
  */
+import type { ID } from "@vendure/core";
 import type {
   BarionAddress,
+  BarionGatewayStatus,
   BarionItem,
   BarionPayer,
   BarionStartPaymentRequest,
@@ -22,21 +24,94 @@ import type {
 export type BarionStatus = "Processing" | "Succeeded" | "Failed" | "Expired" | "Switched";
 
 /**
- * Barion's PaymentState verdict. The callback itself is never trusted — this
- * maps the re-queried v4 `Status` value only.
+ * What one fresh gateway state does to a `BarionPayment` row and the money
+ * behind it: nothing (the row is already converged, or the gateway has no
+ * verdict yet), a verdict mark on the row, or the full settle of the payment
+ * into the order.
  */
-export function barionStatusDecision(barionStatus: string): BarionStatus {
-  switch (barionStatus) {
-    case "Succeeded":
-      return "Succeeded";
-    case "Failed":
-    case "Canceled":
-      return "Failed";
-    case "Expired":
-      return "Expired";
-    default:
-      return "Processing";
+export type BarionReconcilePlan =
+  { kind: "none" } | { kind: "mark"; status: "Failed" | "Expired" } | { kind: "settle" };
+
+/**
+ * Idempotent by the row's own verdict: a row that already carries a terminal
+ * or local verdict never re-converges, so a repeated callback (or a sweep run
+ * racing the callback queue) applies the same state once.
+ */
+export function barionReconcilePlan(
+  rowStatus: BarionStatus,
+  gatewayStatus: BarionGatewayStatus
+): BarionReconcilePlan {
+  if (rowStatus !== "Processing" || gatewayStatus === "Pending") {
+    return { kind: "none" };
   }
+
+  if (gatewayStatus === "Failed" || gatewayStatus === "Expired") {
+    return { kind: "mark", status: gatewayStatus };
+  }
+
+  return { kind: "settle" };
+}
+
+/** The slice of the order the settle plan reads: its money and its state machine position. */
+export interface BarionReconcileOrder {
+  id: ID;
+  state: string;
+  totalWithTax: number;
+  payments: { state: string; amount: number }[];
+}
+
+/** What recording a Succeeded gateway payment does to the order. */
+export type BarionSettlePlan =
+  | { kind: "missingOrder" }
+  | { kind: "unrecordableState"; orderState: string }
+  | { kind: "markSucceeded" }
+  | { kind: "record"; order: BarionReconcileOrder; deposit: boolean };
+
+/**
+ * Vendure's coverage rule: Error/Declined/Cancelled payments do not count.
+ */
+export function coveredByPayments(order: {
+  totalWithTax: number;
+  payments: { state: string; amount: number }[];
+}): boolean {
+  const covered = order.payments
+    .filter(
+      (payment) =>
+        payment.state !== "Error" && payment.state !== "Declined" && payment.state !== "Cancelled"
+    )
+    .reduce((sum, payment) => sum + payment.amount, 0);
+
+  return covered >= order.totalWithTax;
+}
+
+/**
+ * The Succeeded branch of the convergence, decided on the order's reality: a
+ * covered order (a double callback, a race, the deposit's own settle) and a
+ * `DepositPaid` order only need the row's verdict; an order still in
+ * `ArrangingPayment` takes the recording; anything else has nothing this
+ * payment can record into.
+ */
+export function barionSettlePlan(
+  order: BarionReconcileOrder | null,
+  role: string
+): BarionSettlePlan {
+  if (order === null) {
+    return { kind: "missingOrder" };
+  }
+
+  if (coveredByPayments(order)) {
+    return { kind: "markSucceeded" };
+  }
+
+  if (order.state !== "ArrangingPayment") {
+    if (order.state === "DepositPaid") {
+      return { kind: "markSucceeded" };
+    }
+
+    return { kind: "unrecordableState", orderState: order.state };
+  }
+
+  return { kind: "record", order, deposit: role === "deposit" };
 }
 
 /**
@@ -104,7 +179,8 @@ export function barionDepositStartRequest(
   deposit: number,
   precision: number,
   options: {
-    paymentRequestId: string;
+    orderCode: string;
+    attempt: number;
     payeeEmail: string;
     redirectUrl: string;
     callbackUrl: string;
@@ -113,7 +189,8 @@ export function barionDepositStartRequest(
   const total = toBarionAmount(deposit, precision);
 
   return {
-    paymentRequestId: options.paymentRequestId,
+    orderCode: options.orderCode,
+    attempt: options.attempt,
     currencyCode: order.currencyCode,
     locale: barionLocale(order.languageCode),
     total,
@@ -155,7 +232,8 @@ export function barionStartRequest(
   order: BarionOrderSnapshot,
   precision: number,
   options: {
-    paymentRequestId: string;
+    orderCode: string;
+    attempt: number;
     payeeEmail: string;
     redirectUrl: string;
     callbackUrl: string;
@@ -190,7 +268,8 @@ export function barionStartRequest(
   }
 
   return {
-    paymentRequestId: options.paymentRequestId,
+    orderCode: options.orderCode,
+    attempt: options.attempt,
     currencyCode: order.currencyCode,
     locale: barionLocale(order.languageCode),
     total: toBarionAmount(order.totalWithTax, precision),

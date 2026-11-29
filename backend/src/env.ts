@@ -2,6 +2,7 @@ import { z } from "zod";
 import { glsConfigFromEnv, type GlsConfig } from "./plugins/gls/gls-config";
 import { barionConfigFromEnv, type BarionConfig } from "./plugins/barion/barion-config";
 import { szamlazzConfigFromEnv, type SzamlazzConfig } from "./plugins/invoicing/szamlazz-config";
+import { szamlazzIpnConfigFromEnv, type SzamlazzIpnConfig } from "./plugins/invoicing/ipn-config";
 
 const EnvSchema = z
   .object({
@@ -171,6 +172,15 @@ function szamlazzConfig(): SzamlazzConfig {
   }
 }
 
+function szamlazzIpnConfig(): SzamlazzIpnConfig {
+  try {
+    return szamlazzIpnConfigFromEnv(process.env, value.NODE_ENV === "production");
+  } catch (error) {
+    console.error(`Invalid env: ${error instanceof Error ? error.message : String(error)}`);
+    process.exit(1);
+  }
+}
+
 export const env = {
   isProduction: value.NODE_ENV === "production",
   port: value.PORT,
@@ -190,4 +200,5 @@ export const env = {
   gls: glsConfig(),
   barion: barionConfig(),
   szamlazz: szamlazzConfig(),
+  szamlazzIpn: szamlazzIpnConfig(),
 } as const;

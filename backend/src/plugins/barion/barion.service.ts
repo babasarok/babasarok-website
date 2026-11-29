@@ -18,14 +18,16 @@ import {
   UserInputError,
 } from "@vendure/core";
 import type { JobQueue } from "@vendure/core";
+import { LessThan } from "typeorm";
 import type { FindOptionsWhere } from "typeorm";
 import type { ID } from "@vendure/core";
+import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import { paymentArrangement } from "../../shared/arrangement";
 import { bankTransferDemand } from "../../bank-transfer-handler";
 import { OrderDemandChosenEvent } from "../invoicing/order-demand-chosen-event";
 import { encodeRefusal } from "../../shared/refusal";
-import { BarionError, type BarionClient } from "./barion-client";
+import { BarionError, type BarionClient, type BarionPaymentState } from "./barion-client";
 import {
   barionCallbackUrl,
   barionOriginFromRequest,
@@ -35,7 +37,9 @@ import {
 import {
   barionDepositStartRequest,
   barionStartRequest,
-  barionStatusDecision,
+  barionReconcilePlan,
+  barionSettlePlan,
+  coveredByPayments,
   type BarionOrderSnapshot,
   type BarionStatus,
 } from "./barion-payment-items";
@@ -58,6 +62,12 @@ const CALLBACK_JOB_DATA_SCHEMA = z.object({ paymentId: z.string().min(1).max(100
 const CALLBACK_PAYMENT_ID_SCHEMA = z.string().trim().min(1).max(100);
 
 const SEED_LOCK_KEY = 5_130_002;
+
+/** Payments re-queried per sweep run: the rate stays bounded no matter the backlog. */
+const SWEEP_BATCH_LIMIT = 20;
+
+/** The pause between the sweep's gateway re-queries (Barion's 429 window is 5 s per payment). */
+const SWEEP_PACING_MS = 2000;
 
 @Injectable()
 export class BarionService implements OnApplicationBootstrap {
@@ -137,7 +147,8 @@ export class BarionService implements OnApplicationBootstrap {
     // full total for a prepay variant, the deposit alone for a deferred one.
     const arrangement = paymentArrangement(order);
 
-    // Unique per attempt: a retried payment after a failure gets its own id.
+    // Unique per attempt: a retried payment after a failure gets its own id;
+    // the client derives the gateway request id from the order code + attempt.
     const lines = order.lines.map((line) => ({
       // The entity load carries no translations: the variant name column is
       // on the translation row, so resolve it for the request's language.
@@ -154,7 +165,8 @@ export class BarionService implements OnApplicationBootstrap {
     // non-HTTP callers.
     const redirectOrigin = barionOriginFromRequest(ctx.req);
     const startOptions = {
-      paymentRequestId: `${order.code}-${attempt + 1}`,
+      orderCode: order.code,
+      attempt: attempt + 1,
       payeeEmail: this.payeeEmail(),
       redirectUrl: barionRedirectUrl(redirectOrigin ?? this.config.redirectBase, order.code),
       callbackUrl: barionCallbackUrl(this.config.callbackBase),
@@ -377,6 +389,58 @@ export class BarionService implements OnApplicationBootstrap {
     return { paymentId: row.paymentId, status: row.status };
   }
 
+  /**
+   * The reconciliation sweep: BarionPayment rows stuck in `Processing` past
+   * the age threshold get one fresh gateway re-query each and the same
+   * convergence the callback job runs — a lost callback never strands the
+   * payment. The caller controls the threshold (the scheduled task passes the
+   * default); the batch is capped and paced, and a failed re-query is logged
+   * and dropped, never retried in-run — the next run re-queries it.
+   */
+  async sweepStalledPayments(ctx: RequestContext, olderThan: Date): Promise<void> {
+    const rows = await this.connection.getRepository(ctx, BarionPayment).find({
+      where: { status: "Processing", createdAt: LessThan(olderThan) },
+      order: { id: "ASC" },
+      take: SWEEP_BATCH_LIMIT,
+    });
+
+    for (const [index, row] of rows.entries()) {
+      if (index > 0) {
+        await sleep(SWEEP_PACING_MS);
+      }
+
+      await this.sweepRow(row);
+    }
+  }
+
+  private async sweepRow(row: BarionPayment): Promise<void> {
+    // A re-read guards the race with the callback queue: a job may have
+    // converged the row between the walk and this query.
+    const fresh = await this.connection.rawConnection
+      .getRepository(BarionPayment)
+      .findOne({ where: { paymentId: row.paymentId } });
+
+    if (!fresh || fresh.status !== "Processing") {
+      return;
+    }
+
+    const state = await this.requeryState(row.paymentId).catch(() => {
+      // Barion answers 429 for 5 s per paymentId after a query: the sweep
+      // never waits it out, the next run re-queries the row.
+      Logger.warn(
+        `A(z) ${row.paymentId} Barion lekérdezés korlátozva (429) — a következő egyeztetés újrakérdezi.`,
+        LOG_CONTEXT
+      );
+      return null;
+    });
+
+    if (state === null) {
+      return;
+    }
+
+    await this.reconcilePayment(fresh, state);
+  }
+
   /** The controller's fast path: validate, enqueue, answer — inside the 15 s budget. */
   async acceptCallback(paymentIdRaw: string | undefined): Promise<void> {
     const parsed = CALLBACK_PAYMENT_ID_SCHEMA.safeParse(paymentIdRaw);
@@ -421,10 +485,48 @@ export class BarionService implements OnApplicationBootstrap {
       return;
     }
 
-    let state: Awaited<ReturnType<BarionClient["getPaymentState"]>>;
+    const state = await this.requeryState(paymentId);
 
+    if (state === null) {
+      return;
+    }
+
+    await this.reconcilePayment(row, state);
+  }
+
+  /**
+   * The one convergence (ADR 0021 §5): a `BarionPayment` row plus a fresh
+   * gateway state converge the DB row, the recorded Payment and the order
+   * state to reality — idempotently. The callback job, the reconciliation
+   * sweep and later consumers all call this.
+   */
+  async reconcilePayment(row: BarionPayment, state: BarionPaymentState): Promise<void> {
+    const plan = barionReconcilePlan(row.status, state.status);
+
+    if (plan.kind === "none") {
+      return;
+    }
+
+    if (plan.kind === "mark") {
+      Logger.warn(
+        `A(z) ${row.orderCode} rendelés Barion fizetése ${plan.status} lett (${row.paymentId}).`,
+        LOG_CONTEXT
+      );
+      await this.updateStatus(row.paymentId, plan.status);
+      return;
+    }
+
+    await this.recordSucceededPayment(row, state);
+  }
+
+  /**
+   * The authoritative re-query: fresh PaymentState through the client seam.
+   * A rate limit propagates to the caller (the callback job retries it); any
+   * other failure is logged and answers nothing.
+   */
+  private async requeryState(paymentId: string): Promise<BarionPaymentState | null> {
     try {
-      state = await this.client.getPaymentState(paymentId);
+      return await this.client.getPaymentState(paymentId);
     } catch (error: unknown) {
       if (error instanceof BarionError && error.failure.kind === "rateLimited") {
         throw error;
@@ -434,30 +536,13 @@ export class BarionService implements OnApplicationBootstrap {
         `A(z) ${paymentId} Barion fizetés állapota nem kérdezhető le: ${errorText(error)}`,
         LOG_CONTEXT
       );
-      return;
+      return null;
     }
-
-    const decision = barionStatusDecision(state.status);
-
-    if (decision === "Processing") {
-      return;
-    }
-
-    if (decision !== "Succeeded") {
-      Logger.warn(
-        `A(z) ${row.orderCode} rendelés Barion fizetése ${decision} lett (${paymentId}).`,
-        LOG_CONTEXT
-      );
-      await this.updateStatus(paymentId, decision);
-      return;
-    }
-
-    await this.recordSucceededPayment(row, state);
   }
 
   private async recordSucceededPayment(
     row: BarionPayment,
-    state: Awaited<ReturnType<BarionClient["getPaymentState"]>>
+    state: BarionPaymentState
   ): Promise<void> {
     const ctx = await this.jobContext();
 
@@ -466,7 +551,9 @@ export class BarionService implements OnApplicationBootstrap {
         .getRepository(txCtx, Order)
         .findOne({ where: { id: row.orderId }, relations: { payments: true } });
 
-      if (!order) {
+      const plan = barionSettlePlan(order, row.role);
+
+      if (plan.kind === "missingOrder") {
         Logger.error(
           `A(z) ${row.orderCode} Barion-fizetéses rendelés eltűnt (${String(row.orderId)}).`,
           LOG_CONTEXT
@@ -474,29 +561,21 @@ export class BarionService implements OnApplicationBootstrap {
         return;
       }
 
-      if (coveredByPayments(order)) {
-        // A double callback (or a race) never records twice.
-        await this.updateStatus(row.paymentId, "Succeeded");
-        return;
-      }
-
-      if (order.state !== "ArrangingPayment") {
-        // A deposit settles the order into DepositPaid: a repeated callback
-        // for that payment is the idempotent success case. Any other state
-        // has nothing this payment can record into.
-        if (order.state === "DepositPaid") {
-          await this.updateStatus(row.paymentId, "Succeeded");
-          return;
-        }
-
+      if (plan.kind === "unrecordableState") {
         Logger.error(
-          `A(z) ${row.orderCode} rendelés nem ArrangingPayment állapotban van (${order.state}) — a Barion fizetés nem rögzíthető.`,
+          `A(z) ${row.orderCode} rendelés nem ArrangingPayment állapotban van (${plan.orderState}) — a Barion fizetés nem rögzíthető.`,
           LOG_CONTEXT
         );
         return;
       }
 
-      const result = await this.orderService.addPaymentToOrder(txCtx, order.id, {
+      if (plan.kind === "markSucceeded") {
+        // A double callback (or a race) never records twice.
+        await this.updateStatus(row.paymentId, "Succeeded");
+        return;
+      }
+
+      const result = await this.orderService.addPaymentToOrder(txCtx, plan.order.id, {
         method: BARION_PAYMENT_METHOD_CODE,
         metadata: BarionPaymentMetadataSchema.parse({
           role: row.role,
@@ -517,10 +596,10 @@ export class BarionService implements OnApplicationBootstrap {
       // deposit is on the order, the branch proceeds (ADR 0021 §4). The
       // payment-method-agnostic rule: every deposit is equivalent, whoever
       // recorded it.
-      if (row.role === "deposit") {
+      if (plan.deposit) {
         const transition = await this.orderService.transitionToState(
           txCtx,
-          order.id,
+          plan.order.id,
           "DepositPaid"
         );
 
@@ -608,18 +687,6 @@ function barionOrderState(): UserInputError {
 
 function barionIntentFailed(): UserInputError {
   return new UserInputError(encodeRefusal({ code: "BARION_INTENT_FAILED" }));
-}
-
-/** Vendure's coverage rule: Error/Declined/Cancelled payments do not count. */
-function coveredByPayments(order: Order): boolean {
-  const covered = order.payments
-    .filter(
-      (payment) =>
-        payment.state !== "Error" && payment.state !== "Declined" && payment.state !== "Cancelled"
-    )
-    .reduce((sum, payment) => sum + payment.amount, 0);
-
-  return covered >= order.totalWithTax;
 }
 
 /**

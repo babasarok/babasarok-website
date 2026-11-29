@@ -1,5 +1,13 @@
-import type { AgentDocumentResponse, SzamlazzAction, SzamlazzAgent } from "./szamlazz-agent";
+import type {
+  AgentDocumentFailure,
+  AgentDocumentQuery,
+  AgentDocumentResponse,
+  AgentQueryRequest,
+  SzamlazzAction,
+  SzamlazzAgent,
+} from "./szamlazz-agent";
 import { SZAMLAZZ_ACTIONS } from "./szamlazz-agent";
+import { z } from "zod";
 
 /**
  * The real Számla Agent: an HTTPS multipart POST to the one endpoint, the
@@ -44,10 +52,45 @@ export function createSzamlazzHttpAgent(options: { fetch?: FetchLike }): Szamlaz
 
       return xmlResponseOf(action, text);
     },
+    async queryDocument(request: AgentQueryRequest): Promise<AgentDocumentQuery> {
+      const body = new FormData();
+
+      body.append(
+        SZAMLAZZ_ACTIONS.queryXml,
+        new Blob([queryXmlOf(request)], { type: "text/xml" }),
+        FIELD_FILE_NAMES.queryXml
+      );
+
+      const response = await doFetch(SZAMLAZZ_URL, { method: "POST", body });
+      const text = await response.text();
+
+      const headerError = headerErrorOf(response);
+
+      if (headerError !== undefined) {
+        return headerError;
+      }
+
+      return documentStateOf(text);
+    },
   };
 }
 
-function headerErrorOf(response: Response): AgentDocumentResponse | undefined {
+/**
+ * The query request (`xmlszamlaxml`, docs.szamlazz.hu agent/querying_xml/xml):
+ * the field order is fixed and one identifier only.
+ */
+export function queryXmlOf(request: AgentQueryRequest): string {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<xmlszamlaxml xmlns="http://www.szamlazz.hu/xmlszamlaxml" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="xmlszamlaxml.xsd">
+  <szamlaagentkulcs>${escapeXml(request.agentKey)}</szamlaagentkulcs>
+  <szamlaszam>${escapeXml(request.documentNumber ?? "")}</szamlaszam>
+  <rendelesSzam>${escapeXml(request.orderNumber ?? "")}</rendelesSzam>
+  <pdf>false</pdf>
+  <szamlaKulsoAzon></szamlaKulsoAzon>
+</xmlszamlaxml>`;
+}
+
+function headerErrorOf(response: Response): AgentDocumentFailure | undefined {
   const code = response.headers.get("szlahu_error_code");
   const message = response.headers.get("szlahu_error");
 
@@ -124,4 +167,98 @@ function numberOrUndefined(value: string | undefined): number | undefined {
   const parsed = Number(value);
 
   return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+/** The document's own amounts and payments (docs.szamlazz.hu agent/querying_xml/response). */
+export const AgentDocumentStateSchema = z.object({
+  documentNumber: z.string().min(1),
+  tipus: z.string().min(1).max(4),
+  gross: z.number().int().min(0),
+  paymentDeadline: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+  payments: z.array(
+    z.object({
+      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      method: z.string().min(1),
+      amount: z.number().int(),
+    })
+  ),
+});
+
+/**
+ * The query's success answer is the document XML itself (`<szamla>` root);
+ * the error answer is the shared `xmlszamlavalasz` failure shape (error 7 =
+ * unknown document). The per-line and per-rate `<brutto>` values come before
+ * the totals, so the gross is read inside the `<totalossz>` block.
+ */
+export function documentStateOf(body: string): AgentDocumentQuery {
+  if (!body.includes("<szamla")) {
+    const errorCode = numberOrUndefined(elementText(body, "hibakod"));
+
+    return {
+      ok: false,
+      errorCode,
+      message:
+        elementText(body, "hibauzenet") ??
+        `A Számlázz.hu lekérdezés válasza nem volt értelmezhető: ${body.slice(0, 200)}`,
+    };
+  }
+
+  const totals = sectionText(body, "totalossz");
+  const gross = totals === undefined ? undefined : numberOrUndefined(elementText(totals, "brutto"));
+
+  const parsed = AgentDocumentStateSchema.safeParse({
+    documentNumber: elementText(body, "szamlaszam"),
+    tipus: elementText(body, "tipus"),
+    gross,
+    paymentDeadline: elementText(body, "fizh"),
+    payments: paymentsOf(body),
+  });
+
+  if (!parsed.success) {
+    return {
+      ok: false,
+      message: `A Számlázz.hu lekérdezés válasza hiányos: ${parsed.error.message}`,
+    };
+  }
+
+  return { ok: true, state: parsed.data };
+}
+
+function paymentsOf(body: string): { date: string; method: string; amount: number }[] {
+  const block = sectionText(body, "kifizetesek");
+
+  if (block === undefined) {
+    return [];
+  }
+
+  const payments: { date: string; method: string; amount: number }[] = [];
+
+  for (const entry of block.matchAll(/<kifizetes>([\s\S]*?)<\/kifizetes>/g)) {
+    const date = elementText(entry[1], "datum");
+    const method = elementText(entry[1], "jogcim");
+    const amount = numberOrUndefined(elementText(entry[1], "osszeg"));
+
+    if (date !== undefined && method !== undefined && amount !== undefined) {
+      payments.push({ date, method, amount });
+    }
+  }
+
+  return payments;
+}
+
+function sectionText(body: string, element: string): string | undefined {
+  const match = body.match(new RegExp(String.raw`<${element}>([\s\S]*?)</${element}>`));
+
+  return match === null ? undefined : match[1];
+}
+
+function escapeXml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
 }

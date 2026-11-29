@@ -148,6 +148,51 @@ registered `BAB` szamlaszamElotag; every document sends `order.code` as
   - WHEN the invoicing config is off in production
   - THEN the plugin boots and no event enqueues a job
 
+## The Barion reconciliation sweep
+
+The callback is the fast path, never the sole source of truth: a Barion
+callback that never arrives must not strand the payment. The worker's
+scheduled `barion-reconcile` task (every 5 minutes,
+[ADR 0021](../adr/0021-barion-payment-integration.md) §5) walks the
+`BarionPayment` rows stuck in `Processing` older than 10 minutes (the
+intent's `createdAt`), re-queries each payment's authoritative PaymentState
+v4 by its paymentId, and converges DB row, recorded Payment and order state
+through the same function the callback job runs (`reconcilePayment`).
+
+- **Pacing:** at most 20 payments per run, one gateway re-query per payment
+  per run, ~2 s between re-queries; the re-queries run strictly serialized.
+  Barion's 429 rule (one PaymentState query per paymentId per 5 s) is never
+  waited out in-run: a rate-limited or failed re-query is logged and dropped —
+  no retry loop; the next run re-queries the row.
+- **Worker-only:** the task is registered on the scheduler like the GLS poll
+  (DefaultSchedulerStrategy), so exactly one process runs it even while the
+  server and worker are both alive.
+- **Idempotency:** only a row still in `Processing` converges (a fresh re-read
+  guards the race with the callback queue), and the settle path keeps
+  Vendure's coverage rule — a covered order or a `DepositPaid` order only
+  receives the row's verdict, never a second Payment. A re-queried state with
+  no verdict yet (`Pending`) changes nothing, and the row is left for the
+  next run.
+
+- **Scenario: A lost callback is caught by the sweep**
+  - WHEN a `Processing` Barion payment is older than 10 minutes and the
+    gateway answers Succeeded
+  - THEN the order settles exactly as a callback would have settled it
+    (Payment recorded, row `Succeeded`)
+- **Scenario: The sweep never records twice**
+  - WHEN the sweep (or a sweep racing a callback) runs over an already
+    converged payment
+  - THEN no second Payment is recorded; the row's verdict is all that changes
+- **Scenario: The gateway-cancelled payment is marked, not recorded**
+  - WHEN the sweep re-queries a stranded payment and Barion answers
+    Canceled/Failed or Expired
+  - THEN the row carries the verdict, no Payment is recorded, and the order
+    stays in `ArrangingPayment`
+- **Scenario: A failed re-query is not a loop**
+  - WHEN a sweep re-query is rate-limited (429) or fails
+  - THEN the run logs it and moves on; the next scheduled run re-queries the
+    row
+
 ## The GLS label's deposit guard
 
 The `gls` fulfillment handler refuses the label for a deposit-bearing
@@ -197,3 +242,79 @@ into the fulfillment path (`Shipped` after re-fulfillment).
   - WHEN the owner cancels the returned fulfillment and hands over a new
     parcel
   - THEN the order moves `Returned → Shipped` with the new parcel
+
+## The Számlázz.hu IPN and the reconciliation sweep
+
+All bank-side money (prepaid transfers, COD deposits via transfer, the COD
+remainder) reaches the backend through the Számlázz.hu IPN
+([ADR 0021](../adr/0021-barion-payment-integration.md) §5,
+docs/szamlazz-api.md §6.1). The receiver is the fast path; the sweep is the
+correctness mechanism — both act only on the **re-queried** document state
+(`action-szamla_agent_xml`, never on the pushed amounts) and both converge
+through the one `applyDocumentState` function.
+
+### The receiver
+
+`POST /payments/szamlazz/ipn/<token>` (the token is
+`SZAMLAZZ_IPN_TOKEN` in production, `TEST_SZAMLAZZ_IPN_TOKEN` outside).
+Trust: the URL token, Számlázz.hu's sender-IP allowlist
+(`SZAMLAZZ_IPN_IP_HEADER` names the forwarded-IP header when the API sits
+behind a proxy, else the socket IP; `SZAMLAZZ_IPN_IPS` overrides the
+documented IP list) and the re-query. The receiver **always answers 200 on
+processing failures** — any non-200 drops the IPN permanently and only
+connection failures are retried by Számlázz.hu. A wrong or unset token is a
+404 (an unset secret leaves the receiver inactive, accepting nothing), a
+non-allowlisted sender is a 403. Correlation: the document number
+(`szlahu_szamlaszam`) or the parent díjbekérő of an auto-issued invoice
+(`szlahu_dijbekero_szama`) against our IssuedDocument rows, else the order
+code (`szlahu_rendelesszam`).
+
+### What a document state means (the routing)
+
+| Fresh document (`<tipus>`)                             | Order state, coverage                                      | Action                                                                                                                                                                     |
+| ------------------------------------------------------ | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| végszámla (`VS`, the COD remainder's document)         | any                                                        | **Confirm, not record**: private ORDER_NOTE (document number, cumulative amount, payment date) + owner email, marked once per document row; never a Payment                |
+| any, cumulative ≤ 0, deadline passed                   | `ArrangingPayment`                                         | flag (unpaid deadline)                                                                                                                                                     |
+| díjbekérő / számla / előlegszámla, deposit arrangement | `ArrangingPayment`, cumulative ≥ the deposit               | record through `recordDepositPayment` (the shared payment-method-agnostic deposit recording) → `DepositPaid`                                                               |
+| díjbekérő / számla, deposit arrangement                | `ArrangingPayment`, 0 < cumulative < the deposit           | flag (partial transfer; the deposit branch cannot express a partial deposit)                                                                                               |
+| díjbekérő / számla, full prepay                        | `ArrangingPayment`, cumulative > covered                   | record the delta as a settled `bank-transfer` payment (clamped to the deficit; the excess logged) — a partial arrival holds the order, the next IPN or sweep adds the rest |
+| any                                                    | covered ≥ cumulative, or the order left `ArrangingPayment` | nothing (the idempotency guard: cumulative amounts overwrite, never add — duplicates collapse)                                                                             |
+| a document we didn't issue (no IssuedDocument row)     | the order is known                                         | private ORDER_NOTE, no state change; an order we cannot name at all is logged only                                                                                         |
+
+A recorded full-prepay payment settles the order through the normal state
+process (Vendure's payment process), which also fires the számla hook; a
+recorded deposit moves the order to `DepositPaid` and fires the előlegszámla
+hook.
+
+### The sweep
+
+The worker runs the sweep on startup (documents whose paid state may have
+changed while we were down) and on a low-frequency schedule
+(`szamlazz-reconciliation-sweep`, every 6 hours, DefaultSchedulerStrategy
+like the GLS poll). It walks the payment-relevant orders only — our DB is
+the index, Számlázz.hu has no list endpoint — placed orders with
+IssuedDocument rows still in `ArrangingPayment`, re-queries each order's
+newest document by order number and reconciles through
+`applyDocumentState`. Pacing: at most 10 orders per run, one query per
+order, ~2 s between queries, no in-run retries (the next run covers a
+failure — Számlázz.hu's guidance bans loops).
+
+- **Scenario: A lost IPN is caught by the sweep**
+  - WHEN a díjbekérő's transfer was paired while the backend was down
+  - THEN the sweep's re-query records the payment (and settles the order)
+    exactly as the IPN would have
+- **Scenario: A deadline-passed unpaid díjbekérő is flagged, not recorded**
+  - WHEN the sweep re-queries a document whose deadline has passed with no
+    payments on it
+  - THEN the owner is noted and emailed once per document
+- **Scenario: A duplicate IPN converges**
+  - WHEN the same IPN (or its re-query) processes twice
+  - THEN the covered total collapses it: no second Payment, no second
+    document
+- **Scenario: The receiver never answers non-200 on failure**
+  - WHEN the re-query or the recording throws
+  - THEN the route answers 200 and the failure is logged loudly; the sweep
+    reconciles the missed state
+- **Scenario: The receiver is inactive without a token**
+  - WHEN no IPN token is configured
+  - THEN the route answers 404 and no body, however crafted, is processed

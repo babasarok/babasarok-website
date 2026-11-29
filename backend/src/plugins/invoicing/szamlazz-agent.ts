@@ -14,6 +14,33 @@ export const SZAMLAZZ_ACTIONS = {
 
 export type SzamlazzAction = keyof typeof SZAMLAZZ_ACTIONS;
 
+/** One recorded payment on a queried document (`<kifizetesek><kifizetes>`). */
+export interface AgentPayment {
+  date: string;
+  method: string;
+  amount: number;
+}
+
+/** The fresh document state the reconciliation acts on (`szamla` XML response). */
+export interface AgentDocumentState {
+  documentNumber: string;
+  /** The document type code: D díjbekérő, SZ számla, ES előlegszámla, VS végszámla, … */
+  tipus: string;
+  gross: number;
+  /** The payment deadline (fizetesiHataridoDatum), when the response carries it. */
+  paymentDeadline?: string;
+  payments: AgentPayment[];
+}
+
+export type AgentDocumentQuery =
+  { ok: true; state: AgentDocumentState } | { ok: false; errorCode?: number; message: string };
+
+export interface AgentQueryRequest {
+  agentKey: string;
+  documentNumber?: string;
+  orderNumber?: string;
+}
+
 export interface AgentDocumentResult {
   ok: true;
   /** The document number Számlázz.hu assigned (szamlaszam). */
@@ -33,4 +60,5 @@ export type AgentDocumentResponse = AgentDocumentResult | AgentDocumentFailure;
 
 export interface SzamlazzAgent {
   createDocument(request: { action: SzamlazzAction; xml: string }): Promise<AgentDocumentResponse>;
+  queryDocument(request: AgentQueryRequest): Promise<AgentDocumentQuery>;
 }

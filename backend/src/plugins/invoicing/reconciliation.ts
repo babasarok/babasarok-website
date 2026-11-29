@@ -1,0 +1,216 @@
+/**
+ * The Számlázz.hu payment reconciliation's pure decisions (docs/adr/0021
+ * §5): what the IPN POST carries, which order and document it resolves to,
+ * and what a fresh document state means for the order — the one decision
+ * function behind the push channel (the IPN receiver) and the correctness
+ * mechanism (the reconciliation sweep). Amounts are the re-queried
+ * document's own; the POST body's are never acted on.
+ */
+import { z } from "zod";
+import type { PaymentArrangement } from "../../shared/arrangement";
+
+/** The form fields of the IPN POST (docs/szamlazz-api.md §6.1); absence tolerated. */
+export const IpnBodySchema = z.object({
+  szlahu_szamlaszam: z.string().min(1).max(100),
+  szlahu_dijbekero_szama: z.string().max(100).optional(),
+  szlahu_rendelesszam: z.string().max(64).optional(),
+  szlahu_bruttovegosszeg: z.number().int().min(0).optional(),
+  szlahu_kifizetettbrutto: z.number().int().min(0).optional(),
+  szlahu_fizetesmod: z.string().max(50).optional(),
+  szlahu_kifizdat: z.string().max(10).optional(),
+});
+
+export type IpnNotification = z.output<typeof IpnBodySchema>;
+
+/**
+ * Express's urlencoded body arrives as a string bag; the amounts ride as
+ * decimal strings. An empty or unknown-shaped body parses to nothing — the
+ * receiver logs and answers 200 (any non-200 drops the IPN permanently).
+ */
+export function parseIpnBody(raw: unknown): IpnNotification | null {
+  if (typeof raw !== "object" || raw === null) {
+    return null;
+  }
+
+  const candidate: Record<string, unknown> = {};
+
+  for (const [key, value] of Object.entries(raw)) {
+    if (typeof value !== "string") {
+      continue;
+    }
+
+    if (key === "szlahu_bruttovegosszeg" || key === "szlahu_kifizetettbrutto") {
+      const amount = integerOf(value);
+
+      if (amount === undefined) {
+        continue;
+      }
+
+      candidate[key] = amount;
+      continue;
+    }
+
+    const text = value.trim();
+
+    if (text !== "") {
+      candidate[key] = text;
+    }
+  }
+
+  const parsed = IpnBodySchema.safeParse(candidate);
+
+  return parsed.success ? parsed.data : null;
+}
+
+function integerOf(value: string): number | undefined {
+  const parsed = Number(value);
+
+  return Number.isInteger(parsed) && parsed >= 0 ? parsed : undefined;
+}
+
+/** The IssuedDocument slice the correlation reads. */
+export interface IssuedDocumentSlice {
+  orderCode: string;
+  kind: string;
+  documentNumber: string;
+}
+
+export type IpnCorrelation =
+  | { kind: "unknown-order" }
+  | { kind: "unissued-document" }
+  | { kind: "ours"; documentNumber: string };
+
+/**
+ * Where the IPN resolves: our own document (by its number, or by the parent
+ * díjbekérő of an auto-issued invoice), an order we know but a document we
+ * didn't issue (the owner's manual ones — flagged, never acted on), or an
+ * order we cannot name at all.
+ */
+export function correlateIpn(
+  notification: IpnNotification,
+  rows: IssuedDocumentSlice[],
+  orderCodes: ReadonlySet<string>
+): IpnCorrelation {
+  const documentNumber = notification.szlahu_szamlaszam;
+  const dijbekeroNumber = notification.szlahu_dijbekero_szama;
+
+  if (rows.some((row) => row.documentNumber === documentNumber)) {
+    return { kind: "ours", documentNumber };
+  }
+
+  if (dijbekeroNumber !== undefined && rows.some((row) => row.documentNumber === dijbekeroNumber)) {
+    return { kind: "ours", documentNumber: dijbekeroNumber };
+  }
+
+  const orderNumber = notification.szlahu_rendelesszam;
+
+  if (orderNumber !== undefined && orderCodes.has(orderNumber)) {
+    return { kind: "unissued-document" };
+  }
+
+  return { kind: "unknown-order" };
+}
+
+/** Vendure's coverage rule: Error/Declined/Cancelled payments do not count. */
+export function coveredTotal(payments: readonly { state: string; amount: number }[]): number {
+  return payments
+    .filter((payment) => COVERING_STATES.has(payment.state))
+    .reduce((sum, payment) => sum + payment.amount, 0);
+}
+
+const COVERING_STATES = new Set(["Authorized", "Settled"]);
+
+/** The `<tipus>` code of a végszámla — the COD remainder's confirmation. */
+const VEGSZAMLA_TIPUS = "VS";
+
+export type ReconciliationFlag = "cod-remainder" | "partial-deposit" | "unpaid-deadline";
+
+export type Reconciliation =
+  | { kind: "none" }
+  | { kind: "record-full"; amount: number; excess: number }
+  | { kind: "record-deposit" }
+  | { kind: "recover-deposit-transition" }
+  | { kind: "flag"; flag: ReconciliationFlag };
+
+export interface ReconcileInput {
+  /** The order's state (Order.state). */
+  state: string;
+  arrangement: PaymentArrangement;
+  /** The order's settled/authorized payments total. */
+  covered: number;
+  total: number;
+  /** The fresh document's cumulative paid amount (`<kifizetesek>` sum). */
+  cumulative: number;
+  /** The fresh document's type code (`<alap><tipus>`). */
+  tipus: string;
+  /** The fresh document's deadline has passed (`<fizh>` < today). */
+  deadlinePassed: boolean;
+}
+
+/**
+ * What a fresh document state means for the order. The coverage check is the
+ * idempotency guard: cumulative amounts overwrite, never add — duplicates
+ * collapse. The COD remainder is confirmed, not recorded: auto-recording it
+ * would settle and deliver the order as a side effect of a bank line.
+ */
+export function reconcileDocument(input: ReconcileInput): Reconciliation {
+  if (input.tipus === VEGSZAMLA_TIPUS) {
+    return { kind: "flag", flag: "cod-remainder" };
+  }
+
+  if (input.cumulative <= 0) {
+    if (input.state === "ArrangingPayment" && input.deadlinePassed) {
+      return { kind: "flag", flag: "unpaid-deadline" };
+    }
+
+    return { kind: "none" };
+  }
+
+  if (input.state !== "ArrangingPayment") {
+    return { kind: "none" };
+  }
+
+  const { arrangement } = input;
+
+  if (arrangement.kind === "deposit") {
+    return depositReconciliation(input, arrangement);
+  }
+
+  return fullReconciliation(input);
+}
+
+function depositReconciliation(
+  input: ReconcileInput,
+  arrangement: { kind: "deposit"; deposit: number }
+): Reconciliation {
+  if (input.covered >= arrangement.deposit) {
+    if (input.covered >= input.cumulative) {
+      // The deposit is recorded; only a crashed transition between the two
+      // leaves the order in ArrangingPayment — recovery moves it on.
+      return { kind: "recover-deposit-transition" };
+    }
+
+    return { kind: "none" };
+  }
+
+  if (input.cumulative >= arrangement.deposit) {
+    return { kind: "record-deposit" };
+  }
+
+  return { kind: "flag", flag: "partial-deposit" };
+}
+
+function fullReconciliation(input: ReconcileInput): Reconciliation {
+  if (input.covered >= input.cumulative) {
+    return { kind: "none" };
+  }
+
+  const deficit = input.total - input.covered;
+  const delta = input.cumulative - input.covered;
+
+  if (delta > deficit) {
+    return { kind: "record-full", amount: deficit, excess: delta - deficit };
+  }
+
+  return { kind: "record-full", amount: delta, excess: 0 };
+}
