@@ -4,7 +4,9 @@ Status: **proposed** (2026-11-22). The refinement phase is complete:
 every question the draft phase raised has an answer, decided with the
 owner. This document is the implementation plan for epic 7's payment
 work; the verified ground truth it stands on is kept in full so every
-decision remains traceable to its evidence.
+decision remains traceable to its evidence. Implementation has followed
+it slice by slice (PR #133) — see
+[Implementation status](#implementation-status-2026-11-30).
 
 Every external claim in this file is grounded claim-by-claim in three
 evidence documents, each written against primary sources on 2026-11-15:
@@ -18,6 +20,40 @@ text below already reflects the corrected fact.
 Part of epic 7 (Barion payment provider, tax, NAV invoicing). The owner's
 post-order flow this serves is recorded in
 [docs/roadmap.md](../roadmap.md) (Owner post-order flow).
+
+## Implementation status (2026-11-30)
+
+Implemented in PR #133; the design below is unchanged — this section
+records what is built and what remains, not new decisions.
+
+- **Built:** the arrangement axis and the checkout payment step — the
+  `deposit` shipping-method custom field as the single source, the
+  two-method Fizetés step, the deposit disclosure (§1–2); the Barion
+  plugin at `backend/src/plugins/barion/` — handler, typed client +
+  fake, callback controller, the `Payment/Start` payer hints from the
+  checkout's collected fields (§3); the custom order states
+  (`DepositPaid`, `Returned`) at `backend/src/order-state-process.ts`,
+  `recordDepositPayment`, `fulfillmentStartedAt` and the
+  settle-on-delivery leg (§4); the callback queue and the 5-minute
+  `barion-reconcile` sweep through one `reconcilePayment`, and the
+  Számlázz.hu IPN + 6-hour sweep through one `applyDocumentState` (§5);
+  the invoice automation on the (arrangement, confirmation event)
+  events, with the demand seam and IssuedDocument idempotency, at
+  `backend/src/plugins/invoicing/` (§6); the refund policy as the
+  `refundOrder` gate with money-first documents (§7). The tax step
+  landed in `backend/src/plugins/setup/channel-setup.plugin.ts` (the
+  27% HU TaxRate on the channel's HU zone). The fresh Átutalás
+  placement's demand is built too (2026-11-30): the checkout saves the
+  payment step's choice onto the order (`paymentChoice`), and the
+  placement transition publishes the demand event — the díjbekérő fires
+  at placement, with the deposit line on a deferred variant.
+- **Not built:** the Meta handle storage (§8) — the order carries no
+  `_fbp`/`_fbc` yet; the only open epic-7 build item.
+- **Deferred to epic 9 as decided (§9):** the money strategy is still
+  HUF-precision.
+- **Go-live (owner, PR #133's checklist):** live shop registration, the
+  Barion Pixel + privacy notice, the Számlázz.hu account steps, the
+  HMAC activate-or-not decision.
 
 ## Context
 
@@ -703,10 +739,12 @@ request ids from the persisted attempt count.
 - **NAV/ÁFA:** reporting is automatic once the account's NAV technical
   user is connected; 27% is the per-line `<afakulcs>` value the backend
   sends; a Barion payment changes only the `fizmod` string. The 27%
-  reaches the invoice from the order, not as a constant: epic 7's
-  Vendure-side tax step (roadmap) sets the 27% HU `TaxRate`, and the
-  invoice builder reads the rate off the order's lines — the invoice
-  side assumes it, it does not set it.
+  reaches the invoice from the order, not as a constant: the 27% HU
+  `TaxRate` is seeded on the channel's HU zone by
+  `backend/src/plugins/setup/channel-setup.plugin.ts` (the channel is
+  `pricesIncludeTax`; variants carry the "Standard Tax" category the
+  rate pairs with), and the invoice builder reads the rate off the
+  order's lines — the invoice side assumes it, it does not set it.
 
 ### 7. Refunds and cancellations
 
@@ -747,6 +785,7 @@ items and baskets aren't tracked at all. **In epic 7's scope: store the
 Meta handle** (`_fbp`, optionally `_fbc`) on the order under `marketing`
 consent — a placement-time field, so the follow-up needs no checkout
 change and the handle exists before the server-side consumer goes live.
+Not yet built (2026-11-30) — the only open epic-7 build item.
 Until the rework, the client-side Purchase keeps firing at placement
 (pre-Barion behavior). The server-side Conversions-API event, `event_id`
 dedupe, item-level payload, basket tracking and the privacy-notice

@@ -126,9 +126,10 @@ function emailPluginOptions(): EmailPluginOptions | EmailPluginDevModeOptions {
   }
 }
 
-// An order is "placed" the moment the buyer submits checkout: the flow stops
-// at ArrangingPayment (no payment integration yet) and must not linger as an
-// active order. Revisit when Barion lands.
+// An order is "placed" the moment the buyer submits checkout: payment happens
+// after placement (a Barion intent on the placed order, or the bank-transfer
+// park in ArrangingPayment — ADR 0021 §2), so the order must not linger as an
+// active order.
 export class QuoteOrderPlacedStrategy implements OrderPlacedStrategy {
   shouldSetAsPlaced(_ctx: RequestContext, fromState: string, toState: string): boolean {
     return fromState === "AddingItems" && toState === "ArrangingPayment";
