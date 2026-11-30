@@ -22,6 +22,28 @@ index 86d2dc811beed8164ab15dc5193c3ee347a511d4..96b95dbd703b3108e7bbff969a4c1508
                      cell: ({ cell, row }) => {
                          const value = cell.getValue() as string;
                          const id = row.original.id;
+diff --git a/src/app/routes/_authenticated/_orders/utils/order-utils.ts b/src/app/routes/_authenticated/_orders/utils/order-utils.ts
+index 0015bf719ac54bfb726b819609689d945a18985a..0b4cbcf6eec38857e14de7250090878c7b9367fe 100644
+--- a/src/app/routes/_authenticated/_orders/utils/order-utils.ts
++++ b/src/app/routes/_authenticated/_orders/utils/order-utils.ts
+@@ -78,10 +78,16 @@ export function canAddFulfillment(order: Order): boolean {
+             order.nextStates.includes('Delivered')) &&
+         order.state !== 'ArrangingAdditionalPayment';
+ 
++    // The deposit branch ships partially paid (ADR 0021): the COD remainder is
++    // outstanding by design until handover. DepositPaid guarantees the deposit
++    // itself is recorded (payment-method-agnostic — order-lifecycle spec);
++    // Returned is the returned parcel's re-fulfillment path.
++    const depositOutstandingAllowed = order.state === 'DepositPaid' || order.state === 'Returned';
++
+     return (
+         !allItemsFulfilled &&
+         !hasUnsettledModifications(order) &&
+-        calculateOutstandingPaymentAmount(order) === 0 &&
++        (calculateOutstandingPaymentAmount(order) === 0 || depositOutstandingAllowed) &&
+         isFulfillableState
+     );
+ }
 diff --git a/src/i18n/locales/en.po b/src/i18n/locales/en.po
 index ec4ed9ca789c9408d1d5b510c12b8415efc60c70..9acdaf19c55c00cef9d98b31b21df522e39ee789 100644
 --- a/src/i18n/locales/en.po

@@ -220,13 +220,15 @@ max-h-none`); `width: 100%` on a `position: fixed` element stops short of
   `npm install`/`npm ci` — it would create a stale npm lockfile.
 - **Patched dependencies (`patches/`):** `@vendure/dashboard` and
   `@vendure-io/ui` carry pnpm patches (the responsive tables of ADR 0013 plus
-  smaller dashboard fixes). `pnpm patch <pkg> --edit-dir <dir>` does **not**
-  apply the existing patch to the edit dir — apply it first
-  (`patch -p1 < patches/<file>` inside the dir), or `pnpm patch-commit`
-  silently drops it. `patch-commit` also writes a versioned `<pkg>@x.y.z`
-  key and file next to the unversioned one, which fails the install
-  ("patches were not used"): fold it back into the existing unversioned
-  file and key.
+  smaller dashboard fixes). With pnpm 12.15, `pnpm patch <pkg> --edit-dir <dir>`
+  seeds the edit dir with the existing patch already applied — **verify the
+  hunks are present before editing** and do not re-apply the patch there
+  (re-applying double-applies and leaves `.rej` files). On older pnpm the
+  edit dir comes unpatched and `pnpm patch-commit` silently drops the existing
+  patch. Check after `patch-commit` whether a versioned `<pkg>@x.y.z` key and
+  patch file were written next to the unversioned ones — those fail the
+  install ("patches were not used"): fold the changes back into the existing
+  unversioned file and key.
 - **Don't read `tina/tina-lock.json` in full.** It is a huge minified JSON
   (the TinaCMS GraphQL schema dump) that floods the context. Inspect it with
   surgical searches instead, e.g. `grep -o 'SomeTypeName.\{0,200\}'
