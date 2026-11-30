@@ -1,9 +1,8 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { barionRedirectUrl } from "./barion-config";
 
 /** Separates this signature from the session cookies signed with the same secret. */
 const PURPOSE = "barion-payment-link:";
-
-const PAYMENT_PAGE_PATH = "/payment/confirmation";
 
 /**
  * The emailed payment link's proof of being the buyer (ADR 0021 §5): the
@@ -37,15 +36,12 @@ export function paymentLinkTokenMatches(
   return timingSafeEqual(expected, given);
 }
 
-/** The site's payment page for the order, in the email's language (default language unprefixed). */
+/** The site's payment page for the order in the email's language, opened by the link's token. */
 export function paymentLinkUrl(
   siteBase: string,
   orderCode: string,
   token: string,
   languageCode: string
 ): string {
-  const prefix = languageCode === "hu" ? "" : `/${languageCode}`;
-  const query = `orderCode=${encodeURIComponent(orderCode)}&token=${encodeURIComponent(token)}`;
-
-  return `${siteBase.replace(/\/$/, "")}${prefix}${PAYMENT_PAGE_PATH}?${query}`;
+  return `${barionRedirectUrl(siteBase, orderCode, languageCode)}&token=${encodeURIComponent(token)}`;
 }

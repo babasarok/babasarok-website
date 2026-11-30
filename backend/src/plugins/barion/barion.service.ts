@@ -174,7 +174,11 @@ export class BarionService implements OnApplicationBootstrap {
       orderCode: order.code,
       attempt: attempt + 1,
       payeeEmail: this.payeeEmail(),
-      redirectUrl: barionRedirectUrl(redirectOrigin ?? this.config.redirectBase, order.code),
+      redirectUrl: barionRedirectUrl(
+        redirectOrigin ?? this.config.redirectBase,
+        order.code,
+        ctx.languageCode
+      ),
       callbackUrl: barionCallbackUrl(this.config.callbackBase),
     };
 

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { RequestContext } from "@vendure/core";
+import { messageLanguage } from "../../shared/messages";
 import type { BarionClient } from "./barion-client";
 import { createBarionApiClient } from "./api-client";
 import { FakeBarionClient } from "./fake-barion-client";
@@ -45,8 +46,20 @@ const REDIRECT_PATH = "/payment/confirmation";
 /** The backend route Barion POSTs its state-change signal to. */
 export const BARION_CALLBACK_PATH = "/payments/barion/callback";
 
-export function barionRedirectUrl(redirectBase: string, orderCode: string): string {
-  return `${redirectBase.replace(/\/$/, "")}${REDIRECT_PATH}?orderCode=${encodeURIComponent(orderCode)}`;
+/**
+ * The site's confirmation page for the order, in the buyer's language: the
+ * default language unprefixed, others under their prefix (ADR 0015 routing);
+ * a language the site has no pages for falls back to the default.
+ */
+export function barionRedirectUrl(
+  redirectBase: string,
+  orderCode: string,
+  languageCode: string
+): string {
+  const language = messageLanguage(languageCode);
+  const prefix = language === "hu" ? "" : `/${language}`;
+
+  return `${redirectBase.replace(/\/$/, "")}${prefix}${REDIRECT_PATH}?orderCode=${encodeURIComponent(orderCode)}`;
 }
 
 /**

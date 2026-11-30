@@ -646,3 +646,29 @@ describe("A set-discounted order's gateway payment", () => {
     expect(itemsTotal).toBe(request?.total);
   });
 });
+
+describe("An English buyer's gateway payment", () => {
+  it("returns the buyer to the English confirmation page", async () => {
+    const shopper = newShopper(server, "en");
+
+    await addLine(shopper, szalag(150));
+    await setCustomer(shopper);
+    await setAddress(shopper);
+    await chooseShipping(shopper, "gls-elore-utalas");
+    await setOrderNotes(shopper, { message: "", termsAccepted: true, paymentChoice: "barion" });
+
+    const placed = await transitionTo(shopper, "ArrangingPayment");
+
+    if (!("order" in placed)) {
+      throw new Error(JSON.stringify(placed.refusal));
+    }
+
+    await startIntent(shopper, placed.order.code);
+
+    const request = barion.requestsFor(placed.order.code).at(0);
+
+    expect(request?.redirectUrl).toMatch(
+      new RegExp(String.raw`/en/payment/confirmation\?orderCode=${placed.order.code}$`)
+    );
+  });
+});
