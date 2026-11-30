@@ -180,6 +180,28 @@ async function placedOrder(
   return { shopper, order: result.order };
 }
 
+/** The new tests' fixture: a total above the 6 000 Ft deposit, so the deposit and the full total differ. */
+async function placedOrderWithChoice(
+  shippingCode: string,
+  paymentChoice: "barion" | "bank-transfer" | undefined
+): Promise<{ shopper: ReturnType<typeof newShopper>; order: ShopOrder }> {
+  const shopper = newShopper(server);
+
+  await addLine(shopper, szalag(300));
+  await setCustomer(shopper);
+  await setAddress(shopper);
+  await chooseShipping(shopper, shippingCode);
+  await setOrderNotes(shopper, { message: "", termsAccepted: true, paymentChoice });
+
+  const result = await transitionTo(shopper, "ArrangingPayment");
+
+  if (!("order" in result)) {
+    throw new Error(JSON.stringify(result.refusal));
+  }
+
+  return { shopper, order: result.order };
+}
+
 /** The Barion full leg: a Succeeded callback settles the payment and the order. */
 async function settleBarion(
   shopper: ReturnType<typeof newShopper>,
@@ -417,5 +439,54 @@ describe("The bank-transfer switch", () => {
     // The full-prepay díjbekérő demands the whole order: the line total rides
     // the order (szalag + shipping), not a bare deposit line.
     expect(request?.xml).toContain("<bruttoErtek>2500</bruttoErtek>");
+  });
+});
+
+describe("The fresh Átutalás placement", () => {
+  it("issues the unpaid díjbekérő when the choice rides the placement", async () => {
+    const { order } = await placedOrderWithChoice("gls-elore-utalas", "bank-transfer");
+
+    const rows = await waitForIssued(order.code, (current) =>
+      current.some((row) => row.kind === "dijbekero")
+    );
+    const issued = rows.find((row) => row.kind === "dijbekero");
+
+    expect(issued?.fizmod).toBe("Átutalás");
+
+    const request = agentRequests(order.code, "<dijbekero>true</dijbekero>").at(0);
+
+    expect(request?.xml).toContain("<fizmod>Átutalás</fizmod>");
+    expect(request?.xml).not.toContain("<fizetve>true</fizetve>");
+    expect(request?.xml).toContain(
+      `<fizetesiHataridoDatum>${deadlineIn(8, new Date())}</fizetesiHataridoDatum>`
+    );
+    // The full-prepay demand is the whole order: the szalag line (6 000) and
+    // the shipping line (2 500) both ride the díjbekérő.
+    expect(request?.xml).toContain("<bruttoErtek>6000</bruttoErtek>");
+    expect(request?.xml).toContain("<bruttoErtek>2500</bruttoErtek>");
+  });
+
+  it("issues the deposit díjbekérő on a deferred variant", async () => {
+    const { order } = await placedOrderWithChoice("gls-utanvet", "bank-transfer");
+
+    await waitForIssued(order.code, (current) => current.some((row) => row.kind === "dijbekero"));
+
+    const request = agentRequests(order.code, "<dijbekero>true</dijbekero>").at(0);
+
+    // The COD demand is the 6 000 Ft deposit alone — a bare deposit line, not
+    // the order's lines (the remainder is collected physically at handover,
+    // so the order's 6 000 szalag + 3 500 shipping must not appear).
+    expect(request?.xml).toContain("<bruttoErtek>6000</bruttoErtek>");
+    expect(request?.xml).not.toContain("<bruttoErtek>3500</bruttoErtek>");
+  });
+
+  it("fires no demand when the buyer chose Barion", async () => {
+    const { order } = await placedOrderWithChoice("gls-elore-utalas", "barion");
+
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+
+    const rows = await documents.find({ where: { orderCode: order.code } });
+
+    expect(rows).toHaveLength(0);
   });
 });

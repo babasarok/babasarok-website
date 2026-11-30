@@ -83,12 +83,12 @@ refusal is logged with the order code and error code, never retried, and a
 committed fact the document needs (the payments, the issued előlegszámla)
 that is not readable yet gives back and retries inside that budget.
 
-| Event                                                                | Document fired                                                                                                                                                                  |
-| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| transition into `DepositPaid`                                        | előlegszámla (paid, one "Előleg — …" line carrying the recorded deposit amount at 27%, the deposit payment's method as `fizmod`: barion → Bankkártya, bank-transfer → Átutalás) |
-| transition into `PaymentSettled` (the COD branch)                    | végszámla (paid, `fizmod` Utánvét, the full order lines, paired to the issued előlegszámla's number)                                                                            |
-| transition into `PaymentSettled` (no issued előlegszámla)            | számla (paid, the settling payment's method as `fizmod`)                                                                                                                        |
-| the buyer's bank-transfer switch on the pending order's payment page | díjbekérő (unpaid, the demand instrument's `fizmod`, deadline today + 8 days)                                                                                                   |
+| Event                                                                                                                          | Document fired                                                                                                                                                                  |
+| ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| transition into `DepositPaid`                                                                                                  | előlegszámla (paid, one "Előleg — …" line carrying the recorded deposit amount at 27%, the deposit payment's method as `fizmod`: barion → Bankkártya, bank-transfer → Átutalás) |
+| transition into `PaymentSettled` (the COD branch)                                                                              | végszámla (paid, `fizmod` Utánvét, the full order lines, paired to the issued előlegszámla's number)                                                                            |
+| transition into `PaymentSettled` (no issued előlegszámla)                                                                      | számla (paid, the settling payment's method as `fizmod`)                                                                                                                        |
+| a fresh Átutalás placement (the saved `paymentChoice`) or the buyer's bank-transfer switch on the pending order's payment page | díjbekérő (unpaid, the demand instrument's `fizmod`, deadline today + 8 days)                                                                                                   |
 
 The settlement branch is the COD branch when an előlegszámla is issued for
 the order; an order whose variant carries a deposit but has no előlegszámla
@@ -110,14 +110,13 @@ registered `BAB` szamlaszamElotag; every document sends `order.code` as
   fires nothing: a fired document there would be a fake row claiming a real
   Számlázz.hu number, and the Agent's later duplicate protection would refuse
   the real issuance.
-- **The bank-transfer choice is visible server-side only on the switch:**
-  the checkout's fresh bank-transfer placement sends no payment choice to
-  the backend (the site's placement sequence ends at
-  `transitionToArrangingPayment`), so the díjbekérő fires on the
-  switch-pending-order event — the payment option's demand instrument rides
-  the event. A fresh bank-transfer placement's díjbekérő stays manual until
-  the site carries the choice server-side (site-cutover work, not this
-  slice).
+- **The bank-transfer choice rides the order:** the submission's
+  `setOrderCustomFields` saves the payment step's choice (`paymentChoice`),
+  and both bank-transfer paths publish the same `OrderDemandChosenEvent`
+  with the option's demand instrument — a fresh Átutalás placement (the
+  placement transition reads the saved choice) and the pending order's
+  bank-transfer switch alike. The díjbekérő therefore fires at placement,
+  and Számlázz.hu delivers its email to the buyer.
 
 - **Scenario: Barion full payment issues the paid számla**
   - WHEN a full-prepay Barion payment confirms and the order settles
@@ -137,6 +136,10 @@ registered `BAB` szamlaszamElotag; every document sends `order.code` as
   - WHEN the buyer switches the pending order to bank transfer
   - THEN an unpaid díjbekérő is issued with the option's `fizmod` and an
     8-day deadline
+- **Scenario: The fresh Átutalás placement issues the díjbekérő**
+  - WHEN the buyer picks Átutalás at checkout and submits
+  - THEN the saved choice fires the same unpaid díjbekérő — the order's
+    lines on a full-prepay variant, the deposit line on a deferred one
 - **Scenario: A repeated event never issues twice**
   - WHEN the same document event fires twice for one order
   - THEN one IssuedDocument row exists and the Agent received one request

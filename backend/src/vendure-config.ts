@@ -293,6 +293,19 @@ export const config: VendureConfig = {
           },
         ],
       },
+      {
+        name: "paymentChoice",
+        type: "string",
+        nullable: true,
+        label: [{ languageCode: LanguageCode.hu, value: "Fizetési mód" }],
+        description: [
+          {
+            languageCode: LanguageCode.hu,
+            value:
+              "A vevő választása a fizetés lépésben (barion | bank-transfer). Átutalás esetén a leadáskor díjbekérő keletkezik.",
+          },
+        ],
+      },
     ],
     // configText is the dashboard-visible line summary (written server-side
     // by LineSummaryService from the selections). lengthCm and selections

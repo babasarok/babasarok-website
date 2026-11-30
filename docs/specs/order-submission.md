@@ -219,14 +219,16 @@ variant:
 - **Online fizetés (Barion)** — after the order is placed, the site calls
   `createBarionPaymentIntent` and redirects the browser to the returned
   `gatewayUrl` (a full-page redirect; the gateway must never sit in an
-  iframe). No success panel precedes the redirect. The choice lives only in
-  the wizard's state and the payment step's form (the submit re-reads the
-  form like every step's inputs); it is not saved onto the order.
-- **Átutalás** — the pre-Barion behavior: the order parks in
-  `ArrangingPayment`, the owner emails the díjbekérő, and the site shows
-  today's success panel (the conversion tracking above fires at placement,
-  per [ADR 0021](../adr/0021-barion-payment-integration.md) §8 / issue
-  #135).
+  iframe). No success panel precedes the redirect. The submit re-reads the
+  payment step's form like every step's inputs and saves the choice onto
+  the order (`paymentChoice`).
+- **Átutalás** — the order parks in `ArrangingPayment`, and the saved
+  choice fires the unpaid díjbekérő at placement (the demand instrument
+  rides the placement — the
+  [order-lifecycle spec](order-lifecycle.md)), whose email Számlázz.hu
+  delivers to the buyer; the site shows today's success panel (the
+  conversion tracking above fires at placement, per
+  [ADR 0021](../adr/0021-barion-payment-integration.md) §8 / issue #135).
 
 The payment choice applies to the delivery variant's arrangement ([ADR
 0021](../adr/0021-barion-payment-integration.md) §1, the
@@ -358,7 +360,8 @@ this order, each result checked before the next:
 5. `setOrderBillingAddress` — the billing step's own address with its
    `fullName`, or `unsetOrderBillingAddress` when the toggle
    keeps the billing address off the order (the billing section above);
-6. `setOrderCustomFields` — `message` and `termsAccepted`;
+6. `setOrderCustomFields` — `message`, `termsAccepted` and the payment
+   step's choice (`paymentChoice`);
 7. `transitionOrderToState("ArrangingPayment")` — the order is placed; the
    buyer's payment-method choice (the section below) then decides what
    happens next, without changing this sequence.

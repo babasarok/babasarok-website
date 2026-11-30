@@ -525,6 +525,7 @@
       {
         values: valuesFromForms(),
         shippingMethod: method,
+        paymentChoice: paymentMethod,
         termsAccepted,
         orderCode: order?.code ?? "",
       },

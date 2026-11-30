@@ -19,6 +19,7 @@ declare module "@vendure/core/dist/entity/custom-entity-fields" {
     termsAccepted: boolean | null;
     taxNumber: string | null;
     fulfillmentStartedAt: Date | null;
+    paymentChoice: string | null;
   }
 
   interface CustomShippingMethodFields {

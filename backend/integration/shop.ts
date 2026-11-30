@@ -455,7 +455,7 @@ export async function setBillingAddress(
 
 export async function setOrderNotes(
   shopper: Shopper,
-  fields: { message: string; termsAccepted: boolean; taxNumber?: string }
+  fields: { message: string; termsAccepted: boolean; taxNumber?: string; paymentChoice?: string }
 ): Promise<void> {
   await run(
     shopper.client,

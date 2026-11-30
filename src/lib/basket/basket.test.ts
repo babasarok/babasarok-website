@@ -3,7 +3,7 @@ import { z } from "zod";
 import { ProductDefinitionSchema } from "@babasarok/product-definition";
 import { makeField } from "@/lib/configurator/__fixtures__/item";
 import type { Field } from "@/lib/configurator/item.svelte";
-import { createBasketApi, type BasketApi, type Result } from "./api";
+import { createBasketApi, type BasketApi, type OrderCustomFieldsInput, type Result } from "./api";
 import type { AddressValues, CheckoutValues } from "./checkoutValues";
 import { applySelections, buildLine, buildSelections } from "./configuratorLine";
 import { describeLine, lineRows } from "./lineRows";
@@ -416,8 +416,13 @@ describe("checkout readiness", () => {
   });
 });
 
-function fakeApi(failAt?: keyof BasketApi): { api: BasketApi; calls: string[] } {
+function fakeApi(failAt?: keyof BasketApi): {
+  api: BasketApi;
+  calls: string[];
+  customFieldsInputs: unknown[];
+} {
   const calls: string[] = [];
+  const customFieldsInputs: unknown[] = [];
   const result = (name: keyof BasketApi): Promise<Result<Order>> => {
     calls.push(name);
 
@@ -430,13 +435,18 @@ function fakeApi(failAt?: keyof BasketApi): { api: BasketApi; calls: string[] } 
 
   return {
     calls,
+    customFieldsInputs,
     api: {
       setCustomer: () => result("setCustomer"),
       setShippingAddress: () => result("setShippingAddress"),
       setBillingAddress: () => result("setBillingAddress"),
       unsetBillingAddress: () => result("unsetBillingAddress"),
       setShippingMethod: () => result("setShippingMethod"),
-      setOrderCustomFields: () => result("setOrderCustomFields"),
+      setOrderCustomFields: (input: OrderCustomFieldsInput) => {
+        customFieldsInputs.push(input);
+
+        return result("setOrderCustomFields");
+      },
       transitionToArrangingPayment: () => result("transitionToArrangingPayment"),
     } as unknown as BasketApi,
   };
@@ -445,6 +455,7 @@ function fakeApi(failAt?: keyof BasketApi): { api: BasketApi; calls: string[] } 
 const submitInput: SubmitInput = {
   values,
   shippingMethod: gls,
+  paymentChoice: "bank-transfer",
   termsAccepted: true,
   orderCode: "12345678-aaaa",
 };
@@ -461,6 +472,15 @@ describe("placeOrder", () => {
       "unsetBillingAddress",
       "setOrderCustomFields",
       "transitionToArrangingPayment",
+    ]);
+  });
+
+  it("saves the payment step's choice onto the order with the custom fields", async () => {
+    const { api, customFieldsInputs } = fakeApi();
+
+    expect((await placeOrder(api, submitInput, vi.fn())).ok).toBe(true);
+    expect(customFieldsInputs).toEqual([
+      { message: values.message, termsAccepted: true, paymentChoice: "bank-transfer" },
     ]);
   });
 
