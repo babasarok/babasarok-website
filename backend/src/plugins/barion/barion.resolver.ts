@@ -17,16 +17,16 @@ export const barionShopSchema = gql`
   }
 
   extend type Mutation {
-    "Starts a Barion Immediate payment for the placed order's full total, addressed by its code."
-    createBarionPaymentIntent(orderCode: String!): BarionPaymentIntent!
+    "Starts a Barion Immediate payment for the placed order's payable, addressed by its code. The token is the emailed payment link's."
+    createBarionPaymentIntent(orderCode: String!, token: String): BarionPaymentIntent!
 
     "Closes the pending order's Barion track: the buyer pays the placed order by bank transfer instead."
-    switchPendingOrderToBankTransfer(orderCode: String!): String!
+    switchPendingOrderToBankTransfer(orderCode: String!, token: String): String!
   }
 
   extend type Query {
-    "The session-scoped Barion payment status of an order, by its code."
-    barionPaymentStatus(orderCode: String!): BarionPaymentStatus
+    "The order's Barion payment status, for the session that started it, its buyer or the emailed link's holder."
+    barionPaymentStatus(orderCode: String!, token: String): BarionPaymentStatus
 
     "The caller's unpaid Barion order, for the basket's fallback rendering."
     barionPendingOrder: Order
@@ -43,18 +43,20 @@ export class BarionResolver {
   @Mutation()
   async createBarionPaymentIntent(
     @Ctx() ctx: RequestContext,
-    @Args("orderCode") orderCode: string
+    @Args("orderCode") orderCode: string,
+    @Args("token") token: string | null
   ): Promise<{ paymentId: string; gatewayUrl: string }> {
     // Failures travel as coded refusals in the error message (the site owns the wording).
-    return this.barionService.createPaymentIntent(ctx, orderCode);
+    return this.barionService.createPaymentIntent(ctx, orderCode, token);
   }
 
   @Mutation()
   async switchPendingOrderToBankTransfer(
     @Ctx() ctx: RequestContext,
-    @Args("orderCode") orderCode: string
+    @Args("orderCode") orderCode: string,
+    @Args("token") token: string | null
   ): Promise<string> {
-    const id = await this.barionService.switchPendingOrderToBankTransfer(ctx, orderCode);
+    const id = await this.barionService.switchPendingOrderToBankTransfer(ctx, orderCode, token);
     const order = await this.orderService.findOne(ctx, id);
 
     return order?.code ?? orderCode;
@@ -78,8 +80,9 @@ export class BarionResolver {
   @Query()
   async barionPaymentStatus(
     @Ctx() ctx: RequestContext,
-    @Args("orderCode") orderCode: string
+    @Args("orderCode") orderCode: string,
+    @Args("token") token: string | null
   ): Promise<{ paymentId: string | null; status: BarionStatus }> {
-    return this.barionService.paymentStatus(ctx, orderCode);
+    return this.barionService.paymentStatus(ctx, orderCode, token);
   }
 }

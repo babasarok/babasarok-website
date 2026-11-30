@@ -6,6 +6,7 @@
   import { basket } from "@/lib/basket/basket.svelte";
   import {
     barionRetryErrorKey,
+    confirmationArrival,
     confirmationView,
     parseConfirmationParams,
     POLL_INTERVAL_MS,
@@ -33,7 +34,10 @@
   let retrying = $state(false);
   let retryError = $state<BarionRefusalKey>();
 
-  /** Same session: the placed order is still the intent's target (ADR 0021 §5). */
+  /**
+   * The intent's own session, the order's buyer, or the emailed link's
+   * holder on any device (the token, ADR 0021 §5).
+   */
   async function retryPayment(): Promise<void> {
     if (typeof params !== "object" || retrying) {
       return;
@@ -41,11 +45,11 @@
 
     retrying = true;
     retryError = undefined;
-    const intent = await basket.api.startBarionPayment(params.orderCode);
+    const intent = await basket.api.startBarionPayment(params.orderCode, params.token);
 
     if (!intent.ok) {
       // A refused retry must be visible: the common case is a foreign session
-      // (the intent is session-scoped), which the backend refuses by code.
+      // without the emailed link, which the backend refuses by code.
       retryError = barionRetryErrorKey(intent.failure.detail);
       retrying = false;
       return;
@@ -54,12 +58,46 @@
     globalThis.location.assign(intent.value.gatewayUrl);
   }
 
+  /** The bank-transfer escape hatch, here too: the email's link may be the buyer's only way back. */
+  async function switchToTransfer(): Promise<void> {
+    if (typeof params !== "object" || retrying) {
+      return;
+    }
+
+    retrying = true;
+    retryError = undefined;
+    const switched = await basket.api.switchPendingOrderToBankTransfer(
+      params.orderCode,
+      params.token
+    );
+
+    retrying = false;
+
+    if (!switched.ok) {
+      retryError = barionRetryErrorKey(switched.failure.detail);
+      return;
+    }
+
+    status = "Switched";
+    finishIfThisOrder(params.orderCode);
+  }
+
+  /**
+   * The rendered basket leaves only when it is this order: on another device
+   * (the emailed link) the basket in view is an unrelated one.
+   */
+  function finishIfThisOrder(orderCode: string): void {
+    if (basket.order?.code === orderCode) {
+      basket.finish();
+    }
+  }
+
   const view = $derived<ConfirmationView>(
     params === "invalid"
       ? "failed"
       : params === "pending"
         ? "processing"
-        : confirmationView(status, elapsed)
+        : confirmationView(status, elapsed, confirmationArrival(params))
   );
 
   $effect(() => {
@@ -73,11 +111,12 @@
       return;
     }
 
-    const { orderCode } = params;
+    const { orderCode, token } = params;
+    const arrival = confirmationArrival(params);
     const started = Date.now();
 
     async function poll(): Promise<void> {
-      const result = await basket.api.barionPaymentStatus(orderCode);
+      const result = await basket.api.barionPaymentStatus(orderCode, token);
 
       if (result.ok && result.value !== null) {
         // A null paymentId means no intent row exists for the order: nothing
@@ -88,7 +127,7 @@
         // The basket is only cleared once the payment is confirmed — the
         // order is truly on our end exactly here.
         if (status === "Succeeded") {
-          basket.finish();
+          finishIfThisOrder(orderCode);
         }
       }
     }
@@ -98,7 +137,7 @@
     const timer = globalThis.setInterval(() => {
       elapsed = Date.now() - started;
 
-      if (confirmationView(status, elapsed) !== "processing") {
+      if (confirmationView(status, elapsed, arrival) !== "processing") {
         globalThis.clearInterval(timer);
         return;
       }
@@ -110,7 +149,7 @@
   });
 
   const cardClass = $derived(
-    view === "succeeded"
+    view === "succeeded" || view === "switched"
       ? "border-success-600 bg-success-50"
       : view === "failed"
         ? "border-danger-500/30 bg-danger-500/10"
@@ -139,6 +178,20 @@
         >
           {i18n.t("payment.backHome")}
         </a>
+      {:else if view === "switched"}
+        <Icon icon="mdi:check-circle" class="text-4xl text-success-600" />
+        <p class="text-lg font-semibold text-success-800">{i18n.t("payment.switched")}</p>
+        <p class="text-success-800">
+          {i18n.t("checkout.orderNumber")}
+          <strong>{typeof params === "object" ? params.orderCode : ""}</strong>
+        </p>
+        <p class="text-sm text-success-800">{i18n.t("payment.switchedNote")}</p>
+        <a
+          href={localizedPath("/", locale)}
+          class="mt-2 flex h-11 items-center justify-center rounded-md bg-brown-500 px-4 text-sm font-medium uppercase text-white transition-all hover:bg-brown-700"
+        >
+          {i18n.t("payment.backHome")}
+        </a>
       {:else if view === "failed"}
         <Icon icon="mdi:alert-circle" class="text-4xl text-danger-500" />
         <p class="text-lg font-semibold text-danger-500">{i18n.t("payment.failed")}</p>
@@ -152,6 +205,15 @@
             data-testid="confirmation-retry"
           >
             {i18n.t("payment.tryAgain")}
+          </button>
+          <button
+            type="button"
+            onclick={switchToTransfer}
+            disabled={retrying}
+            class="flex h-11 cursor-pointer items-center justify-center rounded-md border border-brown-500 px-4 text-sm font-medium uppercase text-brown-700 transition-all hover:bg-brown-50 disabled:cursor-not-allowed disabled:opacity-60"
+            data-testid="confirmation-switch"
+          >
+            {i18n.t("payment.switchToTransfer")}
           </button>
         {/if}
         {#if retryError}

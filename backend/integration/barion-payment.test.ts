@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { FakeBarionClient } from "../dist/plugins/barion/fake-barion-client";
 import { BARION_CLIENT } from "../dist/plugins/barion/barion-shared";
+import { paymentLinkToken } from "../src/plugins/barion/payment-link";
 import { decodeRefusal } from "../src/shared/refusal";
 import { seedCatalog } from "./fixtures";
 import { run, startServer, type IntegrationServer } from "./harness";
@@ -481,5 +482,126 @@ describe("Barion full-prepay", () => {
     );
 
     expect(repeated.markFulfillmentStarted.customFields.fulfillmentStartedAt).toBe(first);
+  });
+});
+
+const LINK_INTENT = `mutation($orderCode: String!, $token: String) {
+  createBarionPaymentIntent(orderCode: $orderCode, token: $token) { paymentId gatewayUrl }
+}`;
+
+const LINK_STATUS = `query($code: String!, $token: String) {
+  barionPaymentStatus(orderCode: $code, token: $token) { paymentId status }
+}`;
+
+const LINK_SWITCH = `mutation($orderCode: String!, $token: String) {
+  switchPendingOrderToBankTransfer(orderCode: $orderCode, token: $token)
+}`;
+
+const LinkIntentSchema = z.object({
+  createBarionPaymentIntent: z.object({ paymentId: z.string(), gatewayUrl: z.string() }),
+});
+
+const LinkStatusSchema = z.object({
+  barionPaymentStatus: z.object({ paymentId: z.string().nullable(), status: z.string() }),
+});
+
+function linkToken(orderCode: string): string {
+  const secret = process.env.TOKEN_SECRET;
+
+  if (secret === undefined) {
+    throw new Error("the integration env must carry TOKEN_SECRET");
+  }
+
+  return paymentLinkToken(secret, orderCode);
+}
+
+describe("The emailed payment link", () => {
+  it("lets another device read the status and pay again with the order's token", async () => {
+    const { shopper, order } = await placedOrder(server);
+    const intent = await startIntent(shopper, order.code);
+
+    barion.setStatus(intent.paymentId, "Expired");
+    await postCallback(intent.paymentId);
+    await waitFor(
+      server,
+      order.code,
+      async () => (await statusFor(shopper, order.code)).status === "Expired"
+    );
+
+    const device = newShopper(server);
+    const token = linkToken(order.code);
+    const status = await run(
+      device.client,
+      LINK_STATUS,
+      { code: order.code, token },
+      LinkStatusSchema
+    );
+
+    expect(status.barionPaymentStatus).toEqual({ paymentId: intent.paymentId, status: "Expired" });
+
+    const retried = await run(
+      device.client,
+      LINK_INTENT,
+      { orderCode: order.code, token },
+      LinkIntentSchema
+    );
+
+    expect(retried.createBarionPaymentIntent.paymentId).not.toBe(intent.paymentId);
+  });
+
+  it("lets another device switch the order to bank transfer with the order's token", async () => {
+    const { shopper, order } = await placedOrder(server);
+
+    await startIntent(shopper, order.code);
+
+    const device = newShopper(server);
+    const token = linkToken(order.code);
+    const switched = await run(
+      device.client,
+      LINK_SWITCH,
+      { orderCode: order.code, token },
+      z.object({ switchPendingOrderToBankTransfer: z.string() })
+    );
+
+    expect(switched.switchPendingOrderToBankTransfer).toBe(order.code);
+
+    const status = await run(
+      device.client,
+      LINK_STATUS,
+      { code: order.code, token },
+      LinkStatusSchema
+    );
+
+    expect(status.barionPaymentStatus.status).toBe("Switched");
+  });
+
+  it("treats another order's token like a foreign session", async () => {
+    const { shopper, order } = await placedOrder(server);
+
+    await startIntent(shopper, order.code);
+
+    const device = newShopper(server);
+    const token = linkToken(`${order.code}-other`);
+
+    const status = await run(
+      device.client,
+      LINK_STATUS,
+      { code: order.code, token },
+      LinkStatusSchema
+    );
+
+    expect(status.barionPaymentStatus).toEqual({ paymentId: null, status: "Processing" });
+
+    for (const mutation of [LINK_INTENT, LINK_SWITCH]) {
+      const refused = await run(
+        device.client,
+        mutation,
+        { orderCode: order.code, token },
+        z.unknown()
+      ).catch((e: unknown) => e);
+
+      expect(refused).toBeInstanceOf(Error);
+      expect(decodeRefusal((refused as Error).message)?.code).toBe("BARION_ORDER_STATE");
+    }
   });
 });

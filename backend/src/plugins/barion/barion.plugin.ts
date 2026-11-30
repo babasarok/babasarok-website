@@ -6,7 +6,7 @@ import { BarionPayment } from "./barion-payment.entity";
 import { BarionController } from "./barion.controller";
 import { barionShopSchema, BarionResolver } from "./barion.resolver";
 import { BARION_CLIENT } from "./barion-shared";
-import { BARION_CONFIG, BarionService } from "./barion.service";
+import { BARION_CONFIG, BarionService, PAYMENT_LINK_SECRET } from "./barion.service";
 
 /**
  * Barion payment (ADR 0021 slice 1: full prepay): the shop-API intent starts
@@ -21,6 +21,7 @@ import { BARION_CONFIG, BarionService } from "./barion.service";
     BarionService,
     { provide: BARION_CLIENT, useFactory: () => barionClientFor(env.barion) },
     { provide: BARION_CONFIG, useValue: env.barion },
+    { provide: PAYMENT_LINK_SECRET, useValue: env.tokenSecret },
   ],
   shopApiExtensions: { schema: barionShopSchema, resolvers: [BarionResolver] },
   controllers: [BarionController],

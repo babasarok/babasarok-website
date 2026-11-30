@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   barionRefusalKey,
   barionRetryErrorKey,
+  confirmationArrival,
   confirmationView,
   parseConfirmationParams,
   paymentConfirmationUrl,
@@ -21,6 +22,21 @@ describe("parseConfirmationParams", () => {
       orderCode: "ABC123",
       paymentId: undefined,
     });
+  });
+
+  it("reads the emailed payment link's token", () => {
+    expect(parseConfirmationParams(new URLSearchParams("orderCode=ABC123&token=t-1"))).toEqual({
+      orderCode: "ABC123",
+      paymentId: undefined,
+      token: "t-1",
+    });
+  });
+
+  it("tells the emailed link's arrival from the gateway's return", () => {
+    expect(confirmationArrival({ orderCode: "A", token: "t-1" })).toBe("link");
+    expect(confirmationArrival({ orderCode: "A", paymentId: "p-1" })).toBe("gateway");
+    expect(confirmationArrival({ orderCode: "A", paymentId: "p-1", token: "t-1" })).toBe("gateway");
+    expect(confirmationArrival({ orderCode: "A" })).toBe("gateway");
   });
 
   it("refuses a redirect missing the order code", () => {
@@ -73,6 +89,22 @@ describe("confirmationView", () => {
     expect(confirmationView("Expired", 0)).toBe("failed");
     expect(confirmationView("Succeeded", POLL_BUDGET_MS)).toBe("succeeded");
     expect(confirmationView("Failed", POLL_BUDGET_MS)).toBe("failed");
+  });
+
+  it("shows a switched order's bank-transfer outcome, not a failure", () => {
+    expect(confirmationView("Switched", 0)).toBe("switched");
+    expect(confirmationView("Switched", POLL_BUDGET_MS)).toBe("switched");
+  });
+
+  it("offers the actions for an unfinished payment reached from the emailed link", () => {
+    // Abandoned on the gateway: the attempt stays Processing until the
+    // window expires, but the buyer coming back from the email must act now.
+    expect(confirmationView("Processing", 0, "link")).toBe("failed");
+    expect(confirmationView(undefined, 0, "link")).toBe("processing");
+    expect(confirmationView("Succeeded", 0, "link")).toBe("succeeded");
+    expect(confirmationView("Switched", 0, "link")).toBe("switched");
+    // The gateway's own return keeps waiting for the callback.
+    expect(confirmationView("Processing", 0, "gateway")).toBe("processing");
   });
 
   it("stops on the budget with the processing copy kept", () => {

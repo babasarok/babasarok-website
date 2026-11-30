@@ -87,15 +87,21 @@ export interface BasketApi {
   setShippingMethod(shippingMethodId: string): Promise<Result<Order>>;
   setOrderCustomFields(input: OrderCustomFieldsInput): Promise<Result<Order>>;
   transitionToArrangingPayment(): Promise<Result<Order>>;
-  /** The gateway redirect for the placed order, addressed by its code. */
-  startBarionPayment(orderCode: string): Promise<Result<BarionGateway>>;
+  /**
+   * The gateway redirect for the placed order, addressed by its code; the
+   * token is the emailed payment link's (any device).
+   */
+  startBarionPayment(orderCode: string, token?: string): Promise<Result<BarionGateway>>;
   /**
    * Closes the pending order's Barion track: the buyer pays the placed order
    * by bank transfer instead. Resolves the order's code.
    */
-  switchPendingOrderToBankTransfer(orderCode: string): Promise<Result<string>>;
+  switchPendingOrderToBankTransfer(orderCode: string, token?: string): Promise<Result<string>>;
   /** The placed order's payment status, without the order being active. */
-  barionPaymentStatus(orderCode: string): Promise<Result<BarionPaymentStatus | null>>;
+  barionPaymentStatus(
+    orderCode: string,
+    token?: string
+  ): Promise<Result<BarionPaymentStatus | null>>;
   /** The caller's unpaid Barion order: placed, not settled, still theirs to pay. */
   barionPendingOrder(): Promise<Result<Order | null>>;
 }
@@ -307,10 +313,13 @@ export function createBasketApi(deps: BasketApiDeps): BasketApi {
     };
   }
 
-  async function requestBarionIntent(orderCode: string): Promise<Result<BarionIntent>> {
+  async function requestBarionIntent(
+    orderCode: string,
+    token?: string
+  ): Promise<Result<BarionIntent>> {
     const result = await request(
-      `mutation BarionIntent($orderCode: String!) { createBarionPaymentIntent(orderCode: $orderCode) { paymentId gatewayUrl } }`,
-      { orderCode },
+      `mutation BarionIntent($orderCode: String!, $token: String) { createBarionPaymentIntent(orderCode: $orderCode, token: $token) { paymentId gatewayUrl } }`,
+      { orderCode, token: token ?? null },
       z.object({ createBarionPaymentIntent: BarionIntentSchema })
     );
 
@@ -412,8 +421,8 @@ export function createBasketApi(deps: BasketApiDeps): BasketApi {
         { state: "ArrangingPayment" },
         TRANSITION_FIELDS
       ),
-    async startBarionPayment(orderCode) {
-      const intent = await requestBarionIntent(orderCode);
+    async startBarionPayment(orderCode, token) {
+      const intent = await requestBarionIntent(orderCode, token);
 
       if (!intent.ok) {
         return intent;
@@ -421,10 +430,10 @@ export function createBasketApi(deps: BasketApiDeps): BasketApi {
 
       return { ok: true, value: { gatewayUrl: intent.value.gatewayUrl } };
     },
-    async switchPendingOrderToBankTransfer(orderCode) {
+    async switchPendingOrderToBankTransfer(orderCode, token) {
       const result = await request(
-        `mutation BarionSwitch($orderCode: String!) { switchPendingOrderToBankTransfer(orderCode: $orderCode) }`,
-        { orderCode },
+        `mutation BarionSwitch($orderCode: String!, $token: String) { switchPendingOrderToBankTransfer(orderCode: $orderCode, token: $token) }`,
+        { orderCode, token: token ?? null },
         z.object({ switchPendingOrderToBankTransfer: z.string() })
       );
 
@@ -440,10 +449,10 @@ export function createBasketApi(deps: BasketApiDeps): BasketApi {
 
       return { ok: true, value: result.value.switchPendingOrderToBankTransfer };
     },
-    async barionPaymentStatus(orderCode) {
+    async barionPaymentStatus(orderCode, token) {
       const result = await request(
-        `query BarionPaymentStatus($orderCode: String!) { barionPaymentStatus(orderCode: $orderCode) { paymentId status } }`,
-        { orderCode },
+        `query BarionPaymentStatus($orderCode: String!, $token: String) { barionPaymentStatus(orderCode: $orderCode, token: $token) { paymentId status } }`,
+        { orderCode, token: token ?? null },
         z.object({ barionPaymentStatus: BarionPaymentStatusSchema.nullable() })
       );
 

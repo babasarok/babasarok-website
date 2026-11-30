@@ -18,7 +18,14 @@ import {
 import { env } from "../../env";
 import { messages } from "../../shared/messages";
 import { loadNativeLineContent } from "./native-line-content";
-import { depositView, orderEmailView, type OrderEmailView } from "./order-email-view";
+import {
+  depositView,
+  emailPaymentPath,
+  orderEmailView,
+  type EmailPaymentPath,
+  type OrderEmailView,
+} from "./order-email-view";
+import { paymentLinkToken, paymentLinkUrl } from "../barion/payment-link";
 
 // Channel-level email config, editable in the dashboard's channel settings;
 // fall back to the env values while unset.
@@ -85,6 +92,8 @@ function onNativeOrderPlaced(
       ownerEmail: string;
       view: OrderEmailView;
       deposit: string | undefined;
+      paymentPath: EmailPaymentPath;
+      paymentLink: string | undefined;
     }
   >
 > {
@@ -113,6 +122,7 @@ function onNativeOrderPlaced(
       });
 
       const precision = injector.get(ConfigService).entityOptions.moneyStrategy.precision ?? 2;
+      const paymentPath = emailPaymentPath(order.customFields.paymentChoice);
       const view = orderEmailView(
         order,
         await loadNativeLineContent(connection, ctx, order),
@@ -128,6 +138,16 @@ function onNativeOrderPlaced(
         subject: email.subject(order.code, languageCode),
         view,
         deposit: depositView(order, { currencyCode: order.currencyCode, precision }, languageCode),
+        paymentPath,
+        paymentLink:
+          paymentPath === "barion"
+            ? paymentLinkUrl(
+                env.barion.redirectBase,
+                order.code,
+                paymentLinkToken(env.tokenSecret, order.code),
+                languageCode
+              )
+            : undefined,
         ...(await loadChannelEmails(connection, ctx)),
       };
     })
@@ -137,6 +157,9 @@ function onNativeOrderPlaced(
       adminOrderUrl: adminOrderUrl(event.data.order),
       subject: event.data.subject,
       deposit: event.data.deposit,
+      paidByBarion: event.data.paymentPath === "barion",
+      paidByTransfer: event.data.paymentPath === "bank-transfer",
+      paymentLink: event.data.paymentLink,
       ...event.data.view,
     }));
 }

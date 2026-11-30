@@ -134,7 +134,8 @@ const translation = {
   },
   checkout: {
     title: "Pénztár",
-    success: "Rendelésed sikeresen elküldve! Hamarosan felvesszük veled a kapcsolatot.",
+    success:
+      "Rendelésed sikeresen elküldve! A díjbekérőt e-mailben küldjük; ezt banki átutalással tudod rendezni, a közleményben a rendelésszámodra hivatkozva.",
     orderNumber: "Rendelésszám:",
     backToProducts: "Vissza a termékekhez",
     basketUnavailable: "A kosár most nem érhető el.",
@@ -219,6 +220,8 @@ const translation = {
       unchosen: "Fizetés",
       "bank-transferNote":
         "A rendelés összegéről díjbekérőt állítunk ki, amit emailben küldünk el; ezt tudod átutalással rendezni.",
+      "bank-transferDepositNote":
+        "Az előleg ({{deposit}}) összegéről díjbekérőt állítunk ki, amit emailben küldünk el; ezt tudod átutalással rendezni.",
       hint: "A fizetést a rendelés leadása után indíthatod el.",
       pay: "Fizetés most",
       arrangement: "Fizetés ütemezése",
@@ -233,11 +236,15 @@ const translation = {
       "A visszaigazolás eltarthat egy ideig; az oldal automatikusan frissül, nem kell csinálnod semmit.",
     succeeded: "A fizetés sikeres!",
     succeededNote:
-      "Köszönjük a rendelést! A visszaigazoló emailt elküldjük, és hamarosan felvesszük veled a kapcsolatot a részletekkel.",
+      "Köszönjük a rendelést! A számlát — előleg esetén az előlegszámlát — e-mailben küldjük, a rendelésszámodra hivatkozva.",
     failed: "A fizetés nem fejeződött be",
     failedNote:
       "A fizetés most nem fejeződött be sikeresen. Újra megpróbálhatod, vagy átváltasz átutalásra.",
     tryAgain: "Fizetés újrapróbálása",
+    switchToTransfer: "Fizetés átutalással",
+    switched: "Átutalásra váltottál",
+    switchedNote:
+      "A díjbekérőt e-mailben küldjük; ezt banki átutalással tudod rendezni, a közleményben a rendelésszámodra hivatkozva.",
     stalledHint:
       "A feldolgozás a vártnál tovább tart. Ha nem érkezik meg a visszaigazoló email, írj nekünk:",
     backHome: "Vissza a főoldalra",

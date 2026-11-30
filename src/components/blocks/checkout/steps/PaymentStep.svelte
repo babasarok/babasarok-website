@@ -41,6 +41,15 @@
       onSelect(event.target.value === "barion" ? "barion" : "bank-transfer");
     }
   }
+
+  /** A deferred variant's bank transfer demands the deposit, not the order's total. */
+  function optionNote(i18n: I18n, option: PaymentMethodId): string {
+    if (option === "bank-transfer" && deposit !== null) {
+      return i18n.t("checkout.payment.bank-transferDepositNote", { deposit });
+    }
+
+    return i18n.t(`checkout.payment.${option}Note`);
+  }
 </script>
 
 <I18nGate {locale}>
@@ -77,7 +86,7 @@
             />
             <span class="flex min-w-0 flex-col gap-1">
               <span class="font-medium text-body">{i18n.t(`checkout.payment.${option}`)}</span>
-              <span class="text-brown-600">{i18n.t(`checkout.payment.${option}Note`)}</span>
+              <span class="text-brown-600">{optionNote(i18n, option)}</span>
             </span>
           </label>
         {/each}

@@ -3,6 +3,7 @@ import {
   addressLines,
   billingView,
   depositView,
+  emailPaymentPath,
   formatMoney,
   orderEmailView,
   setDiscountSummary,
@@ -49,7 +50,7 @@ function order(overrides: Partial<EmailViewOrder> = {}): EmailViewOrder {
     lines: [line({ discounts: [setDiscount] }), line({ discounts: [setDiscount] })],
     shippingLines: [
       {
-        shippingMethod: { name: "GLS házhozszállítás előre utalással" },
+        shippingMethod: { name: "GLS házhozszállítás" },
         priceWithTax: 2500,
         discountedPriceWithTax: 2500,
       },
@@ -88,7 +89,7 @@ describe("orderEmailView", () => {
       { label: "Felirat", value: "Bence", depth: 1, paddingLeft: 28, indent: 14 },
     ]);
     expect(view.total).toBe(formatMoney(20_500, money, "hu"));
-    expect(view.deliveryName).toBe("GLS házhozszállítás előre utalással");
+    expect(view.deliveryName).toBe("GLS házhozszállítás");
     expect(view.deliveryPrice).toBe(formatMoney(2500, money, "hu"));
     expect(view.deliveryAddress).toEqual(["Rózsa utca 12.", "3900 Szerencs"]);
     expect(view.billing).toEqual({ sameAsDelivery: true, lines: [], taxNumber: "" });
@@ -325,5 +326,18 @@ describe("depositView", () => {
     };
 
     expect(depositView(order, money, "en")).toBe(formatMoney(6000, money, "en"));
+  });
+});
+
+describe("emailPaymentPath", () => {
+  it("follows the saved payment choice", () => {
+    expect(emailPaymentPath("barion")).toBe("barion");
+    expect(emailPaymentPath("bank-transfer")).toBe("bank-transfer");
+  });
+
+  it("falls back to the neutral wording without a known choice", () => {
+    expect(emailPaymentPath(null)).toBeUndefined();
+    expect(emailPaymentPath()).toBeUndefined();
+    expect(emailPaymentPath("cash")).toBeUndefined();
   });
 });

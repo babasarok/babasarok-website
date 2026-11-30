@@ -140,7 +140,8 @@ const translation = {
   },
   checkout: {
     title: "Checkout",
-    success: "Your order has been sent! We will contact you shortly.",
+    success:
+      "Your order has been sent! We email you a pro forma (díjbekérő); pay it by bank transfer with your order number as the reference.",
     orderNumber: "Order number:",
     backToProducts: "Back to the products",
     basketUnavailable: "The basket is currently unavailable.",
@@ -225,6 +226,8 @@ const translation = {
       unchosen: "Payment",
       "bank-transferNote":
         "We issue a demand document (díjbekérő) for the order's total and send it by email; you can settle it by bank transfer.",
+      "bank-transferDepositNote":
+        "We issue a demand document (díjbekérő) for the deposit ({{deposit}}) and send it by email; you can settle it by bank transfer.",
       hint: "You can start the payment after submitting the order.",
       pay: "Pay now",
       arrangement: "Payment schedule",
@@ -239,11 +242,15 @@ const translation = {
       "Confirmation can take a moment; this page refreshes automatically, you don't have to do anything.",
     succeeded: "The payment succeeded!",
     succeededNote:
-      "Thank you for your order! We will send the confirmation email and contact you soon with the details.",
+      "Thank you for your order! We email you the invoice — the deposit invoice for a deposit — with your order number as the reference.",
     failed: "The payment did not complete",
     failedNote:
       "The payment did not complete successfully this time. You can try again, or switch to a bank transfer.",
     tryAgain: "Try the payment again",
+    switchToTransfer: "Pay by bank transfer",
+    switched: "You switched to bank transfer",
+    switchedNote:
+      "We email you a pro forma (díjbekérő); pay it by bank transfer with your order number as the reference.",
     stalledHint:
       "Processing is taking longer than expected. If the confirmation email doesn't arrive, write to us:",
     backHome: "Back to the home page",

@@ -11,6 +11,7 @@
  * (it resends everything at submit), and a different email recovers the order.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { paymentLinkToken } from "../src/plugins/barion/payment-link";
 import { seedCatalog } from "./fixtures";
 import { emailsFor, emailText, startServer, type IntegrationServer } from "./harness";
 import { feszek, parna, szalag } from "./lines";
@@ -48,7 +49,8 @@ afterAll(async () => {
 async function placeNativeOrder(
   extraFeszek: number,
   languageCode?: string,
-  shippingCode = "gls-elore-utalas"
+  shippingCode = "gls-elore-utalas",
+  paymentChoice?: "barion" | "bank-transfer"
 ): Promise<Order> {
   const shopper = newShopper(server, languageCode);
 
@@ -68,6 +70,7 @@ async function placeNativeOrder(
   await setOrderNotes(shopper, {
     message: "Köszönöm",
     termsAccepted: true,
+    paymentChoice,
   });
 
   const result = await transitionTo(shopper, "ArrangingPayment");
@@ -247,6 +250,85 @@ describe("the order emails' payment path", () => {
     expect(body).toContain("teljes összegét");
     expect(body).toContain("díjbekérőt vagy számlát");
     expect(body).not.toContain("előleg tartozik");
+  });
+
+  async function buyerEmail(order: Order): Promise<{ html: string; text: string }> {
+    const emails = await emailsFor(order.code, 2);
+    const html = emails.find((email) => email.recipient === BUYER.emailAddress)?.body ?? "";
+
+    return { html, text: emailText(html) };
+  }
+
+  function linkFor(code: string): string {
+    const secret = process.env.TOKEN_SECRET;
+
+    if (secret === undefined) {
+      throw new Error("the integration env must carry TOKEN_SECRET");
+    }
+
+    return `/payment/confirmation?orderCode=${code}&token=${paymentLinkToken(secret, code)}`;
+  }
+
+  /** The payment link as a browser reads it: the href with its HTML entities decoded. */
+  function paymentHref(html: string): string | undefined {
+    const href = /href="([^"]*payment\/confirmation[^"]*)"/.exec(html)?.[1];
+
+    return href?.replaceAll("&#x3D;", "=").replaceAll("&amp;", "&");
+  }
+
+  function escapeRegExp(value: string): string {
+    return value.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
+  }
+
+  it("tells a Barion buyer about the card payment and links the payment page", async () => {
+    const order = await placeNativeOrder(0, undefined, "gls-elore-utalas", "barion");
+    const { html, text } = await buyerEmail(order);
+
+    expect(text).toContain("Barion");
+    expect(text).toContain("számlát");
+    expect(text).not.toContain("díjbekérő");
+    expect(paymentHref(html)).toMatch(
+      new RegExp(`^https?://[^/]+${escapeRegExp(linkFor(order.code))}$`)
+    );
+  });
+
+  it("tells a bank-transfer buyer about the díjbekérő, with no payment link", async () => {
+    const order = await placeNativeOrder(0, undefined, "gls-elore-utalas", "bank-transfer");
+    const { html, text } = await buyerEmail(order);
+
+    expect(text).toContain("díjbekérőt");
+    expect(text).toContain("átutalással");
+    expect(text).not.toContain("Barion");
+    // No payment page opens for a bank-transfer buyer: the díjbekérő is the demand.
+    expect(text).not.toContain("fizetési oldal");
+    expect(html).not.toContain("/payment/confirmation");
+  });
+
+  it("words the deposit for each payment choice", async () => {
+    const barion = await buyerEmail(await placeNativeOrder(0, undefined, "gls-utanvet", "barion"));
+
+    expect(barion.text).toContain("előleg tartozik");
+    expect(barion.text).toContain("Barion");
+    expect(barion.text).toContain("előlegszámla");
+    expect(barion.text).toContain("futárnak");
+    expect(paymentHref(barion.html)).toContain("/payment/confirmation?orderCode=");
+
+    const transfer = await buyerEmail(
+      await placeNativeOrder(0, undefined, "gls-utanvet", "bank-transfer")
+    );
+
+    expect(transfer.text).toContain("előleg tartozik");
+    expect(transfer.text).toContain("díjbekérőt");
+    expect(transfer.text).toContain("előlegszámla");
+    expect(transfer.text).toContain("futárnak");
+    expect(transfer.html).not.toContain("/payment/confirmation");
+  });
+
+  it("links the English payment page from an English Barion order", async () => {
+    const order = await placeNativeOrder(0, "en", "gls-elore-utalas", "barion");
+    const { html } = await buyerEmail(order);
+
+    expect(paymentHref(html)).toMatch(new RegExp(`/en${escapeRegExp(linkFor(order.code))}$`));
   });
 });
 

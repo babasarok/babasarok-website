@@ -34,16 +34,39 @@
             {{#if deposit}}
               <p style="margin:0 0 12px 0;">📦 Because our products are made individually,
                 specifically for your order, your order carries a deposit of
-                {{deposit}}, payable on the payment page that opens after ordering, by card payment
-                or bank transfer.<br />
+                {{deposit}}.<br />
+                {{#if paidByBarion}}
+                  You can pay the deposit by card on Barion's secure payment page — we took you
+                  there after ordering.<br />
+                {{else if paidByTransfer}}
+                  We email you a pro forma for the deposit; pay it by bank transfer with your order
+                  number as the reference.<br />
+                {{else}}
+                  You can pay the deposit on the payment page that opens after ordering, by card
+                  payment or bank transfer.<br />
+                {{/if}}
                 The deposit's payment is confirmed by a deposit invoice, emailed to you with your
                 order number as the reference.<br />
                 You can pay the remaining amount to the courier when you receive the parcel.</p>
+            {{else if paidByBarion}}
+              <p style="margin:0 0 12px 0;">💳 You can pay the full amount of your order by card on
+                Barion's secure payment page — we took you there after ordering.<br />
+                Once the payment succeeds, we email you the invoice with your order number as the
+                reference.</p>
+            {{else if paidByTransfer}}
+              <p style="margin:0 0 12px 0;">🏦 We email you a pro forma for the full amount of your
+                order; pay it by bank transfer with your order number as the reference.<br />
+                Once your payment arrives, we email you the invoice as well.</p>
             {{else}}
               <p style="margin:0 0 12px 0;">💳 You can settle the full amount of your order on the
                 payment page that opens after ordering: by card payment or bank transfer.<br />
                 The confirmation document — a pro forma or an invoice, by your chosen payment — will
                 be emailed to you with your order number as the reference.</p>
+            {{/if}}
+            {{#if paymentLink}}
+              <p style="margin:0 0 12px 0;">If the payment was interrupted or did not go through,
+                you can continue here — by card again, or by switching to bank transfer:
+                <a href="{{paymentLink}}" style="color:#6f5447;">Continue the payment</a></p>
             {{/if}}
             <p style="margin:0 0 12px 0;">Thank you for your trust and patience! 🤍<br />
               We hope you will soon hold your own, one-of-a-kind Babasarok products in your hands!

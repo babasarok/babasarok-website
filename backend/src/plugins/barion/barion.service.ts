@@ -44,6 +44,7 @@ import {
   type BarionStatus,
 } from "./barion-payment-items";
 import { BarionPayment } from "./barion-payment.entity";
+import { paymentLinkTokenMatches } from "./payment-link";
 import {
   BARION_CLIENT,
   BARION_PAYMENT_METHOD_CODE,
@@ -51,6 +52,9 @@ import {
 } from "./barion-shared";
 
 export const BARION_CONFIG: symbol = Symbol("BARION_CONFIG");
+
+/** The secret the emailed payment link's token is signed with (payment-link.ts). */
+export const PAYMENT_LINK_SECRET: symbol = Symbol("PAYMENT_LINK_SECRET");
 
 const LOG_CONTEXT = "BarionService";
 
@@ -84,7 +88,8 @@ export class BarionService implements OnApplicationBootstrap {
     private readonly configService: ConfigService,
     private readonly translator: TranslatorService,
     @Inject(BARION_CLIENT) private readonly client: BarionClient,
-    @Inject(BARION_CONFIG) private readonly config: BarionConfig
+    @Inject(BARION_CONFIG) private readonly config: BarionConfig,
+    @Inject(PAYMENT_LINK_SECRET) private readonly linkSecret: string
   ) {}
 
   /** One queue, concurrency 1: the same payment's callbacks run strictly in order. */
@@ -110,7 +115,8 @@ export class BarionService implements OnApplicationBootstrap {
    */
   async createPaymentIntent(
     ctx: RequestContext,
-    orderCode: string
+    orderCode: string,
+    linkToken?: string | null
   ): Promise<{ paymentId: string; gatewayUrl: string }> {
     if (this.config.mode === "disabled") {
       throw barionIntentFailed();
@@ -130,7 +136,7 @@ export class BarionService implements OnApplicationBootstrap {
       throw barionOrderState();
     }
 
-    if (!(await this.authorizedForOrder(ctx, order))) {
+    if (!(await this.authorizedForOrder(ctx, order, linkToken))) {
       throw barionOrderState();
     }
 
@@ -256,7 +262,11 @@ export class BarionService implements OnApplicationBootstrap {
    * — the díjbekérő is issued and the transfer is recorded manually while the
    * order sits in `ArrangingPayment` (ADR 0021 §6).
    */
-  async switchPendingOrderToBankTransfer(ctx: RequestContext, orderCode: string): Promise<ID> {
+  async switchPendingOrderToBankTransfer(
+    ctx: RequestContext,
+    orderCode: string,
+    linkToken?: string | null
+  ): Promise<ID> {
     const order = await this.connection.getRepository(ctx, Order).findOne({
       where: { code: orderCode },
       relations: {
@@ -270,7 +280,7 @@ export class BarionService implements OnApplicationBootstrap {
       throw barionOrderState();
     }
 
-    if (!(await this.authorizedForOrder(ctx, order))) {
+    if (!(await this.authorizedForOrder(ctx, order, linkToken))) {
       throw barionOrderState();
     }
 
@@ -285,12 +295,13 @@ export class BarionService implements OnApplicationBootstrap {
       .update({ orderId: order.id, status: "Processing" }, { status: "Switched" });
 
     // The díjbekérő's amount is the arrangement's payable: the deposit for a
-    // deferred variant (slice 3's invoice automation takes the note over).
+    // deferred variant. The invoicing service issues it from the demand event,
+    // and the IPN records the arriving transfer.
     const arrangement = paymentArrangement(order);
     const note =
       arrangement.kind === "deposit"
-        ? `A vevő lemondta a Barion-előleg fizetését, és átutalást választott: a ${arrangement.deposit} Ft előlegről díjbekérőt kell kiállítani, a beérkező átutalást a számlázás után kézzel rögzíteni.`
-        : "A vevő lemondta a Barion-fizetést, és átutalást választott: díjbekérőt kell kiállítani, a beérkező átutalást a számlázás után kézzel rögzíteni.";
+        ? `A vevő lemondta a Barion-előleg fizetését, és átutalást választott: a ${arrangement.deposit} Ft előlegről díjbekérő megy ki automatikusan, a beérkező átutalást a Számlázz.hu értesítése rögzíti.`
+        : "A vevő lemondta a Barion-fizetést, és átutalást választott: a díjbekérő automatikusan megy ki, a beérkező átutalást a Számlázz.hu értesítése rögzíti.";
 
     await this.orderService.addNoteToOrder(ctx, {
       id: order.id,
@@ -339,9 +350,18 @@ export class BarionService implements OnApplicationBootstrap {
   /**
    * The caller may act on the order: it is the session's fresh placement
    * (the pointer Vendure has not evicted yet), the session already started an
-   * intent on it, or the caller is the order's registered buyer.
+   * intent on it, the caller is the order's registered buyer, or the caller
+   * holds the order's emailed payment link (any device).
    */
-  private async authorizedForOrder(ctx: RequestContext, order: Order): Promise<boolean> {
+  private async authorizedForOrder(
+    ctx: RequestContext,
+    order: Order,
+    linkToken?: string | null
+  ): Promise<boolean> {
+    if (paymentLinkTokenMatches(this.linkSecret, order.code, linkToken)) {
+      return true;
+    }
+
     if (
       ctx.session?.activeOrderId !== undefined &&
       String(ctx.session.activeOrderId) === String(order.id)
@@ -362,12 +382,13 @@ export class BarionService implements OnApplicationBootstrap {
 
   /**
    * The confirmation page's poll: our DB only (never a Barion re-query per
-   * poll — the 429 rule), and only for the session that created the intent or
-   * the order's own registered buyer.
+   * poll — the 429 rule), and only for the session that created the intent,
+   * the order's own registered buyer, or the holder of the emailed link.
    */
   async paymentStatus(
     ctx: RequestContext,
-    orderCode: string
+    orderCode: string,
+    linkToken?: string | null
   ): Promise<{ paymentId: string | null; status: BarionStatus }> {
     const order = await this.connection.getRepository(ctx, Order).findOne({
       where: { code: orderCode },
@@ -382,7 +403,9 @@ export class BarionService implements OnApplicationBootstrap {
       .getRepository(ctx, BarionPayment)
       .findOne({ where: { orderId: order.id }, order: { id: "DESC" } });
 
-    if (!row || !accessible(ctx, order, row)) {
+    const linked = paymentLinkTokenMatches(this.linkSecret, order.code, linkToken);
+
+    if (!row || !(linked || accessible(ctx, order, row))) {
       return { paymentId: null, status: "Processing" };
     }
 

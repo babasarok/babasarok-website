@@ -1,4 +1,11 @@
-import { expect, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import {
+  expect,
+  type APIRequestContext,
+  type BrowserContext,
+  type Locator,
+  type Page,
+} from "@playwright/test";
+import { z } from "zod";
 
 export async function openProductFromList(page: Page, name: RegExp): Promise<void> {
   await page.goto("/product/", { waitUntil: "domcontentloaded" });
@@ -210,6 +217,90 @@ export async function continueFromPayment(page: Page, name: RegExp): Promise<voi
 
 export async function expectOrderPlaced(page: Page): Promise<void> {
   await expect(page.getByTestId("order-code")).not.toBeEmpty();
+}
+
+/**
+ * Submits the filled-in pickup checkout with Barion and lets the gateway
+ * redirect start, then cuts it off — the "buyer closed the gateway page"
+ * case. Resolves the fake gateway payment's id.
+ */
+export async function abandonBarionAtGateway(page: Page): Promise<string> {
+  await choosePayment(page, /Online fizetés/);
+  await acceptTermsAndSubmit(page);
+  await page.waitForURL(/secure\.test\.barion\.com/, { waitUntil: "commit" }).catch(() => {});
+
+  return new URL(page.url()).searchParams.get("t") ?? "";
+}
+
+/** The E2E backend's dev mailbox (file transport, `route: "/mailbox"`). */
+const MAILBOX = "http://localhost:4000/mailbox";
+
+const MailboxListSchema = z.array(
+  z.object({ fileName: z.string(), subject: z.string(), recipient: z.string() })
+);
+
+const MailboxItemSchema = z.object({ body: z.string() });
+
+async function buyerConfirmations(request: APIRequestContext): Promise<string[]> {
+  const list = MailboxListSchema.parse(await (await request.get(`${MAILBOX}/list`)).json());
+
+  return list
+    .filter(
+      (email) =>
+        email.recipient === BUYER.email && email.subject.startsWith("Köszönjük a rendelésed")
+    )
+    .map((email) => email.fileName);
+}
+
+/** The newest buyer confirmation's file name: the mark a later email is newer than. */
+export async function latestConfirmationEmail(
+  request: APIRequestContext
+): Promise<string | undefined> {
+  return (await buyerConfirmations(request)).at(0);
+}
+
+/**
+ * The payment link of the first buyer confirmation newer than `after`, as a
+ * site-relative path (the link's origin is the backend's configured site
+ * base, not necessarily the site under test).
+ */
+export async function emailedPaymentLink(
+  request: APIRequestContext,
+  after: string | undefined
+): Promise<string> {
+  let fileName: string | undefined;
+
+  await expect
+    .poll(async () => {
+      fileName = (await buyerConfirmations(request)).find(
+        (name) => after === undefined || name > after
+      );
+
+      return fileName;
+    })
+    .toBeDefined();
+
+  const item = MailboxItemSchema.parse(
+    await (await request.get(`${MAILBOX}/item/${fileName ?? ""}`)).json()
+  );
+  const href = /href="([^"]*payment\/confirmation[^"]*)"/.exec(item.body)?.[1];
+
+  expect(href, "the confirmation email carries the payment link").toBeDefined();
+
+  const url = new URL((href ?? "").replaceAll("&#x3D;", "=").replaceAll("&amp;", "&"));
+
+  return `${url.pathname}${url.search}`;
+}
+
+/** The confirmation page's failed/unfinished view: both ways forward are offered. */
+export async function expectPaymentActions(page: Page): Promise<void> {
+  await expect(page.getByTestId("confirmation-retry")).toBeVisible();
+  await expect(page.getByTestId("confirmation-switch")).toBeVisible();
+}
+
+export async function switchToTransferOnConfirmation(page: Page): Promise<void> {
+  await page.getByTestId("confirmation-switch").click();
+  await expect(page.getByText("Átutalásra váltottál")).toBeVisible();
 }
 
 export async function expectEmptyBasket(page: Page): Promise<void> {

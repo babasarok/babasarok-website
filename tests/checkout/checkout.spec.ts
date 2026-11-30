@@ -9,6 +9,7 @@
  */
 import { expect, test } from "@playwright/test";
 import {
+  abandonBarionAtGateway,
   acceptTermsAndSubmit,
   addToBasket,
   chooseDelivery,
@@ -18,6 +19,7 @@ import {
   completeDetailsWithCod,
   continueFromShipping,
   editLineMaterial,
+  emailedPaymentLink,
   expectBrowserBackReturnsToShipping,
   expectContactFieldsPrefilled,
   expectDetailsEmpty,
@@ -30,6 +32,7 @@ import {
   expectNoDeliveryChosen,
   expectOrderPlaced,
   expectPartnerLink,
+  expectPaymentActions,
   expectPendingMaterial,
   expectPriceChangeNotice,
   expectProductionNote,
@@ -43,6 +46,7 @@ import {
   fillPickupBilling,
   goToCheckoutInApp,
   increaseLineQuantity,
+  latestConfirmationEmail,
   lineOf,
   step,
   openCheckout,
@@ -51,6 +55,7 @@ import {
   openSecondTabOnCheckout,
   removeFirstLine,
   setChips,
+  switchToTransferOnConfirmation,
   syncLineMaterial,
   writeMessage,
 } from "./pages";
@@ -254,15 +259,11 @@ test("a pending Barion order pays again from the payment step", async ({ page })
   await continueFromShipping(page);
   await fillPickupBilling(page);
   await page.getByRole("button", { name: "Fizetés" }).click();
-  await choosePayment(page, /Online fizetés/);
-  await acceptTermsAndSubmit(page);
 
   // The wizard requests the intent and redirects to the fake gateway; the
   // navigation is cut off (the payment stays unfinished — the "buyer closed
   // the gateway page" case).
-  await page.waitForURL(/secure\.test\.barion\.com/, { waitUntil: "commit" }).catch(() => {});
-
-  const paymentId = new URL(page.url()).searchParams.get("t") ?? "";
+  const paymentId = await abandonBarionAtGateway(page);
 
   expect(paymentId).toContain("fake-payment-");
 
@@ -306,6 +307,55 @@ test("a pending Barion order pays again from the payment step", async ({ page })
   await page.goto("/checkout");
   await expect(page).not.toHaveURL(/#payment$/);
   await expect(page.getByRole("radio", { name: /Átutalás/ })).toHaveCount(0);
+});
+
+test("an abandoned Barion payment resumes from the emailed link on another device", async ({
+  page,
+  browser,
+}, testInfo) => {
+  await restoreLargeSize();
+  await openProductFromList(page, /E2E Párna/);
+  await chooseOption(page, /50x50/);
+  await addToBasket(page);
+  await goToCheckoutInApp(page);
+
+  await fillContact(page);
+  await chooseDelivery(page, /Személyes átvétel/);
+  await continueFromShipping(page);
+  await fillPickupBilling(page);
+  await page.getByRole("button", { name: "Fizetés" }).click();
+
+  const before = await latestConfirmationEmail(page.request);
+
+  await abandonBarionAtGateway(page);
+
+  const link = await emailedPaymentLink(page.request, before);
+
+  // Another device: a fresh browser context shares no session with the
+  // checkout, so only the link's token can open the order.
+  const baseURL = testInfo.project.use.baseURL;
+
+  if (baseURL === undefined) {
+    throw new Error("the checkout project needs a baseURL to open the emailed link");
+  }
+
+  const device = await browser.newContext({ baseURL });
+  const phone = await device.newPage();
+
+  try {
+    await phone.goto(link);
+
+    // The attempt is still Processing (the gateway window has not expired),
+    // yet the buyer coming back from the email is offered both ways forward.
+    await expectPaymentActions(phone);
+    await switchToTransferOnConfirmation(phone);
+  } finally {
+    await device.close();
+  }
+
+  // The switch is real for the original session too: its pending basket ends.
+  await page.goto("/checkout");
+  await expect(page).not.toHaveURL(/#payment$/);
 });
 
 test("a cash-on-delivery order discloses the deposit before submitting", async ({ page }) => {

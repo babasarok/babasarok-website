@@ -33,6 +33,8 @@ const ConfirmationParamsSchema = z.object({
   orderCode: z.string().min(1),
   // Barion appends it to the redirect; the wizard's failure redirect omits it.
   paymentId: z.string().min(1).optional(),
+  // The emailed payment link's proof of being the buyer, from any device.
+  token: z.string().min(1).optional(),
 });
 
 export type ConfirmationParams = z.output<typeof ConfirmationParamsSchema>;
@@ -42,11 +44,12 @@ export function paymentConfirmationUrl(orderCode: string, locale: Locale): strin
   return `${localizedPath("/payment/confirmation", locale)}?orderCode=${encodeURIComponent(orderCode)}`;
 }
 
-/** The redirect's query (`orderCode` + optional `paymentId`), or undefined when it carries neither. */
+/** The query (`orderCode`, optional `paymentId` and `token`), or undefined without an order code. */
 export function parseConfirmationParams(params: URLSearchParams): ConfirmationParams | undefined {
   const parsed = ConfirmationParamsSchema.safeParse({
     orderCode: params.get("orderCode") ?? undefined,
     paymentId: params.get("paymentId") ?? undefined,
+    token: params.get("token") ?? undefined,
   });
 
   return parsed.success ? parsed.data : undefined;
@@ -62,17 +65,45 @@ export const POLL_BUDGET_MS = 5 * 60_000;
  * What the confirmation page shows, from the polled status and the time spent
  * polling only — never from the redirect itself.
  */
-export type ConfirmationView = "processing" | "succeeded" | "failed" | "stalled";
+export type ConfirmationView = "processing" | "succeeded" | "failed" | "switched" | "stalled";
 
-export function confirmationView(status: string | undefined, elapsedMs: number): ConfirmationView {
+/**
+ * How the buyer reached the page: back from the gateway (Barion appends the
+ * paymentId) or from the confirmation email's link (the token, no paymentId).
+ */
+export type ConfirmationArrival = "gateway" | "link";
+
+export function confirmationArrival(params: ConfirmationParams): ConfirmationArrival {
+  if (params.token !== undefined && params.paymentId === undefined) {
+    return "link";
+  }
+
+  return "gateway";
+}
+
+export function confirmationView(
+  status: string | undefined,
+  elapsedMs: number,
+  arrival: ConfirmationArrival = "gateway"
+): ConfirmationView {
   if (status === "Succeeded") {
     return "succeeded";
   }
 
-  if (status === "Failed" || status === "Expired" || status === "Switched") {
-    // "Switched": the buyer replaced this payment with a bank transfer — an
-    // old gateway tab returning sees the closed Barion track, and a retry is
-    // refused with the coded order-state refusal.
+  if (status === "Switched") {
+    // The buyer replaced the Barion payment with a bank transfer: the
+    // díjbekérő is on its way, and a retry is refused (the track is closed).
+    return "switched";
+  }
+
+  if (status === "Failed" || status === "Expired") {
+    return "failed";
+  }
+
+  if (arrival === "link" && status === "Processing") {
+    // Abandoned on the gateway: the attempt stays Processing until the window
+    // expires, but the buyer coming back from the email acts now — the same
+    // retry and switch the checkout's pending mode offers.
     return "failed";
   }
 

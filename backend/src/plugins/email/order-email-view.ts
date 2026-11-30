@@ -110,6 +110,17 @@ export function depositView(
   return formatMoney(arrangement.deposit, money, languageCode);
 }
 
+/** The payment step's choice the confirmation's wording follows; undefined for an order placed without one. */
+export type EmailPaymentPath = "barion" | "bank-transfer" | undefined;
+
+export function emailPaymentPath(choice?: string | null): EmailPaymentPath {
+  if (choice === "barion" || choice === "bank-transfer") {
+    return choice;
+  }
+
+  return undefined;
+}
+
 function indented(details: readonly EmailDetail[]): NonNullable<EmailProductView["details"]> {
   return details.map((detail) => ({
     ...detail,

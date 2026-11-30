@@ -589,7 +589,12 @@ Two confirmation sources, one recording path into the order state:
   _Buyer never returns from the gateway:_ acceptable — the
   confirmation email exists, the callback records a successful payment
   even without the redirect, and the sweep catches abandonment;
-  abandoned-in-payment orders rest flagged. _Multi-domain (owner: babasarok.net and babacot.eu
+  abandoned-in-payment orders rest flagged. _Amended 2026-11-30 (owner):_
+  the way back is the confirmation email's **payment link** — the order
+  code signed with the server secret, opening the confirmation page's
+  retry and switch-to-transfer from any device (a guest's session does not
+  travel); no separate owner flag, the order rests in `ArrangingPayment`
+  with its saved `paymentChoice` visible in the dashboard. _Multi-domain (owner: babasarok.net and babacot.eu
   simultaneously, same site/infra):_ no structural problem; the one rule
   is that `RedirectUrl` **echoes the origin the buyer started from**
   (store the origin host on the order at placement or derive from the
