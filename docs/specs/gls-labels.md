@@ -103,10 +103,16 @@ order — from the parcel's full status history:
   transition also happens for a problem parcel that was already handed over;
   it never happens for a parcel the history marks delivered.
 - delivered (5/54/58/92) SHALL mark the fulfillment `Delivered` — Vendure
-  closes the order — and drop the stored label PDF, but only when the order's
-  authorized and settled payments cover its total. An unpaid utánvét parcel
-  (the cash arrives with GLS's payout) SHALL hold in `Shipped` silently until
-  the owner records the payment; the next poll closes it.
+  closes the order — and drop the stored label PDF, once the order's
+  authorized and settled payments cover its total. GLS delivers a utánvét
+  parcel only against the courier's collection, so for a deposit-bearing
+  utánvét order the delivery is the remainder's payment: the poll first
+  records it — a settled `cod-remainder` payment of the outstanding total
+  (the amount the label collected), the parcel number as its transaction
+  id, `role: "remainder"` — through the settle-on-delivery leg into
+  `PaymentSettled` (the végszámla fires), then closes the order (the
+  [order-lifecycle spec](order-lifecycle.md)). Any other order its payments
+  do not cover holds in `Shipped`, logged.
 - a problem status (16 no cash, 17 refused, 20 address problem, 23/40
   returned) SHALL email the owner (the channel's notification address) once
   per distinct problem code — a new code notifies again, the same code never
@@ -125,12 +131,13 @@ The verdict SHALL be a pure decision over the date-ordered history; the poll
 SHALL NOT retry on a failed call beyond the next scheduled run, and SHALL log
 unexpected GLS errors while ignoring error 26.
 
-- **Scenario: Utánvét delivered before the payment is recorded**
-  - WHEN GLS reports the parcel delivered while the order's payments do not
-    cover the total
-  - THEN the fulfillment stays `Pending`/`Shipped` and nothing is emailed;
-    after the owner records the COD payment, the next poll marks it
-    `Delivered` and drops the PDF
+- **Scenario: Utánvét delivered**
+  - WHEN GLS reports a utánvét parcel delivered while the order's payments do
+    not cover the total (only the deposit is recorded)
+  - THEN the poll records the remainder as a `cod-remainder` payment with the
+    parcel number, the order settles (végszámla), the fulfillment and the
+    order are `Delivered`, and the PDF is dropped — whether the order was
+    already `Shipped` or the first poll sees the delivery
 - **Scenario: The English order's shipped email**
   - WHEN GLS hands over the parcel of an order placed through the English
     checkout

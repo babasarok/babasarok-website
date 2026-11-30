@@ -120,10 +120,10 @@ export function coveredTotal(payments: readonly { state: string; amount: number 
 
 const COVERING_STATES = new Set(["Authorized", "Settled"]);
 
-/** The `<tipus>` code of a végszámla — the COD remainder's confirmation. */
+/** The `<tipus>` code of a végszámla — issued paid once the remainder is recorded. */
 const VEGSZAMLA_TIPUS = "VS";
 
-export type ReconciliationFlag = "cod-remainder" | "partial-deposit" | "unpaid-deadline";
+export type ReconciliationFlag = "partial-deposit" | "unpaid-deadline";
 
 export type Reconciliation =
   | { kind: "none" }
@@ -150,12 +150,12 @@ export interface ReconcileInput {
 /**
  * What a fresh document state means for the order. The coverage check is the
  * idempotency guard: cumulative amounts overwrite, never add — duplicates
- * collapse. The COD remainder is confirmed, not recorded: auto-recording it
- * would settle and deliver the order as a side effect of a bank line.
+ * collapse. A végszámla carries no news: it is issued paid after the GLS
+ * delivery recorded the COD remainder (ADR 0021 §5, amended 2026-11-30).
  */
 export function reconcileDocument(input: ReconcileInput): Reconciliation {
   if (input.tipus === VEGSZAMLA_TIPUS) {
-    return { kind: "flag", flag: "cod-remainder" };
+    return { kind: "none" };
   }
 
   if (input.cumulative <= 0) {

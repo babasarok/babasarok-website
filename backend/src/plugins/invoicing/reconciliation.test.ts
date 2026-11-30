@@ -192,7 +192,7 @@ describe("reconcileDocument", () => {
     });
   });
 
-  it("confirms the COD remainder instead of recording it, whatever the state", () => {
+  it("takes no action on a végszámla: it is issued paid once the GLS delivery recorded the remainder", () => {
     expect(
       reconcileDocument({
         ...full,
@@ -201,7 +201,7 @@ describe("reconcileDocument", () => {
         cumulative: 15_000,
         tipus: "VS",
       })
-    ).toEqual({ kind: "flag", flag: "cod-remainder" });
+    ).toEqual({ kind: "none" });
   });
 
   it("flags a deadline-passed unpaid document (the sweep's view)", () => {

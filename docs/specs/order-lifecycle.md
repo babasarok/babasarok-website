@@ -53,11 +53,16 @@ deposit payment). `gls-utanvet` carries the 6 000 Ft deposit.
   plugin): it records the variant's deposit as a settled `bank-transfer`
   payment and moves the order to `DepositPaid`. It refuses non-deposit
   orders and orders that already left `ArrangingPayment`.
-- **The COD remainder's settle-on-delivery leg** — from `Shipped` (or
-  `DepositPaid` for an early recording):
-  `ArrangingAdditionalPayment → addManualPaymentToOrder (the deficit) →
-PaymentSettled`, the transition out being the owner's manual state change
-  (the payment process deliberately leaves the order there).
+- **The COD remainder's settle-on-delivery leg** — automatic, on the GLS
+  delivery (GLS delivers a utánvét parcel only against the courier's
+  collection; the [gls-labels spec](gls-labels.md)): from `Shipped` through
+  the empty `Modifying` hop, or from `DepositPaid` directly,
+  `ArrangingAdditionalPayment → the deficit as a settled cod-remainder
+payment (the parcel number its transaction id) → PaymentSettled`, in one
+  transaction, then `Delivered` with the fulfillment. The stock dashboard
+  cannot walk this leg from `Shipped` (its Modify page offers no exit to
+  `ArrangingAdditionalPayment` without a modification), so no owner action
+  is part of it.
 
 - **Scenario: Deposit recorded, order proceeds**
   - WHEN a deposit-role payment settles on an order in `ArrangingPayment`
@@ -368,8 +373,9 @@ into the fulfillment path (`Shipped` after re-fulfillment).
 
 ## The Számlázz.hu IPN and the reconciliation sweep
 
-All bank-side money (prepaid transfers, COD deposits via transfer, the COD
-remainder) reaches the backend through the Számlázz.hu IPN
+All bank-side money (prepaid transfers, COD deposits via transfer) reaches the
+backend through the Számlázz.hu IPN — the COD remainder does not: GLS's
+delivery records it (the settle-on-delivery leg above)
 ([ADR 0021](../adr/0021-barion-payment-integration.md) §5,
 docs/szamlazz-api.md §6.1). The receiver is the fast path; the sweep is the
 correctness mechanism — both act only on the **re-queried** document state
@@ -396,7 +402,7 @@ code (`szlahu_rendelesszam`).
 
 | Fresh document (`<tipus>`)                             | Order state, coverage                                      | Action                                                                                                                                                                     |
 | ------------------------------------------------------ | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| végszámla (`VS`, the COD remainder's document)         | any                                                        | **Confirm, not record**: private ORDER_NOTE (document number, cumulative amount, payment date) + owner email, marked once per document row; never a Payment                |
+| végszámla (`VS`, issued paid at the GLS delivery)      | any                                                        | nothing — the remainder was recorded at the delivery, the document carries no news; never a Payment, never a flag                                                          |
 | any, cumulative ≤ 0, deadline passed                   | `ArrangingPayment`                                         | flag (unpaid deadline)                                                                                                                                                     |
 | díjbekérő / számla / előlegszámla, deposit arrangement | `ArrangingPayment`, cumulative ≥ the deposit               | record through `recordDepositPayment` (the shared payment-method-agnostic deposit recording) → `DepositPaid`                                                               |
 | díjbekérő / számla, deposit arrangement                | `ArrangingPayment`, 0 < cumulative < the deposit           | flag (partial transfer; the deposit branch cannot express a partial deposit)                                                                                               |

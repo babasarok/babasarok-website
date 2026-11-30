@@ -215,17 +215,6 @@ export class SzamlazzPaymentsService {
     flag: ReconciliationFlag
   ): Promise<void> {
     const cumulative = state.payments.reduce((sum, payment) => sum + payment.amount, 0);
-    const lastPayment = state.payments.at(-1);
-
-    if (flag === "cod-remainder") {
-      await this.flag(
-        ctx,
-        order,
-        state,
-        `A végszámla (${state.documentNumber}) befizetést jelez: ${cumulative} Ft rögzítve a dokumentumon${lastPayment ? `, utolsó befizetés ${lastPayment.date}-án` : ""}. A COD-maradvékot a dashboardon kézzel rögzítsd.`
-      );
-      return;
-    }
 
     if (flag === "partial-deposit") {
       const arrangement = paymentArrangement(order);

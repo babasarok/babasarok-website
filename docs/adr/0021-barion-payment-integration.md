@@ -642,6 +642,19 @@ Two confirmation sources, one recording path into the order state:
   it would settle and deliver the order as a side effect of a bank
   line — the owner must see the money state first (the same principle
   as the refund policy: automation flags, the owner decides).
+  _Amended 2026-11-30 (owner decision):_ GLS delivers a utánvét parcel
+  only against the courier's collection — its refusal path (16 no cash,
+  17 refused) never reports "delivered" — so the GLS delivery **is** the
+  remainder's payment: the GLS poll records it (`cod-remainder`, the
+  exact deficit, the parcel number as its transaction id, `role:
+"remainder"`) through the settle-on-delivery leg into `PaymentSettled`
+  and closes the order. GLS's later bank remittance is GLS's liability,
+  not a buyer risk. Two facts forced the change: the stock dashboard
+  cannot walk the leg from `Shipped` at all (its Modify page has no exit
+  to `ArrangingAdditionalPayment` without a modification), and with the
+  végszámla issued at the settle there is no unpaid document for
+  AutoKassza to pair the remittance to, so the IPN could never confirm
+  it — a végszámla IPN now changes nothing.
   Grounded design constraints: idempotent on
   **cumulative** amounts (overwrite, never add — duplicates collapse to
   the newest state per document), verify by re-querying the document via

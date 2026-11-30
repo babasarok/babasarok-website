@@ -5,8 +5,8 @@
  * the same admin context the scheduled task builds (the task's cron firing is
  * Vendure's; the config wiring itself is asserted at the bottom):
  * hand-over ships and emails the buyer, a delivery closes the order and drops
- * the label, an unpaid utánvét holds until the owner records the payment, and
- * problem statuses email the owner once per problem code.
+ * the label (a utánvét delivery first records the remainder the courier
+ * collected), and problem statuses email the owner once per problem code.
  */
 import { ChannelService, DefaultSchedulerPlugin, RequestContextService } from "@vendure/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -27,6 +27,8 @@ import {
 import { FakeGlsClient } from "../dist/plugins/gls/fake-gls-client";
 import { glsStatusPollTask } from "../dist/plugins/gls/gls-poll-task";
 import { GLS_CLIENT, GlsService } from "../dist/plugins/gls/gls.service";
+import { FakeSzamlazzAgent } from "../dist/plugins/invoicing/fake-szamlazz-agent";
+import { SZAMLAZZ_AGENT } from "../dist/plugins/invoicing/invoicing.service";
 import { config } from "../dist/vendure-config";
 
 let server: IntegrationServer;
@@ -48,6 +50,19 @@ async function poll(): Promise<void> {
     .create({ apiType: "admin", channelOrToken: channel });
 
   await server.app.get(GlsService).pollStatuses(ctx);
+}
+
+/** The in-process Számla Agent: every document the invoicing plugin issued. */
+function szamlazzAgent(): FakeSzamlazzAgent {
+  const agent: unknown = server.app.get(SZAMLAZZ_AGENT);
+
+  if (!(agent instanceof FakeSzamlazzAgent)) {
+    throw new TypeError(
+      "the integration suite must run against the in-process fake Számlázz Agent"
+    );
+  }
+
+  return agent;
 }
 
 async function fulfilledOrder(
@@ -225,34 +240,96 @@ describe("GLS status poll", () => {
     expect(await hasLabel(fulfillmentId)).toBe(false);
   });
 
-  it("holds an unpaid utánvét order until the owner records the payment", async () => {
+  async function orderMoney(order: Placed): Promise<{
+    totalWithTax: number;
+    payments: {
+      method: string;
+      amount: number;
+      state: string;
+      transactionId: string | null;
+      metadata: Record<string, unknown>;
+    }[];
+  }> {
+    const data = await run(
+      server.admin,
+      `query($id: ID!) { order(id: $id) { totalWithTax payments { method amount state transactionId metadata } } }`,
+      { id: order.id },
+      z.object({
+        order: z.object({
+          totalWithTax: z.number(),
+          payments: z.array(
+            z.object({
+              method: z.string(),
+              amount: z.number(),
+              state: z.string(),
+              transactionId: z.string().nullable(),
+              metadata: z.record(z.string(), z.unknown()),
+            })
+          ),
+        }),
+      })
+    );
+
+    return data.order;
+  }
+
+  /** GLS delivers a COD parcel only against the courier's collection: the delivery is the payment. */
+  async function expectRemainderRecordedAndClosed(
+    order: Placed,
+    fulfillmentId: string,
+    trackingCode: string
+  ): Promise<void> {
+    const closed = await orderState(order);
+
+    expect(closed.state).toBe("Delivered");
+    expect(closed.fulfillments.find((f) => f.id === fulfillmentId)).toMatchObject({
+      state: "Delivered",
+    });
+    expect(await hasLabel(fulfillmentId)).toBe(false);
+
+    const money = await orderMoney(order);
+    const remainder = money.payments.find((payment) => payment.method === "cod-remainder");
+
+    expect(remainder).toMatchObject({
+      state: "Settled",
+      amount: money.totalWithTax - 6000,
+      transactionId: trackingCode,
+      metadata: { role: "remainder" },
+    });
+
+    // The settle fires the végszámla, paired to the deposit's előlegszámla.
+    await expect
+      .poll(() =>
+        szamlazzAgent().requests.some(
+          (request) =>
+            request.xml.includes(`<rendelesSzam>${order.code}</rendelesSzam>`) &&
+            request.xml.includes("<vegszamla>true</vegszamla>")
+        )
+      )
+      .toBe(true);
+  }
+
+  it("records the utánvét remainder when GLS delivers the shipped parcel, and closes the order", async () => {
+    const { order, fulfillmentId, trackingCode } = await fulfilledOrder("gls-utanvet", false);
+
+    gls.setStatuses(trackingCode, [status("1", 100)]);
+    await poll();
+
+    expect((await orderState(order)).state).toBe("Shipped");
+
+    gls.setStatuses(trackingCode, [status("1", 100), status("5", 200, "Kézbesítve.")]);
+    await poll();
+
+    await expectRemainderRecordedAndClosed(order, fulfillmentId, trackingCode);
+  });
+
+  it("records the remainder when the first poll already sees the delivery", async () => {
     const { order, fulfillmentId, trackingCode } = await fulfilledOrder("gls-utanvet", false);
 
     gls.setStatuses(trackingCode, [status("1", 100), status("5", 200, "Kézbesítve.")]);
     await poll();
 
-    const held = await orderState(order);
-
-    expect(held.fulfillments.find((f) => f.id === fulfillmentId)).toMatchObject({
-      state: "Pending",
-    });
-    expect(await hasLabel(fulfillmentId)).toBe(true);
-
-    // The COD remainder's settle-on-delivery leg, entered from DepositPaid:
-    // ArrangingAdditionalPayment, the deficit, then the owner's manual
-    // transition out (the payment process leaves the order there by design).
-    await transitionOrder(server, order, "ArrangingAdditionalPayment");
-    await recordBankTransfer(server, order);
-    await transitionOrder(server, order, "PaymentSettled");
-    await poll();
-
-    const closed = await orderState(order);
-
-    expect(closed.fulfillments.find((f) => f.id === fulfillmentId)).toMatchObject({
-      state: "Delivered",
-    });
-    expect(closed.state).toBe("Delivered");
-    expect(await hasLabel(fulfillmentId)).toBe(false);
+    await expectRemainderRecordedAndClosed(order, fulfillmentId, trackingCode);
   });
 
   it("emails the owner once per problem code and notes it on the order", async () => {

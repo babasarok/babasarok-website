@@ -9,8 +9,6 @@
  */
 import { ChannelService, RequestContextService, TransactionalConnection } from "@vendure/core";
 import type { RequestContext } from "@vendure/core";
-import { readdir, readFile } from "node:fs/promises";
-import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import type { Repository } from "typeorm";
@@ -18,7 +16,7 @@ import { FakeSzamlazzAgent } from "../dist/plugins/invoicing/fake-szamlazz-agent
 import { IssuedDocument } from "../dist/plugins/invoicing/issued-document.entity";
 import { SZAMLAZZ_AGENT } from "../dist/plugins/invoicing/invoicing.service";
 import { SzamlazzSweepService } from "../dist/plugins/invoicing/szamlazz-sweep.service";
-import { EMAIL_OUT_DIR, run, startServer, type IntegrationServer } from "./harness";
+import { run, startServer, type IntegrationServer } from "./harness";
 import { seedCatalog } from "./fixtures";
 import { szalag } from "./lines";
 import {
@@ -324,35 +322,6 @@ async function settledCodOrder(): Promise<{ order: ShopOrder; vegszamla: string 
   return { order, vegszamla };
 }
 
-async function flagEmails(code: string, count: number): Promise<void> {
-  for (let attempt = 0; attempt < 60; attempt += 1) {
-    const files = (await readdir(EMAIL_OUT_DIR).catch(() => [])).filter((file) =>
-      file.includes(code.toLowerCase())
-    );
-    const flagged: string[] = [];
-
-    for (const file of files) {
-      const parsed = EmailFileSchema.safeParse(
-        JSON.parse(await readFile(path.join(EMAIL_OUT_DIR, file), "utf8"))
-      );
-
-      if (parsed.success && parsed.data.subject.includes("Fizetés-figyelmeztetés")) {
-        flagged.push(parsed.data.body);
-      }
-    }
-
-    if (flagged.length >= count) {
-      return;
-    }
-
-    await new Promise((resolve) => setTimeout(resolve, 250));
-  }
-
-  throw new Error(`Expected ${count} flag emails for ${code} in ${EMAIL_OUT_DIR}.`);
-}
-
-const EmailFileSchema = z.object({ subject: z.string(), body: z.string() });
-
 beforeAll(async () => {
   server = await startServer();
   await seedCatalog(server);
@@ -543,8 +512,8 @@ describe("the előlegszámla IPN (deposit via transfer)", () => {
   });
 });
 
-describe("the végszámla IPN (the COD remainder's confirmation)", () => {
-  it("flags the order for the owner: note and email, never a payment", async () => {
+describe("the végszámla IPN", () => {
+  it("changes nothing: the végszámla is issued paid after the remainder is recorded", async () => {
     const { order, vegszamla } = await settledCodOrder();
     const before = await adminOrder(order.code);
 
@@ -565,27 +534,11 @@ describe("the végszámla IPN (the COD remainder's confirmation)", () => {
 
     expect(after.state).toBe("PaymentSettled");
     expect(after.payments).toHaveLength(before.payments.length);
-
-    const notes = await notesOf(before.id);
-    const flag = notes.find((note) => note.includes("végszámla"));
-
-    expect(flag).toContain(vegszamla);
-    expect(flag).toContain(String(before.totalWithTax));
-    expect(flag).toContain("2026-11-20");
+    expect((await notesOf(before.id)).some((note) => note.includes(vegszamla))).toBe(false);
 
     const row = await documents.findOneByOrFail({ documentNumber: vegszamla });
 
-    expect(row.ownerFlaggedAt).not.toBeNull();
-
-    await flagEmails(order.code, 1);
-
-    await postIpn(IPN_TOKEN, {
-      szlahu_szamlaszam: vegszamla,
-      szlahu_rendelesszam: order.code,
-    });
-
-    expect((await adminOrder(order.code)).payments).toHaveLength(before.payments.length);
-    await flagEmails(order.code, 1);
+    expect(row.ownerFlaggedAt).toBeNull();
   });
 });
 

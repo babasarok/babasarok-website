@@ -9,6 +9,7 @@ import {
   Order,
   OrderService,
   TransactionalConnection,
+  type OrderState,
   type RequestContext,
 } from "@vendure/core";
 import { In, IsNull } from "typeorm";
@@ -31,6 +32,12 @@ export const GLS_CLIENT: InjectionToken<GlsClient> = Symbol("GLS_CLIENT");
 export const GLS_MODE: InjectionToken<GlsConfig["mode"]> = Symbol("GLS_MODE");
 
 const LOG_CONTEXT = "GlsService";
+
+/** The utánvét remainder's payment method (ADR 0021 §4): the cash GLS collected at handover. */
+export const COD_REMAINDER_METHOD = "cod-remainder";
+
+/** Where a delivered utánvét order can stand: the deposit recorded, shipped or not yet seen shipped. */
+const REMAINDER_ENTRY_STATES: ReadonlySet<string> = new Set(["DepositPaid", "Shipped"]);
 
 const PARCEL_GONE_CODE = 4;
 
@@ -306,10 +313,13 @@ export class GlsService {
         return;
       }
 
-      if (!(await this.paymentsCoverTotal(ctx, parcel))) {
-        // Utánvét: the cash is collected in person — the order holds in Shipped
-        // until the owner records the payment (no email; GLS's refusal path
-        // never reaches "delivered", so this is only a recorded-payment lag).
+      // GLS delivers a utánvét parcel only against the courier's collection,
+      // so the delivery is the remainder's payment: it is recorded first,
+      // then the order closes. Any other unpaid order holds.
+      if (
+        !(await this.paymentsCoverTotal(ctx, parcel)) &&
+        !(await this.recordCollectedRemainder(ctx, parcel))
+      ) {
         Logger.info(
           `A(z) ${parcel.parcelNumber} GLS-csomag kézbesítve, de a(z) ${parcel.orderId} rendelés kifizetetlen — Shipped-ben marad.`,
           LOG_CONTEXT
@@ -390,6 +400,72 @@ export class GlsService {
       Logger.error(
         `A(z) ${parcel.parcelNumber} GLS-csomag teljesítése nem állítható ${state} állapotba: ${result.message}`,
         LOG_CONTEXT
+      );
+    }
+  }
+
+  /**
+   * The utánvét remainder GLS collected (ADR 0021 §5, amended 2026-11-30):
+   * recorded as the exact deficit — the amount the label collected — with
+   * the parcel number as its reference, through the settle-on-delivery leg
+   * (DepositPaid straight into ArrangingAdditionalPayment; Shipped through
+   * the empty Modifying hop), ending in PaymentSettled, where the végszámla
+   * fires. One transaction: a refused step leaves the order where it was.
+   * False when the order is not a deposit-bearing utánvét order in one of
+   * those states — nothing is recorded then.
+   */
+  private async recordCollectedRemainder(ctx: RequestContext, parcel: GlsParcel): Promise<boolean> {
+    return this.connection.withTransaction(ctx, async (txCtx) => {
+      const order = await this.connection.getRepository(txCtx, Order).findOne({
+        where: { id: parcel.orderId },
+        relations: { shippingLines: { shippingMethod: true } },
+      });
+      const deposit = order?.shippingLines[0]?.shippingMethod?.customFields.deposit ?? 0;
+
+      if (!order || deposit <= 0 || !REMAINDER_ENTRY_STATES.has(order.state)) {
+        return false;
+      }
+
+      if (order.state === "Shipped") {
+        await this.transitionOrder(txCtx, order, "Modifying");
+      }
+
+      await this.transitionOrder(txCtx, order, "ArrangingAdditionalPayment");
+
+      const recorded = await this.orderService.addManualPaymentToOrder(txCtx, {
+        orderId: order.id,
+        method: COD_REMAINDER_METHOD,
+        transactionId: parcel.parcelNumber,
+        metadata: { role: "remainder", collectedBy: "GLS" },
+      });
+
+      if (isGraphQlErrorResult(recorded)) {
+        throw new Error(
+          `A(z) ${order.code} rendelés utánvétje nem rögzíthető: ${recorded.message}`
+        );
+      }
+
+      await this.transitionOrder(txCtx, order, "PaymentSettled");
+
+      Logger.info(
+        `A(z) ${order.code} rendelés utánvétje rögzítve (GLS ${parcel.parcelNumber}).`,
+        LOG_CONTEXT
+      );
+
+      return true;
+    });
+  }
+
+  private async transitionOrder(
+    ctx: RequestContext,
+    order: Order,
+    state: OrderState
+  ): Promise<void> {
+    const result = await this.orderService.transitionToState(ctx, order.id, state);
+
+    if (isGraphQlErrorResult(result)) {
+      throw new Error(
+        `A(z) ${order.code} rendelés nem állítható ${state} állapotba: ${result.message}`
       );
     }
   }
