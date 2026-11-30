@@ -159,7 +159,9 @@ describe("barionDepositStartRequest", () => {
     languageCode: "hu",
     totalWithTax: 21_500,
     shippingWithTax: 3500,
-    lines: [{ name: "Párna", description: "Anyag: pamut", quantity: 1, linePriceWithTax: 18_000 }],
+    lines: [
+      { name: "Párna", description: "Anyag: pamut", quantity: 1, proratedLinePriceWithTax: 18_000 },
+    ],
     customer: {
       emailAddress: "vevo@example.com",
       fullName: "Kovács Béla",
@@ -212,7 +214,9 @@ describe("barionStartRequest", () => {
     languageCode: "hu",
     totalWithTax: 26_500,
     shippingWithTax: 1500,
-    lines: [{ name: "Párna", description: "Anyag: pamut", quantity: 2, linePriceWithTax: 25_000 }],
+    lines: [
+      { name: "Párna", description: "Anyag: pamut", quantity: 2, proratedLinePriceWithTax: 25_000 },
+    ],
     customer: {
       emailAddress: "vevo@example.com",
       fullName: "Kovács Béla",
@@ -264,7 +268,7 @@ describe("barionStartRequest", () => {
     const request = barionStartRequest(
       {
         ...order,
-        lines: [{ name: "  ", description: null, quantity: 1, linePriceWithTax: 25_000 }],
+        lines: [{ name: "  ", description: null, quantity: 1, proratedLinePriceWithTax: 25_000 }],
       },
       precision,
       options

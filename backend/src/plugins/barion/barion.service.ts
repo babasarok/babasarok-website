@@ -161,7 +161,7 @@ export class BarionService implements OnApplicationBootstrap {
       name: this.translator.translate(line.productVariant, ctx).name,
       description: line.customFields.configText ?? null,
       quantity: line.quantity,
-      linePriceWithTax: line.linePriceWithTax,
+      proratedLinePriceWithTax: line.proratedLinePriceWithTax,
     }));
 
     const snapshot = orderSnapshot(order, lines, ctx.languageCode);
@@ -737,7 +737,12 @@ function buyerMatches(ctx: RequestContext, order: Order): boolean {
 
 function orderSnapshot(
   order: Order,
-  lines: { name: string; description: string | null; quantity: number; linePriceWithTax: number }[],
+  lines: {
+    name: string;
+    description: string | null;
+    quantity: number;
+    proratedLinePriceWithTax: number;
+  }[],
   languageCode: string
 ): BarionOrderSnapshot {
   const customer = order.customer;

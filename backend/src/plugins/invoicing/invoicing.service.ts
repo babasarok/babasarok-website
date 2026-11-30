@@ -625,12 +625,16 @@ export class InvoicingService implements OnApplicationBootstrap {
     });
   }
 
-  /** The order's lines in the document's own units: gross line totals and the TaxLine percents. */
+  /**
+   * The order's lines in the document's own units: the gross line totals after
+   * every promotion (the set discounts are item-level promotions, absent from
+   * the undiscounted `linePriceWithTax`) and the TaxLine percents.
+   */
   private lineSlices(ctx: RequestContext, order: Order): OrderLineSlice[] {
     return order.lines.map((line) => ({
       name: this.translator.translate(line.productVariant, ctx).name,
       quantity: line.quantity,
-      gross: line.linePriceWithTax,
+      gross: line.proratedLinePriceWithTax,
       vatPercent: vatPercentOf(line.taxLines),
     }));
   }

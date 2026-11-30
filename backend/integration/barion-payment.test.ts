@@ -25,8 +25,17 @@ import {
   statusFor,
   waitFor,
 } from "./barion-flow";
-import { szalag } from "./lines";
-import { activeOrder, addLine, newShopper } from "./shop";
+import { kendo, szalag } from "./lines";
+import {
+  activeOrder,
+  addLine,
+  chooseShipping,
+  newShopper,
+  setAddress,
+  setCustomer,
+  setOrderNotes,
+  transitionTo,
+} from "./shop";
 
 let server: IntegrationServer;
 let barion: FakeBarionClient;
@@ -603,5 +612,37 @@ describe("The emailed payment link", () => {
       expect(refused).toBeInstanceOf(Error);
       expect(decodeRefusal((refused as Error).message)?.code).toBe("BARION_ORDER_STATE");
     }
+  });
+});
+
+describe("A set-discounted order's gateway payment", () => {
+  it("charges the discounted total, its items summing to it", async () => {
+    const shopper = newShopper(server);
+
+    await addLine(shopper, szalag(300));
+    await addLine(shopper, kendo());
+    await setCustomer(shopper);
+    await setAddress(shopper);
+    await chooseShipping(shopper, "gls-elore-utalas");
+    await setOrderNotes(shopper, { message: "", termsAccepted: true, paymentChoice: "barion" });
+
+    const placed = await transitionTo(shopper, "ArrangingPayment");
+
+    if (!("order" in placed)) {
+      throw new Error(JSON.stringify(placed.refusal));
+    }
+
+    const order = placed.order;
+
+    // Sanity: the Olcsó szett discount applies (6 000 + 400 − 5 000 + 2 500).
+    expect(order.totalWithTax).toBe(3900);
+
+    await startIntent(shopper, order.code);
+
+    const request = barion.requestsFor(order.code).at(0);
+    const itemsTotal = (request?.items ?? []).reduce((sum, item) => sum + item.total, 0);
+
+    expect(request?.total).toBe(order.totalWithTax);
+    expect(itemsTotal).toBe(request?.total);
   });
 });

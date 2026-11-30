@@ -131,7 +131,12 @@ export interface BarionOrderSnapshot {
   languageCode: string;
   totalWithTax: number;
   shippingWithTax: number;
-  lines: { name: string; description: string | null; quantity: number; linePriceWithTax: number }[];
+  lines: {
+    name: string;
+    description: string | null;
+    quantity: number;
+    proratedLinePriceWithTax: number;
+  }[];
   customer: { emailAddress: string; fullName: string; phoneNumber: string | null } | null;
   shippingAddress: BarionAddress | null;
 }
@@ -224,9 +229,10 @@ function itemName(name: string, languageCode: string): string {
 
 /**
  * The gateway shows exactly the Items and Total we send — the items must
- * honestly sum to the transaction total: the order's lines plus a shipping
- * line (Vendure's `totalWithTax = subTotalWithTax + shippingWithTax`, the
- * order-level promotions being already distributed into the lines).
+ * honestly sum to the transaction total: the order's lines after every
+ * promotion (`proratedLinePriceWithTax` — the set discounts are item-level
+ * promotions, absent from the undiscounted `linePriceWithTax`) plus a
+ * shipping line (Vendure's `totalWithTax = subTotalWithTax + shippingWithTax`).
  */
 export function barionStartRequest(
   order: BarionOrderSnapshot,
@@ -240,7 +246,7 @@ export function barionStartRequest(
   }
 ): BarionStartPaymentRequest {
   const items: BarionItem[] = order.lines.map((line) => {
-    const total = toBarionAmount(line.linePriceWithTax, precision);
+    const total = toBarionAmount(line.proratedLinePriceWithTax, precision);
 
     return {
       name: itemName(line.name, order.languageCode),

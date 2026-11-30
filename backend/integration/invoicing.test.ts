@@ -27,7 +27,7 @@ import { deadlineIn, isoDate } from "../src/plugins/invoicing/invoice-request";
 import "../src/order-state-process";
 import { seedCatalog } from "./fixtures";
 import { run, startServer, type IntegrationServer } from "./harness";
-import { szalag } from "./lines";
+import { kendo, szalag } from "./lines";
 import {
   addLine,
   chooseShipping,
@@ -488,5 +488,42 @@ describe("The fresh Átutalás placement", () => {
     const rows = await documents.find({ where: { orderCode: order.code } });
 
     expect(rows).toHaveLength(0);
+  });
+});
+
+describe("A set-discounted order's documents", () => {
+  it("total the order exactly: the set discount rides the document lines", async () => {
+    const shopper = newShopper(server);
+
+    await addLine(shopper, szalag(300));
+    await addLine(shopper, kendo());
+    await setCustomer(shopper);
+    await setAddress(shopper);
+    await chooseShipping(shopper, "gls-elore-utalas");
+    await setOrderNotes(shopper, {
+      message: "",
+      termsAccepted: true,
+      paymentChoice: "bank-transfer",
+    });
+
+    const placed = await transitionTo(shopper, "ArrangingPayment");
+
+    if (!("order" in placed)) {
+      throw new Error(JSON.stringify(placed.refusal));
+    }
+
+    const order = await adminOrder(placed.order.code);
+
+    // Sanity: the Olcsó szett discount applies (6 000 + 400 − 5 000 + 2 500).
+    expect(order.totalWithTax).toBe(3900);
+
+    await waitForIssued(order.code, (current) => current.some((row) => row.kind === "dijbekero"));
+
+    const request = agentRequests(order.code, "<dijbekero>true</dijbekero>").at(0);
+    const grossTotal = [...(request?.xml ?? "").matchAll(/<bruttoErtek>(-?\d+)<\/bruttoErtek>/g)]
+      .map((match) => Number(match[1]))
+      .reduce((sum, gross) => sum + gross, 0);
+
+    expect(grossTotal).toBe(order.totalWithTax);
   });
 });
