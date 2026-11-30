@@ -158,9 +158,11 @@ callback that never arrives must not strand the payment. The worker's
 scheduled `barion-reconcile` task (every 5 minutes,
 [ADR 0021](../adr/0021-barion-payment-integration.md) §5) walks the
 `BarionPayment` rows stuck in `Processing` older than 10 minutes (the
-intent's `createdAt`), re-queries each payment's authoritative PaymentState
-v4 by its paymentId, and converges DB row, recorded Payment and order state
-through the same function the callback job runs (`reconcilePayment`).
+intent's `createdAt`) — plus the `Switched` rows of the last 2 hours (the
+30-minute gateway window with a margin: an abandoned payment can still be
+paid) — re-queries each payment's authoritative PaymentState v4 by its
+paymentId, and converges DB row, recorded Payment and order state through the
+same function the callback job runs (`reconcilePayment`).
 
 - **Pacing:** at most 20 payments per run, one gateway re-query per payment
   per run, ~2 s between re-queries; the re-queries run strictly serialized.
@@ -170,12 +172,21 @@ through the same function the callback job runs (`reconcilePayment`).
 - **Worker-only:** the task is registered on the scheduler like the GLS poll
   (DefaultSchedulerStrategy), so exactly one process runs it even while the
   server and worker are both alive.
-- **Idempotency:** only a row still in `Processing` converges (a fresh re-read
-  guards the race with the callback queue), and the settle path keeps
-  Vendure's coverage rule — a covered order or a `DepositPaid` order only
-  receives the row's verdict, never a second Payment. A re-queried state with
-  no verdict yet (`Pending`) changes nothing, and the row is left for the
-  next run.
+- **Idempotency:** only a row still awaiting a verdict (`Processing`, or
+  `Switched` for a Succeeded payment) converges (a fresh re-read guards the
+  race with the callback queue). This very payment already on the order (its
+  Barion id is a Payment's `transactionId`) is a repeated callback: the row's
+  verdict is all that changes. A re-queried state with no verdict yet
+  (`Pending`) changes nothing, and the row is left for the next run.
+- **Money the order does not take — the owner is told:** a Succeeded payment
+  the order cannot take (the order is already covered or its deposit is
+  recorded — the buyer paid twice — or it left the payable states, e.g.
+  cancelled) records nothing; the row comes to rest as `Succeeded` (never
+  re-queried again) and the owner gets a private order note and one email
+  (`barion-alert`) with the amount and the Barion payment id, to refund in
+  Barion. A card payment on a `Switched` row (the buyer switched to transfer,
+  then paid the abandoned gateway tab) is recorded like any payment — the
+  order settles — and the owner is told the díjbekérő is no longer due.
 
 - **Scenario: A lost callback is caught by the sweep**
   - WHEN a `Processing` Barion payment is older than 10 minutes and the
@@ -186,6 +197,15 @@ through the same function the callback job runs (`reconcilePayment`).
   - WHEN the sweep (or a sweep racing a callback) runs over an already
     converged payment
   - THEN no second Payment is recorded; the row's verdict is all that changes
+- **Scenario: The buyer paid twice**
+  - WHEN a second gateway attempt succeeds after the order settled
+  - THEN nothing more is recorded, the row rests as `Succeeded`, and the
+    owner gets a note and an email to refund the payment in Barion
+- **Scenario: Paid after the switch to transfer**
+  - WHEN the buyer pays the abandoned gateway tab after switching to bank
+    transfer
+  - THEN the card payment is recorded and settles the order, and the owner
+    is told the díjbekérő is no longer due
 - **Scenario: The gateway-cancelled payment is marked, not recorded**
   - WHEN the sweep re-queries a stranded payment and Barion answers
     Canceled/Failed or Expired

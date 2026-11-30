@@ -34,13 +34,19 @@ export type BarionReconcilePlan =
 
 /**
  * Idempotent by the row's own verdict: a row that already carries a terminal
- * or local verdict never re-converges, so a repeated callback (or a sweep run
- * racing the callback queue) applies the same state once.
+ * verdict never re-converges, so a repeated callback (or a sweep run racing
+ * the callback queue) applies the same state once. A switched row stays
+ * switched unless the buyer paid the abandoned gateway payment anyway: that
+ * money is real and settles like any other.
  */
 export function barionReconcilePlan(
   rowStatus: BarionStatus,
   gatewayStatus: BarionGatewayStatus
 ): BarionReconcilePlan {
+  if (rowStatus === "Switched") {
+    return gatewayStatus === "Succeeded" ? { kind: "settle" } : { kind: "none" };
+  }
+
   if (rowStatus !== "Processing" || gatewayStatus === "Pending") {
     return { kind: "none" };
   }
@@ -57,14 +63,20 @@ export interface BarionReconcileOrder {
   id: ID;
   state: string;
   totalWithTax: number;
-  payments: { state: string; amount: number }[];
+  payments: { state: string; amount: number; transactionId: string | null }[];
 }
 
-/** What recording a Succeeded gateway payment does to the order. */
+/**
+ * What recording a Succeeded gateway payment does to the order: record it,
+ * recognize it as already recorded (a repeated callback — silent), or refuse
+ * it because the order does not take this money (paid twice, a second
+ * deposit, an order that left the payable states) — the owner refunds those.
+ */
 export type BarionSettlePlan =
   | { kind: "missingOrder" }
+  | { kind: "duplicate" }
+  | { kind: "notNeeded"; orderState: string }
   | { kind: "unrecordableState"; orderState: string }
-  | { kind: "markSucceeded" }
   | { kind: "record"; order: BarionReconcileOrder; deposit: boolean };
 
 /**
@@ -85,29 +97,30 @@ export function coveredByPayments(order: {
 }
 
 /**
- * The Succeeded branch of the convergence, decided on the order's reality: a
- * covered order (a double callback, a race, the deposit's own settle) and a
- * `DepositPaid` order only need the row's verdict; an order still in
- * `ArrangingPayment` takes the recording; anything else has nothing this
- * payment can record into.
+ * The Succeeded branch of the convergence, decided on the order's reality:
+ * this very payment already on the order is a repeated callback; an order
+ * that is covered, or whose deposit is recorded, does not need the money
+ * (the buyer paid twice); an order still in `ArrangingPayment` takes the
+ * recording; any other state takes no payment at all.
  */
 export function barionSettlePlan(
   order: BarionReconcileOrder | null,
-  role: string
+  role: string,
+  paymentId: string
 ): BarionSettlePlan {
   if (order === null) {
     return { kind: "missingOrder" };
   }
 
-  if (coveredByPayments(order)) {
-    return { kind: "markSucceeded" };
+  if (order.payments.some((payment) => payment.transactionId === paymentId)) {
+    return { kind: "duplicate" };
+  }
+
+  if (coveredByPayments(order) || order.state === "DepositPaid") {
+    return { kind: "notNeeded", orderState: order.state };
   }
 
   if (order.state !== "ArrangingPayment") {
-    if (order.state === "DepositPaid") {
-      return { kind: "markSucceeded" };
-    }
-
     return { kind: "unrecordableState", orderState: order.state };
   }
 

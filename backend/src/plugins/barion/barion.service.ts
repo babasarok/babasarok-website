@@ -18,7 +18,7 @@ import {
   UserInputError,
 } from "@vendure/core";
 import type { JobQueue } from "@vendure/core";
-import { LessThan } from "typeorm";
+import { Between, In, LessThan } from "typeorm";
 import type { FindOptionsWhere } from "typeorm";
 import type { ID } from "@vendure/core";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -43,6 +43,8 @@ import {
   type BarionOrderSnapshot,
   type BarionStatus,
 } from "./barion-payment-items";
+import { formatMoney } from "../email/order-email-view";
+import { BarionAlertEvent } from "./barion-alert-event";
 import { BarionPayment } from "./barion-payment.entity";
 import { paymentLinkTokenMatches } from "./payment-link";
 import {
@@ -72,6 +74,17 @@ const SWEEP_BATCH_LIMIT = 20;
 
 /** The pause between the sweep's gateway re-queries (Barion's 429 window is 5 s per payment). */
 const SWEEP_PACING_MS = 2000;
+
+/**
+ * How long a switched row is still re-checked: Barion's default payment
+ * window (30 minutes, kept per ADR 0021 §2) plus a generous margin.
+ */
+const SWITCHED_RECHECK_MS = 2 * 60 * 60_000;
+
+/** A row whose gateway payment may still turn into money: running, or abandoned by a switch. */
+function awaitsGatewayVerdict(status: BarionStatus): boolean {
+  return status === "Processing" || status === "Switched";
+}
 
 @Injectable()
 export class BarionService implements OnApplicationBootstrap {
@@ -420,13 +433,20 @@ export class BarionService implements OnApplicationBootstrap {
    * The reconciliation sweep: BarionPayment rows stuck in `Processing` past
    * the age threshold get one fresh gateway re-query each and the same
    * convergence the callback job runs — a lost callback never strands the
-   * payment. The caller controls the threshold (the scheduled task passes the
-   * default); the batch is capped and paced, and a failed re-query is logged
-   * and dropped, never retried in-run — the next run re-queries it.
+   * payment. Switched rows are re-checked too, but only while their gateway
+   * payment could still be paid (the window plus a margin), so money paid on
+   * an abandoned tab is caught without re-querying them forever. The caller
+   * controls the threshold (the scheduled task passes the default); the
+   * batch is capped and paced, and a failed re-query is logged and dropped,
+   * never retried in-run — the next run re-queries it.
    */
   async sweepStalledPayments(ctx: RequestContext, olderThan: Date): Promise<void> {
+    const switchedSince = new Date(olderThan.getTime() - SWITCHED_RECHECK_MS);
     const rows = await this.connection.getRepository(ctx, BarionPayment).find({
-      where: { status: "Processing", createdAt: LessThan(olderThan) },
+      where: [
+        { status: "Processing", createdAt: LessThan(olderThan) },
+        { status: "Switched", createdAt: Between(switchedSince, olderThan) },
+      ],
       order: { id: "ASC" },
       take: SWEEP_BATCH_LIMIT,
     });
@@ -447,7 +467,7 @@ export class BarionService implements OnApplicationBootstrap {
       .getRepository(BarionPayment)
       .findOne({ where: { paymentId: row.paymentId } });
 
-    if (!fresh || fresh.status !== "Processing") {
+    if (!fresh || !awaitsGatewayVerdict(fresh.status)) {
       return;
     }
 
@@ -508,7 +528,7 @@ export class BarionService implements OnApplicationBootstrap {
       return;
     }
 
-    if (row.status !== "Processing") {
+    if (!awaitsGatewayVerdict(row.status)) {
       return;
     }
 
@@ -578,7 +598,7 @@ export class BarionService implements OnApplicationBootstrap {
         .getRepository(txCtx, Order)
         .findOne({ where: { id: row.orderId }, relations: { payments: true } });
 
-      const plan = barionSettlePlan(order, row.role);
+      const plan = barionSettlePlan(order, row.role, row.paymentId);
 
       if (plan.kind === "missingOrder") {
         Logger.error(
@@ -588,17 +608,25 @@ export class BarionService implements OnApplicationBootstrap {
         return;
       }
 
-      if (plan.kind === "unrecordableState") {
-        Logger.error(
-          `A(z) ${row.orderCode} rendelés nem ArrangingPayment állapotban van (${plan.orderState}) — a Barion fizetés nem rögzíthető.`,
-          LOG_CONTEXT
-        );
+      if (plan.kind === "duplicate") {
+        // A repeated callback (or the sweep racing it): already on the order.
+        await this.updateStatus(row.paymentId, "Succeeded");
         return;
       }
 
-      if (plan.kind === "markSucceeded") {
-        // A double callback (or a race) never records twice.
-        await this.updateStatus(row.paymentId, "Succeeded");
+      if (plan.kind === "notNeeded" || plan.kind === "unrecordableState") {
+        // The money is real but the order takes no more of it: the row comes
+        // to rest (no re-query loop) and the owner refunds it in Barion.
+        if (await this.claimVerdict(txCtx, row.paymentId)) {
+          await this.alertOwner(
+            txCtx,
+            row,
+            plan.kind === "notNeeded"
+              ? `A(z) ${row.orderCode} rendelés ezt a Barion-fizetést már nem várta (állapota: ${plan.orderState}, a fizetendő már rögzítve van) — a vevő kétszer fizetett: ${this.amountText(row)}, Barion azonosító: ${row.paymentId}. Az összeget térítsd vissza a Barion felületén.`
+              : `A(z) ${row.orderCode} rendelés ${plan.orderState} állapotban van, a beérkezett Barion-fizetés nem rögzíthető rá: ${this.amountText(row)}, Barion azonosító: ${row.paymentId}. Ellenőrizd, és szükség esetén térítsd vissza a Barion felületén.`
+          );
+        }
+
         return;
       }
 
@@ -640,7 +668,48 @@ export class BarionService implements OnApplicationBootstrap {
       await this.connection
         .getRepository(txCtx, BarionPayment)
         .update({ paymentId: row.paymentId }, { status: "Succeeded" });
+
+      // The buyer switched to transfer, then paid the abandoned gateway
+      // payment anyway: the card money settled the order, the díjbekérő the
+      // switch issued is no longer due.
+      if (row.status === "Switched") {
+        await this.alertOwner(
+          txCtx,
+          row,
+          `A vevő az átutalásra váltás után mégis kártyával fizetett a(z) ${row.orderCode} rendelésnél: ${this.amountText(row)}, Barion azonosító: ${row.paymentId} — a fizetés rögzítve. A kiküldött díjbekérő már nem esedékes; ha az átutalás is beérkezik, az egyik összeget térítsd vissza.`
+        );
+      }
     });
+  }
+
+  /**
+   * Moves a row still awaiting a gateway verdict to Succeeded, exactly once:
+   * the callback and the sweep may both reach the same payment, and only the
+   * one that moves the row tells the owner.
+   */
+  private async claimVerdict(ctx: RequestContext, paymentId: string): Promise<boolean> {
+    const result = await this.connection
+      .getRepository(ctx, BarionPayment)
+      .update({ paymentId, status: In(["Processing", "Switched"]) }, { status: "Succeeded" });
+
+    return result.affected === 1;
+  }
+
+  /** A private order note and the owner's email: Barion money the owner has to act on. */
+  private async alertOwner(ctx: RequestContext, row: BarionPayment, detail: string): Promise<void> {
+    Logger.warn(detail, LOG_CONTEXT);
+    await this.orderService.addNoteToOrder(ctx, { id: row.orderId, note: detail, isPublic: false });
+    await this.eventBus.publish(
+      new BarionAlertEvent(ctx, String(row.orderId), row.orderCode, detail)
+    );
+  }
+
+  private amountText(row: BarionPayment): string {
+    return formatMoney(
+      row.amount,
+      { currencyCode: row.currencyCode, precision: this.moneyPrecision() },
+      "hu"
+    );
   }
 
   private async updateStatus(paymentId: string, status: BarionStatus): Promise<void> {

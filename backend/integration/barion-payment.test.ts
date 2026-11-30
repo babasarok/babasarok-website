@@ -14,7 +14,7 @@ import { BARION_CLIENT } from "../dist/plugins/barion/barion-shared";
 import { paymentLinkToken } from "../src/plugins/barion/payment-link";
 import { decodeRefusal } from "../src/shared/refusal";
 import { seedCatalog } from "./fixtures";
-import { run, startServer, type IntegrationServer } from "./harness";
+import { emailsFor, emailText, run, startServer, type IntegrationServer } from "./harness";
 import {
   INTENT_QUERY,
   paymentsOf,
@@ -670,5 +670,122 @@ describe("An English buyer's gateway payment", () => {
     expect(request?.redirectUrl).toMatch(
       new RegExp(String.raw`/en/payment/confirmation\?orderCode=${placed.order.code}$`)
     );
+  });
+});
+
+describe("Barion money the order cannot take as-is", () => {
+  const OWNER = "rendeles@babasarok.test";
+
+  const SWITCH = `mutation($orderCode: String!) { switchPendingOrderToBankTransfer(orderCode: $orderCode) }`;
+
+  const CANCEL = `mutation($id: ID!) {
+    cancelOrder(input: { orderId: $id }) { __typename }
+  }`;
+
+  async function succeed(paymentId: string, amount: number): Promise<void> {
+    barion.setStatus(paymentId, "Succeeded", [
+      { transactionId: `tx-${paymentId}`, total: amount, type: "CardPayment" },
+    ]);
+    await postCallback(paymentId);
+  }
+
+  /** The owner's Barion alert for the order: confirmation + notification + the alert. */
+  async function ownerAlert(code: string): Promise<string> {
+    const emails = await emailsFor(code, 3);
+    const alert = emails.find(
+      (email) => email.recipient === OWNER && email.subject.includes("Barion")
+    );
+
+    expect(alert, "the owner's Barion alert email").toBeDefined();
+
+    return emailText(alert?.body ?? "");
+  }
+
+  async function privateNotes(orderId: string): Promise<string[]> {
+    const data = await run(
+      server.admin,
+      `query($id: ID!) { order(id: $id) { history { items { type isPublic data } } } }`,
+      { id: orderId },
+      z.object({
+        order: z.object({
+          history: z.object({
+            items: z.array(
+              z.object({
+                type: z.string(),
+                isPublic: z.boolean(),
+                data: z.record(z.string(), z.unknown()),
+              })
+            ),
+          }),
+        }),
+      })
+    );
+
+    return data.order.history.items
+      .filter((item) => item.type === "ORDER_NOTE" && !item.isPublic)
+      .map((item) => String(item.data.note));
+  }
+
+  it("alerts the owner when a second gateway attempt is paid after the order settled", async () => {
+    const { shopper, order } = await placedOrder(server);
+    const first = await startIntent(shopper, order.code);
+    const second = await startIntent(shopper, order.code);
+
+    await succeed(first.paymentId, order.totalWithTax);
+    await waitFor(server, order.code, (current) =>
+      Promise.resolve(current.state === "PaymentSettled")
+    );
+    await succeed(second.paymentId, order.totalWithTax);
+
+    const text = await ownerAlert(order.code);
+
+    expect(text).toContain(second.paymentId);
+    expect(text).toContain("térítsd vissza");
+
+    const settled = await paymentsOf(server, order.code);
+
+    expect(settled.payments).toHaveLength(1);
+    expect((await privateNotes(settled.id)).some((note) => note.includes(second.paymentId))).toBe(
+      true
+    );
+    // The row came to rest: the poll reports it, and the sweep no longer re-queries it.
+    expect((await statusFor(shopper, order.code)).status).toBe("Succeeded");
+  });
+
+  it("records a card payment made after the switch to transfer, telling the owner the díjbekérő is not due", async () => {
+    const { shopper, order } = await placedOrder(server);
+    const intent = await startIntent(shopper, order.code);
+
+    await run(
+      shopper.client,
+      SWITCH,
+      { orderCode: order.code },
+      z.object({ switchPendingOrderToBankTransfer: z.string() })
+    );
+    await succeed(intent.paymentId, order.totalWithTax);
+    await waitFor(server, order.code, (current) =>
+      Promise.resolve(current.state === "PaymentSettled")
+    );
+
+    const text = await ownerAlert(order.code);
+
+    expect(text).toContain(intent.paymentId);
+    expect(text).toContain("díjbekérő");
+  });
+
+  it("alerts the owner when the order was cancelled before the payment arrived", async () => {
+    const { shopper, order } = await placedOrder(server);
+    const intent = await startIntent(shopper, order.code);
+    const admin = await paymentsOf(server, order.code);
+
+    await run(server.admin, CANCEL, { id: admin.id }, z.unknown());
+    await succeed(intent.paymentId, order.totalWithTax);
+
+    const text = await ownerAlert(order.code);
+
+    expect(text).toContain(intent.paymentId);
+    expect(text).toContain("Cancelled");
+    expect((await paymentsOf(server, order.code)).payments).toHaveLength(0);
+    expect((await statusFor(shopper, order.code)).status).toBe("Succeeded");
   });
 });

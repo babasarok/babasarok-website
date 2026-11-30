@@ -35,6 +35,7 @@ import { barionReconcileTask } from "./plugins/barion/barion-reconcile-task";
 import { barionHandler } from "./plugins/barion/barion.handler";
 import { InvoicingPlugin } from "./plugins/invoicing/invoicing.plugin";
 import { szamlazzFlagHandler } from "./plugins/invoicing/szamlazz-flag-email";
+import { barionAlertHandler } from "./plugins/barion/barion-alert-email";
 import { szamlazzSweepTask } from "./plugins/invoicing/szamlazz-sweep.task";
 import { z } from "zod";
 import { HandlebarsHtmlGenerator } from "./plugins/email/handlebars-html-generator";
@@ -84,6 +85,7 @@ function emailPluginOptions(): EmailPluginOptions | EmailPluginDevModeOptions {
       glsShippedHandler,
       glsProblemHandler,
       szamlazzFlagHandler,
+      barionAlertHandler,
     ],
     globalTemplateVars: { fromAddress: env.orderEmailFrom },
   };

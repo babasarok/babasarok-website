@@ -31,26 +31,28 @@ describe("barionReconcilePlan", () => {
     expect(barionReconcilePlan("Succeeded", "Succeeded")).toEqual({ kind: "none" });
     expect(barionReconcilePlan("Failed", "Failed")).toEqual({ kind: "none" });
     expect(barionReconcilePlan("Expired", "Expired")).toEqual({ kind: "none" });
-    expect(barionReconcilePlan("Switched", "Succeeded")).toEqual({ kind: "none" });
+  });
+
+  it("settles a switched row the buyer paid anyway — the money is real", () => {
+    expect(barionReconcilePlan("Switched", "Succeeded")).toEqual({ kind: "settle" });
+    expect(barionReconcilePlan("Switched", "Expired")).toEqual({ kind: "none" });
+    expect(barionReconcilePlan("Switched", "Failed")).toEqual({ kind: "none" });
+    expect(barionReconcilePlan("Switched", "Pending")).toEqual({ kind: "none" });
   });
 });
 
 describe("barionSettlePlan", () => {
   const orderId = "7";
+  const paymentId = "pay-2";
 
-  function order(
-    overrides: Partial<{
-      id: string;
-      state: string;
-      totalWithTax: number;
-      payments: { state: string; amount: number }[];
-    }> = {}
-  ): {
+  type PlanOrder = {
     id: string;
     state: string;
     totalWithTax: number;
-    payments: { state: string; amount: number }[];
-  } {
+    payments: { state: string; amount: number; transactionId: string | null }[];
+  };
+
+  function order(overrides: Partial<PlanOrder> = {}): PlanOrder {
     return {
       id: orderId,
       state: "ArrangingPayment",
@@ -61,7 +63,7 @@ describe("barionSettlePlan", () => {
   }
 
   it("records the full payment into an ArrangingPayment order", () => {
-    expect(barionSettlePlan(order(), "full")).toEqual({
+    expect(barionSettlePlan(order(), "full", paymentId)).toEqual({
       kind: "record",
       order: order(),
       deposit: false,
@@ -69,41 +71,57 @@ describe("barionSettlePlan", () => {
   });
 
   it("records the deposit payment and moves the order to DepositPaid", () => {
-    expect(barionSettlePlan(order(), "deposit")).toEqual({
+    expect(barionSettlePlan(order(), "deposit", paymentId)).toEqual({
       kind: "record",
       order: order(),
       deposit: true,
     });
   });
 
-  it("marks the row Succeeded without a second recording when the order is covered", () => {
+  it("treats this payment already on the order as a duplicate callback", () => {
+    const recorded = order({
+      state: "PaymentSettled",
+      payments: [{ state: "Settled", amount: 21_500, transactionId: paymentId }],
+    });
+
+    expect(barionSettlePlan(recorded, "full", paymentId)).toEqual({ kind: "duplicate" });
+  });
+
+  it("refuses another payment into a covered order — the buyer paid twice", () => {
     const covered = order({
-      payments: [{ state: "Settled", amount: 21_500 }],
+      state: "PaymentSettled",
+      payments: [{ state: "Settled", amount: 21_500, transactionId: "pay-1" }],
     });
 
-    expect(barionSettlePlan(covered, "full")).toEqual({ kind: "markSucceeded" });
-  });
-
-  it("marks the row Succeeded when the deposit already settled the order", () => {
-    const depositPaid = order({
-      state: "DepositPaid",
-      payments: [{ state: "Settled", amount: 6000 }],
-    });
-
-    expect(barionSettlePlan(depositPaid, "deposit")).toEqual({ kind: "markSucceeded" });
-  });
-
-  it("records nothing into a settled order the payment cannot cover", () => {
-    const settled = order({ state: "PaymentSettled" });
-
-    expect(barionSettlePlan(settled, "full")).toEqual({
-      kind: "unrecordableState",
+    expect(barionSettlePlan(covered, "full", paymentId)).toEqual({
+      kind: "notNeeded",
       orderState: "PaymentSettled",
     });
   });
 
+  it("refuses a second deposit into an order whose deposit is recorded", () => {
+    const depositPaid = order({
+      state: "DepositPaid",
+      payments: [{ state: "Settled", amount: 6000, transactionId: "pay-1" }],
+    });
+
+    expect(barionSettlePlan(depositPaid, "deposit", paymentId)).toEqual({
+      kind: "notNeeded",
+      orderState: "DepositPaid",
+    });
+  });
+
+  it("records nothing into an order that no longer takes payments", () => {
+    const cancelled = order({ state: "Cancelled" });
+
+    expect(barionSettlePlan(cancelled, "full", paymentId)).toEqual({
+      kind: "unrecordableState",
+      orderState: "Cancelled",
+    });
+  });
+
   it("reports a vanished order", () => {
-    expect(barionSettlePlan(null, "full")).toEqual({ kind: "missingOrder" });
+    expect(barionSettlePlan(null, "full", paymentId)).toEqual({ kind: "missingOrder" });
   });
 });
 
