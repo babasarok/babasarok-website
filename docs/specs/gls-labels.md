@@ -96,7 +96,8 @@ is skipped quietly). The poll moves only the fulfillment — Vendure moves the
 order — from the parcel's full status history:
 
 - handed over (status 1) SHALL mark the fulfillment `Shipped` and email the
-  buyer (hu; the order does not record the checkout language) the parcel
+  buyer in the order's own language (the checkout's language recorded at
+  placement; Hungarian for orders placed before the record) the parcel
   number and the tracking link
   `https://gls-group.eu/HU/en/parcel-tracking?match=<csomagszám>`. The
   transition also happens for a problem parcel that was already handed over;
@@ -130,6 +131,11 @@ unexpected GLS errors while ignoring error 26.
   - THEN the fulfillment stays `Pending`/`Shipped` and nothing is emailed;
     after the owner records the COD payment, the next poll marks it
     `Delivered` and drops the PDF
+- **Scenario: The English order's shipped email**
+  - WHEN GLS hands over the parcel of an order placed through the English
+    checkout
+  - THEN the buyer's shipped email is the English variant (subject and
+    body), with the same parcel number and tracking link
 - **Scenario: Refused parcel**
   - WHEN GLS reports status 17 after hand-over
   - THEN the buyer got the shipped email (the parcel did travel), the owner

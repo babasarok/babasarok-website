@@ -15,6 +15,7 @@ const PAID_SZAMLA: InvoiceRequest = {
   orderCode: "BR1001",
   prefix: "BAB",
   fizmod: "Bankkártya",
+  language: "hu",
   paid: true,
   deadline: "2026-11-29",
   buyer: BUYER,
@@ -110,6 +111,15 @@ describe("buildInvoiceXml", () => {
 
     expect(xml).toContain("<email>vevo@babasarok.test</email>");
     expect(xml).toContain("<sendEmail>true</sendEmail>");
+  });
+
+  it("issues the document in the request's language: en is bilingual, hu stays Hungarian", () => {
+    expect(buildInvoiceXml({ ...PAID_SZAMLA, language: "en" })).toContain(
+      "<szamlaNyelve>en</szamlaNyelve>"
+    );
+    expect(buildInvoiceXml({ ...PAID_SZAMLA, language: "hu" })).toContain(
+      "<szamlaNyelve>hu</szamlaNyelve>"
+    );
   });
 
   it("pairs the helyesbítő with the corrected document in the XSD's field order", () => {

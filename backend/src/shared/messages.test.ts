@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { messageLanguage, messages } from "./messages";
+import { messageLanguage, messages, orderLanguage } from "./messages";
 
 describe("messageLanguage", () => {
   it("maps the site locales and falls back to Hungarian", () => {
@@ -7,6 +7,17 @@ describe("messageLanguage", () => {
     expect(messageLanguage("hu")).toBe("hu");
     expect(messageLanguage("de")).toBe("hu");
     expect(messageLanguage("")).toBe("hu");
+  });
+});
+
+describe("orderLanguage", () => {
+  it("is the language recorded at placement", () => {
+    expect(orderLanguage({ customFields: { languageCode: "en" } })).toBe("en");
+    expect(orderLanguage({ customFields: { languageCode: "hu" } })).toBe("hu");
+  });
+
+  it("falls back to Hungarian for orders placed before the record", () => {
+    expect(orderLanguage({ customFields: { languageCode: null } })).toBe("hu");
   });
 });
 

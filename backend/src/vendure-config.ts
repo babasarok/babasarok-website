@@ -309,6 +309,20 @@ export const config: VendureConfig = {
           },
         ],
       },
+      {
+        name: "languageCode",
+        type: "string",
+        nullable: true,
+        readonly: true,
+        label: [{ languageCode: LanguageCode.hu, value: "Rendelés nyelve" }],
+        description: [
+          {
+            languageCode: LanguageCode.hu,
+            value:
+              "A nyelv (hu vagy en), amelyen a vevő a rendelést leadta — a szerver rögzíti a rendelés leadásakor. Ezen a nyelven készülnek a számlák (angol esetén kétnyelvűen) és a „csomagod úton van” e-mail.",
+          },
+        ],
+      },
     ],
     // configText is the dashboard-visible line summary (written server-side
     // by LineSummaryService from the selections). lengthCm and selections

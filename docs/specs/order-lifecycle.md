@@ -100,6 +100,14 @@ totals the order exactly as the gateway does. The document prefix is the
 registered `BAB` szamlaszamElotag; every document sends `order.code` as
 `rendelesSzam` and `szamlaKulsoAzon`.
 
+The document's language (`szamlaNyelve`) is the order's own language: the
+checkout's language recorded server-side at the placement transition (the
+order's `languageCode` custom field, written from the request's language —
+the site sends it on every shop-API call; a non-Hungarian value makes
+Számlázz.hu issue a bilingual Hungarian + English document). Orders placed
+before the record (null) are Hungarian. The storno request carries no
+language element — the voided document's language is inherent to it.
+
 - **Idempotency (two layers):** a (order code, kind) pair issues once — the
   job skips when an IssuedDocument row already exists, and the Agent's own
   `rendelesSzam` duplicate protection (errors 71/152, the one végszámla per
@@ -147,6 +155,11 @@ registered `BAB` szamlaszamElotag; every document sends `order.code` as
   - WHEN the Agent answers a request with an error
   - THEN the failure is logged with the order code and error code, the job
     settles, and no further attempt is made
+- **Scenario: The English order's document is bilingual**
+  - WHEN a document is issued for an order placed through the English
+    checkout
+  - THEN the request carries `<szamlaNyelve>en</szamlaNyelve>` — a Hungarian
+    order's carries `hu`
 - **Scenario: Production without a key stays silent**
   - WHEN the invoicing config is off in production
   - THEN the plugin boots and no event enqueues a job

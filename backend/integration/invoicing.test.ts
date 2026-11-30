@@ -9,11 +9,13 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import type { Repository } from "typeorm";
 import {
+  EventBus,
   Order,
   OrderStateTransitionEvent,
   RequestContext,
   TransactionalConnection,
 } from "@vendure/core";
+import { OrderDemandChosenEvent } from "../dist/plugins/invoicing/order-demand-chosen-event";
 import { FakeBarionClient } from "../dist/plugins/barion/fake-barion-client";
 import { BARION_CLIENT } from "../dist/plugins/barion/barion-shared";
 import { FakeSzamlazzAgent } from "../dist/plugins/invoicing/fake-szamlazz-agent";
@@ -183,9 +185,10 @@ async function placedOrder(
 /** The new tests' fixture: a total above the 6 000 Ft deposit, so the deposit and the full total differ. */
 async function placedOrderWithChoice(
   shippingCode: string,
-  paymentChoice: "barion" | "bank-transfer" | undefined
+  paymentChoice: "barion" | "bank-transfer" | undefined,
+  languageCode?: string
 ): Promise<{ shopper: ReturnType<typeof newShopper>; order: ShopOrder }> {
-  const shopper = newShopper(server);
+  const shopper = newShopper(server, languageCode);
 
   await addLine(shopper, szalag(300));
   await setCustomer(shopper);
@@ -442,7 +445,51 @@ describe("The bank-transfer switch", () => {
   });
 });
 
+describe("The document's language", () => {
+  it("records the placement's language on the order and issues its document bilingual (szamlaNyelve en)", async () => {
+    const { order } = await placedOrderWithChoice("gls-elore-utalas", "bank-transfer", "en");
+
+    expect(order.customFields.languageCode).toBe("en");
+
+    await waitForIssued(order.code, (current) => current.some((row) => row.kind === "dijbekero"));
+
+    const request = agentRequests(order.code, "<dijbekero>true</dijbekero>").at(0);
+
+    expect(request?.xml).toContain("<szamlaNyelve>en</szamlaNyelve>");
+  });
+
+  it("keeps a Hungarian order's document Hungarian (szamlaNyelve hu)", async () => {
+    const { order } = await placedOrderWithChoice("gls-elore-utalas", "bank-transfer");
+
+    expect(order.customFields.languageCode).toBe("hu");
+
+    await waitForIssued(order.code, (current) => current.some((row) => row.kind === "dijbekero"));
+
+    const request = agentRequests(order.code, "<dijbekero>true</dijbekero>").at(0);
+
+    expect(request?.xml).toContain("<szamlaNyelve>hu</szamlaNyelve>");
+  });
+});
+
 describe("The fresh Átutalás placement", () => {
+  it("publishes the demand exactly once per placement", async () => {
+    const demanded: string[] = [];
+    const subscription = server.app
+      .get(EventBus)
+      .ofType(OrderDemandChosenEvent)
+      .subscribe((event) => demanded.push(event.orderCode));
+
+    try {
+      const { order } = await placedOrderWithChoice("gls-elore-utalas", "bank-transfer");
+
+      await waitForIssued(order.code, (current) => current.some((row) => row.kind === "dijbekero"));
+
+      expect(demanded.filter((code) => code === order.code)).toHaveLength(1);
+    } finally {
+      subscription.unsubscribe();
+    }
+  });
+
   it("issues the unpaid díjbekérő when the choice rides the placement", async () => {
     const { order } = await placedOrderWithChoice("gls-elore-utalas", "bank-transfer");
 

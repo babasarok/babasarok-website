@@ -59,9 +59,10 @@ export type FulfillResult = z.output<typeof FulfillResultSchema>["addFulfillment
 export async function placeOrder(
   server: IntegrationServer,
   shippingCode: string,
-  lines = [kendo(2), szalag(120)]
+  lines = [kendo(2), szalag(120)],
+  languageCode?: string
 ): Promise<Placed> {
-  const shopper = newShopper(server);
+  const shopper = newShopper(server, languageCode);
 
   for (const line of lines) {
     await addLine(shopper, line);

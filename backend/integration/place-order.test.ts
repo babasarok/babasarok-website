@@ -111,6 +111,7 @@ describe("placing an order with the native sequence", () => {
       message: "Köszönöm",
       termsAccepted: true,
       taxNumber: null,
+      languageCode: "hu",
     });
   });
 

@@ -7,6 +7,8 @@
  * derives the amounts from the order's own numbers so the document can never
  * disagree with the order.
  */
+import type { MessageLanguage } from "../../shared/messages";
+
 export type InvoiceKind = "szamla" | "dijbekero" | "elolegszamla" | "vegszamla" | "helyesbito";
 
 /** The IssuedDocument kinds (the stornó rides the `xmlszamlast` request, not this builder). */
@@ -39,6 +41,11 @@ export interface InvoiceRequest {
   /** The registered szamlaszamElotag of the invoicing account. */
   prefix: string;
   fizmod: string;
+  /**
+   * The document's language (szamlaNyelve): a non-Hungarian value makes
+   * Számlázz.hu issue a bilingual (Hungarian + this language) document.
+   */
+  language: MessageLanguage;
   /** Whether the document is issued already marked paid (Barion branches). */
   paid: boolean;
   /** The payment deadline (ISO date), the caller's computation. */
@@ -101,7 +108,7 @@ export function buildInvoiceXml(request: InvoiceRequest): string {
     <fizetesiHataridoDatum>${request.deadline}</fizetesiHataridoDatum>
     <fizmod>${escape(request.fizmod)}</fizmod>
     <penznem>Ft</penznem>
-    <szamlaNyelve>hu</szamlaNyelve>
+    <szamlaNyelve>${escape(request.language)}</szamlaNyelve>
     <rendelesSzam>${escape(request.orderCode)}</rendelesSzam>${kindFlag === null ? "" : `\n    <${kindFlag}>true</${kindFlag}>`}${pairing}${corrective}
     <szamlaszamElotag>${escape(request.prefix)}</szamlaszamElotag>${request.paid ? "\n    <fizetve>true</fizetve>" : ""}
     <arresAfa>false</arresAfa>

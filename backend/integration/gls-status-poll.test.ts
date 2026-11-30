@@ -52,14 +52,16 @@ async function poll(): Promise<void> {
 
 async function fulfilledOrder(
   shippingCode: string,
-  pay = true
+  pay = true,
+  languageCode?: string
 ): Promise<{ order: Placed; fulfillmentId: string; trackingCode: string }> {
   // A basket above the 6 000 Ft deposit for the deferred variant (kendo would
   // complete the Olcsó szett and zero the lines with its discount).
   const order = await placeOrder(
     server,
     shippingCode,
-    shippingCode === "gls-utanvet" ? [szalag(120), szalag(150)] : undefined
+    shippingCode === "gls-utanvet" ? [szalag(120), szalag(150)] : undefined,
+    languageCode
   );
 
   if (shippingCode === "gls-utanvet") {
@@ -180,6 +182,28 @@ describe("GLS status poll", () => {
     expect(buyer.body).toContain("A csomag tartalma:");
     expect(buyer.body).toContain("Kendő");
     expect(buyer.body).toContain("(2 db)");
+  });
+
+  it("emails an English order's buyer the English shipped email", async () => {
+    const { order, trackingCode } = await fulfilledOrder("gls-elore-utalas", true, "en");
+
+    gls.setStatuses(trackingCode, [status("1", 100, "A csomagot átadtuk a GLS-nek.")]);
+    await poll();
+
+    const shipped = await emailsFor(order.code, 3);
+    const buyer = shipped.find((e) => e.subject.startsWith("Your order is on its way"));
+
+    expect(buyer).toBeDefined();
+
+    if (!buyer) {
+      return;
+    }
+
+    expect(buyer.recipient).toBe("vevo@example.com");
+    expect(buyer.body).toContain(trackingCode);
+    expect(buyer.body).toContain(`parcel-tracking?match=${trackingCode}`);
+    expect(buyer.body).toContain("The parcel contains:");
+    expect(buyer.body).not.toContain("A csomag tartalma:");
   });
 
   it("delivers a paid order, drops the label, and closes the order", async () => {

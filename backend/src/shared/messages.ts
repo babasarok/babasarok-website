@@ -10,6 +10,17 @@ export function messageLanguage(languageCode: string): MessageLanguage {
   return languageCode === "en" ? "en" : "hu";
 }
 
+/**
+ * The language an order's own documents and buyer emails use: the checkout's
+ * language, recorded server-side at the placement transition. Orders placed
+ * before the record are Hungarian.
+ */
+export function orderLanguage(order: {
+  customFields: { languageCode: string | null };
+}): MessageLanguage {
+  return messageLanguage(order.customFields.languageCode ?? "hu");
+}
+
 const hu = {
   defaultProductName: (): string => "A termék",
   detailLength: (): string => "Hossz",

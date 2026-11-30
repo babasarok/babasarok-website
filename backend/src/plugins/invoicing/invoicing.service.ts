@@ -18,6 +18,7 @@ import type { InjectionToken } from "@nestjs/common";
 import type { JobQueue } from "@vendure/core";
 import { z } from "zod";
 import { paymentArrangement } from "../../shared/arrangement";
+import { orderLanguage } from "../../shared/messages";
 import { OrderDemandChosenEvent } from "./order-demand-chosen-event";
 import { buildStornoXml } from "./storno-xml";
 import { refundCorrectionLine, refundDocumentKind } from "./refund-document";
@@ -423,6 +424,7 @@ export class InvoicingService implements OnApplicationBootstrap {
       paid: true,
       deadline: isoDate(now),
       buyer: this.buyerOf(order),
+      language: orderLanguage(order),
       lines: [refundCorrectionLine(order.code, refund.total)],
       helyesbitettSzamlaszam: target.documentNumber,
       agentKey: this.agentKey(),
@@ -504,6 +506,7 @@ export class InvoicingService implements OnApplicationBootstrap {
       orderCode: order.code,
       prefix: INVOICE_PREFIX,
       buyer,
+      language: orderLanguage(order),
       agentKey: this.agentKey(),
     };
 
