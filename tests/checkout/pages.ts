@@ -388,7 +388,7 @@ export async function expectNoDeliveryChosen(page: Page): Promise<void> {
   const shipping = step(page, "shipping");
 
   await expect(
-    shipping.getByRole("radio", { name: /GLS házhozszállítás előre/, includeHidden: true })
+    shipping.getByRole("radio", { name: /^GLS házhozszállítás ·/, includeHidden: true })
   ).not.toBeChecked();
   await expect(
     shipping.getByRole("radio", { name: /GLS házhozszállítás utánvéttel/, includeHidden: true })

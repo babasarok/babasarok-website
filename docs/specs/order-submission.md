@@ -83,7 +83,7 @@ overwritten):
 
 | Code               | Name (hu)                                         | Price (Ft, gross) | `requiresAddress` | `deposit` |
 | ------------------ | ------------------------------------------------- | ----------------- | ----------------- | --------- |
-| `gls-elore-utalas` | GLS házhozszállítás előre utalással               | 2 500             | true              | 0         |
+| `gls-elore-utalas` | GLS házhozszállítás                               | 2 500             | true              | 0         |
 | `gls-utanvet`      | GLS házhozszállítás utánvéttel (előleg szükséges) | 3 500             | true              | 6 000     |
 | `szemelyes`        | Személyes átvétel Telkibányán                     | 0                 | false             | 0         |
 

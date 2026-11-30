@@ -27,7 +27,7 @@ export interface SeedShippingMethod {
 export const SHIPPING_METHODS: readonly SeedShippingMethod[] = [
   {
     code: GLS_PREPAID_METHOD_CODE,
-    name: "GLS házhozszállítás előre utalással",
+    name: "GLS házhozszállítás",
     rate: 2500,
     requiresAddress: true,
     deposit: 0,

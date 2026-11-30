@@ -183,7 +183,7 @@ describe("placing an order with the native sequence", () => {
       expect(body).toContain("Méret: Nagy");
       expect(body).toContain("Szalag (1 db)");
       expect(body).toContain("Hossz: 150 cm");
-      expect(body).toContain("GLS házhozszállítás előre utalással");
+      expect(body).toContain("GLS házhozszállítás");
       expect(body).toContain("2500 Ft");
       expect(body).toContain("Szállítási cím Fő u. 1. 3894 Telkibánya");
       expect(body).toContain("Számlázási adatok Azonos a szállítási címmel");

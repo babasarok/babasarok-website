@@ -225,7 +225,7 @@ test("each delivery method is priced, free delivery applies above the threshold 
   await goToCheckoutInApp(page);
   await fillContact(page);
 
-  await chooseDelivery(page, /GLS házhozszállítás előre utalással/);
+  await chooseDelivery(page, /^GLS házhozszállítás ·/);
   await expectShippingRow(page, /2\s?500\s?Ft/);
 
   await chooseDelivery(page, /GLS házhozszállítás utánvéttel \(előleg szükséges\)/);
