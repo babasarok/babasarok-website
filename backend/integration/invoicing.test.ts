@@ -277,7 +277,7 @@ describe("Barion full payment", () => {
     expect(request?.action).toBe("invoice");
     expect(request?.xml).toContain(`<rendelesSzam>${order.code}</rendelesSzam>`);
     expect(request?.xml).toContain(`<szamlaKulsoAzon>${order.code}</szamlaKulsoAzon>`);
-    expect(request?.xml).toContain("<szamlaszamElotag>BAB</szamlaszamElotag>");
+    expect(request?.xml).toContain("<szamlaszamElotag>INT</szamlaszamElotag>");
     expect(request?.xml).toContain("<fizmod>Bankkártya</fizmod>");
     expect(request?.xml).toContain(
       `<fizetesiHataridoDatum>${isoDate(new Date())}</fizetesiHataridoDatum>`

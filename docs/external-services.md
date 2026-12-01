@@ -293,14 +293,16 @@ account (account id `b64cf6f65472d9a85a44d39f7a68c81a`).
 - **Credentials placement** (Workers Builds build variables; carried
   into the stack's `.env.cloudflare` per stack):
 
-  | Variable                  | Production (prod stack)                                   | Preview (branch stacks)        |
-  | ------------------------- | --------------------------------------------------------- | ------------------------------ |
-  | `SZAMLAZZ_AGENT_KEY`      | the live account's Agent kulcs (42 chars)                 | — never                        |
-  | `SZAMLAZZ_IPN_TOKEN`      | a self-generated secret (e.g. `openssl rand -hex 24`)     | — never                        |
-  | `TEST_SZAMLAZZ_AGENT_KEY` | —                                                         | the test account's Agent kulcs |
-  | `TEST_SZAMLAZZ_IPN_TOKEN` | —                                                         | a self-generated secret        |
-  | `SZAMLAZZ_IPN_IP_HEADER`  | `CF-Connecting-IP` (set in the stack's `.env` on the box) | same                           |
-  | `SZAMLAZZ_IPN_IPS`        | optional CSV override of the sender IPs                   | optional                       |
+  | Variable                       | Production (prod stack)                                   | Preview (branch stacks)        |
+  | ------------------------------ | --------------------------------------------------------- | ------------------------------ |
+  | `SZAMLAZZ_AGENT_KEY`           | the live account's Agent kulcs (42 chars)                 | — never                        |
+  | `SZAMLAZZ_INVOICE_PREFIX`      | the live account's registered prefix (not `BAB`)          | — never                        |
+  | `SZAMLAZZ_IPN_TOKEN`           | a self-generated secret (e.g. `openssl rand -hex 24`)     | — never                        |
+  | `TEST_SZAMLAZZ_AGENT_KEY`      | —                                                         | the test account's Agent kulcs |
+  | `TEST_SZAMLAZZ_INVOICE_PREFIX` | —                                                         | `BAB` (the test account's)     |
+  | `TEST_SZAMLAZZ_IPN_TOKEN`      | —                                                         | a self-generated secret        |
+  | `SZAMLAZZ_IPN_IP_HEADER`       | `CF-Connecting-IP` (set in the stack's `.env` on the box) | same                           |
+  | `SZAMLAZZ_IPN_IPS`             | optional CSV override of the sender IPs                   | optional                       |
 
   The Agent key is generated on the account's Vezérlőpult, bottom,
   "Számla Agent kulcsok" block (42 lowercase characters, revocable). The
@@ -308,9 +310,12 @@ account (account id `b64cf6f65472d9a85a44d39f7a68c81a`).
   pasted into the registered IPN URL.
 
 - **Account-side settings (both accounts):**
-  - Register the invoice prefix **`BAB`** (Beállítások / Előtagok,
-    type Számlaszám előtag) — an unregistered prefix fails with
-    **error 202**. One prefix for the whole shop.
+  - Register the account's invoice prefix (Beállítások / Előtagok, type
+    Számlaszám előtag) and set it as the account's `…_INVOICE_PREFIX`
+    variable — an unregistered prefix fails with **error 202**.
+    Számlázz.hu does not let two accounts share a prefix: the test
+    account keeps **`BAB`** (it issued test documents with it, so it
+    cannot be deleted there); the live account registers its own.
   - **"Díjbekérő automatikus számlázása" (account-level) OFF** — the
     backend issues every document itself; an auto-issued invoice would
     double-invoice. (The same-named per-prefix dropdown is inert while

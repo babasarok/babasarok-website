@@ -101,9 +101,12 @@ row yet gives back instead of silently issuing a számla without the pairing.
 The dokument lines mirror the order: the product lines with their TaxLine
 percents (a line with no rate stays at 0 — never an invented rate) plus a
 shipping line when shipping is charged, so a számla/végszámla/díjbekérő
-totals the order exactly as the gateway does. The document prefix is the
-registered `BAB` szamlaszamElotag; every document sends `order.code` as
-`rendelesSzam` and `szamlaKulsoAzon`.
+totals the order exactly as the gateway does. The document prefix
+(`szamlaszamElotag`) is the environment's account's registered prefix —
+`SZAMLAZZ_INVOICE_PREFIX` in production, `TEST_SZAMLAZZ_INVOICE_PREFIX`
+elsewhere; Számlázz.hu does not let two accounts share one, and an Agent key
+without its prefix stops the backend at boot. Every document sends
+`order.code` as `rendelesSzam` and `szamlaKulsoAzon`.
 
 The document's language (`szamlaNyelve`) is the order's own language: the
 checkout's language recorded server-side at the placement transition (the

@@ -954,10 +954,13 @@ from the start:
 
 ### Számlázz.hu (slice 3, owner actions)
 
-- Register the **invoice prefix** the backend sends (`szamlaszamElotag`,
-  "BAB") on the account — an unregistered prefix fails with error 202 —
-  on both the test and the live account (Számlázz recommends one prefix
-  per webshop).
+- Register an **invoice prefix** (`szamlaszamElotag`) on each account and
+  set it beside the account's Agent key — `TEST_SZAMLAZZ_INVOICE_PREFIX`
+  (the test account's `BAB`) and `SZAMLAZZ_INVOICE_PREFIX` (the live
+  account's own prefix: Számlázz.hu does not let two accounts share one,
+  and `BAB` stays on the test account, which issued documents with it).
+  An unregistered prefix fails with error 202; a key without its prefix
+  stops the backend at boot.
 - Set the live `SZAMLAZZ_AGENT_KEY` (Cloudflare Production build
   variable; already carried by the deploy allowlist) — promote it to
   `REQUIRED_KEYS.prod` in `scripts/deploy-runtime-env.ts` when invoice

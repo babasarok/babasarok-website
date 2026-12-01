@@ -24,7 +24,6 @@ import { buildStornoXml } from "./storno-xml";
 import { refundCorrectionLine, refundDocumentKind } from "./refund-document";
 import {
   COD_FIZMOD,
-  INVOICE_PREFIX,
   deadlineIn,
   demandJobData,
   depositLine,
@@ -419,7 +418,7 @@ export class InvoicingService implements OnApplicationBootstrap {
     const request: InvoiceRequest = {
       kind: "helyesbito",
       orderCode: order.code,
-      prefix: INVOICE_PREFIX,
+      prefix: this.config.prefix,
       fizmod,
       paid: true,
       deadline: isoDate(now),
@@ -504,7 +503,7 @@ export class InvoicingService implements OnApplicationBootstrap {
 
     const base = {
       orderCode: order.code,
-      prefix: INVOICE_PREFIX,
+      prefix: this.config.prefix,
       buyer,
       language: orderLanguage(order),
       agentKey: this.agentKey(),

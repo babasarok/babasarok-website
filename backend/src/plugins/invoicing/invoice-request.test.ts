@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   COD_FIZMOD,
-  INVOICE_PREFIX,
   deadlineIn,
   depositLine,
   fizmodForMethod,
@@ -123,8 +122,7 @@ describe("deadline", () => {
 });
 
 describe("constants", () => {
-  it("keeps the prefix and the COD payment-method line in one place", () => {
-    expect(INVOICE_PREFIX).toBe("BAB");
+  it("keeps the COD payment-method line in one place", () => {
     expect(COD_FIZMOD).toBe("Utánvét");
   });
 });

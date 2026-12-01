@@ -7,9 +7,6 @@
 import type { DemandInstrument } from "../../shared/demand";
 import type { InvoiceBuyer, InvoiceKind, InvoiceLine } from "./invoice-xml";
 
-/** The szamlaszamElotag registered in the owner's Számlázz.hu account. */
-export const INVOICE_PREFIX = "BAB";
-
 /** The COD branch's payment-method line on the végszámla. */
 export const COD_FIZMOD = "Utánvét";
 

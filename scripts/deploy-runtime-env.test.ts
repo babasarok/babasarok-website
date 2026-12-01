@@ -27,6 +27,27 @@ describe("runtimeEnvFragment", () => {
     });
   });
 
+  it("carries each Számlázz.hu account with its own invoice prefix, never the other stack's", () => {
+    const source = {
+      SZAMLAZZ_AGENT_KEY: "live-agent-key",
+      SZAMLAZZ_INVOICE_PREFIX: "WEB",
+      TEST_SZAMLAZZ_AGENT_KEY: "test-agent-key",
+      TEST_SZAMLAZZ_INVOICE_PREFIX: "BAB",
+    };
+
+    expect(runtimeEnvFragment("preview", source)).toEqual({
+      ok: true,
+      text: "TEST_SZAMLAZZ_AGENT_KEY='test-agent-key'\nTEST_SZAMLAZZ_INVOICE_PREFIX='BAB'\n",
+    });
+
+    const prod = runtimeEnvFragment("prod", { ...LIVE, ...source });
+
+    expect(prod.ok && prod.text).toContain(
+      "SZAMLAZZ_AGENT_KEY='live-agent-key'\nSZAMLAZZ_INVOICE_PREFIX='WEB'\n"
+    );
+    expect(prod.ok && prod.text).not.toContain("TEST_SZAMLAZZ");
+  });
+
   it("never carries the live Barion shop into a preview; the sandbox shop rides along and the API origin is derived", () => {
     const fragment = runtimeEnvFragment(
       "preview",
