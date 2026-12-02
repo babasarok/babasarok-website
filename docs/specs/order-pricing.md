@@ -40,7 +40,7 @@ included) cover a rule — at add/adjust and as a `FORBIDDEN_COMBINATION`
 
 The shop is **alanyi adómentes** (AAM, Áfa tv. 187–195. §) while its yearly
 revenue stays under the limit (20 M Ft in 2026, 22 M in 2027, 24 M in 2028):
-no document carries VAT. The owner's switch is the channel's `vatMode`
+no document carries VAT. The owner confirmed AAM for 2027 too (2026-12-02). The owner's switch is the channel's `vatMode`
 custom field (`aam`, the default, or `standard` — the 27% HU rate once she
 leaves the exemption); each order records the mode at placement
 (`Order.vatMode`), and everything about that order follows the recorded
