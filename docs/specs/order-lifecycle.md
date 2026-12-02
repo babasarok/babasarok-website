@@ -20,6 +20,14 @@ transition graph. `Order.state` is a plain `String!` in both APIs.
 | `DepositPaid`      | `PaymentSettled`, `PartiallyShipped`, `Shipped`, `PartiallyDelivered`, `Delivered`, `Cancelled`, `Modifying`, `ArrangingAdditionalPayment` |
 | `Shipped`          | + `Returned`                                                                                                                               |
 | `Returned`         | `Cancelled`, `Shipped`, `Modifying`                                                                                                        |
+| `Modifying`        | + `DepositPaid`, `Returned` — only the state the modification was entered from (the order's history)                                       |
+
+- **Scenario: A modification returns to the deposit branch**
+  - WHEN the owner opens a modification on a `DepositPaid` (or `Returned`)
+    order and leaves it without an outstanding payment or refund
+  - THEN the order returns to the state it came from; an order that entered
+    the modification from another state cannot move into `DepositPaid` or
+    `Returned` this way
 
 ## The arrangement
 
