@@ -305,6 +305,19 @@ adjustments (the set discount stays on the remaining lines), while a
 modification re-prices the order — a broken set loses its discount — and
 asks for exactly the difference as the refund.
 
+A modification that would **raise** the order's total is refused at the
+preview and at the save alike, before anything is saved: the shop has no
+way to collect an increase (Barion pays only a placed order's first
+payment, and no document covers an extra payment). The owner cancels the
+order with a full refund and the buyer orders again. The new total comes
+from Vendure's own dry run, executed in a transaction that is always rolled
+back.
+
+- **Scenario: A price-raising modification is refused**
+  - WHEN the owner previews or saves a modification whose new total exceeds
+    the order's current total
+  - THEN it is refused with both totals named, and the order is unchanged
+
 - **Scenario: Cancel first, refund after**
   - WHEN the owner cancels a paid order from the ⋯ menu
   - THEN the order is `Cancelled`, its payments are untouched, and the
