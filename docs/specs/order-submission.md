@@ -308,8 +308,10 @@ retry button — `createBarionPaymentIntent(orderCode, token)` again, with a
 redirect to the gateway on success — a switch-to-transfer button
 (`switchPendingOrderToBankTransfer(orderCode, token)`, then the Switched
 view) and a plain link back to `/checkout`. Both actions are authorized by
-the session (this session's intent row, the order's registered buyer, or
-the session's not-yet-evicted placement pointer) or by the emailed link's
+the session (the session that placed the order — recorded on the order at
+placement, so a start the gateway refused can still be retried — this
+session's intent row, the order's registered buyer, or the session's
+not-yet-evicted placement pointer) or by the emailed link's
 token, from any device; anyone else is refused (`BARION_ORDER_STATE`), and
 the bare order code opens nothing (it is printed on the GLS label and is the
 bank-transfer reference). The rendered basket is cleared on a success or a

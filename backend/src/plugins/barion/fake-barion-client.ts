@@ -25,8 +25,14 @@ export class FakeBarionClient implements BarionClient {
   private readonly states = new Map<string, BarionPaymentState>();
   private readonly refunds: BarionRefundRequest[] = [];
   private nextIndex = 0;
+  private refuseNext = false;
 
   constructor(private readonly gatewayBase = "https://secure.test.barion.com") {}
+
+  /** The next start is refused the way Barion refuses an invalid or unserviceable request. */
+  refuseNextStart(): void {
+    this.refuseNext = true;
+  }
 
   get refundRequests(): readonly BarionRefundRequest[] {
     return [...this.refunds];
@@ -47,6 +53,21 @@ export class FakeBarionClient implements BarionClient {
   }
 
   async startPayment(request: BarionStartPaymentRequest): Promise<BarionStartResult> {
+    const invalid = request.items.find(
+      (item) => item.name.trim() === "" || item.description.trim() === ""
+    );
+
+    // Barion's own validation (seen live): every item needs a Name and a Description.
+    if (invalid || this.refuseNext) {
+      this.refuseNext = false;
+      throw new BarionError("startPayment", {
+        kind: "rejected",
+        errors: [
+          { code: "ModelValidationError", description: "The Description field is required." },
+        ],
+      });
+    }
+
     const paymentId = `fake-payment-${this.nextIndex++}`;
 
     this.payments.set(paymentId, {

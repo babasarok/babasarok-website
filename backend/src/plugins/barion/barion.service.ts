@@ -365,10 +365,11 @@ export class BarionService implements OnApplicationBootstrap {
   }
 
   /**
-   * The caller may act on the order: it is the session's fresh placement
-   * (the pointer Vendure has not evicted yet), the session already started an
-   * intent on it, the caller is the order's registered buyer, or the caller
-   * holds the order's emailed payment link (any device).
+   * The caller may act on the order: it is the session that placed it, the
+   * session's fresh placement (the pointer Vendure has not evicted yet), the
+   * session already started an intent on it, the caller is the order's
+   * registered buyer, or the caller holds the order's emailed payment link
+   * (any device).
    */
   private async authorizedForOrder(
     ctx: RequestContext,
@@ -376,6 +377,13 @@ export class BarionService implements OnApplicationBootstrap {
     linkToken?: string | null
   ): Promise<boolean> {
     if (paymentLinkTokenMatches(this.linkSecret, order.code, linkToken)) {
+      return true;
+    }
+
+    if (
+      ctx.session !== undefined &&
+      order.customFields.placementSessionId === String(ctx.session.id)
+    ) {
       return true;
     }
 

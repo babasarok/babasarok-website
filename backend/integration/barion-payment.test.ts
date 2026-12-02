@@ -241,6 +241,24 @@ describe("Barion full-prepay", () => {
     expect(ack.status).toBe(200);
   });
 
+  it("lets the buyer's own session retry after Barion refused the first start", async () => {
+    const { shopper, order } = await placedOrder(server);
+
+    barion.refuseNextStart();
+
+    const refused = await startIntent(shopper, order.code).catch((e: unknown) => e);
+
+    expect(refused).toBeInstanceOf(Error);
+    expect(decodeRefusal((refused as Error).message)?.code).toBe("BARION_INTENT_FAILED");
+
+    // The confirmation page's arrival resolves the basket, evicting the pointer.
+    await expect(activeOrder(shopper)).rejects.toThrow();
+
+    const retried = await startIntent(shopper, order.code);
+
+    expect(retried.paymentId).toMatch(/^fake-payment-/);
+  });
+
   it("retries by code after Vendure evicted the session pointer, and refuses a foreign session", async () => {
     const { shopper, order } = await placedOrder(server);
     const intent = await startIntent(shopper, order.code);
@@ -612,6 +630,32 @@ describe("The emailed payment link", () => {
       expect(refused).toBeInstanceOf(Error);
       expect(decodeRefusal((refused as Error).message)?.code).toBe("BARION_ORDER_STATE");
     }
+  });
+});
+
+describe("A ready-made product's gateway payment", () => {
+  it("starts with a described item although the line has no configuration", async () => {
+    const shopper = newShopper(server);
+
+    await addLine(shopper, kendo());
+    await setCustomer(shopper);
+    await setAddress(shopper);
+    await chooseShipping(shopper, "gls-elore-utalas");
+    await setOrderNotes(shopper, { message: "", termsAccepted: true, paymentChoice: "barion" });
+
+    const placed = await transitionTo(shopper, "ArrangingPayment");
+
+    if (!("order" in placed)) {
+      throw new Error(JSON.stringify(placed.refusal));
+    }
+
+    const order = placed.order;
+
+    await startIntent(shopper, order.code);
+
+    const items = barion.requestsFor(order.code).at(0)?.items ?? [];
+
+    expect(items.at(0)?.description).toBe(`A(z) #${order.code} rendelés tétele`);
   });
 });
 

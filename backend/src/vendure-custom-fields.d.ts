@@ -21,6 +21,7 @@ declare module "@vendure/core/dist/entity/custom-entity-fields" {
     fulfillmentStartedAt: Date | null;
     paymentChoice: string | null;
     languageCode: string | null;
+    placementSessionId: string | null;
   }
 
   interface CustomShippingMethodFields {

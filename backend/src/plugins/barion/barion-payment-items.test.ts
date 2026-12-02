@@ -295,6 +295,21 @@ describe("barionStartRequest", () => {
     expect(request.items[0]?.name).toBe("Termék");
   });
 
+  it("describes a ready-made line without configuration by the order reference — the gateway rejects items without a description", () => {
+    const readyMade = {
+      ...order,
+      lines: [{ name: "Kendő", description: null, quantity: 1, proratedLinePriceWithTax: 25_000 }],
+    };
+
+    expect(barionStartRequest(readyMade, precision, options).items[0]?.description).toBe(
+      `A(z) #${order.code} rendelés tétele`
+    );
+    expect(
+      barionStartRequest({ ...readyMade, languageCode: "en" }, precision, options).items[0]
+        ?.description
+    ).toBe(`Item of order #${order.code}`);
+  });
+
   it("omits the shipping item when delivery is free", () => {
     const request = barionStartRequest(
       { ...order, totalWithTax: 25_000, shippingWithTax: 0 },

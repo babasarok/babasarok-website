@@ -16,7 +16,8 @@ export interface BarionPayer {
 
 export interface BarionItem {
   name: string;
-  description?: string;
+  /** Required by Barion (ModelValidationError without it). */
+  description: string;
   quantity: number;
   unit: string;
   unitPrice: number;

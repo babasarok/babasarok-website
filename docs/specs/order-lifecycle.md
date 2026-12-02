@@ -42,6 +42,11 @@ deposit payment). `gls-utanvet` carries the 6 000 Ft deposit.
   the deposit alone; the gateway shows a single bare deposit line
   ("Előleg — Babasarok rendelés #<order code>"), no itemized order context.
   The intent row and the recorded Payment carry `role: "deposit"`.
+- **Barion full payment** — the gateway shows the order's lines (after every
+  promotion) plus a shipping line, summing to the charged total. Barion
+  refuses an item without a description, so every line carries one: its
+  configuration summary, or for a ready-made product without configuration
+  the order reference ("A(z) #<order code> rendelés tétele" / "Item of order #<order code>").
 - **The deposit leaves `ArrangingPayment`** — once a deposit-role payment is
   settled (whatever method recorded it), the order moves to `DepositPaid`.
   The payment-method-agnostic rule: a deposit recorded by the Barion

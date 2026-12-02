@@ -1,7 +1,7 @@
 import { PluginCommonModule, VendurePlugin } from "@vendure/core";
 import { CheckoutReadinessProcess } from "./checkout-process";
 import { LineSummaryService } from "./line-summary";
-import { PlacementLanguageProcess } from "./order-language";
+import { PlacementRecordProcess } from "./placement-record";
 import { PlacementDemandService } from "./placement-demand.service";
 
 /**
@@ -16,7 +16,7 @@ import { PlacementDemandService } from "./placement-demand.service";
   configuration: (appConfig) => {
     appConfig.orderOptions.process.push(
       new CheckoutReadinessProcess(),
-      new PlacementLanguageProcess()
+      new PlacementRecordProcess()
     );
 
     return appConfig;

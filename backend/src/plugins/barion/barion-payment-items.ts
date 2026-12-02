@@ -165,6 +165,26 @@ function itemUnit(languageCode: string): string {
   return barionLocale(languageCode) === "hu-HU" ? "db" : "pcs";
 }
 
+/**
+ * The line's gateway description: its configuration summary, or — for a
+ * ready-made product with none — the order reference (Barion requires one).
+ */
+function lineItemDescription(
+  configText: string | null,
+  orderCode: string,
+  languageCode: string
+): string {
+  if (configText) {
+    return configText.slice(0, MAX_ITEM_DESCRIPTION_LENGTH);
+  }
+
+  if (barionLocale(languageCode) === "hu-HU") {
+    return `A(z) #${orderCode} rendelés tétele`;
+  }
+
+  return `Item of order #${orderCode}`;
+}
+
 /** The bare deposit line's gateway description (the field is required). */
 function depositItemDescription(orderCode: string, languageCode: string): string {
   if (barionLocale(languageCode) === "hu-HU") {
@@ -263,9 +283,7 @@ export function barionStartRequest(
 
     return {
       name: itemName(line.name, order.languageCode),
-      ...(line.description
-        ? { description: line.description.slice(0, MAX_ITEM_DESCRIPTION_LENGTH) }
-        : {}),
+      description: lineItemDescription(line.description, order.code, order.languageCode),
       quantity: line.quantity,
       unit: itemUnit(order.languageCode),
       unitPrice: line.quantity > 0 ? roundTo(total / line.quantity, precision) : total,

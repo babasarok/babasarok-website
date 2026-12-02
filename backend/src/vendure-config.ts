@@ -323,6 +323,15 @@ export const config: VendureConfig = {
           },
         ],
       },
+      {
+        // The shop session that placed the order: it may retry the Barion
+        // payment or switch to transfer even when no gateway payment was
+        // ever started. Internal — never exposed through either API.
+        name: "placementSessionId",
+        type: "string",
+        nullable: true,
+        internal: true,
+      },
     ],
     // configText is the dashboard-visible line summary (written server-side
     // by LineSummaryService from the selections). lengthCm and selections
