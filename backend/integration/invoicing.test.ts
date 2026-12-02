@@ -36,6 +36,7 @@ import {
   newShopper,
   setAddress,
   setCustomer,
+  setChannelVatMode,
   setOrderNotes,
   transitionTo,
   type Order as ShopOrder,
@@ -313,7 +314,9 @@ describe("The deposit leg", () => {
     expect(request?.xml).toContain("<fizmod>Átutalás</fizmod>");
     expect(request?.xml).toContain(`Előleg — Babasarok rendelés #${order.code}`);
     expect(request?.xml).toContain("<bruttoErtek>6000</bruttoErtek>");
-    expect(request?.xml).toContain("<afakulcs>27</afakulcs>");
+    // The shop is alanyi adómentes by default (the channel's VAT mode).
+    expect(request?.xml).toContain("<afakulcs>AAM</afakulcs>");
+    expect(request?.xml).toContain("<afaErtek>0</afaErtek>");
   });
 
   it("never issues twice: repeated hook firings are absorbed by the issued-document check", async () => {
@@ -572,5 +575,35 @@ describe("A set-discounted order's documents", () => {
       .reduce((sum, gross) => sum + gross, 0);
 
     expect(grossTotal).toBe(order.totalWithTax);
+  });
+});
+
+async function depositDocument(code: string): Promise<string> {
+  const placed = await adminOrder(code);
+
+  await run(server.admin, DEPOSIT_MUTATION, { orderId: placed.id }, LifecycleSchema);
+  await waitForIssued(code, (current) => current.some((row) => row.kind === "elolegszamla"));
+
+  return agentRequests(code, "<elolegszamla>true</elolegszamla>").at(0)?.xml ?? "";
+}
+
+describe("The VAT mode on the documents", () => {
+  it("issues 27% for orders placed after the switch, while an order placed before keeps AAM", async () => {
+    const { order: before } = await placedOrder("gls-utanvet");
+
+    await setChannelVatMode(server, "standard");
+
+    try {
+      const { order: after } = await placedOrder("gls-utanvet");
+
+      expect(await depositDocument(after.code)).toContain("<afakulcs>27</afakulcs>");
+
+      const earlier = await depositDocument(before.code);
+
+      expect(earlier).toContain("<afakulcs>AAM</afakulcs>");
+      expect(earlier).not.toContain("<afakulcs>27</afakulcs>");
+    } finally {
+      await setChannelVatMode(server, "aam");
+    }
   });
 });

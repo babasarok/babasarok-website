@@ -19,7 +19,7 @@ const PAID_SZAMLA: InvoiceRequest = {
   paid: true,
   deadline: "2026-11-29",
   buyer: BUYER,
-  lines: [{ name: "Szalag 150 cm", quantity: 1, gross: 2400, vatPercent: 27 }],
+  lines: [{ name: "Szalag 150 cm", quantity: 1, gross: 2400, vat: { kind: "rate", percent: 27 } }],
   agentKey: "k".repeat(42),
 };
 
@@ -44,7 +44,7 @@ describe("buildInvoiceXml", () => {
   it("keeps the product check exact on multi-quantity lines", () => {
     const xml = buildInvoiceXml({
       ...PAID_SZAMLA,
-      lines: [{ name: "Szalag", quantity: 3, gross: 3600, vatPercent: 27 }],
+      lines: [{ name: "Szalag", quantity: 3, gross: 3600, vat: { kind: "rate", percent: 27 } }],
     });
 
     // 3600 gross → net 2835; unit 945 × 3 = 2835 exactly
@@ -52,6 +52,45 @@ describe("buildInvoiceXml", () => {
     expect(xml).toContain("<nettoErtek>2835</nettoErtek>");
     expect(xml).toContain("<afaErtek>765</afaErtek>");
     expect(xml).toContain("<bruttoErtek>3600</bruttoErtek>");
+  });
+
+  it("issues an AAM line with net equal to gross and no VAT", () => {
+    const xml = buildInvoiceXml({
+      ...PAID_SZAMLA,
+      lines: [{ name: "Szalag", quantity: 3, gross: 3600, vat: { kind: "aam" } }],
+    });
+
+    expect(xml).toContain("<afakulcs>AAM</afakulcs>");
+    expect(xml).toContain("<nettoEgysegar>1200</nettoEgysegar>");
+    expect(xml).toContain("<nettoErtek>3600</nettoErtek>");
+    expect(xml).toContain("<afaErtek>0</afaErtek>");
+    expect(xml).toContain("<bruttoErtek>3600</bruttoErtek>");
+  });
+
+  it("splits an AAM line whose total does not divide by its quantity into whole-forint units", () => {
+    const xml = buildInvoiceXml({
+      ...PAID_SZAMLA,
+      lines: [{ name: "Szalag", quantity: 3, gross: 10_000, vat: { kind: "aam" } }],
+    });
+
+    // 2 × 3333 + 1 × 3334 = 10 000, every unit × quantity exact
+    expect(xml.match(/<tetel>/g)).toHaveLength(2);
+    expect(xml).toContain("<mennyiseg>2</mennyiseg>");
+    expect(xml).toContain("<nettoErtek>6666</nettoErtek>");
+    expect(xml).toContain("<nettoEgysegar>3334</nettoEgysegar>");
+    expect(xml).toContain("<nettoErtek>3334</nettoErtek>");
+    expect(xml).not.toContain("<afaErtek>1</afaErtek>");
+  });
+
+  it("issues an AAM negative correction line", () => {
+    const xml = buildInvoiceXml({
+      ...PAID_SZAMLA,
+      lines: [{ name: "Visszatérítés", quantity: 1, gross: -5000, vat: { kind: "aam" } }],
+    });
+
+    expect(xml).toContain("<afakulcs>AAM</afakulcs>");
+    expect(xml).toContain("<nettoErtek>-5000</nettoErtek>");
+    expect(xml).toContain("<afaErtek>0</afaErtek>");
   });
 
   it("marks the Barion branches already paid and stamps the order code everywhere", () => {
@@ -127,7 +166,9 @@ describe("buildInvoiceXml", () => {
       ...PAID_SZAMLA,
       kind: "helyesbito",
       helyesbitettSzamlaszam: "BAB-2026-6200",
-      lines: [{ name: "Visszatérítés", quantity: 1, gross: -5000, vatPercent: 27 }],
+      lines: [
+        { name: "Visszatérítés", quantity: 1, gross: -5000, vat: { kind: "rate", percent: 27 } },
+      ],
     });
 
     expect(xml).toContain("<helyesbitoszamla>true</helyesbitoszamla>");
@@ -143,7 +184,9 @@ describe("buildInvoiceXml", () => {
       ...PAID_SZAMLA,
       kind: "helyesbito",
       helyesbitettSzamlaszam: "BAB-2026-6200",
-      lines: [{ name: "Visszatérítés", quantity: 1, gross: -5000, vatPercent: 27 }],
+      lines: [
+        { name: "Visszatérítés", quantity: 1, gross: -5000, vat: { kind: "rate", percent: 27 } },
+      ],
     });
 
     expect(xml).toContain("<nettoEgysegar>-3937</nettoEgysegar>");

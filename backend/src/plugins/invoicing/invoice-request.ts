@@ -5,6 +5,7 @@
  * never disagree with the order.
  */
 import type { DemandInstrument } from "../../shared/demand";
+import type { InvoiceVat } from "../tax/vat-mode";
 import type { InvoiceBuyer, InvoiceKind, InvoiceLine } from "./invoice-xml";
 
 /** The COD branch's payment-method line on the végszámla. */
@@ -13,9 +14,6 @@ export const COD_FIZMOD = "Utánvét";
 const BANK_CARD_FIZMOD = "Bankkártya";
 const TRANSFER_FIZMOD = "Átutalás";
 const SHIPPING_LINE_NAME = "Szállítás";
-/** The deposit is collected against the 27% HU rate; the payment carries no rate of its own. */
-export const DEPOSIT_VAT_PERCENT = 27;
-
 /**
  * A line's VAT rate as a percent (Vendure's TaxLine values: 27 = 27%). An
  * entity without tax lines keeps 0 — never an invented rate.
@@ -40,26 +38,26 @@ export interface OrderLineSlice {
   name: string;
   quantity: number;
   gross: number;
-  vatPercent: number;
+  vat: InvoiceVat;
 }
 
 export function depositLineName(orderCode: string): string {
   return `Előleg — Babasarok rendelés #${orderCode}`;
 }
 
-export function depositLine(orderCode: string, gross: number): InvoiceLine {
-  return { name: depositLineName(orderCode), quantity: 1, gross, vatPercent: DEPOSIT_VAT_PERCENT };
+export function depositLine(orderCode: string, gross: number, vat: InvoiceVat): InvoiceLine {
+  return { name: depositLineName(orderCode), quantity: 1, gross, vat };
 }
 
 export function orderInvoiceLines(
   lines: readonly OrderLineSlice[],
-  shipping?: { gross: number; vatPercent: number }
+  shipping?: { gross: number; vat: InvoiceVat }
 ): InvoiceLine[] {
   const documentLines: InvoiceLine[] = lines.map((line) => ({
     name: line.name,
     quantity: line.quantity,
     gross: line.gross,
-    vatPercent: line.vatPercent,
+    vat: line.vat,
   }));
 
   if (shipping !== undefined && shipping.gross > 0) {
@@ -67,7 +65,7 @@ export function orderInvoiceLines(
       name: SHIPPING_LINE_NAME,
       quantity: 1,
       gross: shipping.gross,
-      vatPercent: shipping.vatPercent,
+      vat: shipping.vat,
     });
   }
 

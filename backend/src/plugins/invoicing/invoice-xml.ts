@@ -7,6 +7,7 @@
  * derives the amounts from the order's own numbers so the document can never
  * disagree with the order.
  */
+import type { InvoiceVat } from "../tax/vat-mode";
 import type { MessageLanguage } from "../../shared/messages";
 
 export type InvoiceKind = "szamla" | "dijbekero" | "elolegszamla" | "vegszamla" | "helyesbito";
@@ -20,8 +21,7 @@ export interface InvoiceLine {
   quantity: number;
   /** The line's gross total in the order's stored minor units (HUF Ft). */
   gross: number;
-  /** The line's VAT rate as a percent (Vendure's TaxLine values). */
-  vatPercent: number;
+  vat: InvoiceVat;
 }
 
 export interface InvoiceBuyer {
@@ -131,20 +131,57 @@ ${lines}
 }
 
 function invoiceLineXml(line: InvoiceLine): string {
-  const netTotal = netOf(line.gross, line.vatPercent);
+  if (line.vat.kind === "aam") {
+    return aamLinesXml(line.name, line.quantity, line.gross);
+  }
+
+  const netTotal = netOf(line.gross, line.vat.percent);
   const unitNet = line.quantity === 1 ? netTotal : Math.round(netTotal / line.quantity);
   const productNet = unitNet * line.quantity;
-  const vatTotal = line.gross - productNet;
+
+  return tetelXml(
+    line.name,
+    line.quantity,
+    unitNet,
+    String(line.vat.percent),
+    line.gross - productNet
+  );
+}
+
+/**
+ * An exempt line: net is the gross and there is no VAT to absorb rounding,
+ * so a total that does not divide by the quantity is split into at most two
+ * whole-forint unit prices (the Agent checks unit × quantity = net exactly).
+ */
+function aamLinesXml(name: string, quantity: number, gross: number): string {
+  const base = Math.floor(gross / quantity);
+  const raised = gross - base * quantity;
+  const parts = [
+    { quantity: quantity - raised, unit: base },
+    { quantity: raised, unit: base + 1 },
+  ].filter((part) => part.quantity > 0);
+
+  return parts.map((part) => tetelXml(name, part.quantity, part.unit, "AAM", 0)).join("\n");
+}
+
+function tetelXml(
+  name: string,
+  quantity: number,
+  unitNet: number,
+  afakulcs: string,
+  vat: number
+): string {
+  const productNet = unitNet * quantity;
 
   return `    <tetel>
-      <megnevezes>${escape(line.name)}</megnevezes>
-      <mennyiseg>${line.quantity}</mennyiseg>
+      <megnevezes>${escape(name)}</megnevezes>
+      <mennyiseg>${quantity}</mennyiseg>
       <mennyisegiEgyseg>db</mennyisegiEgyseg>
       <nettoEgysegar>${unitNet}</nettoEgysegar>
-      <afakulcs>${line.vatPercent}</afakulcs>
+      <afakulcs>${afakulcs}</afakulcs>
       <nettoErtek>${productNet}</nettoErtek>
-      <afaErtek>${vatTotal}</afaErtek>
-      <bruttoErtek>${line.gross}</bruttoErtek>
+      <afaErtek>${vat}</afaErtek>
+      <bruttoErtek>${productNet + vat}</bruttoErtek>
     </tetel>`;
 }
 

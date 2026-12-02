@@ -1,10 +1,11 @@
 /**
- * Seam: the 27% HU TaxRate (roadmap epic 7, ADR 0021 §6's invoice input).
- * Booting seeds the rate for the channel's default zone and the catalog's
- * tax category; placed orders extract ÁFA at 27% in the tax summary while
- * the buyer's gross prices — lines and shipping — stay what they always
- * were. Shipping carries the 27% too. TaxRate values are percents in
- * Vendure (27 = 27%).
+ * Seam: the channel's VAT mode (plugins/tax) vs. Vendure's order calculator.
+ * Booting seeds the 27% HU TaxRate for the default zone and the catalog's
+ * tax category, and moves the shipping methods onto the VAT-mode
+ * calculator. While the shop is alanyi adómentes (the default) a placed
+ * order carries no VAT; after the owner's switch to standard it extracts
+ * 27% on lines and shipping. The buyer's gross prices never move. TaxRate
+ * values are percents in Vendure (27 = 27%).
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -17,6 +18,7 @@ import {
   newShopper,
   setAddress,
   setCustomer,
+  setChannelVatMode,
   setOrderNotes,
   transitionTo,
 } from "./shop";
@@ -121,8 +123,22 @@ afterAll(async () => {
   await server.stop();
 });
 
-describe("27% HU TaxRate", () => {
-  it("is seeded for the catalog's category and the default zone", async () => {
+async function placedOrderTax(): Promise<
+  z.output<typeof OrderTaxSchema>["orders"]["items"][number]
+> {
+  const code = await placedOrder();
+  const data = await run(server.admin, ADMIN_ORDER_TAX_QUERY, { code }, OrderTaxSchema);
+  const order = data.orders.items.at(0);
+
+  if (order === undefined || order.shippingLines.at(0) === undefined) {
+    throw new Error(`placed order ${code} not found (or without shipping line)`);
+  }
+
+  return order;
+}
+
+describe("the VAT mode's tax lines", () => {
+  it("seeds the 27% HU TaxRate for the catalog's category and the default zone", async () => {
     const data = await run(server.admin, ADMIN_TAX_RATES_QUERY, {}, AdminTaxRatesSchema);
 
     const rate = data.taxRates.items.find((item) => item.value === 27);
@@ -135,47 +151,51 @@ describe("27% HU TaxRate", () => {
     });
   });
 
-  it("extracts ÁFA on a placed order without moving the buyer's prices", async () => {
-    const code = await placedOrder();
-    const data = await run(server.admin, ADMIN_ORDER_TAX_QUERY, { code }, OrderTaxSchema);
-
-    const order = data.orders.items.at(0);
-    const shipping = order?.shippingLines.at(0);
-
-    if (order === undefined || shipping === undefined) {
-      throw new Error(`placed order ${code} not found (or without shipping line)`);
-    }
-
-    const linesTotal = order.lines.reduce((sum, line) => sum + line.linePriceWithTax, 0);
-
-    expect(order.lines).toHaveLength(1);
-    expect(shipping.priceWithTax).toBe(2500);
-    expect(order.totalWithTax).toBe(linesTotal + shipping.priceWithTax);
-
-    // Product lines and shipping land as two entries (different description);
-    // both must be the 27% rate — nothing at 0% may remain.
-    expect(order.taxSummary).toHaveLength(2);
-
-    for (const entry of order.taxSummary) {
-      expect(entry.taxRate).toBe(27);
-      expect(Math.abs(entry.taxTotal / entry.taxBase - 0.27)).toBeLessThan(0.01);
-    }
-
-    expect(order.taxSummary.reduce((sum, entry) => sum + entry.taxBase + entry.taxTotal, 0)).toBe(
-      order.totalWithTax
-    );
-    expect(order.total).toBeLessThan(order.totalWithTax);
-
-    for (const line of order.lines) {
-      expect(line.taxRate).toBe(27);
-    }
-
+  it("puts the shipping methods on the VAT-mode calculator, keeping their rate", async () => {
     const method = await run(server.admin, ADMIN_SHIPPING_QUERY, {}, ADMIN_SHIPPING_SCHEMA);
 
     for (const item of method.shippingMethods.items) {
-      expect(item.calculator.args.find((arg) => arg.name === "taxRate")).toMatchObject({
-        value: "27",
-      });
+      expect(item.calculator.code).toBe("vat-mode-shipping-calculator");
+      expect(item.calculator.args.map((arg) => arg.name)).toEqual(["rate"]);
+    }
+  });
+
+  it("extracts no VAT while the shop is alanyi adómentes, the buyer's prices unchanged", async () => {
+    const order = await placedOrderTax();
+    const linesTotal = order.lines.reduce((sum, line) => sum + line.linePriceWithTax, 0);
+
+    expect(order.shippingLines[0]?.priceWithTax).toBe(2500);
+    expect(order.totalWithTax).toBe(linesTotal + 2500);
+    expect(order.total).toBe(order.totalWithTax);
+    expect(order.taxSummary.every((entry) => entry.taxTotal === 0)).toBe(true);
+    expect(order.lines.every((line) => line.taxRate === 0)).toBe(true);
+  });
+
+  it("extracts 27% on lines and shipping once the owner switches to standard", async () => {
+    await setChannelVatMode(server, "standard");
+
+    try {
+      const order = await placedOrderTax();
+      const linesTotal = order.lines.reduce((sum, line) => sum + line.linePriceWithTax, 0);
+
+      expect(order.shippingLines[0]?.priceWithTax).toBe(2500);
+      expect(order.totalWithTax).toBe(linesTotal + 2500);
+
+      // Product lines and shipping land as two entries (different description);
+      // both must be the 27% rate — nothing at 0% may remain.
+      expect(order.taxSummary).toHaveLength(2);
+
+      for (const entry of order.taxSummary) {
+        expect(entry.taxRate).toBe(27);
+        expect(Math.abs(entry.taxTotal / entry.taxBase - 0.27)).toBeLessThan(0.01);
+      }
+
+      expect(order.taxSummary.reduce((sum, entry) => sum + entry.taxBase + entry.taxTotal, 0)).toBe(
+        order.totalWithTax
+      );
+      expect(order.lines.every((line) => line.taxRate === 27)).toBe(true);
+    } finally {
+      await setChannelVatMode(server, "aam");
     }
   });
 });

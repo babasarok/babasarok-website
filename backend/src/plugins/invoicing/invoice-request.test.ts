@@ -12,10 +12,13 @@ import {
   type OrderBuyerSlice,
   type OrderLineSlice,
 } from "./invoice-request";
+import type { InvoiceVat } from "../tax/vat-mode";
+
+const AAM: InvoiceVat = { kind: "aam" };
 
 const LINES: OrderLineSlice[] = [
-  { name: "Szalag", quantity: 2, gross: 6000, vatPercent: 27 },
-  { name: "Párna", quantity: 1, gross: 5000, vatPercent: 27 },
+  { name: "Szalag", quantity: 2, gross: 6000, vat: AAM },
+  { name: "Párna", quantity: 1, gross: 5000, vat: AAM },
 ];
 
 const BUYER: OrderBuyerSlice = {
@@ -51,27 +54,27 @@ describe("vatPercentOf", () => {
 });
 
 describe("depositLine", () => {
-  it("is one 27% line carrying the deposit alone", () => {
-    expect(depositLine("ABC123", 6000)).toEqual({
+  it("is one line carrying the deposit alone, under the order's VAT treatment", () => {
+    expect(depositLine("ABC123", 6000, AAM)).toEqual({
       name: "Előleg — Babasarok rendelés #ABC123",
       quantity: 1,
       gross: 6000,
-      vatPercent: 27,
+      vat: AAM,
     });
   });
 });
 
 describe("orderInvoiceLines", () => {
   it("carries the product lines and the shipping line when shipping is charged", () => {
-    const lines = orderInvoiceLines(LINES, { gross: 2500, vatPercent: 27 });
+    const lines = orderInvoiceLines(LINES, { gross: 2500, vat: AAM });
 
     expect(lines).toHaveLength(3);
-    expect(lines.at(-1)).toEqual({ name: "Szállítás", quantity: 1, gross: 2500, vatPercent: 27 });
+    expect(lines.at(-1)).toEqual({ name: "Szállítás", quantity: 1, gross: 2500, vat: AAM });
   });
 
   it("omits the shipping line when nothing is charged for shipping", () => {
     expect(orderInvoiceLines(LINES)).toHaveLength(2);
-    expect(orderInvoiceLines(LINES, { gross: 0, vatPercent: 27 })).toHaveLength(2);
+    expect(orderInvoiceLines(LINES, { gross: 0, vat: AAM })).toHaveLength(2);
   });
 });
 

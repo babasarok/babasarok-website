@@ -1,8 +1,10 @@
 import type { OrderProcess, OrderTransitionData } from "@vendure/core";
 import { messageLanguage } from "../../shared/messages";
+import { channelVatMode } from "../tax/vat-mode";
 
 /**
- * Records who placed the order and in which language, at the
+ * Records who placed the order, in which language and under which VAT mode,
+ * at the
  * `AddingItems → ArrangingPayment` transition. The state machine persists the
  * mutation in the transition's first save, before the placement event is
  * published.
@@ -15,6 +17,8 @@ import { messageLanguage } from "../../shared/messages";
  *   the Barion payment or switch to transfer after Vendure evicts the
  *   session's active-order pointer, even when the gateway refused every
  *   start (no intent row exists then).
+ * - `vatMode`: the channel's VAT mode at this moment (plugins/tax) — the
+ *   order's documents and corrections keep it after the owner switches.
  */
 export class PlacementRecordProcess implements OrderProcess<string> {
   async onTransitionStart(
@@ -29,6 +33,7 @@ export class PlacementRecordProcess implements OrderProcess<string> {
     order.customFields.languageCode = messageLanguage(ctx.languageCode);
     order.customFields.placementSessionId =
       ctx.session === undefined ? null : String(ctx.session.id);
+    order.customFields.vatMode = channelVatMode(ctx.channel);
 
     return undefined;
   }

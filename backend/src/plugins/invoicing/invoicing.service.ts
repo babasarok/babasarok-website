@@ -46,6 +46,7 @@ import {
 import { IssuedDocument } from "./issued-document.entity";
 import type { SzamlazzAgent } from "./szamlazz-agent";
 import type { SzamlazzConfig } from "./szamlazz-config";
+import { invoiceVat, orderVatMode, type InvoiceVat } from "../tax/vat-mode";
 
 export const SZAMLAZZ_AGENT: InjectionToken<SzamlazzAgent> = Symbol("SZAMLAZZ_AGENT");
 
@@ -424,7 +425,13 @@ export class InvoicingService implements OnApplicationBootstrap {
       deadline: isoDate(now),
       buyer: this.buyerOf(order),
       language: orderLanguage(order),
-      lines: [refundCorrectionLine(order.code, refund.total)],
+      lines: [
+        refundCorrectionLine(
+          order.code,
+          refund.total,
+          invoiceVat(orderVatMode(order, ctx.channel))
+        ),
+      ],
       helyesbitettSzamlaszam: target.documentNumber,
       agentKey: this.agentKey(),
     };
@@ -534,7 +541,9 @@ export class InvoicingService implements OnApplicationBootstrap {
         fizmod,
         paid: true,
         deadline: isoDate(now),
-        lines: [depositLine(order.code, deposit.amount)],
+        lines: [
+          depositLine(order.code, deposit.amount, invoiceVat(orderVatMode(order, ctx.channel))),
+        ],
       };
     }
 
@@ -566,8 +575,14 @@ export class InvoicingService implements OnApplicationBootstrap {
         deadline: deadlineIn(data.deadlineDays, now),
         lines:
           arrangement.kind === "deposit"
-            ? [depositLine(order.code, arrangement.deposit)]
-            : orderInvoiceLines(this.lineSlices(ctx, order), this.shippingSlice(order)),
+            ? [
+                depositLine(
+                  order.code,
+                  arrangement.deposit,
+                  invoiceVat(orderVatMode(order, ctx.channel))
+                ),
+              ]
+            : orderInvoiceLines(this.lineSlices(ctx, order), this.shippingSlice(ctx, order)),
       };
     }
 
@@ -578,7 +593,7 @@ export class InvoicingService implements OnApplicationBootstrap {
         fizmod: COD_FIZMOD,
         paid: true,
         deadline: isoDate(now),
-        lines: orderInvoiceLines(this.lineSlices(ctx, order), this.shippingSlice(order)),
+        lines: orderInvoiceLines(this.lineSlices(ctx, order), this.shippingSlice(ctx, order)),
         elolegszamlaNumber: resolved.elolegszamlaNumber,
       };
     }
@@ -607,7 +622,7 @@ export class InvoicingService implements OnApplicationBootstrap {
       fizmod,
       paid: true,
       deadline: isoDate(now),
-      lines: orderInvoiceLines(this.lineSlices(ctx, order), this.shippingSlice(order)),
+      lines: orderInvoiceLines(this.lineSlices(ctx, order), this.shippingSlice(ctx, order)),
     };
   }
 
@@ -630,25 +645,34 @@ export class InvoicingService implements OnApplicationBootstrap {
   /**
    * The order's lines in the document's own units: the gross line totals after
    * every promotion (the set discounts are item-level promotions, absent from
-   * the undiscounted `linePriceWithTax`) and the TaxLine percents.
+   * the undiscounted `linePriceWithTax`) under the order's VAT treatment
+   * (AAM, or the TaxLine percents).
    */
   private lineSlices(ctx: RequestContext, order: Order): OrderLineSlice[] {
+    const mode = orderVatMode(order, ctx.channel);
+
     return order.lines.map((line) => ({
       name: this.translator.translate(line.productVariant, ctx).name,
       quantity: line.quantity,
       gross: line.proratedLinePriceWithTax,
-      vatPercent: vatPercentOf(line.taxLines),
+      vat: invoiceVat(mode, vatPercentOf(line.taxLines)),
     }));
   }
 
-  private shippingSlice(order: Order): { gross: number; vatPercent: number } | undefined {
+  private shippingSlice(
+    ctx: RequestContext,
+    order: Order
+  ): { gross: number; vat: InvoiceVat } | undefined {
     if (order.shippingWithTax <= 0) {
       return undefined;
     }
 
     return {
       gross: order.shippingWithTax,
-      vatPercent: vatPercentOf(order.shippingLines[0]?.taxLines),
+      vat: invoiceVat(
+        orderVatMode(order, ctx.channel),
+        vatPercentOf(order.shippingLines[0]?.taxLines)
+      ),
     };
   }
 

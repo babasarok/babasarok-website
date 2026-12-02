@@ -13,6 +13,7 @@ declare module "@vendure/core/dist/entity/custom-entity-fields" {
         string | null
       >
     > | null;
+    vatMode: string;
   }
 
   interface CustomOrderFields {
@@ -22,6 +23,7 @@ declare module "@vendure/core/dist/entity/custom-entity-fields" {
     paymentChoice: string | null;
     languageCode: string | null;
     placementSessionId: string | null;
+    vatMode: string | null;
   }
 
   interface CustomShippingMethodFields {

@@ -479,6 +479,26 @@ export async function completeCheckout(
   });
 }
 
+/** The owner's VAT switch on the channel (plugins/tax): alanyi adómentes or 27%. */
+export async function setChannelVatMode(
+  server: IntegrationServer,
+  vatMode: "aam" | "standard"
+): Promise<void> {
+  const { activeChannel } = await run(
+    server.admin,
+    `query { activeChannel { id } }`,
+    {},
+    z.object({ activeChannel: z.object({ id: z.string() }) })
+  );
+
+  await run(
+    server.admin,
+    `mutation($input: UpdateChannelInput!) { updateChannel(input: $input) { __typename } }`,
+    { input: { id: activeChannel.id, customFields: { vatMode } } },
+    z.unknown()
+  );
+}
+
 /** Admin edits the owner makes after buyers have lines in their baskets. */
 export async function setVariantEnabled(
   server: IntegrationServer,

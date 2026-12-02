@@ -59,7 +59,8 @@ export class ChannelSetupPlugin implements OnApplicationBootstrap {
     // totals stay equal to the stored prices. Must happen before real orders
     // carry native totals: OrderLine snapshots listPriceIncludesTax at
     // add-to-order, so flipping later would mix semantics across lines. The
-    // 27% HU TaxRate (ensureTaxRates) is epic 7's tax step (ADR 0021 §6).
+    // 27% HU TaxRate (ensureTaxRates) applies only under the channel's
+    // `standard` VAT mode — the shop is alanyi adómentes (plugins/tax).
     if (!channel.pricesIncludeTax) {
       await this.channelService.update(ctx, { id: channel.id, pricesIncludeTax: true });
     }

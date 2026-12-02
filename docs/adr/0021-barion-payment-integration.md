@@ -42,7 +42,9 @@ records what is built and what remains, not new decisions.
   `backend/src/plugins/invoicing/` (§6); the refund policy as the
   `refundOrder` gate with money-first documents (§7). The tax step
   landed in `backend/src/plugins/setup/channel-setup.plugin.ts` (the
-  27% HU TaxRate on the channel's HU zone). The fresh Átutalás
+  27% HU TaxRate on the channel's HU zone) and `backend/src/plugins/tax/`
+  (2026-12-02: the shop is alanyi adómentes — the channel's VAT mode
+  decides whether that rate applies; the order-pricing spec). The fresh Átutalás
   placement's demand is built too (2026-11-30): the checkout saves the
   payment step's choice onto the order (`paymentChoice`), and the
   placement transition publishes the demand event — the díjbekérő fires
@@ -318,11 +320,11 @@ undocumented; verify before epic 9). HUF has no decimal digits (matches
   storno + reissue. Design constraints this adds: the backend must stamp
   `rendelesSzam`/`szamlaKulsoAzon` for correlation, and the
   átutalás↔utánvét choice happens before issuing, not after.
-- **NAV reporting and the 27% ÁFA** ([szamlazz-api.md](../szamlazz-api.md)
+- **NAV reporting and the ÁFA** ([szamlazz-api.md](../szamlazz-api.md)
   §7): NAV reporting is automatic once the account's NAV technical user
-  is connected; 27% is the per-line `<afakulcs>` value the backend
-  sends (the Agent does no math); a Barion payment changes only the
-  `fizmod` string we choose.
+  is connected; the per-line `<afakulcs>` is `AAM` while the shop is
+  alanyi adómentes, 27 after the owner's switch (the Agent does no
+  math); a Barion payment changes only the `fizmod` string we choose.
 - **The Számlázz.hu IPN exists** ([szamlazz-api.md](../szamlazz-api.md)
   §6): Számlázz.hu POSTs on every paid-amount change of a számla _or
   díjbekérő_ (including AutoKassza pairings and partial payments),
@@ -755,9 +757,11 @@ request ids from the persisted attempt count.
   reference, so one reference across díjbekérő, GLS and bank statements
   makes AutoKassza pairing and IPN correlation trivial.
 - **NAV/ÁFA:** reporting is automatic once the account's NAV technical
-  user is connected; 27% is the per-line `<afakulcs>` value the backend
-  sends; a Barion payment changes only the `fizmod` string. The 27%
-  reaches the invoice from the order, not as a constant: the 27% HU
+  user is connected; the per-line `<afakulcs>` (`AAM`, or 27 after the
+  owner's switch — the channel's VAT mode, recorded on each order at
+  placement) is what the backend sends; a Barion payment changes only the
+  `fizmod` string. The rate reaches the invoice from the order, not as a
+  constant: the 27% HU
   `TaxRate` is seeded on the channel's HU zone by
   `backend/src/plugins/setup/channel-setup.plugin.ts` (the channel is
   `pricesIncludeTax`; variants carry the "Standard Tax" category the

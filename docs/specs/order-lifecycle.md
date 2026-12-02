@@ -102,12 +102,12 @@ refusal is logged with the order code and error code, never retried, and a
 committed fact the document needs (the payments, the issued előlegszámla)
 that is not readable yet gives back and retries inside that budget.
 
-| Event                                                                                                                          | Document fired                                                                                                                                                                  |
-| ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| transition into `DepositPaid`                                                                                                  | előlegszámla (paid, one "Előleg — …" line carrying the recorded deposit amount at 27%, the deposit payment's method as `fizmod`: barion → Bankkártya, bank-transfer → Átutalás) |
-| transition into `PaymentSettled` (the COD branch)                                                                              | végszámla (paid, `fizmod` Utánvét, the full order lines, paired to the issued előlegszámla's number)                                                                            |
-| transition into `PaymentSettled` (no issued előlegszámla)                                                                      | számla (paid, the settling payment's method as `fizmod`)                                                                                                                        |
-| a fresh Átutalás placement (the saved `paymentChoice`) or the buyer's bank-transfer switch on the pending order's payment page | díjbekérő (unpaid, the demand instrument's `fizmod`, deadline today + 8 days)                                                                                                   |
+| Event                                                                                                                          | Document fired                                                                                                                                                                                      |
+| ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| transition into `DepositPaid`                                                                                                  | előlegszámla (paid, one "Előleg — …" line carrying the recorded deposit amount under the order's VAT mode, the deposit payment's method as `fizmod`: barion → Bankkártya, bank-transfer → Átutalás) |
+| transition into `PaymentSettled` (the COD branch)                                                                              | végszámla (paid, `fizmod` Utánvét, the full order lines, paired to the issued előlegszámla's number)                                                                                                |
+| transition into `PaymentSettled` (no issued előlegszámla)                                                                      | számla (paid, the settling payment's method as `fizmod`)                                                                                                                                            |
+| a fresh Átutalás placement (the saved `paymentChoice`) or the buyer's bank-transfer switch on the pending order's payment page | díjbekérő (unpaid, the demand instrument's `fizmod`, deadline today + 8 days)                                                                                                                       |
 
 The settlement branch is the COD branch when an előlegszámla is issued for
 the order; an order whose variant carries a deposit but has no előlegszámla
@@ -380,7 +380,7 @@ settlement document when an előlegszámla exists) and issues:
 | the refund covers the document                                             | **stornó** (`xmlszamlast`, `<tipus>SS</tipus>`, `<szamlaszam>` = the voided document's number), recorded as kind `storno` with the voided document's amount negated |
 | partial                                                                    | **helyesbítő számla** (`helyesbitoszamla` +                                                                                                                         |
 | `helyesbitettSzamlaszam` = the issued document's number) with one negative |
-| line for the refunded amount at the 27% HU rate (the same per-line         |
+| line for the refunded amount under the order's VAT mode (the same per-line |
 | arithmetic holds for the negated amounts), recorded as kind `helyesbito`   |
 
 The COD deposit's kept money never fires a document: the gate blocked the

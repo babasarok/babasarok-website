@@ -13,6 +13,7 @@ import {
   DefaultJobQueuePlugin,
   DefaultMoneyStrategy,
   DefaultSearchPlugin,
+  defaultShippingCalculator,
   LanguageCode,
 } from "@vendure/core";
 import { lifecycleOrderProcess } from "./order-state-process";
@@ -27,6 +28,9 @@ import { ASSET_PRESETS, ASSET_QUALITY } from "./shared/asset-presets";
 import { PresetOrOriginalStrategy } from "./preset-or-original-strategy";
 import { env } from "./env";
 import { GLS_SENDER_FIELD } from "./plugins/gls/gls-sender";
+import { VAT_MODE_OPTIONS } from "./plugins/tax/vat-mode-field";
+import { vatModeShippingCalculator } from "./plugins/tax/vat-mode-shipping-calculator";
+import { VatModeTaxLineCalculationStrategy } from "./plugins/tax/vat-mode-tax-line-strategy";
 import { GlsPlugin } from "./plugins/gls/gls.plugin";
 import { glsProblemHandler, glsShippedHandler } from "./plugins/gls/gls-emails";
 import { glsStatusPollTask } from "./plugins/gls/gls-poll-task";
@@ -212,6 +216,14 @@ export const config: VendureConfig = {
     stockAllocationStrategy: new PlacedOrderStockAllocationStrategy(),
     orderItemPriceCalculationStrategy: new ServerPricingStrategy(),
   },
+  // The seller's VAT mode (alanyi adómentes or 27%) decides both the order
+  // lines' and the shipping's VAT — plugins/tax.
+  taxOptions: {
+    taxLineCalculationStrategy: new VatModeTaxLineCalculationStrategy(),
+  },
+  shippingOptions: {
+    shippingCalculators: [defaultShippingCalculator, vatModeShippingCalculator],
+  },
   // Prices are whole Forints everywhere (definitions, seed, sync, order lines);
   // the default precision 2 would make the stock dashboard read a stored
   // 15000 as 150.00 Ft. Precision only changes how UIs display minor units.
@@ -336,6 +348,23 @@ export const config: VendureConfig = {
         nullable: true,
         internal: true,
       },
+      {
+        // Recorded at placement from the channel's switch (plugins/tax):
+        // every document and correction of the order follows it.
+        name: "vatMode",
+        type: "string",
+        nullable: true,
+        readonly: true,
+        options: VAT_MODE_OPTIONS,
+        label: [{ languageCode: LanguageCode.hu, value: "ÁFA mód (leadáskor)" }],
+        description: [
+          {
+            languageCode: LanguageCode.hu,
+            value:
+              "A rendelés leadásakor érvényes ÁFA mód. A rendelés minden számlája és javítása ehhez igazodik, akkor is, ha az ÁFA mód azóta megváltozott.",
+          },
+        ],
+      },
     ],
     // configText is the dashboard-visible line summary (written server-side
     // by LineSummaryService from the selections). lengthCm and selections
@@ -446,6 +475,21 @@ export const config: VendureConfig = {
         nullable: true,
       },
       GLS_SENDER_FIELD,
+      {
+        name: "vatMode",
+        type: "string",
+        nullable: false,
+        defaultValue: "aam",
+        options: VAT_MODE_OPTIONS,
+        label: [{ languageCode: LanguageCode.hu, value: "ÁFA mód" }],
+        description: [
+          {
+            languageCode: LanguageCode.hu,
+            value:
+              "Alanyi adómentes (AAM): a számlákon nincs ÁFA. 27% ÁFA: az alanyi adómentesség megszűnése után. A váltás csak az utána leadott rendelésekre vonatkozik; a korábbi rendelések számlái és javításai a leadáskori módban készülnek.",
+          },
+        ],
+      },
     ],
     Product: [
       {
