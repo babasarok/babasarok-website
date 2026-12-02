@@ -293,16 +293,16 @@ account (account id `b64cf6f65472d9a85a44d39f7a68c81a`).
 - **Credentials placement** (Workers Builds build variables; carried
   into the stack's `.env.cloudflare` per stack):
 
-  | Variable                       | Production (prod stack)                                   | Preview (branch stacks)        |
-  | ------------------------------ | --------------------------------------------------------- | ------------------------------ |
-  | `SZAMLAZZ_AGENT_KEY`           | the live account's Agent kulcs (42 chars)                 | — never                        |
-  | `SZAMLAZZ_INVOICE_PREFIX`      | the live account's registered prefix (not `BAB`)          | — never                        |
-  | `SZAMLAZZ_IPN_TOKEN`           | a self-generated secret (e.g. `openssl rand -hex 24`)     | — never                        |
-  | `TEST_SZAMLAZZ_AGENT_KEY`      | —                                                         | the test account's Agent kulcs |
-  | `TEST_SZAMLAZZ_INVOICE_PREFIX` | —                                                         | `BAB` (the test account's)     |
-  | `TEST_SZAMLAZZ_IPN_TOKEN`      | —                                                         | a self-generated secret        |
-  | `SZAMLAZZ_IPN_IP_HEADER`       | `CF-Connecting-IP` (set in the stack's `.env` on the box) | same                           |
-  | `SZAMLAZZ_IPN_IPS`             | optional CSV override of the sender IPs                   | optional                       |
+  | Variable                       | Production (prod stack)                                  | Preview (branch stacks)        |
+  | ------------------------------ | -------------------------------------------------------- | ------------------------------ |
+  | `SZAMLAZZ_AGENT_KEY`           | the live account's Agent kulcs (42 chars)                | — never                        |
+  | `SZAMLAZZ_INVOICE_PREFIX`      | the live account's registered prefix (not `BAB`)         | — never                        |
+  | `SZAMLAZZ_IPN_TOKEN`           | a self-generated secret (e.g. `openssl rand -hex 24`)    | — never                        |
+  | `TEST_SZAMLAZZ_AGENT_KEY`      | —                                                        | the test account's Agent kulcs |
+  | `TEST_SZAMLAZZ_INVOICE_PREFIX` | —                                                        | `BAB` (the test account's)     |
+  | `TEST_SZAMLAZZ_IPN_TOKEN`      | —                                                        | a self-generated secret        |
+  | `SZAMLAZZ_IPN_IP_HEADER`       | `X-Forwarded-For` (set in the stack's `.env` on the box) | same                           |
+  | `SZAMLAZZ_IPN_IPS`             | optional CSV override of the sender IPs                  | optional                       |
 
   The Agent key is generated on the account's Vezérlőpult, bottom,
   "Számla Agent kulcsok" block (42 lowercase characters, revocable). The
@@ -337,9 +337,10 @@ account (account id `b64cf6f65472d9a85a44d39f7a68c81a`).
   the URL token, the sender-IP allowlist (3.73.214.98, 3.76.149.232,
   18.153.156.51, overridable via `SZAMLAZZ_IPN_IPS`) and the re-query;
   the receiver must always answer 200 (a non-200 drops the IPN
-  permanently — Számlázz only retries connection failures); behind the
-  Cloudflare front the socket IP is the proxy's, hence
-  `SZAMLAZZ_IPN_IP_HEADER=CF-Connecting-IP`.
+  permanently — Számlázz only retries connection failures); the API
+  hosts are DNS-only (no Cloudflare proxy) behind the box's Caddy, so the
+  socket IP is Caddy's, hence `SZAMLAZZ_IPN_IP_HEADER=X-Forwarded-For`
+  (Caddy sets it to the real sender and ignores a client-sent value).
 
 ## Retired / rejected (kept so nobody re-proposes them)
 

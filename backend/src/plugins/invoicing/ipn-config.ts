@@ -18,8 +18,8 @@ const TEST_TOKEN = "TEST_SZAMLAZZ_IPN_TOKEN";
 const LIVE_TOKEN = "SZAMLAZZ_IPN_TOKEN";
 
 /**
- * The forwarded-IP header when the API sits behind a proxy (e.g. the
- * Cloudflare front: CF-Connecting-IP); unset, the socket IP is checked.
+ * The forwarded-IP header when the API sits behind a proxy (the box's
+ * Caddy: X-Forwarded-For); unset, the socket IP is checked.
  */
 const IP_HEADER = "SZAMLAZZ_IPN_IP_HEADER";
 /** CSV override of the sender-IP allowlist (docs.szamlazz.hu §6.1). */
