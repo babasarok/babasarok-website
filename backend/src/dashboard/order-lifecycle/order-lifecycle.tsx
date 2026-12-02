@@ -32,7 +32,9 @@ const markFulfillmentStartedMutation = graphql(`
     markFulfillmentStarted(orderId: $orderId) {
       id
       state
-      customFields
+      customFields {
+        fulfillmentStartedAt
+      }
     }
   }
 `);
@@ -83,6 +85,18 @@ function orderInfo(context: PageContextValue): OrderInfo | null {
   };
 }
 
+function fulfillmentStatusText(startedAt: string | null | undefined, cancelled: boolean): string {
+  if (startedAt !== null && startedAt !== undefined) {
+    return `Gyártás elindítva: ${new Date(startedAt).toLocaleString("hu-HU")}`;
+  }
+
+  if (cancelled) {
+    return "A rendelés törölve van, ezért a gyártás nem indítható el.";
+  }
+
+  return "A gyártás még nincs elindítva.";
+}
+
 function OrderLifecycleBlock({ context }: { context: PageContextValue }): ReactElement {
   const info = orderInfo(context);
   const [busy, setBusy] = useState<"deposit" | "fulfillment" | null>(null);
@@ -127,6 +141,7 @@ function OrderLifecycleBlock({ context }: { context: PageContextValue }): ReactE
 
   const depositRecordable = deposit > 0 && state === "ArrangingPayment";
   const startedAt = fulfillmentStartedAt;
+  const cancelled = state === "Cancelled";
 
   return (
     <div className="flex flex-col gap-3">
@@ -146,16 +161,12 @@ function OrderLifecycleBlock({ context }: { context: PageContextValue }): ReactE
         </div>
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-sm">
-          {startedAt === null || startedAt === undefined
-            ? "A gyártás még nincs elindítva."
-            : `Gyártás elindítva: ${new Date(startedAt).toLocaleString("hu-HU")}`}
-        </span>
+        <span className="text-sm">{fulfillmentStatusText(startedAt, cancelled)}</span>
         {(startedAt === null || startedAt === undefined) && (
           <Button
             type="button"
             variant="secondary"
-            disabled={busy !== null}
+            disabled={busy !== null || cancelled}
             onClick={() => void markStarted()}
           >
             Gyártás elindítva

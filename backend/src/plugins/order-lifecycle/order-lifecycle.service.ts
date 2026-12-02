@@ -107,6 +107,13 @@ export class OrderLifecycleService {
       return order;
     }
 
+    // A cancelled order is never produced; a stamp would also wrongly lock its deposit refund.
+    if (order.state === "Cancelled") {
+      throw new Error(
+        `A(z) ${order.code} rendelés törölve van, ezért a gyártása nem indítható el.`
+      );
+    }
+
     order.customFields.fulfillmentStartedAt = new Date();
 
     await this.connection.getRepository(ctx, Order).save(order);

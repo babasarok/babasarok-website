@@ -264,6 +264,31 @@ afterAll(async () => {
   await server.stop();
 });
 
+describe("the fulfillment-start mark", () => {
+  it("is refused on a cancelled order, which stays unmarked", async () => {
+    const { order } = await placedOrder("gls-utanvet");
+    const placed = await adminOrder(order.code);
+
+    await run(
+      server.admin,
+      `mutation($orderId: ID!) { cancelOrder(input: { orderId: $orderId }) { __typename } }`,
+      { orderId: placed.id },
+      z.unknown()
+    );
+
+    const refused = await run(
+      server.admin,
+      STARTED_MUTATION,
+      { orderId: placed.id },
+      LifecycleSchema
+    ).catch((e: unknown) => e);
+
+    expect(refused).toBeInstanceOf(Error);
+    expect((refused as Error).message).toContain("törölve van");
+    expect((await adminOrder(order.code)).customFields.fulfillmentStartedAt).toBeNull();
+  });
+});
+
 describe("the refund-policy gate", () => {
   it("refuses the started order's deposit refund", async () => {
     const { order } = await placedOrder("gls-utanvet");
