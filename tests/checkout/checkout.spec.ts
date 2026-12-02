@@ -17,6 +17,7 @@ import {
   chooseOption,
   completeDetailsWithPickup,
   completeDetailsWithCod,
+  configureSetSibling,
   continueFromShipping,
   editLineMaterial,
   emailedPaymentLink,
@@ -208,6 +209,26 @@ test("a set forms, breaks on a material mismatch and is restored by the one-clic
   await expect(lineOf(page, /E2E Szett Fej/)).toContainText("2 db");
   await expect(lineOf(page, /E2E Szett Láb/)).toContainText("2 db");
   await expectTotal(page, /12\s?000\s?Ft/);
+});
+
+test("after adding the set head, the sibling's configure button carries the line's materials and adds nothing", async ({
+  page,
+}) => {
+  await openProductFromList(page, /E2E Szett Fej/);
+  await chooseMaterial(page, /Alfa/);
+  await addToBasket(page);
+
+  // The page reset to a fresh item; the sibling's configure button must not
+  // save the fresh default again — it navigates with the head line's material.
+  await configureSetSibling(page, /E2E Szett Láb/);
+  await page.waitForURL(/\/product\/e2e-szett-lab\/\?anyag=e2e-szett-alfa&anyag_colors=feher$/);
+  await expect(page.getByRole("button", { name: /^Kosárba$/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Alfa" })).toHaveClass(/bg-brown-500/);
+  await expect(page.locator("button[aria-selected='true']").first()).toBeVisible();
+  await expectNavCount(page, 1);
+
+  await openCheckout(page);
+  await expectLine(page, /E2E Szett Fej/, 1);
 });
 
 test("a price raised while the product page was open shows the server price with a notice", async ({

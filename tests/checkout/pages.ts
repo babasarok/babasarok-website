@@ -402,6 +402,15 @@ export async function expectNoSetChip(page: Page): Promise<void> {
   await expect(setChips(page)).toHaveCount(0);
 }
 
+/** Clicks the set sibling card's configure (Beállítom) button on a product page. */
+export async function configureSetSibling(page: Page, partner: RegExp): Promise<void> {
+  await page
+    .getByTestId("set-sibling-card")
+    .filter({ hasText: partner })
+    .getByRole("button", { name: "Beállítom" })
+    .click();
+}
+
 export async function editLineMaterial(
   page: Page,
   product: RegExp | string,
