@@ -151,7 +151,12 @@ describe("Barion full-prepay", () => {
     const intent = await startIntent(shopper, order.code);
 
     barion.setStatus(intent.paymentId, "Succeeded", [
-      { transactionId: "tx-1", total: order.totalWithTax, type: "CardPayment" },
+      {
+        transactionId: "tx-1",
+        posTransactionId: "pos-tx-1",
+        total: order.totalWithTax,
+        type: "CardPayment",
+      },
     ]);
 
     const ack = await postCallback(intent.paymentId);
@@ -319,7 +324,12 @@ describe("Barion full-prepay", () => {
     // Settled: the order leaves the basket for good.
     const retried = await startIntent(shopper, order.code);
     barion.setStatus(retried.paymentId, "Succeeded", [
-      { transactionId: "tx-2", total: order.totalWithTax, type: "CardPayment" },
+      {
+        transactionId: "tx-2",
+        posTransactionId: "pos-tx-2",
+        total: order.totalWithTax,
+        type: "CardPayment",
+      },
     ]);
     await postCallback(retried.paymentId);
     await waitFor(server, order.code, (current) =>
@@ -408,7 +418,7 @@ describe("Barion full-prepay", () => {
     const intent = await startIntent(shopper, order.code);
 
     barion.setStatus(intent.paymentId, "Succeeded", [
-      { transactionId: "tx-dep", total: 6000, type: "CardPayment" },
+      { transactionId: "tx-dep", posTransactionId: "pos-tx-dep", total: 6000, type: "CardPayment" },
     ]);
     await postCallback(intent.paymentId);
     await waitFor(server, order.code, (current) =>
@@ -728,7 +738,12 @@ describe("Barion money the order cannot take as-is", () => {
 
   async function succeed(paymentId: string, amount: number): Promise<void> {
     barion.setStatus(paymentId, "Succeeded", [
-      { transactionId: `tx-${paymentId}`, total: amount, type: "CardPayment" },
+      {
+        transactionId: `tx-${paymentId}`,
+        posTransactionId: `pos-${paymentId}`,
+        total: amount,
+        type: "CardPayment",
+      },
     ]);
     await postCallback(paymentId);
   }

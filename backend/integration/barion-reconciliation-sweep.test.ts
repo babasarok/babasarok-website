@@ -61,7 +61,12 @@ describe("Barion reconciliation sweep", () => {
     const intent = await startIntent(shopper, order.code);
 
     barion.setStatus(intent.paymentId, "Succeeded", [
-      { transactionId: "tx-sweep", total: order.totalWithTax, type: "CardPayment" },
+      {
+        transactionId: "tx-sweep",
+        posTransactionId: "pos-tx-sweep",
+        total: order.totalWithTax,
+        type: "CardPayment",
+      },
     ]);
 
     expect(await statusFor(shopper, order.code)).toEqual({

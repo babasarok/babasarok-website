@@ -214,7 +214,7 @@ async function settleBarion(
   const intent = await run(shopper.client, INTENT_QUERY, { orderCode: order.code }, IntentSchema);
 
   barion.setStatus(intent.createBarionPaymentIntent.paymentId, "Succeeded", [
-    { transactionId: "tx-1", total: amount, type: "CardPayment" },
+    { transactionId: "tx-1", posTransactionId: "pos-tx-1", total: amount, type: "CardPayment" },
   ]);
 
   await fetch(
