@@ -201,7 +201,11 @@ export const config: VendureConfig = {
   },
   orderOptions: {
     process: [
-      configureDefaultOrderProcess({ arrangingPaymentRequiresShipping: false }),
+      configureDefaultOrderProcess({
+        arrangingPaymentRequiresShipping: false,
+        // Re-implemented deposit-aware in lifecycleOrderProcess.
+        checkModificationPayments: false,
+      }),
       lifecycleOrderProcess,
     ],
     orderPlacedStrategy: new QuoteOrderPlacedStrategy(),

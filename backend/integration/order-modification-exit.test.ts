@@ -70,21 +70,29 @@ const ModifyResult = z.object({
   modifyOrder: z.object({ __typename: z.string(), totalWithTax: z.number().optional() }),
 });
 
-async function modify(order: Placed, quantity: number, dryRun: boolean): Promise<unknown> {
-  const line = order.lines[0];
-
-  if (line === undefined) {
-    throw new Error("the order has no line");
-  }
-
+/** Sets line quantities; `dryRun` is the dashboard's preview. */
+async function modify(
+  order: Placed,
+  adjustOrderLines: { orderLineId: string; quantity: number }[],
+  dryRun: boolean
+): Promise<unknown> {
   return run(
     server.admin,
     MODIFY,
-    {
-      input: { orderId: order.id, dryRun, adjustOrderLines: [{ orderLineId: line.id, quantity }] },
-    },
+    { input: { orderId: order.id, dryRun, adjustOrderLines } },
     ModifyResult
   ).catch((e: unknown) => e);
+}
+
+/** The order's line holding `quantity` units (the API returns lines in no fixed order). */
+function lineWith(order: Placed, quantity: number): string {
+  const line = order.lines.find((candidate) => candidate.quantity === quantity);
+
+  if (line === undefined) {
+    throw new Error(`the order has no line of quantity ${String(quantity)}`);
+  }
+
+  return line.id;
 }
 
 describe("an order modification that raises the total", () => {
@@ -95,7 +103,11 @@ describe("an order modification that raises the total", () => {
     await transitionOrder(server, order, "Modifying");
 
     for (const dryRun of [true, false]) {
-      const refused = await modify(order, 3, dryRun);
+      const refused = await modify(
+        order,
+        [{ orderLineId: lineWith(order, 2), quantity: 3 }],
+        dryRun
+      );
 
       expect(refused).toBeInstanceOf(Error);
       expect((refused as Error).message).toContain("nem emelheti");
@@ -111,8 +123,63 @@ describe("an order modification that raises the total", () => {
     await recordBankTransfer(server, order);
     await transitionOrder(server, order, "Modifying");
 
-    expect(await modify(order, 1, true)).toMatchObject({
+    expect(
+      await modify(order, [{ orderLineId: lineWith(order, 2), quantity: 1 }], true)
+    ).toMatchObject({
       modifyOrder: { __typename: "Order" },
+    });
+  });
+});
+
+describe("a modification that lowers a deposit order's total", () => {
+  // 2 × 120 cm + 150 cm of ribbon (2 000 Ft/m) + 3 500 Ft COD shipping = 11 300 Ft.
+  async function depositPaidCodOrder(): Promise<Placed> {
+    const order = await placeOrder(server, "gls-utanvet", [szalag(120, 2), szalag(150)]);
+
+    expect(await recordDeposit(server, order)).toBe("DepositPaid");
+    expect(await transitionOrder(server, order, "Modifying")).toBe("Modifying");
+
+    return order;
+  }
+
+  it("needs no refund while the paid deposit stays within the new total", async () => {
+    const order = await depositPaidCodOrder();
+
+    expect(
+      await modify(order, [{ orderLineId: lineWith(order, 1), quantity: 0 }], false)
+    ).toMatchObject({
+      modifyOrder: { __typename: "Order", totalWithTax: 8300 },
+    });
+    expect(await transitionOrder(server, order, "DepositPaid")).toBe("DepositPaid");
+  });
+
+  it("still needs a refund once the new total falls below the paid deposit", async () => {
+    const order = await depositPaidCodOrder();
+
+    expect(
+      await modify(
+        order,
+        [
+          { orderLineId: lineWith(order, 2), quantity: 1 },
+          { orderLineId: lineWith(order, 1), quantity: 0 },
+        ],
+        false
+      )
+    ).toMatchObject({
+      modifyOrder: { __typename: "RefundPaymentIdMissingError" },
+    });
+  });
+
+  it("still needs a refund on a fully paid order", async () => {
+    const order = await placeOrder(server, "gls-elore-utalas", [szalag(120, 2)]);
+
+    await recordBankTransfer(server, order);
+    await transitionOrder(server, order, "Modifying");
+
+    expect(
+      await modify(order, [{ orderLineId: lineWith(order, 2), quantity: 1 }], false)
+    ).toMatchObject({
+      modifyOrder: { __typename: "RefundPaymentIdMissingError" },
     });
   });
 });

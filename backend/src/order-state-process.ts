@@ -31,7 +31,11 @@ declare module "@vendure/core/dist/service/helpers/order-state-machine/order-sta
 
 import { HistoryEntryType } from "@vendure/common/lib/generated-types";
 import {
+  Order,
   OrderHistoryEntry,
+  OrderModification,
+  Payment,
+  totalCoveredByPayments,
   TransactionalConnection,
   type ID,
   type Injector,
@@ -40,6 +44,7 @@ import {
   type RequestContext,
 } from "@vendure/core";
 import { z } from "zod";
+import { modificationExitRefusal } from "./plugins/order-lifecycle/modification-settlement";
 
 export type LifecycleOrderState = "DepositPaid" | "Returned";
 
@@ -92,7 +97,17 @@ class LifecycleOrderProcess implements OrderProcess<LifecycleOrderState> {
     toState: string,
     { ctx, order }: OrderTransitionData
   ): Promise<string | undefined> {
-    if (fromState !== "Modifying" || (toState !== "DepositPaid" && toState !== "Returned")) {
+    if (fromState !== "Modifying") {
+      return undefined;
+    }
+
+    const paymentRefusal = await this.modificationPaymentRefusal(ctx, order, toState);
+
+    if (paymentRefusal !== undefined) {
+      return paymentRefusal;
+    }
+
+    if (toState !== "DepositPaid" && toState !== "Returned") {
       return undefined;
     }
 
@@ -101,6 +116,42 @@ class LifecycleOrderProcess implements OrderProcess<LifecycleOrderState> {
     }
 
     return `A módosítás csak abba az állapotba térhet vissza, amelyből indult (${toState} nem az).`;
+  }
+
+  /**
+   * Vendure's `checkModificationPayments` (switched off in the config), with
+   * a decrease settled without a refund while the money paid stays within
+   * the order's new total — a COD deposit order's decrease comes off the
+   * unpaid remainder (the patched OrderModifier requires no refund there).
+   */
+  private async modificationPaymentRefusal(
+    ctx: RequestContext,
+    order: Order,
+    toState: string
+  ): Promise<string | undefined> {
+    if (this.connection === undefined) {
+      return undefined;
+    }
+
+    const modifications = await this.connection.getRepository(ctx, OrderModification).find({
+      where: { order: { id: order.id } },
+      relations: { refund: true, payment: true },
+    });
+    const payments = await this.connection.getRepository(ctx, Payment).find({
+      where: { order: { id: order.id } },
+      relations: { refunds: true },
+    });
+
+    return modificationExitRefusal(
+      toState,
+      modifications.map((modification) => ({
+        priceChange: modification.priceChange,
+        hasPayment: modification.payment != null,
+        hasRefund: modification.refund != null,
+      })),
+      totalCoveredByPayments(new Order({ payments })),
+      order.totalWithTax
+    );
   }
 
   /** The state the order entered its current `Modifying` from, read from its history. */

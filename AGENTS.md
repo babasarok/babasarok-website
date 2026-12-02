@@ -220,7 +220,9 @@ max-h-none`); `width: 100%` on a `position: fixed` element stops short of
   `npm install`/`npm ci` — it would create a stale npm lockfile.
 - **Patched dependencies (`patches/`):** `@vendure/dashboard` and
   `@vendure-io/ui` carry pnpm patches (the responsive tables of ADR 0013 plus
-  smaller dashboard fixes). With pnpm 12.15, `pnpm patch <pkg> --edit-dir <dir>`
+  smaller dashboard fixes); `@vendure/core` carries one (a deposit order's
+  modification refunds only what was paid beyond the new total — the
+  order-lifecycle spec). With pnpm 12.15, `pnpm patch <pkg> --edit-dir <dir>`
   seeds the edit dir with the existing patch already applied — **verify the
   hunks are present before editing** and do not re-apply the patch there
   (re-applying double-applies and leaves `.rej` files). On older pnpm the

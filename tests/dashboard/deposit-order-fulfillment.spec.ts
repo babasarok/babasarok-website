@@ -145,11 +145,17 @@ const CANCEL_ORDER = `mutation CancelOrderE2E($orderId: ID!) {
 }`;
 
 const ORDER_STATE = `query OrderStateE2E($id: ID!) {
-  order(id: $id) { state payments { state } }
+  order(id: $id) { state totalWithTax payments { state refunds { id } } }
 }`;
 
 const OrderState = z.object({
-  order: z.object({ state: z.string(), payments: z.array(z.object({ state: z.string() })) }),
+  order: z.object({
+    state: z.string(),
+    totalWithTax: z.number(),
+    payments: z.array(
+      z.object({ state: z.string(), refunds: z.array(z.object({ id: z.string() })) })
+    ),
+  }),
 });
 
 const CancelledOrder = z.object({ cancelOrder: z.object({ state: z.literal("Cancelled") }) });
@@ -166,10 +172,14 @@ function orderOf(step: string, result: OrderResult): { id: string; state?: strin
 /** Places a COD deposit order through the shop API as the checkout does
  * (the readiness gate needs contact, delivery, address and the accepted
  * terms) and returns its id, resting in `ArrangingPayment`. */
-async function placeCodDepositOrder(guest: APIRequestContext, variantId: string): Promise<string> {
+async function placeCodDepositOrder(
+  guest: APIRequestContext,
+  variantId: string,
+  quantity = 1
+): Promise<string> {
   orderOf(
     "add-to-order",
-    (await shopApi(guest, ADD_ITEM, { variantId, quantity: 1 }, AddedItem)).addItemToOrder
+    (await shopApi(guest, ADD_ITEM, { variantId, quantity }, AddedItem)).addItemToOrder
   );
 
   orderOf(
@@ -339,7 +349,52 @@ test("the ⋯ menu cancels a DepositPaid order and leaves its deposit for the re
 
     await expect
       .poll(async () => (await adminApi(page, ORDER_STATE, { id: orderId }, OrderState)).order)
-      .toEqual({ state: "Cancelled", payments: [{ state: "Settled" }] });
+      .toMatchObject({ state: "Cancelled", payments: [{ state: "Settled", refunds: [] }] });
+  } finally {
+    await guest.dispose();
+  }
+});
+
+test("a DepositPaid order's decrease within the unpaid remainder needs no refund", async ({
+  page,
+  playwright,
+}) => {
+  await login(page, "/orders");
+
+  const variantId = await stockedVariant(page, "modify");
+  const guest = await playwright.request.newContext();
+
+  try {
+    // 2 × 15 400 Ft + COD shipping; one unit fewer still exceeds the 6 000 Ft deposit.
+    const orderId = await placeCodDepositOrder(guest, variantId, 2);
+
+    await adminApi(page, RECORD_DEPOSIT, { orderId }, RecordedDeposit);
+
+    const before = (await adminApi(page, ORDER_STATE, { id: orderId }, OrderState)).order;
+
+    await page.goto(`/dashboard/orders/${orderId}`);
+    await page.getByTestId("action-bar-dropdown-trigger").click();
+    await page.getByRole("menuitem", { name: "Modify" }).click();
+
+    const quantity = page.getByTestId("order-line-quantity");
+
+    await quantity.fill("1");
+    await quantity.press("Enter");
+    await page.getByRole("button", { name: "Preview changes" }).click();
+
+    const preview = page.getByRole("dialog");
+
+    await expect(preview.getByText("No payment or refund required")).toBeVisible();
+    await expect(preview.getByText("Refund required", { exact: true })).toHaveCount(0);
+    await preview.getByRole("button", { name: "Confirm" }).click();
+
+    await expect
+      .poll(async () => (await adminApi(page, ORDER_STATE, { id: orderId }, OrderState)).order)
+      .toMatchObject({
+        state: "DepositPaid",
+        totalWithTax: before.totalWithTax - 15_400,
+        payments: [{ state: "Settled", refunds: [] }],
+      });
   } finally {
     await guest.dispose();
   }

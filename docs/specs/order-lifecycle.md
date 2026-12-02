@@ -305,6 +305,25 @@ adjustments (the set discount stays on the remaining lines), while a
 modification re-prices the order — a broken set loses its discount — and
 asks for exactly the difference as the refund.
 
+A modification that **lowers** the total owes back only what was paid
+beyond the new total (never less than zero): a fully paid order refunds the
+whole decrease as before, while a `DepositPaid` order whose new total still
+covers the deposit needs no refund — the decrease comes off the unpaid
+remainder the courier collects. Vendure requires a refund for every
+decrease, so `@vendure/core` (the OrderModifier) and `@vendure/dashboard`
+(the modification preview's required refund) carry pnpm patches for this,
+and Vendure's `checkModificationPayments` is switched off in favour of the
+same deposit-aware rule in the lifecycle order process.
+
+- **Scenario: A deposit order's decrease within the remainder**
+  - WHEN the owner removes items from a `DepositPaid` order and the new total
+    still covers the paid deposit
+  - THEN the preview requires no refund, the modification saves without one
+    and the order returns to `DepositPaid`
+- **Scenario: A decrease below the paid money**
+  - WHEN the new total falls below what was paid
+  - THEN the difference must be refunded, as for any fully paid order
+
 A modification that would **raise** the order's total is refused at the
 preview and at the save alike, before anything is saved: the shop has no
 way to collect an increase (Barion pays only a placed order's first
