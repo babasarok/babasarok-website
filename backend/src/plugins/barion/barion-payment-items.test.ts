@@ -310,6 +310,23 @@ describe("barionStartRequest", () => {
     ).toBe(`Item of order #${order.code}`);
   });
 
+  it("names the shipping line in the order's language", () => {
+    const english = barionStartRequest({ ...order, languageCode: "en" }, precision, options);
+
+    expect(english.items.at(-1)).toMatchObject({
+      name: "Shipping",
+      description: "Delivery of your order",
+      unit: "pcs",
+    });
+
+    const hungarian = barionStartRequest(order, precision, options);
+
+    expect(hungarian.items.at(-1)).toMatchObject({
+      name: "Szállítás",
+      description: "Kiszállítás a megrendeléshez",
+    });
+  });
+
   it("omits the shipping item when delivery is free", () => {
     const request = barionStartRequest(
       { ...order, totalWithTax: 25_000, shippingWithTax: 0 },

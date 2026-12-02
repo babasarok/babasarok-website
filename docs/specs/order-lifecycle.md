@@ -43,7 +43,8 @@ deposit payment). `gls-utanvet` carries the 6 000 Ft deposit.
   ("Előleg — Babasarok rendelés #<order code>"), no itemized order context.
   The intent row and the recorded Payment carry `role: "deposit"`.
 - **Barion full payment** — the gateway shows the order's lines (after every
-  promotion) plus a shipping line, summing to the charged total. Barion
+  promotion) plus a shipping line in the order's language ("Szállítás" /
+  "Shipping"), summing to the charged total. Barion
   refuses an item without a description, so every line carries one: its
   configuration summary, or for a ready-made product without configuration
   the order reference ("A(z) #<order code> rendelés tétele" / "Item of order #<order code>").

@@ -156,9 +156,14 @@ export interface BarionOrderSnapshot {
 
 const MAX_ITEM_DESCRIPTION_LENGTH = 250;
 
-const SHIPPING_ITEM_NAME = "Szállítás";
+/** The shipping line's gateway name and description, in the order's language. */
+function shippingItem(languageCode: string): { name: string; description: string } {
+  if (barionLocale(languageCode) === "hu-HU") {
+    return { name: "Szállítás", description: "Kiszállítás a megrendeléshez" };
+  }
 
-const SHIPPING_ITEM_DESCRIPTION = "Kiszállítás a megrendeléshez";
+  return { name: "Shipping", description: "Delivery of your order" };
+}
 
 /** Measurement unit on the gateway's item lines (Hungarian: db, otherwise the English pcs). */
 function itemUnit(languageCode: string): string {
@@ -295,8 +300,7 @@ export function barionStartRequest(
     const shipping = toBarionAmount(order.shippingWithTax, precision);
 
     items.push({
-      name: SHIPPING_ITEM_NAME,
-      description: SHIPPING_ITEM_DESCRIPTION,
+      ...shippingItem(order.languageCode),
       quantity: 1,
       unit: itemUnit(order.languageCode),
       unitPrice: shipping,
