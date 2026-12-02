@@ -248,7 +248,7 @@ defineDashboardExtension({
       location: {
         pageId: "order-detail",
         column: "main",
-        position: { blockId: "order-custom-fields", order: "after" },
+        position: { blockId: "custom-fields", order: "after" },
       },
       component: OrderLifecycleBlock,
     },
@@ -258,7 +258,7 @@ defineDashboardExtension({
       location: {
         pageId: "order-detail",
         column: "main",
-        position: { blockId: "order-custom-fields", order: "after" },
+        position: { blockId: "custom-fields", order: "after" },
       },
       component: RefundPolicyBlock,
     },

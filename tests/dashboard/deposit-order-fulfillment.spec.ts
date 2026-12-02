@@ -261,6 +261,11 @@ test("a DepositPaid deposit order offers fulfillment despite the outstanding rem
     await page.goto(`/dashboard/orders/${orderId}`);
 
     await expect(page.getByRole("button", { name: "Fulfill order" })).toBeVisible();
+
+    // The owner's deposit-branch blocks (ADR 0021 §4, §7) sit on this page.
+    await expect(page.getByText("Munkafolyamat", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Gyártás elindítva" })).toBeVisible();
+    await expect(page.getByText("Visszatérítés", { exact: true })).toBeVisible();
   } finally {
     await guest.dispose();
   }
