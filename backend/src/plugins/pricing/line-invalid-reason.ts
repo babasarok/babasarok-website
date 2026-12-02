@@ -35,9 +35,13 @@ export async function lineInvalidReason(
     return { code: "VARIANT_UNAVAILABLE", productName };
   }
 
-  const stock = await deps.saleableStock(ctx, line.productVariant, options.lockStock ?? false);
+  // A placed order's units are allocated to it: free stock no longer covers them.
+  const allocated = line.order.orderPlacedAt != null;
 
-  if (stock < line.quantity) {
+  if (
+    !allocated &&
+    (await deps.saleableStock(ctx, line.productVariant, options.lockStock ?? false)) < line.quantity
+  ) {
     return { code: "OUT_OF_STOCK", productName };
   }
 
