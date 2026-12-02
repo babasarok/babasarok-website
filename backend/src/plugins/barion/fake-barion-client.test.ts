@@ -48,7 +48,7 @@ describe("FakeBarionClient", () => {
     const started = await client.startPayment(REQUEST);
 
     client.setStatus(started.paymentId, "Succeeded", [
-      { transactionId: "tx-1", total: 26_500, type: "CardPayment" },
+      { transactionId: "tx-1", posTransactionId: "ABCD1234-1", total: 26_500, type: "CardPayment" },
     ]);
     expect(await client.getPaymentState(started.paymentId)).toMatchObject({ status: "Succeeded" });
 

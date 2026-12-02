@@ -439,8 +439,13 @@ Sources: [Payment-Start-v2][start]
 transaction.
 
 **The doc says** ([Payment-Refund-v2][refund] — snapshot 2024-12-04): input `POSKey`,
-`PaymentId`, `TransactionsToRefund` ([TransactionToRefund][ttr] array, required). Error
-table confirms the semantics:
+`PaymentId`, `TransactionsToRefund` ([TransactionToRefund][ttr] array, required). Each
+item carries `TransactionId`, `POSTransactionId` and **`AmountToRefund`** (optional
+`Comment`) — an item with a `Total` instead is refused with "The transaction amount must
+be greater than or equal to 0 Ft." (seen on the test gateway, 2026-12-02). The v4
+paymentstate types its transactions by **`TransactionType`** (e.g. `CardPayment`,
+`CardProcessingFee` — Barion's fee, not refundable); the fee transaction has a null
+`POSTransactionId`. Error table confirms the semantics:
 
 - `PaymentStatusNotValid` — "Only payments in `Succeeded` status can be refunded." ✓
 - `AmountToRefundIsGreaterThanTransactionAmount` — partial per-transaction refunds are

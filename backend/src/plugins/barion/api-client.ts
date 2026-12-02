@@ -5,6 +5,7 @@ import {
   barionPaymentRequestId,
   type BarionClient,
   type BarionPaymentState,
+  type BarionPaymentTransaction,
   type BarionRefundRequest,
   type BarionStartPaymentRequest,
   type BarionStartResult,
@@ -40,14 +41,20 @@ const StartResponseSchema = z.object({
   status: z.string().min(1),
 });
 
-const PaymentTransactionSchema = z.object({
-  transactionId: z.string(),
-  total: z.number(),
-  type: z
-    .string()
-    .nullish()
-    .transform((value) => value ?? null),
-});
+// Keys arrive decapitalized: POSTransactionId reads as pOSTransactionId.
+const PaymentTransactionSchema = z
+  .object({
+    transactionId: z.string(),
+    pOSTransactionId: z.string().nullish(),
+    total: z.number(),
+    transactionType: z.string().nullish(),
+  })
+  .transform((transaction) => ({
+    transactionId: transaction.transactionId,
+    posTransactionId: transaction.pOSTransactionId ?? null,
+    total: transaction.total,
+    type: transaction.transactionType ?? null,
+  }));
 
 const PaymentStateResponseSchema = z.object({
   status: z.string().min(1),
@@ -155,8 +162,7 @@ export function createBarionApiClient(options: BarionApiClientOptions): BarionCl
 
     async refundPayment(request: BarionRefundRequest): Promise<void> {
       const state = await this.getPaymentState(request.paymentId);
-      const refundable = state.transactions.filter((transaction) => isRefundable(transaction.type));
-      const lines = allocateRefund(request.total, refundable);
+      const lines = allocateRefund(request.total, refundableTransactions(state.transactions));
 
       await call(
         "refundPayment",
@@ -169,7 +175,8 @@ export function createBarionApiClient(options: BarionApiClientOptions): BarionCl
             PaymentId: request.paymentId,
             TransactionsToRefund: lines.map((line) => ({
               TransactionId: line.transactionId,
-              Total: line.total,
+              POSTransactionId: line.posTransactionId,
+              AmountToRefund: line.amountToRefund,
             })),
           }),
         },
@@ -276,17 +283,30 @@ function startBody(request: BarionStartPaymentRequest, posKey: string): WireStar
 
 const REFUNDABLE_TYPES = new Set(["CardPayment", "Shop", "BankTransferPayment"]);
 
-function isRefundable(type: string | null): boolean {
-  return type === null || REFUNDABLE_TYPES.has(type);
+/** Barion refunds only these transaction types; its fee transactions are never refunded. */
+function refundableTransactions(
+  transactions: BarionPaymentTransaction[]
+): (BarionPaymentTransaction & { posTransactionId: string })[] {
+  return transactions.flatMap((transaction) => {
+    if (transaction.type === null || !REFUNDABLE_TYPES.has(transaction.type)) {
+      return [];
+    }
+
+    if (transaction.posTransactionId === null) {
+      return [];
+    }
+
+    return [{ ...transaction, posTransactionId: transaction.posTransactionId }];
+  });
 }
 
 /** Splits the refund amount across the payment's transactions (per-transaction refunds). */
 function allocateRefund(
   total: number,
-  transactions: { transactionId: string; total: number; type: string | null }[]
-): { transactionId: string; total: number }[] {
+  transactions: { transactionId: string; posTransactionId: string; total: number }[]
+): { transactionId: string; posTransactionId: string; amountToRefund: number }[] {
   let remaining = total;
-  const lines: { transactionId: string; total: number }[] = [];
+  const lines: { transactionId: string; posTransactionId: string; amountToRefund: number }[] = [];
 
   for (const transaction of transactions) {
     if (remaining <= 0) {
@@ -295,7 +315,11 @@ function allocateRefund(
 
     const amount = Math.min(remaining, transaction.total);
 
-    lines.push({ transactionId: transaction.transactionId, total: amount });
+    lines.push({
+      transactionId: transaction.transactionId,
+      posTransactionId: transaction.posTransactionId,
+      amountToRefund: amount,
+    });
     remaining -= amount;
   }
 

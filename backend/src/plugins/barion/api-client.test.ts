@@ -106,7 +106,14 @@ describe("createBarionApiClient", () => {
         status: 200,
         body: {
           Status: "Succeeded",
-          Transactions: [{ TransactionId: "tx-1", Total: 26_500, Type: "CardPayment" }],
+          Transactions: [
+            {
+              TransactionId: "tx-1",
+              POSTransactionId: "ABCD1234-1",
+              Total: 26_500,
+              TransactionType: "CardPayment",
+            },
+          ],
         },
       },
       { status: 200, body: { Status: "Canceled", Transactions: [] } },
@@ -114,7 +121,14 @@ describe("createBarionApiClient", () => {
 
     expect(await client.getPaymentState("guid-1")).toEqual({
       status: "Succeeded",
-      transactions: [{ transactionId: "tx-1", total: 26_500, type: "CardPayment" }],
+      transactions: [
+        {
+          transactionId: "tx-1",
+          posTransactionId: "ABCD1234-1",
+          total: 26_500,
+          type: "CardPayment",
+        },
+      ],
     });
     expect(await client.getPaymentState("guid-1")).toEqual({
       status: "Failed",
@@ -154,15 +168,33 @@ describe("createBarionApiClient", () => {
     expect((error as BarionError).failure).toEqual({ kind: "rateLimited" });
   });
 
-  it("refunds across the payment's transactions", async () => {
+  // The v4 paymentstate shape as the test gateway returned it (2026-12-02):
+  // the card payment plus Barion's own fee transaction, typed by TransactionType.
+  it("refunds the card transactions by AmountToRefund, never Barion's fee transaction", async () => {
     const { client, calls } = clientFor([
       {
         status: 200,
         body: {
           Status: "Succeeded",
           Transactions: [
-            { TransactionId: "tx-1", Total: 20_000, Type: "CardPayment" },
-            { TransactionId: "tx-2", Total: 6500, Type: "CardPayment" },
+            {
+              TransactionId: "tx-1",
+              POSTransactionId: "ABCD1234-1",
+              Total: 20_000,
+              TransactionType: "CardPayment",
+            },
+            {
+              TransactionId: "tx-fee",
+              POSTransactionId: null,
+              Total: 216,
+              TransactionType: "CardProcessingFee",
+            },
+            {
+              TransactionId: "tx-2",
+              POSTransactionId: "ABCD1234-2",
+              Total: 6500,
+              TransactionType: "CardPayment",
+            },
           ],
         },
       },
@@ -171,14 +203,12 @@ describe("createBarionApiClient", () => {
 
     await client.refundPayment({ paymentId: "guid-1", total: 26_500 });
 
-    const body = JSON.parse(calls[1].body) as {
-      TransactionsToRefund: { TransactionId: string; Total: number }[];
-    };
+    const body = JSON.parse(calls[1].body) as { TransactionsToRefund: unknown[] };
 
     expect(calls[1].url).toBe("https://api.barion.com/v2/Payment/Refund");
     expect(body.TransactionsToRefund).toEqual([
-      { TransactionId: "tx-1", Total: 20_000 },
-      { TransactionId: "tx-2", Total: 6500 },
+      { TransactionId: "tx-1", POSTransactionId: "ABCD1234-1", AmountToRefund: 20_000 },
+      { TransactionId: "tx-2", POSTransactionId: "ABCD1234-2", AmountToRefund: 6500 },
     ]);
   });
 });

@@ -50,6 +50,8 @@ export interface BarionStartResult {
 
 export interface BarionPaymentTransaction {
   transactionId: string;
+  /** Our own transaction id (`<order code>-<attempt>`); null on Barion's fee transactions. */
+  posTransactionId: string | null;
   total: number;
   type: string | null;
 }
