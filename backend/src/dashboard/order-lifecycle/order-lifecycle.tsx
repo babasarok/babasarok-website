@@ -3,14 +3,30 @@
  * "Munkafolyamat" block. Two owner actions the deposit branch needs
  * (ADR 0021 §4): recording the delivery variant's deposit (the dashboard's
  * manual-payment action can never record it — it records only the deficit)
- * and stamping when the owner started making the product.
+ * and stamping when the owner started making the product. Also the
+ * "Visszatérítés" refund-rule readout and the ⋯ menu's "Rendelés törlése"
+ * (cancel every line and the shipping, no money moves).
  *
  * Type-checked by src/dashboard/tsconfig.json (`check:dashboard`); the typed
  * graphql documents come from the backend's generated schema (src/gql).
  */
 import { useState, type ReactElement } from "react";
 import { z } from "zod";
-import { api, Button, defineDashboardExtension, type PageContextValue } from "@vendure/dashboard";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  api,
+  Button,
+  defineDashboardExtension,
+  DropdownMenuItem,
+  type PageContextValue,
+} from "@vendure/dashboard";
 import { graphql } from "@/gql";
 import { ErrorNotice } from "../shared";
 import {
@@ -34,6 +50,21 @@ const markFulfillmentStartedMutation = graphql(`
       state
       customFields {
         fulfillmentStartedAt
+      }
+    }
+  }
+`);
+
+const cancelOrderMutation = graphql(`
+  mutation CancelWholeOrder($orderId: ID!) {
+    cancelOrder(input: { orderId: $orderId, cancelShipping: true }) {
+      __typename
+      ... on Order {
+        id
+        state
+      }
+      ... on ErrorResult {
+        message
       }
     }
   }
@@ -250,8 +281,91 @@ function RefundPolicyBlock({ context }: { context: PageContextValue }): ReactEle
   );
 }
 
+const CancellableOrderSchema = z.object({ id: z.string(), nextStates: z.array(z.string()) });
+
+/**
+ * The ⋯ menu's whole-order cancellation: every line and the shipping, no
+ * money moves — the owner refunds afterwards in the refund dialog.
+ */
+function CancelOrderMenuItem({ context }: { context: PageContextValue }): ReactElement | null {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const parsed = CancellableOrderSchema.safeParse(context.entity);
+
+  if (!parsed.success || !parsed.data.nextStates.includes("Cancelled")) {
+    return null;
+  }
+
+  const orderId = parsed.data.id;
+
+  async function cancel(): Promise<void> {
+    setBusy(true);
+    setProblem(null);
+
+    try {
+      const { cancelOrder } = await api.mutate(cancelOrderMutation, { orderId });
+
+      if (cancelOrder.__typename !== "Order") {
+        setProblem(`A rendelés törlése nem sikerült: ${cancelOrder.message}`);
+        setBusy(false);
+        return;
+      }
+
+      globalThis.location.reload();
+    } catch (error) {
+      setProblem(
+        `A rendelés törlése nem sikerült: ${error instanceof Error ? error.message : String(error)}`
+      );
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <DropdownMenuItem
+        variant="destructive"
+        closeOnClick={false}
+        onClick={() => {
+          setOpen(true);
+        }}
+      >
+        Rendelés törlése
+      </DropdownMenuItem>
+      <AlertDialog open={open} onOpenChange={setOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Rendelés törlése</AlertDialogTitle>
+            <AlertDialogDescription>
+              A rendelés minden tétele és a szállítás is törlődik, a rendelés lezárul. A készleten
+              tartott termékek visszakerülnek a készletbe. A befizetett összeg nem kerül
+              automatikusan vissza: azt utána a „Visszatérítés és törlés” menüpontban lehet
+              visszatéríteni.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {problem && <ErrorNotice message={problem} />}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>Mégse</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" disabled={busy} onClick={() => void cancel()}>
+              Rendelés törlése
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
+}
+
 // Extensions load for side effects only.
 defineDashboardExtension({
+  actionBarItems: [
+    {
+      pageId: "order-detail",
+      type: "dropdown",
+      component: CancelOrderMenuItem,
+      requiresPermission: ["UpdateOrder"],
+    },
+  ],
   pageBlocks: [
     {
       id: "order-lifecycle",

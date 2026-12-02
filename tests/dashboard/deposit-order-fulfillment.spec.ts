@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { z } from "zod";
 import { adminApi, createManualProduct, login, shopApi } from "./helpers";
 
@@ -144,6 +144,14 @@ const CANCEL_ORDER = `mutation CancelOrderE2E($orderId: ID!) {
   }
 }`;
 
+const ORDER_STATE = `query OrderStateE2E($id: ID!) {
+  order(id: $id) { state payments { state } }
+}`;
+
+const OrderState = z.object({
+  order: z.object({ state: z.string(), payments: z.array(z.object({ state: z.string() })) }),
+});
+
 const CancelledOrder = z.object({ cancelOrder: z.object({ state: z.literal("Cancelled") }) });
 
 /** Throws when the shop API returned an error variant; resolves the Order. */
@@ -233,13 +241,13 @@ async function placeCodDepositOrder(guest: APIRequestContext, variantId: string)
   return placed.id;
 }
 
-test("a DepositPaid deposit order offers fulfillment despite the outstanding remainder", async ({
-  page,
-  playwright,
-}) => {
-  await login(page, "/orders");
-
-  const productId = await createManualProduct(page, `e2e-deposit-${run}`, `E2E Előleg ${run}`);
+/** A manual product's variant with stock, for the shop API's add-to-order. */
+async function stockedVariant(page: Page, suffix: string): Promise<string> {
+  const productId = await createManualProduct(
+    page,
+    `e2e-deposit-${suffix}-${run}`,
+    `E2E Előleg ${suffix} ${run}`
+  );
   const { product } = await adminApi(page, NATIVE_VARIANT_ID, { id: productId }, NativeVariant);
 
   if (product === null || product.variants.length === 0) {
@@ -250,6 +258,17 @@ test("a DepositPaid deposit order offers fulfillment despite the outstanding rem
   // add-to-order with INSUFFICIENT_STOCK_ERROR otherwise.
   const variantId = product.variants[0].id;
   await adminApi(page, SET_STOCK, { input: { id: variantId, stockOnHand: 5 } }, UpdatedVariants);
+
+  return variantId;
+}
+
+test("a DepositPaid deposit order offers fulfillment despite the outstanding remainder", async ({
+  page,
+  playwright,
+}) => {
+  await login(page, "/orders");
+
+  const variantId = await stockedVariant(page, "fulfillment");
 
   // The buyer is a guest session of its own: the browser session is the
   // logged-in administrator, and the shop API refuses setCustomerForOrder
@@ -296,5 +315,32 @@ test("a DepositPaid deposit order offers fulfillment despite the outstanding rem
     await expect(page.getByRole("button", { name: "Gyártás elindítva" })).toBeDisabled();
   } finally {
     await cancelledBuyer.dispose();
+  }
+});
+
+test("the ⋯ menu cancels a DepositPaid order and leaves its deposit for the refund dialog", async ({
+  page,
+  playwright,
+}) => {
+  await login(page, "/orders");
+
+  const variantId = await stockedVariant(page, "cancel");
+  const guest = await playwright.request.newContext();
+
+  try {
+    const orderId = await placeCodDepositOrder(guest, variantId);
+
+    await adminApi(page, RECORD_DEPOSIT, { orderId }, RecordedDeposit);
+    await page.goto(`/dashboard/orders/${orderId}`);
+
+    await page.getByTestId("action-bar-dropdown-trigger").click();
+    await page.getByRole("menuitem", { name: "Rendelés törlése" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Rendelés törlése" }).click();
+
+    await expect
+      .poll(async () => (await adminApi(page, ORDER_STATE, { id: orderId }, OrderState)).order)
+      .toEqual({ state: "Cancelled", payments: [{ state: "Settled" }] });
+  } finally {
+    await guest.dispose();
   }
 });

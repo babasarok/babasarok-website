@@ -291,6 +291,25 @@ is an admin-API interceptor on the `refundOrder` mutation; the order page's
 read-only "Visszatérítés" block states the same rule for the owner (nothing
 auto-refunds, nothing auto-issues from the dashboard's readout).
 
+Cancelling and refunding are separate owner acts. The order page's ⋯ menu
+carries **"Rendelés törlése"** (offered while `Cancelled` is a next state):
+after a confirmation it cancels every line and the shipping (Vendure's
+`cancelOrder`; tracked stock is released) and moves no money — the owner
+refunds afterwards in Vendure's "Visszatérítés és törlés" dialog (no line
+selected, the amount set with "Override"). A refund alone never changes the
+order's state.
+
+Refunding **part of a set** goes through an order modification, not the
+refund dialog: the dialog's line cancellation keeps the promotion
+adjustments (the set discount stays on the remaining lines), while a
+modification re-prices the order — a broken set loses its discount — and
+asks for exactly the difference as the refund.
+
+- **Scenario: Cancel first, refund after**
+  - WHEN the owner cancels a paid order from the ⋯ menu
+  - THEN the order is `Cancelled`, its payments are untouched, and the
+    refund dialog stays available for the money
+
 The gate refuses **only the policy Vendure lacks** — the COD deposit after
 the production started: a refund against a payment whose metadata carries
 `role: "deposit"` on an order whose `fulfillmentStartedAt` is set. The
