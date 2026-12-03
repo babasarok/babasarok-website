@@ -1,4 +1,6 @@
 import type {
+  AgentDeleteRequest,
+  AgentDeleteResponse,
   AgentDocumentFailure,
   AgentDocumentQuery,
   AgentDocumentResponse,
@@ -24,6 +26,7 @@ const FIELD_FILE_NAMES: Record<SzamlazzAction, string> = {
   storno: "xmlszamlast-utf8.xml",
   creditEntry: "xmlszamlakifiz-utf8.xml",
   queryXml: "xmlszamlakerd-utf8.xml",
+  deleteProForma: "xmlszamladbkdel-utf8.xml",
 };
 
 export type FetchLike = typeof globalThis.fetch;
@@ -72,6 +75,65 @@ export function createSzamlazzHttpAgent(options: { fetch?: FetchLike }): Szamlaz
 
       return documentStateOf(text);
     },
+    async deleteProForma(request: AgentDeleteRequest): Promise<AgentDeleteResponse> {
+      const body = new FormData();
+
+      body.append(
+        SZAMLAZZ_ACTIONS.deleteProForma,
+        new Blob([proFormaDeleteXmlOf(request)], { type: "text/xml" }),
+        FIELD_FILE_NAMES.deleteProForma
+      );
+
+      const response = await doFetch(SZAMLAZZ_URL, { method: "POST", body });
+      const text = await response.text();
+
+      const headerError = headerErrorOf(response);
+
+      if (headerError !== undefined) {
+        return headerError;
+      }
+
+      return deleteResponseOf(text);
+    },
+  };
+}
+
+/**
+ * The díjbekérő delete request (`xmlszamladbkdel`, docs.szamlazz.hu
+ * agent/deleting_pro_forma_invoice/xml): by the document's number, never by
+ * the order number (that would delete every díjbekérő carrying it).
+ */
+export function proFormaDeleteXmlOf(request: AgentDeleteRequest): string {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<xmlszamladbkdel xmlns="http://www.szamlazz.hu/xmlszamladbkdel" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.szamlazz.hu/xmlszamladbkdel https://www.szamlazz.hu/szamla/docs/xsds/dijbekerodel/xmlszamladbkdel.xsd">
+  <beallitasok>
+    <szamlaagentkulcs>${escapeXml(request.agentKey)}</szamlaagentkulcs>
+  </beallitasok>
+  <fejlec>
+    <szamlaszam>${escapeXml(request.documentNumber)}</szamlaszam>
+  </fejlec>
+</xmlszamladbkdel>`;
+}
+
+/** The `xmlszamladbkdelvalasz` answer: `<sikeres>`, with `<hibakod>`/`<hibauzenet>` on failure. */
+export function deleteResponseOf(body: string): AgentDeleteResponse {
+  const successful = elementText(body, "sikeres");
+
+  if (successful === "true") {
+    return { ok: true };
+  }
+
+  if (successful === "false") {
+    return {
+      ok: false,
+      errorCode: numberOrUndefined(elementText(body, "hibakod")),
+      message: elementText(body, "hibauzenet") ?? "ismeretlen Számlázz.hu hiba",
+    };
+  }
+
+  return {
+    ok: false,
+    message: `A Számlázz.hu díjbekérő-törlés válasza nem volt értelmezhető: ${body.slice(0, 200)}`,
   };
 }
 

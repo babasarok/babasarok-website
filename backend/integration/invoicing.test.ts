@@ -607,3 +607,126 @@ describe("The VAT mode on the documents", () => {
     }
   });
 });
+
+describe("The díjbekérő's withdrawal", () => {
+  const SWITCH = `mutation($orderCode: String!) { switchPendingOrderToBankTransfer(orderCode: $orderCode) }`;
+
+  async function issuedDijbekero(code: string): Promise<IssuedDocument> {
+    const rows = await waitForIssued(code, (current) =>
+      current.some((row) => row.kind === "dijbekero")
+    );
+    const dijbekero = rows.find((row) => row.kind === "dijbekero");
+
+    if (dijbekero === undefined) {
+      throw new Error(`order ${code} has no díjbekérő`);
+    }
+
+    return dijbekero;
+  }
+
+  async function privateNotes(orderId: string): Promise<string[]> {
+    const data = await run(
+      server.admin,
+      `query($id: ID!) { order(id: $id) { history { items { type isPublic data } } } }`,
+      { id: orderId },
+      z.object({
+        order: z.object({
+          history: z.object({
+            items: z.array(
+              z.object({
+                type: z.string(),
+                isPublic: z.boolean(),
+                data: z.record(z.string(), z.unknown()),
+              })
+            ),
+          }),
+        }),
+      })
+    );
+
+    return data.order.history.items
+      .filter((item) => item.type === "ORDER_NOTE" && !item.isPublic)
+      .map((item) => String(item.data["note"]));
+  }
+
+  it("deletes a cancelled order's díjbekérő in Számlázz.hu and tells the owner", async () => {
+    const { order } = await placedOrderWithChoice("gls-elore-utalas", "bank-transfer");
+    const dijbekero = await issuedDijbekero(order.code);
+    const placed = await adminOrder(order.code);
+
+    await run(
+      server.admin,
+      `mutation($id: ID!) { cancelOrder(input: { orderId: $id }) { __typename } }`,
+      { id: placed.id },
+      z.unknown()
+    );
+
+    const rows = await waitForIssued(order.code, (current) =>
+      current.some((row) => row.kind === "dijbekero" && row.withdrawnAt !== null)
+    );
+
+    expect(rows.find((row) => row.kind === "dijbekero")?.withdrawnAt).toBeInstanceOf(Date);
+    expect(agent.deletions.map((request) => request.documentNumber)).toContain(
+      dijbekero.documentNumber
+    );
+    expect(await privateNotes(placed.id)).toContainEqual(
+      expect.stringContaining(`${dijbekero.documentNumber} díjbekérőt a rendszer törölte`)
+    );
+  });
+
+  it("deletes the díjbekérő when the buyer pays by card after switching to transfer", async () => {
+    const { shopper, order } = await placedOrder("gls-elore-utalas");
+    const intent = await run(shopper.client, INTENT_QUERY, { orderCode: order.code }, IntentSchema);
+
+    await run(
+      shopper.client,
+      SWITCH,
+      { orderCode: order.code },
+      z.object({ switchPendingOrderToBankTransfer: z.string() })
+    );
+
+    const dijbekero = await issuedDijbekero(order.code);
+
+    barion.setStatus(intent.createBarionPaymentIntent.paymentId, "Succeeded", [
+      {
+        transactionId: "tx-switched",
+        posTransactionId: "pos-tx-switched",
+        total: order.totalWithTax,
+        type: "CardPayment",
+      },
+    ]);
+    await fetch(
+      `http://localhost:4010/payments/barion/callback?paymentId=${intent.createBarionPaymentIntent.paymentId}`,
+      { method: "POST" }
+    );
+    await waitForState(order.code, "PaymentSettled");
+
+    await waitForIssued(order.code, (current) =>
+      current.some((row) => row.kind === "dijbekero" && row.withdrawnAt !== null)
+    );
+
+    expect(agent.deletions.map((request) => request.documentNumber)).toContain(
+      dijbekero.documentNumber
+    );
+  });
+
+  it("keeps a díjbekérő the transfer paid", async () => {
+    const { order } = await placedOrderWithChoice("gls-utanvet", "bank-transfer");
+    const dijbekero = await issuedDijbekero(order.code);
+    const placed = await adminOrder(order.code);
+
+    await run(server.admin, DEPOSIT_MUTATION, { orderId: placed.id }, LifecycleSchema);
+    await waitForIssued(order.code, (current) =>
+      current.some((row) => row.kind === "elolegszamla")
+    );
+    // The withdrawal rides its own queue: give it the time a deletion took above.
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+
+    const rows = await documents.find({ where: { orderCode: order.code, kind: "dijbekero" } });
+
+    expect(rows.map((row) => row.withdrawnAt)).toEqual([null]);
+    expect(agent.deletions.map((request) => request.documentNumber)).not.toContain(
+      dijbekero.documentNumber
+    );
+  });
+});

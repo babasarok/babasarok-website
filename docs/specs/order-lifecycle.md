@@ -109,6 +109,28 @@ that is not readable yet gives back and retries inside that budget.
 | transition into `PaymentSettled` (no issued előlegszámla)                                                                      | számla (paid, the settling payment's method as `fizmod`)                                                                                                                                            |
 | a fresh Átutalás placement (the saved `paymentChoice`) or the buyer's bank-transfer switch on the pending order's payment page | díjbekérő (unpaid, the demand instrument's `fizmod`, deadline today + 8 days)                                                                                                                       |
 
+**The díjbekérő's withdrawal:** once the order no longer owes its
+díjbekérő — the order is cancelled, or it reaches `DepositPaid` /
+`PaymentSettled` without any (non-failed) `bank-transfer` payment, e.g. the
+buyer paid by card after switching to transfer — a `withdraw-dijbekero` job
+deletes the open díjbekérő in Számlázz.hu by its number (the Agent's
+díjbekérő delete; error 335, "already gone", counts as deleted), stamps the
+IssuedDocument row's `withdrawnAt` and leaves the owner a private order
+note. A díjbekérő a transfer paid is never deleted: it is the owner's
+record of the pairing.
+
+- **Scenario: A cancelled transfer order**
+  - WHEN an order with an open díjbekérő is cancelled
+  - THEN the díjbekérő is deleted in Számlázz.hu, the row records
+    `withdrawnAt`, and the owner gets a private note
+- **Scenario: Paid by card after the switch**
+  - WHEN the buyer pays the abandoned gateway payment after switching to
+    transfer
+  - THEN the order settles and the díjbekérő is deleted
+- **Scenario: Paid by transfer**
+  - WHEN the transfer the díjbekérő demanded is recorded
+  - THEN the díjbekérő stays
+
 The settlement branch is the COD branch when an előlegszámla is issued for
 the order; an order whose variant carries a deposit but has no előlegszámla
 row yet gives back instead of silently issuing a számla without the pairing.
@@ -221,7 +243,8 @@ same function the callback job runs (`reconcilePayment`).
   (`barion-alert`) with the amount and the Barion payment id, to refund in
   Barion. A card payment on a `Switched` row (the buyer switched to transfer,
   then paid the abandoned gateway tab) is recorded like any payment — the
-  order settles — and the owner is told the díjbekérő is no longer due.
+  order settles — the díjbekérő is deleted (see the díjbekérő's withdrawal),
+  and the owner is told, in case the transfer arrives too.
 
 - **Scenario: A lost callback is caught by the sweep**
   - WHEN a `Processing` Barion payment is older than 10 minutes and the
@@ -240,7 +263,7 @@ same function the callback job runs (`reconcilePayment`).
   - WHEN the buyer pays the abandoned gateway tab after switching to bank
     transfer
   - THEN the card payment is recorded and settles the order, and the owner
-    is told the díjbekérő is no longer due
+    is told the díjbekérő is deleted
 - **Scenario: The gateway-cancelled payment is marked, not recorded**
   - WHEN the sweep re-queries a stranded payment and Barion answers
     Canceled/Failed or Expired

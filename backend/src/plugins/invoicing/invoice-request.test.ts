@@ -9,6 +9,7 @@ import {
   orderInvoiceLines,
   settledDocumentKind,
   vatPercentOf,
+  withdrawsDijbekero,
   type OrderBuyerSlice,
   type OrderLineSlice,
 } from "./invoice-request";
@@ -127,5 +128,27 @@ describe("deadline", () => {
 describe("constants", () => {
   it("keeps the COD payment-method line in one place", () => {
     expect(COD_FIZMOD).toBe("Utánvét");
+  });
+});
+
+describe("withdrawsDijbekero", () => {
+  const card = { method: "barion", state: "Settled" };
+  const transfer = { method: "bank-transfer", state: "Settled" };
+
+  it("withdraws when the order is cancelled or paid without a transfer", () => {
+    expect(withdrawsDijbekero("Cancelled", [])).toBe(true);
+    expect(withdrawsDijbekero("PaymentSettled", [card])).toBe(true);
+    expect(withdrawsDijbekero("DepositPaid", [card])).toBe(true);
+  });
+
+  it("keeps a díjbekérő a transfer paid, even when the order is cancelled later", () => {
+    expect(withdrawsDijbekero("PaymentSettled", [transfer])).toBe(false);
+    expect(withdrawsDijbekero("Cancelled", [transfer, card])).toBe(false);
+  });
+
+  it("ignores a declined transfer record, and every other transition", () => {
+    expect(withdrawsDijbekero("Cancelled", [{ ...transfer, state: "Declined" }])).toBe(true);
+    expect(withdrawsDijbekero("Shipped", [])).toBe(false);
+    expect(withdrawsDijbekero("ArrangingPayment", [])).toBe(false);
   });
 });

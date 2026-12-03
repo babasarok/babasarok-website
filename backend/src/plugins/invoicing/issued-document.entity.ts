@@ -44,6 +44,13 @@ export class IssuedDocument extends VendureEntity {
   @Column({ type: "timestamp", nullable: true })
   ownerFlaggedAt!: Date | null;
 
+  /**
+   * When the backend deleted this díjbekérő in Számlázz.hu because its order
+   * no longer owes it (cancelled, or paid by anything but a transfer).
+   */
+  @Column({ type: "timestamp", nullable: true })
+  withdrawnAt!: Date | null;
+
   /** The settled refund this stornó/helyesbítő corrects, when one does. */
   @Index("IDX_issued_document_refund")
   @Column({ type: "int", nullable: true })

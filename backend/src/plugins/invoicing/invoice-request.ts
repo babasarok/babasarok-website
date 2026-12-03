@@ -167,6 +167,26 @@ export function transitionJobData(toState: string, orderCode: string): IssueJobD
   return null;
 }
 
+const FAILED_PAYMENT_STATES = new Set(["Error", "Declined", "Cancelled"]);
+
+/**
+ * An order's díjbekérő is withdrawn once the order is cancelled, or paid
+ * (DepositPaid, PaymentSettled) by anything but a transfer: a díjbekérő a
+ * transfer paid stays, as the owner's record of the pairing.
+ */
+export function withdrawsDijbekero(
+  toState: string,
+  payments: ReadonlyArray<{ method: string; state: string }>
+): boolean {
+  if (toState !== "Cancelled" && toState !== "DepositPaid" && toState !== "PaymentSettled") {
+    return false;
+  }
+
+  return !payments.some(
+    (payment) => payment.method === "bank-transfer" && !FAILED_PAYMENT_STATES.has(payment.state)
+  );
+}
+
 /** The demand seam: a díjbekérő exists iff the chosen option's instrument says so. */
 export function demandJobData(
   orderCode: string,

@@ -717,13 +717,13 @@ export class BarionService implements OnApplicationBootstrap {
         .update({ paymentId: row.paymentId }, { status: "Succeeded" });
 
       // The buyer switched to transfer, then paid the abandoned gateway
-      // payment anyway: the card money settled the order, the díjbekérő the
-      // switch issued is no longer due.
+      // payment anyway: the card money settled the order, and the invoicing
+      // service deletes the díjbekérő the switch issued.
       if (row.status === "Switched") {
         await this.alertOwner(
           txCtx,
           row,
-          `A vevő az átutalásra váltás után mégis kártyával fizetett a(z) ${row.orderCode} rendelésnél: ${this.amountText(row)}, Barion azonosító: ${row.paymentId} — a fizetés rögzítve. A kiküldött díjbekérő már nem esedékes; ha az átutalás is beérkezik, az egyik összeget térítsd vissza.`
+          `A vevő az átutalásra váltás után mégis kártyával fizetett a(z) ${row.orderCode} rendelésnél: ${this.amountText(row)}, Barion azonosító: ${row.paymentId} — a fizetés rögzítve. A kiküldött díjbekérőt a rendszer törli a Számlázz.hu-ban; ha az átutalás is beérkezik, az egyik összeget térítsd vissza.`
         );
       }
     });

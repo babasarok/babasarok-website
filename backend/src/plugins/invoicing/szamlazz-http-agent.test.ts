@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   SZAMLAZZ_URL,
   createSzamlazzHttpAgent,
+  deleteResponseOf,
   documentStateOf,
   queryXmlOf,
   xmlResponseOf,
@@ -192,3 +193,32 @@ const QUERY_RESPONSE = `<?xml version="1.0" encoding="UTF-8"?>
         </kifizetes>
     </kifizetesek>
 </szamla>`;
+
+describe("deleteProForma", () => {
+  it("posts the díjbekérő's number as the delete operation's field, never the order number", async () => {
+    let captured: string | undefined;
+
+    const fetchImpl: FetchLike = async (_url, init) => {
+      captured = await new Request(SZAMLAZZ_URL, init).text();
+
+      return jsonResponse("<xmlszamladbkdelvalasz><sikeres>true</sikeres></xmlszamladbkdelvalasz>");
+    };
+
+    const agent = createSzamlazzHttpAgent({ fetch: fetchImpl });
+    const result = await agent.deleteProForma({ agentKey: "KULCS", documentNumber: "D-BAB-3" });
+
+    expect(result).toEqual({ ok: true });
+    expect(captured).toContain(`name="action-szamla_agent_dijbekero_torlese"`);
+    expect(captured).toContain("<szamlaagentkulcs>KULCS</szamlaagentkulcs>");
+    expect(captured).toContain("<szamlaszam>D-BAB-3</szamlaszam>");
+    expect(captured).not.toContain("rendelesszam");
+  });
+
+  it("reads the Agent's refusal, e.g. a díjbekérő already gone", () => {
+    expect(
+      deleteResponseOf(
+        "<xmlszamladbkdelvalasz><sikeres>false</sikeres><hibakod>335</hibakod><hibauzenet><![CDATA[nincs ilyen díjbekérő a rendszerben]]></hibauzenet></xmlszamladbkdelvalasz>"
+      )
+    ).toEqual({ ok: false, errorCode: 335, message: "nincs ilyen díjbekérő a rendszerben" });
+  });
+});

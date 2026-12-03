@@ -5,6 +5,7 @@ import {
   JobQueueService,
   Logger,
   Order,
+  OrderService,
   OrderStateTransitionEvent,
   Payment,
   Refund,
@@ -16,6 +17,7 @@ import {
 } from "@vendure/core";
 import type { InjectionToken } from "@nestjs/common";
 import type { JobQueue } from "@vendure/core";
+import { IsNull } from "typeorm";
 import { z } from "zod";
 import { paymentArrangement } from "../../shared/arrangement";
 import { orderLanguage } from "../../shared/messages";
@@ -33,6 +35,7 @@ import {
   orderInvoiceLines,
   settledDocumentKind,
   transitionJobData,
+  withdrawsDijbekero,
   vatPercentOf,
   type IssueJobData,
   type OrderLineSlice,
@@ -44,7 +47,7 @@ import {
   type InvoiceRequest,
 } from "./invoice-xml";
 import { IssuedDocument } from "./issued-document.entity";
-import type { SzamlazzAgent } from "./szamlazz-agent";
+import { PRO_FORMA_NOT_FOUND, type SzamlazzAgent } from "./szamlazz-agent";
 import type { SzamlazzConfig } from "./szamlazz-config";
 import { invoiceVat, orderVatMode, type InvoiceVat } from "../tax/vat-mode";
 
@@ -66,6 +69,18 @@ const LOG_CONTEXT = "InvoicingService";
 const ISSUE_QUEUE_NAME = "issue-invoice";
 
 const REFUND_QUEUE_NAME = "refund-document";
+
+const WITHDRAW_QUEUE_NAME = "withdraw-dijbekero";
+
+interface WithdrawJobData {
+  orderCode: string;
+  toState: "Cancelled" | "DepositPaid" | "PaymentSettled";
+}
+
+const WITHDRAW_JOB_SCHEMA = z.object({
+  orderCode: z.string().min(1).max(64),
+  toState: z.enum(["Cancelled", "DepositPaid", "PaymentSettled"]),
+});
 
 interface RefundJobData {
   orderCode: string;
@@ -103,6 +118,14 @@ function documentAmountOf(row: Pick<IssuedDocument, "amount">): number {
   return Number(row.amount);
 }
 
+function withdrawalReason(toState: WithdrawJobData["toState"]): string {
+  if (toState === "Cancelled") {
+    return "a rendelést törölték";
+  }
+
+  return "a rendelést nem átutalással fizették ki";
+}
+
 interface ResolvedDocument {
   kind: InvoiceKind;
   elolegszamlaNumber?: string;
@@ -121,6 +144,8 @@ export class InvoicingService implements OnApplicationBootstrap {
 
   private refundQueue: JobQueue<RefundJobData> | null = null;
 
+  private withdrawQueue: JobQueue<WithdrawJobData> | null = null;
+
   constructor(
     private readonly connection: TransactionalConnection,
     private readonly eventBus: EventBus,
@@ -128,6 +153,7 @@ export class InvoicingService implements OnApplicationBootstrap {
     private readonly requestContextService: RequestContextService,
     private readonly channelService: ChannelService,
     private readonly translator: TranslatorService,
+    private readonly orderService: OrderService,
     @Inject(SZAMLAZZ_AGENT) private readonly agent: SzamlazzAgent,
     @Inject(SZAMLAZZ_CONFIG) private readonly config: SzamlazzConfig,
     @Inject(INVOICING_FIRING) private readonly firing: boolean
@@ -148,6 +174,13 @@ export class InvoicingService implements OnApplicationBootstrap {
       },
     });
 
+    this.withdrawQueue = await this.jobQueueService.createQueue({
+      name: WITHDRAW_QUEUE_NAME,
+      process: async (job) => {
+        await this.withdrawDijbekero(WITHDRAW_JOB_SCHEMA.parse(job.data));
+      },
+    });
+
     this.eventBus.ofType(OrderStateTransitionEvent).subscribe((event) => {
       this.handleTransition(event);
     });
@@ -165,6 +198,12 @@ export class InvoicingService implements OnApplicationBootstrap {
   handleTransition(event: OrderStateTransitionEvent): void {
     if (!this.firing) {
       return;
+    }
+
+    const toState = WITHDRAW_JOB_SCHEMA.shape.toState.safeParse(event.toState);
+
+    if (toState.success) {
+      void this.enqueueWithdraw({ orderCode: event.order.code, toState: toState.data });
     }
 
     const data = transitionJobData(event.toState, event.order.code);
@@ -226,6 +265,62 @@ export class InvoicingService implements OnApplicationBootstrap {
     }
 
     await this.issueQueue.add(data, { retries: MAX_ATTEMPTS - 1 });
+  }
+
+  /**
+   * Deletes the order's open díjbekérő in Számlázz.hu once the order no
+   * longer owes it, so the buyer's Számlázz.hu account stops listing it as
+   * due; the owner gets a private order note. A díjbekérő Számlázz.hu no
+   * longer has (error 335) counts as deleted.
+   */
+  private async withdrawDijbekero(data: WithdrawJobData): Promise<void> {
+    const ctx = await this.jobContext();
+    const order = await this.connection.getRepository(ctx, Order).findOne({
+      where: { code: data.orderCode },
+      relations: { payments: true },
+    });
+
+    if (!order || !withdrawsDijbekero(data.toState, order.payments)) {
+      return;
+    }
+
+    const open = await this.connection.getRepository(ctx, IssuedDocument).find({
+      where: { orderCode: order.code, kind: "dijbekero", withdrawnAt: IsNull() },
+    });
+
+    for (const dijbekero of open) {
+      const response = await this.agent.deleteProForma({
+        agentKey: this.agentKey(),
+        documentNumber: dijbekero.documentNumber,
+      });
+
+      if (!response.ok && response.errorCode !== PRO_FORMA_NOT_FOUND) {
+        Logger.error(
+          `A(z) ${dijbekero.documentNumber} díjbekérő törlését a Számlázz.hu elutasította` +
+            `${response.errorCode === undefined ? "" : ` (hibakód ${String(response.errorCode)})`}: ${response.message}`,
+          LOG_CONTEXT
+        );
+        continue;
+      }
+
+      await this.connection
+        .getRepository(ctx, IssuedDocument)
+        .update({ id: dijbekero.id }, { withdrawnAt: new Date() });
+
+      await this.orderService.addNoteToOrder(ctx, {
+        id: order.id,
+        note: `A(z) ${dijbekero.documentNumber} díjbekérőt a rendszer törölte a Számlázz.hu-ban, mert ${withdrawalReason(data.toState)}.`,
+        isPublic: false,
+      });
+    }
+  }
+
+  private async enqueueWithdraw(data: WithdrawJobData): Promise<void> {
+    if (!this.withdrawQueue) {
+      throw new Error("A díjbekérő-törlési sor még nem áll rendelkezésre.");
+    }
+
+    await this.withdrawQueue.add(data, { retries: MAX_ATTEMPTS - 1 });
   }
 
   private async issueDocument(data: IssueJobData): Promise<void> {

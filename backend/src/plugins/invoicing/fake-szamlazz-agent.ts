@@ -1,4 +1,6 @@
 import type {
+  AgentDeleteRequest,
+  AgentDeleteResponse,
   AgentDocumentQuery,
   AgentDocumentResponse,
   AgentQueryRequest,
@@ -18,6 +20,8 @@ export class FakeSzamlazzAgent implements SzamlazzAgent {
   readonly requests: { action: SzamlazzAction; xml: string }[] = [];
 
   readonly queries: AgentQueryRequest[] = [];
+
+  readonly deletions: AgentDeleteRequest[] = [];
 
   private failures: AgentDocumentResponse[] = [];
 
@@ -77,5 +81,11 @@ export class FakeSzamlazzAgent implements SzamlazzAgent {
       message:
         "Hiányzó adat: számla xml (ismeretlen számlaszám, rendelésszám vagy külső azonosító).",
     };
+  }
+
+  async deleteProForma(request: AgentDeleteRequest): Promise<AgentDeleteResponse> {
+    this.deletions.push(request);
+
+    return { ok: true };
   }
 }

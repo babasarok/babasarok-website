@@ -10,6 +10,7 @@ export const SZAMLAZZ_ACTIONS = {
   storno: "action-szamla_agent_st",
   creditEntry: "action-szamla_agent_kifiz",
   queryXml: "action-szamla_agent_xml",
+  deleteProForma: "action-szamla_agent_dijbekero_torlese",
 } as const;
 
 export type SzamlazzAction = keyof typeof SZAMLAZZ_ACTIONS;
@@ -58,7 +59,19 @@ export interface AgentDocumentFailure {
 
 export type AgentDocumentResponse = AgentDocumentResult | AgentDocumentFailure;
 
+export interface AgentDeleteRequest {
+  agentKey: string;
+  /** The díjbekérő's number (szamlaszam). */
+  documentNumber: string;
+}
+
+export type AgentDeleteResponse = { ok: true } | AgentDocumentFailure;
+
+/** The Agent's answer when the díjbekérő is already gone (or never existed). */
+export const PRO_FORMA_NOT_FOUND = 335;
+
 export interface SzamlazzAgent {
   createDocument(request: { action: SzamlazzAction; xml: string }): Promise<AgentDocumentResponse>;
   queryDocument(request: AgentQueryRequest): Promise<AgentDocumentQuery>;
+  deleteProForma(request: AgentDeleteRequest): Promise<AgentDeleteResponse>;
 }
