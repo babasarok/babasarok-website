@@ -49,8 +49,8 @@ records what is built and what remains, not new decisions.
   payment step's choice onto the order (`paymentChoice`), and the
   placement transition publishes the demand event — the díjbekérő fires
   at placement, with the deposit line on a deferred variant.
-- **Not built:** the Meta handle storage (§8) — the order carries no
-  `_fbp`/`_fbc` yet; the only open epic-7 build item.
+- **Moved out of epic 7:** the Meta handle storage (§8) — tracked in
+  issue #135 with the rest of the Meta work.
 - **Deferred to epic 9 as decided (§9):** the money strategy is still
   HUF-precision.
 - **Go-live (owner, PR #133's checklist):** live shop registration, the
@@ -803,15 +803,15 @@ request ids from the persisted attempt count.
 [issue #135](https://github.com/babasarok/babasarok-website/issues/135).**
 Tracking changes need extra care, and the rework is bigger than the
 timing fix: the current Purchase payload doesn't represent Vendure order
-items and baskets aren't tracked at all. **In epic 7's scope: store the
-Meta handle** (`_fbp`, optionally `_fbc`) on the order under `marketing`
-consent — a placement-time field, so the follow-up needs no checkout
-change and the handle exists before the server-side consumer goes live.
-Not yet built (2026-11-30) — the only open epic-7 build item.
-Until the rework, the client-side Purchase keeps firing at placement
-(pre-Barion behavior). The server-side Conversions-API event, `event_id`
-dedupe, item-level payload, basket tracking and the privacy-notice
-update all live in the issue.
+items and baskets aren't tracked at all. Epic 7 ships no Meta changes:
+the Meta handle (`_fbp`, optionally `_fbc`, stored on the order under
+`marketing` consent) belongs to the issue too, because nothing reads it
+before the server-side consumer exists and holding an unused tracking id
+goes against data minimisation. Until the rework, the client-side
+Purchase keeps firing at placement (pre-Barion behavior). The handle
+storage, the server-side Conversions-API event, `event_id` dedupe,
+item-level payload, basket tracking and the privacy-notice update all
+live in the issue.
 
 ### 9. Multi-market boundary (epic 9)
 
