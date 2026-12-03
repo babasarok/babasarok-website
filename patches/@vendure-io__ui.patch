@@ -720,3 +720,15 @@ index e2477bd216d8cb1fdd086e49a0927e98f129b077..878f1291c4a0f6ef2e42c1068b41162c
        {bands}
      </Card>
    );
+diff --git a/src/components/molecules/money.tsx b/src/components/molecules/money.tsx
+index 4517cbba3f0a46cbf891da707210b423083d6e43..693e4ea283e4a4eb7d6fc63b1877038c3570c3ab 100644
+--- a/src/components/molecules/money.tsx
++++ b/src/components/molecules/money.tsx
+@@ -10,6 +10,7 @@ import type { ComponentProps } from 'react';
+ // fixes). Falls back to 2 for an unrecognised code so a typo can't throw.
+ function currencyFractionDigits(currency?: string): number {
+   if (!currency) return 2;
++  if (currency.toUpperCase() === 'HUF') return 0;
+   try {
+     return (
+       new Intl.NumberFormat(undefined, { style: 'currency', currency }).resolvedOptions()
