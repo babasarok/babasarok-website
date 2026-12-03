@@ -3,7 +3,8 @@
  * runs this as its webServer and waits on http://localhost:4000/health. Every
  * run starts from a known state — the e2e database named in e2e.env is dropped
  * and re-created, migrations are applied, two materials are seeded, then the
- * Vendure server serves the admin API on the port from e2e.env. The worker
+ * Vendure server serves the admin API on the port from e2e.env (the
+ * channel's bank account is seeded once it has booted). The worker
  * process boots after the server's health check: the product-definition sync
  * runs on the job queue, which only the worker drains.
  *
@@ -108,6 +109,28 @@ async function seedMaterials(dbUrl: string): Promise<void> {
   }
 }
 
+/**
+ * The owner's account the checkout suite's transfer orders show. The channel
+ * row exists only once the server has bootstrapped (channel setup).
+ */
+async function seedBankAccount(dbUrl: string): Promise<void> {
+  const pool = new Pool({ connectionString: dbUrl });
+
+  try {
+    await pool.query(
+      `UPDATE channel SET "customFieldsTransferbeneficiary" = $1, "customFieldsTransferaccountnumber" = $2, "customFieldsTransferiban" = $3, "customFieldsTransferswift" = $4`,
+      [
+        "E2E Kedvezményezett",
+        "11111111-22222222-33333333",
+        "HU00 1111 1111 2222 2222 3333 3333",
+        "E2EBHUHB",
+      ]
+    );
+  } finally {
+    await pool.end();
+  }
+}
+
 const children: Array<ChildProcess> = [];
 
 /** Signals the spawned server and worker. They deliberately share this
@@ -188,6 +211,7 @@ async function main(): Promise<void> {
   });
 
   await waitForServerHealth();
+  await seedBankAccount(guard.dbUrl);
 
   // The server only enqueues product-definition syncs (the job queue); the
   // worker drains it, so the dashboard's pending→synced flow needs both

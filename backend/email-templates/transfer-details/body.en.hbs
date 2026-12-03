@@ -1,0 +1,94 @@
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  </head>
+  <body style="margin:0; padding:0; background-color:#fbf7f4;">
+    <div style="background-color:#fbf7f4; padding:24px 12px;">
+      <table
+        role="presentation"
+        width="100%"
+        cellpadding="0"
+        cellspacing="0"
+        style="max-width:600px; margin:0 auto; background-color:#ffffff; border-radius:8px; overflow:hidden; font-family: Arial, Helvetica, sans-serif; color:#444444;"
+      >
+        <tr>
+          <td style="background-color:#6f5447; padding:20px 24px; text-align:center;">
+            <span
+              style="font-family: Georgia, 'Times New Roman', serif; font-size:26px; color:#fbf7f4; letter-spacing:1px;"
+            >Babasarok</span>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:28px 28px 8px 28px;">
+            <p style="margin:0 0 12px 0;">Dear customer!</p>
+            <p style="margin:0 0 12px 0;">You are paying for your order
+              <strong>{{orderCode}}</strong>
+              by bank transfer. We email you the pro forma separately; everything you need for the
+              transfer is here as well.</p>
+            {{#with transfer}}
+              <p style="margin:0 0 6px 0;"><strong>🏦 Bank transfer details</strong></p>
+              <table
+                role="presentation"
+                cellpadding="0"
+                cellspacing="0"
+                style="margin:0 0 8px 0; font-size:14px; border-collapse:collapse;"
+              >
+                <tr>
+                  <td style="padding:2px 16px 2px 0; color:#6f5447;">Beneficiary</td>
+                  <td style="padding:2px 0;">{{beneficiary}}</td>
+                </tr>
+                <tr>
+                  <td style="padding:2px 16px 2px 0; color:#6f5447;">Account number (Hungary)</td>
+                  <td style="padding:2px 0;"><strong>{{accountNumber}}</strong></td>
+                </tr>
+                {{#if iban}}
+                  <tr>
+                    <td style="padding:2px 16px 2px 0; color:#6f5447;">IBAN</td>
+                    <td style="padding:2px 0;"><strong>{{iban}}</strong></td>
+                  </tr>
+                {{/if}}
+                {{#if swift}}
+                  <tr>
+                    <td style="padding:2px 16px 2px 0; color:#6f5447;">SWIFT/BIC</td>
+                    <td style="padding:2px 0;">{{swift}}</td>
+                  </tr>
+                {{/if}}
+                <tr>
+                  <td style="padding:2px 16px 2px 0; color:#6f5447;">Amount</td>
+                  <td style="padding:2px 0;"><strong>{{amount}}</strong></td>
+                </tr>
+                <tr>
+                  <td style="padding:2px 16px 2px 0; color:#6f5447;">Payment reference</td>
+                  <td style="padding:2px 0;"><strong>{{reference}}</strong></td>
+                </tr>
+                <tr>
+                  <td style="padding:2px 16px 2px 0; color:#6f5447;">Pay by</td>
+                  <td style="padding:2px 0;">{{deadline}}</td>
+                </tr>
+              </table>
+              <p style="margin:0 0 12px 0; font-size:14px;">Enter only the order number as the
+                payment reference, so we can match your payment automatically.</p>
+            {{/with}}
+            <p style="margin:0 0 12px 0;">Once your payment arrives, we email you the invoice as
+              well.</p>
+            <p style="margin:0 0 12px 0;">If you have any questions in the meantime, just get in
+              touch! 🫶</p>
+            <p style="margin:0 0 12px 0;">Best wishes,<br />
+              The Babasarok team 🤍</p>
+          </td>
+        </tr>
+        <tr>
+          <td style="background-color:#f3e7dc; padding:14px 28px; text-align:center;">
+            <p style="margin:0; font-size:12px; color:#6f5447;">
+              <a
+                href="https://babasarok.net"
+                style="color:#6f5447; text-decoration:none;"
+              >babasarok.net</a>
+            </p>
+          </td>
+        </tr>
+      </table>
+    </div>
+  </body>
+</html>

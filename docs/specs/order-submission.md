@@ -279,7 +279,7 @@ success panel does not appear).
 - **Scenario: Bank transfer chosen**
   - WHEN the buyer picks átutalás and submits
   - THEN the order is placed, the basket is cleared, and the success panel
-    names the díjbekérő email
+    names the díjbekérő email and shows the transfer details (below)
 
 ### Payment confirmation page
 
@@ -303,9 +303,10 @@ Barion's window expires), while the gateway's own return keeps waiting for
 the callback. **Succeeded** shows the confirmed order
 code and what happens next (the számla — the előlegszámla for a deposit —
 arrives by email), **Switched** shows the bank-transfer outcome (the
-díjbekérő arrives by email), **Failed**/`Expired` shows decline copy with a
-retry button — `createBarionPaymentIntent(orderCode, token)` again, with a
-redirect to the gateway on success — a switch-to-transfer button
+díjbekérő arrives by email) with the transfer details,
+**Failed**/`Expired` shows decline copy with a retry button —
+`createBarionPaymentIntent(orderCode, token)` again, with a redirect to the
+gateway on success — a switch-to-transfer button
 (`switchPendingOrderToBankTransfer(orderCode, token)`, then the Switched
 view) and a plain link back to `/checkout`. Both actions are authorized by
 the session (the session that placed the order — recorded on the order at
@@ -374,6 +375,44 @@ email carries no link (the díjbekérő is its demand).
   - WHEN the status stays `Processing` for ~5 minutes
   - THEN the page stops polling, keeps the Processing copy and adds the hint
     to check the email or contact the shop
+
+### Bank transfer details
+
+The system SHALL give a bank-transfer buyer everything needed to pay without
+opening the díjbekérő (the Számlázz.hu email that carries it only links it).
+The owner enters her account on the channel (beneficiary, account number,
+IBAN, SWIFT/BIC — `plugins/bank-transfer`); until the beneficiary and the
+account number are both entered, no transfer details are shown or sent. The
+instructions are built in one place on the server: the amount still to pay
+(the arrangement's payable — the deposit, or the full total — less the
+order's live payments), the reference (the order code alone, which
+AutoKassza pairs on), and the deadline (8 days, counted from the
+díjbekérő's issue, or from now before it is issued). Hungarian surfaces
+show the domestic account; English ones add the IBAN and SWIFT for buyers
+paying from abroad. They appear in:
+
+- the confirmation email of an order placed with Átutalás (an "Utalási
+  adatok" table);
+- a separate "Utalási adatok a rendelésedhez" email after a switch to
+  transfer, since that order's confirmation carried the Barion wording;
+- the wizard's success panel and the confirmation page's Switched view,
+  through `bankTransferInstructions(orderCode, token)` — authorized like the
+  payment page's actions (the placing session, its buyer, the emailed link's
+  holder); anyone else, an order already paid or out of `ArrangingPayment`
+  gets null.
+
+- **Scenario: A transfer order's confirmation**
+  - WHEN an order is placed with Átutalás and the owner's account is entered
+  - THEN the confirmation email and the success panel show the beneficiary,
+    the account number, the amount (the deposit for a deferred variant), the
+    order code as the reference and the deadline
+- **Scenario: The switch to transfer**
+  - WHEN the buyer switches a pending Barion order to bank transfer
+  - THEN a transfer-details email follows, and the Switched view shows the
+    same details, on any device holding the emailed link
+- **Scenario: No account entered**
+  - WHEN the channel's beneficiary or account number is empty
+  - THEN no transfer table is shown or sent; the díjbekérő is still issued
 
 ### Order submission
 

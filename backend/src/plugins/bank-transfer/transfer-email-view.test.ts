@@ -1,0 +1,35 @@
+import { describe, expect, it } from "vitest";
+import { transferEmailView } from "./transfer-email-view";
+
+const INSTRUCTIONS = {
+  beneficiary: "Koncsolné Halmi Noémi Mária",
+  accountNumber: "10300002-10714839-49010016",
+  iban: "HU91 1030 0002 1071 4839 4901 0016",
+  swift: "MKKBHUHB",
+  amount: 52_700,
+  currencyCode: "HUF",
+  reference: "YFX3W648L2N9BVDK",
+  deadline: "2026-12-10",
+};
+
+const HUF = { currencyCode: "HUF", precision: 0 };
+
+describe("transferEmailView", () => {
+  it("words the Hungarian table with the domestic account only", () => {
+    const view = transferEmailView(INSTRUCTIONS, HUF, "hu");
+
+    expect(view.iban).toBeUndefined();
+    expect(view.swift).toBeUndefined();
+    expect(view.amount.replaceAll(/\s/g, " ")).toBe("52 700 Ft");
+    expect(view.deadline).toBe("2026. december 10.");
+    expect(view.reference).toBe("YFX3W648L2N9BVDK");
+  });
+
+  it("adds the IBAN and SWIFT for the English buyer, who may pay from abroad", () => {
+    const view = transferEmailView(INSTRUCTIONS, HUF, "en");
+
+    expect(view.iban).toBe("HU91 1030 0002 1071 4839 4901 0016");
+    expect(view.swift).toBe("MKKBHUHB");
+    expect(view.deadline).toBe("10 December 2026");
+  });
+});

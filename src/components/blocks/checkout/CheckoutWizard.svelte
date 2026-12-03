@@ -2,6 +2,7 @@
   import { onMount, tick } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import Icon from "@iconify/svelte";
+  import TransferDetails from "@/components/blocks/payment/TransferDetails.svelte";
   import StepStrip from "./wizard/StepStrip.svelte";
   import StepSummary from "./wizard/StepSummary.svelte";
   import Collapse from "./wizard/Collapse.svelte";
@@ -599,6 +600,7 @@
             {i18n.t("checkout.orderNumber")}
             <strong data-testid="order-code">{success.code}</strong>
           </p>
+          <TransferDetails {locale} orderCode={success.code} />
           <a
             href={localizedPath("/product/", locale)}
             class="mt-2 flex h-11 items-center justify-center rounded-md bg-brown-500 px-4 text-sm font-medium uppercase text-white transition-all hover:bg-brown-700"

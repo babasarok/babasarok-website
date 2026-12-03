@@ -11,9 +11,17 @@
  * (it resends everything at submit), and a different email recovers the order.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { z } from "zod";
 import { paymentLinkToken } from "../src/plugins/barion/payment-link";
 import { seedCatalog } from "./fixtures";
-import { emailsFor, emailText, startServer, type IntegrationServer } from "./harness";
+import {
+  emailsFor,
+  emailText,
+  forintText,
+  run,
+  startServer,
+  type IntegrationServer,
+} from "./harness";
 import { feszek, parna, szalag } from "./lines";
 import {
   activeOrder,
@@ -23,13 +31,16 @@ import {
   chooseShipping,
   createRegisteredCustomer,
   newShopper,
+  OWNER_ACCOUNT,
   setAddress,
   setBillingAddress,
+  setChannelBankAccount,
   setCustomer,
   setOrderNotes,
   settledLineSummaries,
   transitionTo,
   type Order,
+  type Shopper,
 } from "./shop";
 
 const PAMUT = { material: "int-pamut" } as const;
@@ -52,8 +63,22 @@ async function placeNativeOrder(
   shippingCode = "gls-elore-utalas",
   paymentChoice?: "barion" | "bank-transfer"
 ): Promise<Order> {
-  const shopper = newShopper(server, languageCode);
+  const { order } = await placeNativeOrderAs(
+    newShopper(server, languageCode),
+    extraFeszek,
+    shippingCode,
+    paymentChoice
+  );
 
+  return order;
+}
+
+async function placeNativeOrderAs(
+  shopper: Shopper,
+  extraFeszek: number,
+  shippingCode: string,
+  paymentChoice?: "barion" | "bank-transfer"
+): Promise<{ shopper: Shopper; order: Order }> {
   await addLine(
     shopper,
     parna({ material: "int-pamut", color: "kek" }, { quantity: 2, szegely: true, meret: "nagy" })
@@ -79,7 +104,7 @@ async function placeNativeOrder(
     throw new Error(JSON.stringify(result.refusal));
   }
 
-  return result.order;
+  return { shopper, order: result.order };
 }
 
 describe("placing an order with the native sequence", () => {
@@ -330,6 +355,111 @@ describe("the order emails' payment path", () => {
     const { html } = await buyerEmail(order);
 
     expect(paymentHref(html)).toMatch(new RegExp(`/en${escapeRegExp(linkFor(order.code))}$`));
+  });
+});
+
+const INSTRUCTIONS_QUERY = `query($orderCode: String!, $token: String) {
+  bankTransferInstructions(orderCode: $orderCode, token: $token) {
+    beneficiary accountNumber iban swift amount currencyCode reference deadline
+  }
+}`;
+
+const InstructionsSchema = z.object({
+  bankTransferInstructions: z
+    .object({
+      beneficiary: z.string(),
+      accountNumber: z.string(),
+      iban: z.string().nullable(),
+      swift: z.string().nullable(),
+      amount: z.number(),
+      currencyCode: z.string(),
+      reference: z.string(),
+      deadline: z.string(),
+    })
+    .nullable(),
+});
+
+describe("the bank transfer details", () => {
+  beforeAll(async () => {
+    await setChannelBankAccount(server, OWNER_ACCOUNT);
+  });
+
+  afterAll(async () => {
+    await setChannelBankAccount(server, null);
+  });
+
+  async function buyerText(order: Order): Promise<string> {
+    const emails = await emailsFor(order.code, 2);
+
+    return emailText(emails.find((email) => email.recipient === BUYER.emailAddress)?.body ?? "");
+  }
+
+  it("gives the transfer buyer the account, the total and the order code as the reference", async () => {
+    const order = await placeNativeOrder(0, undefined, "gls-elore-utalas", "bank-transfer");
+    const text = await buyerText(order);
+
+    expect(text).toContain("Utalási adatok");
+    expect(text).toContain(`Kedvezményezett ${OWNER_ACCOUNT.transferBeneficiary}`);
+    expect(text).toContain(`Bankszámlaszám ${OWNER_ACCOUNT.transferAccountNumber}`);
+    expect(text).toContain(`Közlemény ${order.code}`);
+    expect(text).toContain(`Összeg ${forintText(order.totalWithTax)}`);
+    expect(text).not.toContain(OWNER_ACCOUNT.transferIban);
+  });
+
+  it("asks only the deposit of a deferred order", async () => {
+    const order = await placeNativeOrder(0, undefined, "gls-utanvet", "bank-transfer");
+
+    expect(await buyerText(order)).toContain("Összeg 6000 Ft");
+  });
+
+  it("adds the IBAN and SWIFT for the English buyer", async () => {
+    const order = await placeNativeOrder(0, "en", "gls-elore-utalas", "bank-transfer");
+    const text = await buyerText(order);
+
+    expect(text).toContain("Bank transfer details");
+    expect(text).toContain(`IBAN ${OWNER_ACCOUNT.transferIban}`);
+    expect(text).toContain(`SWIFT/BIC ${OWNER_ACCOUNT.transferSwift}`);
+    expect(text).toContain(`Payment reference ${order.code}`);
+  });
+
+  it("leaves the table out of a Barion buyer's confirmation", async () => {
+    const order = await placeNativeOrder(0, undefined, "gls-elore-utalas", "barion");
+
+    expect(await buyerText(order)).not.toContain("Utalási adatok");
+  });
+
+  it("serves the instructions to the placing session only", async () => {
+    const { shopper, order } = await placeNativeOrderAs(
+      newShopper(server),
+      0,
+      "gls-elore-utalas",
+      "bank-transfer"
+    );
+
+    const own = await run(
+      shopper.client,
+      INSTRUCTIONS_QUERY,
+      { orderCode: order.code },
+      InstructionsSchema
+    );
+
+    expect(own.bankTransferInstructions).toMatchObject({
+      beneficiary: OWNER_ACCOUNT.transferBeneficiary,
+      accountNumber: OWNER_ACCOUNT.transferAccountNumber,
+      amount: order.totalWithTax,
+      currencyCode: "HUF",
+      reference: order.code,
+    });
+    expect(own.bankTransferInstructions?.deadline).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+
+    const foreign = await run(
+      newShopper(server).client,
+      INSTRUCTIONS_QUERY,
+      { orderCode: order.code },
+      InstructionsSchema
+    );
+
+    expect(foreign.bankTransferInstructions).toBeNull();
   });
 });
 

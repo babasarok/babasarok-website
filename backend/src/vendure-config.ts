@@ -29,6 +29,8 @@ import { PresetOrOriginalStrategy } from "./preset-or-original-strategy";
 import { env } from "./env";
 import { GLS_SENDER_FIELD } from "./plugins/gls/gls-sender";
 import { VAT_MODE_OPTIONS } from "./plugins/tax/vat-mode-field";
+import { BANK_ACCOUNT_FIELDS } from "./plugins/bank-transfer/bank-account";
+import { transferDetailsHandler } from "./plugins/bank-transfer/transfer-details-email";
 import { vatModeShippingCalculator } from "./plugins/tax/vat-mode-shipping-calculator";
 import { VatModeTaxLineCalculationStrategy } from "./plugins/tax/vat-mode-tax-line-strategy";
 import { GlsPlugin } from "./plugins/gls/gls.plugin";
@@ -90,6 +92,7 @@ function emailPluginOptions(): EmailPluginOptions | EmailPluginDevModeOptions {
       glsProblemHandler,
       szamlazzFlagHandler,
       barionAlertHandler,
+      transferDetailsHandler,
     ],
     globalTemplateVars: { fromAddress: env.orderEmailFrom },
   };
@@ -475,6 +478,7 @@ export const config: VendureConfig = {
         nullable: true,
       },
       GLS_SENDER_FIELD,
+      ...BANK_ACCOUNT_FIELDS,
       {
         name: "vatMode",
         type: "string",

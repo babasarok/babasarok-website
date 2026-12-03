@@ -4,6 +4,7 @@ import type { EntityRelationPaths } from "@vendure/core";
 import gql from "graphql-tag";
 import type { BarionStatus } from "./barion-payment-items";
 import { BarionService } from "./barion.service";
+import type { TransferInstructions } from "../bank-transfer/transfer-instructions";
 
 export const barionShopSchema = gql`
   type BarionPaymentIntent {
@@ -14,6 +15,18 @@ export const barionShopSchema = gql`
   type BarionPaymentStatus {
     paymentId: String
     status: String!
+  }
+
+  "How to pay a placed order by bank transfer. The reference is the order code; the deadline an ISO date."
+  type BankTransferInstructions {
+    beneficiary: String!
+    accountNumber: String!
+    iban: String
+    swift: String
+    amount: Money!
+    currencyCode: CurrencyCode!
+    reference: String!
+    deadline: String!
   }
 
   extend type Mutation {
@@ -27,6 +40,9 @@ export const barionShopSchema = gql`
   extend type Query {
     "The order's Barion payment status, for the session that started it, its buyer or the emailed link's holder."
     barionPaymentStatus(orderCode: String!, token: String): BarionPaymentStatus
+
+    "How to pay the placed, unpaid order by transfer, for the session that placed it, its buyer or the emailed link's holder."
+    bankTransferInstructions(orderCode: String!, token: String): BankTransferInstructions
 
     "The caller's unpaid Barion order, for the basket's fallback rendering."
     barionPendingOrder: Order
@@ -84,5 +100,14 @@ export class BarionResolver {
     @Args("token") token: string | null
   ): Promise<{ paymentId: string | null; status: BarionStatus }> {
     return this.barionService.paymentStatus(ctx, orderCode, token);
+  }
+
+  @Query()
+  async bankTransferInstructions(
+    @Ctx() ctx: RequestContext,
+    @Args("orderCode") orderCode: string,
+    @Args("token") token: string | null
+  ): Promise<TransferInstructions | null> {
+    return this.barionService.transferInstructions(ctx, orderCode, token);
   }
 }

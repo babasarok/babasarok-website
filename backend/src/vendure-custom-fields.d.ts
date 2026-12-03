@@ -14,6 +14,10 @@ declare module "@vendure/core/dist/entity/custom-entity-fields" {
       >
     > | null;
     vatMode: string;
+    transferBeneficiary: string | null;
+    transferAccountNumber: string | null;
+    transferIban: string | null;
+    transferSwift: string | null;
   }
 
   interface CustomOrderFields {

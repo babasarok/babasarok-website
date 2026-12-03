@@ -249,6 +249,18 @@ const translation = {
       "A feldolgozás a vártnál tovább tart. Ha nem érkezik meg a visszaigazoló email, írj nekünk:",
     backHome: "Vissza a főoldalra",
     backToCheckout: "Vissza a pénztárhoz",
+    transfer: {
+      title: "Utalási adatok",
+      beneficiary: "Kedvezményezett",
+      accountNumber: "Bankszámlaszám",
+      iban: "IBAN",
+      swift: "SWIFT/BIC",
+      amount: "Összeg",
+      reference: "Közlemény",
+      deadline: "Fizetési határidő",
+      referenceNote:
+        "A közleménybe csak a rendelésszámot írd, így a befizetésedet automatikusan azonosítjuk.",
+    },
   },
   order: {
     priceChanged:

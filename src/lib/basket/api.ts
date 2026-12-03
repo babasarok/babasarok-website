@@ -12,6 +12,7 @@ import {
   type ShippingQuote,
 } from "./schemas";
 import type { BarionGateway, BarionIntent, BarionPaymentStatus } from "./barion";
+import { TransferInstructionsSchema, type TransferInstructions } from "./transfer";
 
 export interface TokenStore {
   get(): string | null;
@@ -102,6 +103,14 @@ export interface BasketApi {
     orderCode: string,
     token?: string
   ): Promise<Result<BarionPaymentStatus | null>>;
+  /**
+   * How to pay the placed order by transfer, for the placing session or the
+   * emailed link's holder; null once paid, or without the owner's account.
+   */
+  bankTransferInstructions(
+    orderCode: string,
+    token?: string
+  ): Promise<Result<TransferInstructions | null>>;
   /** The caller's unpaid Barion order: placed, not settled, still theirs to pay. */
   barionPendingOrder(): Promise<Result<Order | null>>;
 }
@@ -457,6 +466,15 @@ export function createBasketApi(deps: BasketApiDeps): BasketApi {
       );
 
       return result.ok ? { ok: true, value: result.value.barionPaymentStatus } : result;
+    },
+    async bankTransferInstructions(orderCode, token) {
+      const result = await request(
+        `query BankTransferInstructions($orderCode: String!, $token: String) { bankTransferInstructions(orderCode: $orderCode, token: $token) { beneficiary accountNumber iban swift amount currencyCode reference deadline } }`,
+        { orderCode, token: token ?? null },
+        z.object({ bankTransferInstructions: TransferInstructionsSchema.nullable() })
+      );
+
+      return result.ok ? { ok: true, value: result.value.bankTransferInstructions } : result;
     },
     async barionPendingOrder() {
       const result = await request(

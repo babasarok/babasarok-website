@@ -255,6 +255,18 @@ const translation = {
       "Processing is taking longer than expected. If the confirmation email doesn't arrive, write to us:",
     backHome: "Back to the home page",
     backToCheckout: "Back to the checkout",
+    transfer: {
+      title: "Bank transfer details",
+      beneficiary: "Beneficiary",
+      accountNumber: "Account number (Hungary)",
+      iban: "IBAN",
+      swift: "SWIFT/BIC",
+      amount: "Amount",
+      reference: "Payment reference",
+      deadline: "Pay by",
+      referenceNote:
+        "Enter only the order number as the payment reference, so we can match your payment automatically.",
+    },
   },
   order: {
     priceChanged:

@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from "@iconify/svelte";
   import I18nGate from "@/components/ui/I18nGate.svelte";
+  import TransferDetails from "./TransferDetails.svelte";
   import type { i18n as I18n } from "i18next";
   import { localizedPath, type Locale } from "@/lib/i18n";
   import { basket } from "@/lib/basket/basket.svelte";
@@ -186,6 +187,9 @@
           <strong>{typeof params === "object" ? params.orderCode : ""}</strong>
         </p>
         <p class="text-sm text-success-800">{i18n.t("payment.switchedNote")}</p>
+        {#if typeof params === "object"}
+          <TransferDetails {locale} orderCode={params.orderCode} token={params.token} />
+        {/if}
         <a
           href={localizedPath("/", locale)}
           class="mt-2 flex h-11 items-center justify-center rounded-md bg-brown-500 px-4 text-sm font-medium uppercase text-white transition-all hover:bg-brown-700"

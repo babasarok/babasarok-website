@@ -14,7 +14,14 @@ import { BARION_CLIENT } from "../dist/plugins/barion/barion-shared";
 import { paymentLinkToken } from "../src/plugins/barion/payment-link";
 import { decodeRefusal } from "../src/shared/refusal";
 import { seedCatalog } from "./fixtures";
-import { emailsFor, emailText, run, startServer, type IntegrationServer } from "./harness";
+import {
+  emailsFor,
+  emailText,
+  forintText,
+  run,
+  startServer,
+  type IntegrationServer,
+} from "./harness";
 import {
   INTENT_QUERY,
   paymentsOf,
@@ -31,7 +38,9 @@ import {
   addLine,
   chooseShipping,
   newShopper,
+  OWNER_ACCOUNT,
   setAddress,
+  setChannelBankAccount,
   setCustomer,
   setOrderNotes,
   transitionTo,
@@ -846,5 +855,72 @@ describe("Barion money the order cannot take as-is", () => {
     expect(text).toContain("Cancelled");
     expect((await paymentsOf(server, order.code)).payments).toHaveLength(0);
     expect((await statusFor(shopper, order.code)).status).toBe("Succeeded");
+  });
+});
+
+describe("The switch to bank transfer", () => {
+  const INSTRUCTIONS = `query($orderCode: String!, $token: String) {
+    bankTransferInstructions(orderCode: $orderCode, token: $token) { accountNumber amount reference }
+  }`;
+
+  const InstructionsSchema = z.object({
+    bankTransferInstructions: z
+      .object({ accountNumber: z.string(), amount: z.number(), reference: z.string() })
+      .nullable(),
+  });
+
+  beforeAll(async () => {
+    await setChannelBankAccount(server, OWNER_ACCOUNT);
+  });
+
+  afterAll(async () => {
+    await setChannelBankAccount(server, null);
+  });
+
+  it("emails the transfer details, and serves them to the emailed link's holder", async () => {
+    const { shopper, order } = await placedOrder(server);
+
+    await startIntent(shopper, order.code);
+
+    const device = newShopper(server);
+    const token = linkToken(order.code);
+
+    await run(
+      device.client,
+      LINK_SWITCH,
+      { orderCode: order.code, token },
+      z.object({ switchPendingOrderToBankTransfer: z.string() })
+    );
+
+    const emails = await emailsFor(order.code, 3);
+    const details = emails.find((email) => email.subject.startsWith("Utalási adatok"));
+    const text = emailText(details?.body ?? "");
+
+    expect(details?.subject).toBe(`Utalási adatok a rendelésedhez: ${order.code}`);
+    expect(text).toContain(`Bankszámlaszám ${OWNER_ACCOUNT.transferAccountNumber}`);
+    expect(text).toContain(`Összeg ${forintText(order.totalWithTax)}`);
+    expect(text).toContain(`Közlemény ${order.code}`);
+
+    const served = await run(
+      device.client,
+      INSTRUCTIONS,
+      { orderCode: order.code, token },
+      InstructionsSchema
+    );
+
+    expect(served.bankTransferInstructions).toEqual({
+      accountNumber: OWNER_ACCOUNT.transferAccountNumber,
+      amount: order.totalWithTax,
+      reference: order.code,
+    });
+
+    const stranger = await run(
+      newShopper(server).client,
+      INSTRUCTIONS,
+      { orderCode: order.code },
+      InstructionsSchema
+    );
+
+    expect(stranger.bankTransferInstructions).toBeNull();
   });
 });

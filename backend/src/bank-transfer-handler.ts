@@ -32,8 +32,10 @@ export const bankTransferChecker = new PaymentMethodEligibilityChecker({
  * The option's demand instrument (ADR 0021 §6): bank transfer cannot demand
  * the money itself — the díjbekérő is the demand, emailed via Számlázz.hu.
  */
+export const BANK_TRANSFER_DEADLINE_DAYS = 8;
+
 export const bankTransferDemand: DemandInstrument = {
   kind: "dijbekero",
   fizmod: "Átutalás",
-  deadlineDays: 8,
+  deadlineDays: BANK_TRANSFER_DEADLINE_DAYS,
 };

@@ -26,6 +26,8 @@ import {
   type OrderEmailView,
 } from "./order-email-view";
 import { paymentLinkToken, paymentLinkUrl } from "../barion/payment-link";
+import { loadTransferInstructions } from "../bank-transfer/load-transfer-instructions";
+import { transferEmailView, type TransferEmailView } from "../bank-transfer/transfer-email-view";
 
 // Channel-level email config, editable in the dashboard's channel settings;
 // fall back to the env values while unset.
@@ -94,6 +96,7 @@ function onNativeOrderPlaced(
       deposit: string | undefined;
       paymentPath: EmailPaymentPath;
       paymentLink: string | undefined;
+      transfer: TransferEmailView | undefined;
     }
   >
 > {
@@ -116,20 +119,23 @@ function onNativeOrderPlaced(
           "customer",
           "shippingLines",
           "shippingLines.shippingMethod",
+          "payments",
           // The email job serializes the order, and its taxSummary getter needs these.
           "surcharges",
         ],
       });
 
       const precision = injector.get(ConfigService).entityOptions.moneyStrategy.precision ?? 2;
+      const money = { currencyCode: order.currencyCode, precision };
       const paymentPath = emailPaymentPath(order.customFields.paymentChoice);
+      const instructions =
+        paymentPath === "bank-transfer"
+          ? await loadTransferInstructions(connection, ctx, order, new Date())
+          : null;
       const view = orderEmailView(
         order,
         await loadNativeLineContent(connection, ctx, order),
-        {
-          currencyCode: order.currencyCode,
-          precision,
-        },
+        money,
         languageCode
       );
 
@@ -137,7 +143,7 @@ function onNativeOrderPlaced(
         order,
         subject: email.subject(order.code, languageCode),
         view,
-        deposit: depositView(order, { currencyCode: order.currencyCode, precision }, languageCode),
+        deposit: depositView(order, money, languageCode),
         paymentPath,
         paymentLink:
           paymentPath === "barion"
@@ -148,6 +154,8 @@ function onNativeOrderPlaced(
                 languageCode
               )
             : undefined,
+        transfer:
+          instructions === null ? undefined : transferEmailView(instructions, money, languageCode),
         ...(await loadChannelEmails(connection, ctx)),
       };
     })
@@ -160,6 +168,7 @@ function onNativeOrderPlaced(
       paidByBarion: event.data.paymentPath === "barion",
       paidByTransfer: event.data.paymentPath === "bank-transfer",
       paymentLink: event.data.paymentLink,
+      transfer: event.data.transfer,
       ...event.data.view,
     }));
 }

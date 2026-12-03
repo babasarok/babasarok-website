@@ -63,6 +63,50 @@
                 The confirmation document — a pro forma or an invoice, by your chosen payment — will
                 be emailed to you with your order number as the reference.</p>
             {{/if}}
+            {{#with transfer}}
+              <p style="margin:0 0 6px 0;"><strong>🏦 Bank transfer details</strong></p>
+              <table
+                role="presentation"
+                cellpadding="0"
+                cellspacing="0"
+                style="margin:0 0 8px 0; font-size:14px; border-collapse:collapse;"
+              >
+                <tr>
+                  <td style="padding:2px 16px 2px 0; color:#6f5447;">Beneficiary</td>
+                  <td style="padding:2px 0;">{{beneficiary}}</td>
+                </tr>
+                <tr>
+                  <td style="padding:2px 16px 2px 0; color:#6f5447;">Account number (Hungary)</td>
+                  <td style="padding:2px 0;"><strong>{{accountNumber}}</strong></td>
+                </tr>
+                {{#if iban}}
+                  <tr>
+                    <td style="padding:2px 16px 2px 0; color:#6f5447;">IBAN</td>
+                    <td style="padding:2px 0;"><strong>{{iban}}</strong></td>
+                  </tr>
+                {{/if}}
+                {{#if swift}}
+                  <tr>
+                    <td style="padding:2px 16px 2px 0; color:#6f5447;">SWIFT/BIC</td>
+                    <td style="padding:2px 0;">{{swift}}</td>
+                  </tr>
+                {{/if}}
+                <tr>
+                  <td style="padding:2px 16px 2px 0; color:#6f5447;">Amount</td>
+                  <td style="padding:2px 0;"><strong>{{amount}}</strong></td>
+                </tr>
+                <tr>
+                  <td style="padding:2px 16px 2px 0; color:#6f5447;">Payment reference</td>
+                  <td style="padding:2px 0;"><strong>{{reference}}</strong></td>
+                </tr>
+                <tr>
+                  <td style="padding:2px 16px 2px 0; color:#6f5447;">Pay by</td>
+                  <td style="padding:2px 0;">{{deadline}}</td>
+                </tr>
+              </table>
+              <p style="margin:0 0 12px 0; font-size:14px;">Enter only the order number as the
+                payment reference, so we can match your payment automatically.</p>
+            {{/with}}
             {{#if paymentLink}}
               <p style="margin:0 0 12px 0;">If the payment was interrupted or did not go through,
                 you can continue here — by card again, or by switching to bank transfer:

@@ -33,6 +33,8 @@ const hu = {
     days >= 7 && days % 7 === 0 ? `${days / 7} hét` : `${days} nap`,
   orderConfirmationSubject: (orderCode: string): string => `Köszönjük a rendelésed: ${orderCode}`,
   orderNotificationSubject: (orderCode: string): string => `Új rendelés: ${orderCode}`,
+  transferDetailsSubject: (orderCode: string): string =>
+    `Utalási adatok a rendelésedhez: ${orderCode}`,
   glsShippedSubject: (orderCode: string): string => `Rendelésed úton van: ${orderCode}`,
   glsProblemSubject: (orderCode: string): string => `GLS-probléma a(z) ${orderCode} rendelésnél`,
   szamlazzFlagSubject: (orderCode: string): string =>
@@ -62,6 +64,7 @@ const en: Messages = {
   },
   orderConfirmationSubject: (orderCode) => `Thank you for your order: ${orderCode}`,
   orderNotificationSubject: (orderCode) => `New order: ${orderCode}`,
+  transferDetailsSubject: (orderCode) => `Bank transfer details for your order: ${orderCode}`,
   glsShippedSubject: (orderCode) => `Your order is on its way: ${orderCode}`,
   glsProblemSubject: (orderCode) => `GLS problem with order ${orderCode}`,
   szamlazzFlagSubject: (orderCode) => `Payment attention for order ${orderCode}`,

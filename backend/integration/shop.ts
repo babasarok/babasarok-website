@@ -479,10 +479,10 @@ export async function completeCheckout(
   });
 }
 
-/** The owner's VAT switch on the channel (plugins/tax): alanyi adómentes or 27%. */
-export async function setChannelVatMode(
+/** The owner's edit of the channel's own settings (its custom fields). */
+async function updateChannelCustomFields(
   server: IntegrationServer,
-  vatMode: "aam" | "standard"
+  customFields: Record<string, string | null>
 ): Promise<void> {
   const { activeChannel } = await run(
     server.admin,
@@ -494,9 +494,38 @@ export async function setChannelVatMode(
   await run(
     server.admin,
     `mutation($input: UpdateChannelInput!) { updateChannel(input: $input) { __typename } }`,
-    { input: { id: activeChannel.id, customFields: { vatMode } } },
+    { input: { id: activeChannel.id, customFields } },
     z.unknown()
   );
+}
+
+/** The owner's VAT switch on the channel (plugins/tax): alanyi adómentes or 27%. */
+export async function setChannelVatMode(
+  server: IntegrationServer,
+  vatMode: "aam" | "standard"
+): Promise<void> {
+  await updateChannelCustomFields(server, { vatMode });
+}
+
+/** The owner's account a transfer buyer pays to (plugins/bank-transfer). */
+export const OWNER_ACCOUNT = {
+  transferBeneficiary: "Koncsolné Halmi Noémi Mária",
+  transferAccountNumber: "10300002-10714839-49010016",
+  transferIban: "HU91 1030 0002 1071 4839 4901 0016",
+  transferSwift: "MKKBHUHB",
+};
+
+/** Enters the owner's account on the channel, or clears it (`null`). */
+export async function setChannelBankAccount(
+  server: IntegrationServer,
+  account: typeof OWNER_ACCOUNT | null
+): Promise<void> {
+  await updateChannelCustomFields(server, {
+    transferBeneficiary: account?.transferBeneficiary ?? null,
+    transferAccountNumber: account?.transferAccountNumber ?? null,
+    transferIban: account?.transferIban ?? null,
+    transferSwift: account?.transferSwift ?? null,
+  });
 }
 
 /** Admin edits the owner makes after buyers have lines in their baskets. */

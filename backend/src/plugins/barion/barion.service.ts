@@ -26,6 +26,9 @@ import { z } from "zod";
 import { paymentArrangement } from "../../shared/arrangement";
 import { bankTransferDemand } from "../../bank-transfer-handler";
 import { OrderDemandChosenEvent } from "../invoicing/order-demand-chosen-event";
+import { loadTransferInstructions } from "../bank-transfer/load-transfer-instructions";
+import { OrderSwitchedToTransferEvent } from "../bank-transfer/order-switched-to-transfer-event";
+import type { TransferInstructions } from "../bank-transfer/transfer-instructions";
 import { encodeRefusal } from "../../shared/refusal";
 import { BarionError, type BarionClient, type BarionPaymentState } from "./barion-client";
 import {
@@ -331,6 +334,12 @@ export class BarionService implements OnApplicationBootstrap {
     // to the invoicing service (ADR 0021 §6).
     await this.eventBus.publish(new OrderDemandChosenEvent(order.code, bankTransferDemand));
 
+    // The confirmation email went out with the Barion wording: the buyer
+    // gets the transfer details now, once the owner's account is entered.
+    if ((await loadTransferInstructions(this.connection, ctx, order, new Date())) !== null) {
+      await this.eventBus.publish(new OrderSwitchedToTransferEvent(ctx, order.id));
+    }
+
     return order.id;
   }
 
@@ -403,6 +412,36 @@ export class BarionService implements OnApplicationBootstrap {
     });
 
     return ownRow;
+  }
+
+  /**
+   * How to pay the placed order by transfer, for whoever may act on it (the
+   * placing session, its buyer, the emailed link's holder): null once the
+   * order is paid or left the payable state, and for anyone else.
+   */
+  async transferInstructions(
+    ctx: RequestContext,
+    orderCode: string,
+    linkToken?: string | null
+  ): Promise<TransferInstructions | null> {
+    const order = await this.connection.getRepository(ctx, Order).findOne({
+      where: { code: orderCode },
+      relations: {
+        payments: true,
+        customer: { user: true },
+        shippingLines: { shippingMethod: true },
+      },
+    });
+
+    if (!order || order.active || order.state !== "ArrangingPayment") {
+      return null;
+    }
+
+    if (!(await this.authorizedForOrder(ctx, order, linkToken))) {
+      return null;
+    }
+
+    return loadTransferInstructions(this.connection, ctx, order, new Date());
   }
 
   /**

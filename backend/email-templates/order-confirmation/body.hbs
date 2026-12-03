@@ -67,6 +67,38 @@
                 A visszaigazoló dokumentumot — a választott fizetés szerint díjbekérőt vagy számlát
                 — e-mailben küldjük, a rendelésszámodra hivatkozva.</p>
             {{/if}}
+            {{#with transfer}}
+              <p style="margin:0 0 6px 0;"><strong>🏦 Utalási adatok</strong></p>
+              <table
+                role="presentation"
+                cellpadding="0"
+                cellspacing="0"
+                style="margin:0 0 8px 0; font-size:14px; border-collapse:collapse;"
+              >
+                <tr>
+                  <td style="padding:2px 16px 2px 0; color:#6f5447;">Kedvezményezett</td>
+                  <td style="padding:2px 0;">{{beneficiary}}</td>
+                </tr>
+                <tr>
+                  <td style="padding:2px 16px 2px 0; color:#6f5447;">Bankszámlaszám</td>
+                  <td style="padding:2px 0;"><strong>{{accountNumber}}</strong></td>
+                </tr>
+                <tr>
+                  <td style="padding:2px 16px 2px 0; color:#6f5447;">Összeg</td>
+                  <td style="padding:2px 0;"><strong>{{amount}}</strong></td>
+                </tr>
+                <tr>
+                  <td style="padding:2px 16px 2px 0; color:#6f5447;">Közlemény</td>
+                  <td style="padding:2px 0;"><strong>{{reference}}</strong></td>
+                </tr>
+                <tr>
+                  <td style="padding:2px 16px 2px 0; color:#6f5447;">Fizetési határidő</td>
+                  <td style="padding:2px 0;">{{deadline}}</td>
+                </tr>
+              </table>
+              <p style="margin:0 0 12px 0; font-size:14px;">A közleménybe csak a rendelésszámot írd,
+                így a befizetésedet automatikusan azonosítjuk.</p>
+            {{/with}}
             {{#if paymentLink}}
               <p style="margin:0 0 12px 0;">Ha a fizetés megszakadt vagy nem sikerült, itt
                 folytathatod — újra bankkártyával, vagy átutalásra váltva:
