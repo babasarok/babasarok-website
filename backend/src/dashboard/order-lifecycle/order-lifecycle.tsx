@@ -29,6 +29,7 @@ import {
 } from "@vendure/dashboard";
 import { graphql } from "@/gql";
 import { ErrorNotice } from "../shared";
+import { formatMoney } from "../../shared/currency";
 import {
   refundPolicyStatus,
   type RefundPolicyStatus,
@@ -73,6 +74,7 @@ const cancelOrderMutation = graphql(`
 const OrderLifecycleSchema = z.object({
   id: z.string(),
   code: z.string(),
+  currencyCode: z.string(),
   state: z.string(),
   shippingLines: z
     .array(
@@ -95,6 +97,7 @@ const OrderLifecycleSchema = z.object({
 type OrderInfo = {
   id: string;
   deposit: number;
+  currencyCode: string;
   state: string;
   fulfillmentStartedAt: string | null | undefined;
 };
@@ -106,10 +109,11 @@ function orderInfo(context: PageContextValue): OrderInfo | null {
     return null;
   }
 
-  const { id, state, shippingLines, customFields } = parsed.data;
+  const { id, currencyCode, state, shippingLines, customFields } = parsed.data;
 
   return {
     id,
+    currencyCode,
     state,
     deposit: shippingLines?.[0]?.shippingMethod?.customFields?.deposit ?? 0,
     fulfillmentStartedAt: customFields?.fulfillmentStartedAt ?? null,
@@ -138,7 +142,7 @@ function OrderLifecycleBlock({ context }: { context: PageContextValue }): ReactE
   }
 
   // Narrowed bindings for the closures below (narrowing doesn't reach them).
-  const { id: orderId, deposit, state, fulfillmentStartedAt } = info;
+  const { id: orderId, deposit, currencyCode, state, fulfillmentStartedAt } = info;
 
   async function recordDeposit(): Promise<void> {
     setBusy("deposit");
@@ -179,7 +183,7 @@ function OrderLifecycleBlock({ context }: { context: PageContextValue }): ReactE
       {depositRecordable && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-sm">
-            Előleg: <strong>{deposit.toLocaleString("hu-HU")} Ft</strong>
+            Előleg: <strong>{formatMoney(deposit, currencyCode, "hu-HU")}</strong>
           </span>
           <Button
             type="button"
@@ -210,6 +214,7 @@ function OrderLifecycleBlock({ context }: { context: PageContextValue }): ReactE
 }
 
 const RefundOrderSchema = z.object({
+  currencyCode: z.string(),
   customFields: z
     .object({
       fulfillmentStartedAt: z.string().nullish(),
@@ -274,7 +279,8 @@ function RefundPolicyBlock({ context }: { context: PageContextValue }): ReactEle
       <span>{STATUS_TEXT[status]}</span>
       {refundableTotal > 0 && (
         <span className="text-muted-foreground">
-          Visszatéríthető egyenleg: {refundableTotal.toLocaleString("hu-HU")} Ft
+          Visszatéríthető egyenleg:{" "}
+          {formatMoney(refundableTotal, parsed.data.currencyCode, "hu-HU")}
         </span>
       )}
     </div>

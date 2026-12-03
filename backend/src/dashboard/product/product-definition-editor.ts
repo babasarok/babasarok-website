@@ -5,14 +5,15 @@
  * transforms the configurator editor applies to that state. No React, no API
  * access — unit-tested by product-definition-editor.test.ts.
  *
- * Prices are whole Forints end to end (the backend's ForintMoneyStrategy sets
- * minor-unit precision 0), so no editor-side conversion happens.
+ * Definition prices remain integer minor units; the editor interprets them
+ * using the active channel currency at the numeric input boundary.
  */
 import {
   DEFAULT_TEXT_LANGUAGE,
   canonicalJson,
   type ProductDefinitionInput,
 } from "../../shared/product-definition/index";
+import { currencyDigits, formatMoney, toMajorUnits, toMinorUnits } from "../../shared/currency";
 import { MAX_LINE_LENGTH_CM } from "../../shared/pricing/selection-validation";
 
 export type FieldInput = ProductDefinitionInput["fields"][number];
@@ -54,6 +55,34 @@ export const EMBROIDERY_PRICING_LABELS: Record<
 };
 
 export type TextInput = FieldInput["label"];
+
+export function formatDefinitionMoneyInput(minorUnits: number, currencyCode?: string): string {
+  if (currencyCode === undefined) {
+    return String(minorUnits);
+  }
+
+  return toMajorUnits(minorUnits, currencyCode).toFixed(currencyDigits(currencyCode));
+}
+
+export function parseDefinitionMoneyInput(
+  raw: string,
+  currentMinorUnits: number,
+  currencyCode?: string
+): number {
+  const normalized = raw.trim().replace(",", ".");
+
+  if (normalized === "" || Number.isNaN(Number(normalized))) {
+    return currentMinorUnits;
+  }
+
+  const majorUnits = Number(normalized);
+
+  if (currencyCode === undefined) {
+    return majorUnits;
+  }
+
+  return toMinorUnits(majorUnits, currencyCode);
+}
 
 export function textValue(text: TextInput | undefined, language: string): string {
   return text?.[language] ?? "";
@@ -161,7 +190,7 @@ export function carryOver(next: FieldInput, previous: FieldInput): FieldInput {
 }
 
 /** Short Hungarian chips for a collapsed field card. */
-export function summaryChips(field: FieldInput): string[] {
+export function summaryChips(field: FieldInput, currencyCode?: string): string[] {
   if (field.kind === "choice") {
     const chips = [`${field.options.length} opció`];
 
@@ -187,7 +216,16 @@ export function summaryChips(field: FieldInput): string[] {
   }
 
   if (field.kind === "toggle") {
-    return [`ár bekapcsolva: ${field.price} Ft`];
+    if (currencyCode === undefined) {
+      return ["ár bekapcsolva"];
+    }
+
+    const formattedPrice = formatMoney(field.price, currencyCode, "hu-HU").replaceAll(
+      "\u00A0",
+      " "
+    );
+
+    return [`ár bekapcsolva: ${formattedPrice}`];
   }
 
   if (field.kind === "material") {

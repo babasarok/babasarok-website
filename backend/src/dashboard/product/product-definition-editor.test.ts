@@ -13,6 +13,7 @@ import {
   planUnifiedSave,
   carryOver,
   colorCountValueErrors,
+  formatDefinitionMoneyInput,
   generateFieldId,
   hasEditableData,
   isLengthSourceField,
@@ -21,6 +22,7 @@ import {
   loadBearingFieldIds,
   newDefinition,
   newField,
+  parseDefinitionMoneyInput,
   pricingMode,
   sanitize,
   slugifyLabel,
@@ -958,11 +960,12 @@ describe("summaryChips", () => {
     expect(summaryChips(field)).toEqual(["javaslatok"]);
   });
 
-  test("toggle chips show its price", () => {
+  test("toggle chips format the price in the active currency", () => {
     const field = sampleToggle("kapcsolo", "Kapcsoló");
     field.price = 500;
 
-    expect(summaryChips(field)).toEqual(["ár bekapcsolva: 500 Ft"]);
+    expect(summaryChips(field, "HUF")).toEqual(["ár bekapcsolva: 500 Ft"]);
+    expect(summaryChips(field, "EUR")).toEqual(["ár bekapcsolva: 5,00 EUR"]);
   });
 
   test("material chips count options and describe the colorCount mode", () => {
@@ -992,5 +995,21 @@ describe("summaryChips", () => {
     field.pricing = { kind: "flat", price: 1000 };
 
     expect(summaryChips(field)).toEqual(["egyszeri"]);
+  });
+});
+
+describe("definition money inputs", () => {
+  test("formats and round-trips HUF forints and EUR cents", () => {
+    expect(formatDefinitionMoneyInput(0, "HUF")).toBe("0");
+    expect(formatDefinitionMoneyInput(0, "EUR")).toBe("0.00");
+    expect(formatDefinitionMoneyInput(15_000, "HUF")).toBe("15000");
+    expect(parseDefinitionMoneyInput("15000", 15_000, "HUF")).toBe(15_000);
+    expect(formatDefinitionMoneyInput(1999, "EUR")).toBe("19.99");
+    expect(parseDefinitionMoneyInput("19.99", 1999, "EUR")).toBe(1999);
+  });
+
+  test("keeps numeric fields unscaled without a currency", () => {
+    expect(formatDefinitionMoneyInput(15_000)).toBe("15000");
+    expect(parseDefinitionMoneyInput("19.99", 15_000)).toBe(19.99);
   });
 });

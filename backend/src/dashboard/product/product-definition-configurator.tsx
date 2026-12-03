@@ -36,6 +36,8 @@ import {
   type ProductDefinitionInput,
 } from "../../shared/product-definition/index";
 import { graphql } from "@/gql";
+import { useChannel } from "@/vdb/hooks/use-channel.js";
+import { useLocalFormat } from "@/vdb/hooks/use-local-format.js";
 import { UnsavedChangesGuard } from "./unsaved-changes-guard";
 import { ErrorNotice, rowKey } from "../shared";
 import "./stock-image-sizes.css";
@@ -255,7 +257,14 @@ export function ConfiguratorEditor({
 }): ReactElement {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { activeChannel } = useChannel();
+  const { formatCurrencyName } = useLocalFormat();
   const creatingNew = mode === "create";
+  const currencyCode = activeChannel?.defaultCurrencyCode;
+  const currencyLabel =
+    currencyCode === undefined ? undefined : formatCurrencyName(currencyCode, "symbol");
+  const perLengthCurrencyLabel =
+    currencyLabel === undefined ? "egységárat" : `${currencyLabel}/m egységárat`;
 
   const [definition, setDefinition] = useState<ProductDefinitionInput | null>(() =>
     creatingNew ? newDefinition("") : null
@@ -884,10 +893,11 @@ export function ConfiguratorEditor({
             </label>
           )}
           <label className="flex flex-col gap-1 text-sm">
-            <span>Alapár (Ft)</span>
+            <span>{currencyLabel === undefined ? "Alapár" : `Alapár (${currencyLabel})`}</span>
             <NumberInput
               className="w-full max-w-40"
               value={definition.basePrice}
+              currencyCode={currencyCode}
               onChange={(basePrice) => {
                 setDefinition({ ...definition, basePrice });
               }}
@@ -923,8 +933,8 @@ export function ConfiguratorEditor({
                 ))}
               </NativeSelect>
               <span className="text-muted-foreground text-xs">
-                Az alapár és a mezőárak adják az Ft/m egységárat; a forrásmező saját árai figyelmen
-                kívül maradnak.
+                Az alapár és a mezőárak adják az {perLengthCurrencyLabel}; a forrásmező saját árai
+                figyelmen kívül maradnak.
               </span>
             </label>
           )}
@@ -973,6 +983,8 @@ export function ConfiguratorEditor({
                 count={rows.length}
                 materialOptions={materialOptions}
                 language={language}
+                currencyCode={currencyCode}
+                currencyLabel={currencyLabel}
                 changeFieldKind={changeFieldKind}
                 removeField={removeField}
                 moveField={moveField}
