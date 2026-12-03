@@ -38,6 +38,20 @@ const CARRIED_KEYS = {
   preview: [...GLS_TEST_KEYS, "GLS_LABEL_FORMAT", ...BARION_TEST_KEYS, ...SZAMLAZZ_TEST_KEYS],
 } as const satisfies Record<DeployStack, readonly string[]>;
 
+const RUNTIME_ONLY_KEYS = new Set<string>([...CARRIED_KEYS.prod, ...CARRIED_KEYS.preview]);
+
+/**
+ * The build environment without the backend's runtime variables, for the
+ * dashboard build: it loads vendure-config.ts, whose env checks would
+ * otherwise validate the live accounts (a live Barion shop needs origins
+ * only the deployed stack has) — the static dashboard needs none of them.
+ */
+export function withoutRuntimeKeys(
+  source: Readonly<Record<string, string | undefined>>
+): Record<string, string | undefined> {
+  return Object.fromEntries(Object.entries(source).filter(([key]) => !RUNTIME_ONLY_KEYS.has(key)));
+}
+
 const REQUIRED_KEYS = {
   prod: GLS_LIVE_KEYS,
   preview: [],
