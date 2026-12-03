@@ -1,6 +1,6 @@
 # ADR 0022 — Channel per market: the multi-market rollout architecture
 
-Status: proposed (2026-11-29)
+Status: proposed (2026-11-29; revised 2026-12-03 after the pricing audit)
 
 Part of epic 9 (expand to Slovakia; Italy-type follow-on markets expected).
 The owner's decisions this builds on are recorded in
@@ -9,10 +9,11 @@ The owner's decisions this builds on are recorded in
 This document records the architecture decision, the verified mechanics it
 stands on, and the rollout slices.
 
-Evidence base, gathered 2026-11-27/29: the installed Vendure 3.8.1 source
-(cited file:line), the Vendure Channels and Taxes guides (docs.vendure.io),
-Slovak VAT rates (slovensko.sk, vattools.com) and the EU OSS scheme pages
-(vat-one-stop-shop.ec.europa.eu, NAV booklets).
+Evidence base, gathered 2026-11-27 to 2026-12-03: the installed Vendure
+source (cited file:line), the repo's pricing, sync, VAT and invoicing code
+(audited 2026-12-03), the Vendure Channels and Taxes guides
+(docs.vendure.io), Slovak VAT rates (slovensko.sk, vattools.com) and the
+EU OSS scheme pages (vat-one-stop-shop.ec.europa.eu, NAV booklets).
 
 ## Context
 
@@ -22,7 +23,20 @@ methods. The site sends no `vendure-token` (`src/lib/vendure/transport.ts`,
 `src/lib/basket/api.ts`), so every request lands in the default channel.
 Epic 7's Barion work has landed (ADR 0021): the deposit is a
 shipping-method custom field (single source, 0 = full prepay), and the
-payment handler is currency-agnostic by construction.
+payment handler is currency-agnostic by construction. The seller is VAT
+exempt (alanyi adómentes): `vatMode` is a channel custom field defaulting to
+`aam` (`backend/src/vendure-config.ts`, `backend/src/plugins/tax/vat-mode.ts`);
+the owner switches a channel to `standard` in its settings, and each order
+records the mode it was placed under.
+
+Configurable products price entirely from their canonical definition:
+`calculateUnitPrice` passes the variant's own price through only for
+definition-less (ready-made) products
+(`backend/src/plugins/pricing/pricing-strategy.ts`); the definition's
+amounts — base price, choice/toggle/input surcharges, the per-product
+material surcharges, embroidery flat or per-word — are one HUF value set
+in a JSONB column with no market dimension. The generated variant's price
+is display data only (`backend/src/plugins/product/single-variant.ts`).
 
 ADR 0021 §9 fixed the multi-market constraints with the owner: currency
 always comes from order data (hardcoding HUF is not tolerated), EUR gets
@@ -74,7 +88,10 @@ but it fails the ranked priorities:
   market's authored price by its rate difference reintroduces exactly the
   HUF coupling ADR 0021 killed. And the drift is buyer-visible: catalog and
   basket prices render before any address exists (zone fallback = channel
-  default), then change at checkout.
+  default), then change at checkout. While every channel is VAT exempt the
+  drift is latent (no rate to extract); it surfaces the day a market
+  leaves the exemption, and a channel model chosen now would have to be
+  unpicked then.
 - **Fails priority 2.** Tax rates are zone-based data, but delivery
   methods, promotions and product visibility are channel-assigned. One EU
   channel means one method set — the deposit ADR 0021 slice 2 just moved
@@ -95,7 +112,9 @@ acceptance of the drift, never for a market with exact consumer prices.
 Each market gets its own channel (SK first, IT next), pinning currency, tax
 zone, delivery methods, promotions and product visibility. The catalog is
 shared: every variant stays assigned to the default channel and is assigned
-to sub-channels, which carry their own `ProductVariantPrice` rows. This is
+to sub-channels, which carry their own `ProductVariantPrice` rows for
+ready-made products; configurable products carry per-market amounts in
+their definition (decision 2). This is
 Vendure's documented "multiple shops sharing inventory" pattern (Channels
 guide, Use cases) and its "region-specific stores" use case; per-channel
 pricing is the documented price model (a `ProductVariantPrice` per channel
@@ -111,31 +130,54 @@ stays untouched.
 ## Decision
 
 1. **One channel per market.** Provisioned as generic per-market data —
-   country, zone, tax rate, currency, delivery seed, geo-map entry — never
+   country, zone, currency, delivery seed, geo-map entry — never
    SK-hardcoded. The provisioning bootstrap (S1) takes a market record.
-2. **Price rows are per-channel; no price sync.**
-   `syncPricesAcrossChannels` stays off (prices must diverge per market by
-   owner decision). When two markets share the same EUR values, the price
-   set is **copied** between channels (a bulk copy action in S2's
-   mechanism); divergence later is an edit on one side. No custom
+2. **Market prices live where each product kind prices from; no price
+   sync.**
+   - **Configurable products:** per-market amounts inside the canonical
+     definition (base price, every field surcharge, material surcharges,
+     embroidery), selected by the order's channel in the server pricing.
+     Native EUR variant rows alone cannot do this — the configured line
+     never reads them.
+   - **Ready-made products:** Vendure's native per-channel
+     `ProductVariantPrice` rows, edited in the stock dashboard.
+   - **Shipping fees, deposits, set promotions, the free-shipping
+     threshold:** one scalar per Vendure object, scoped by channel — each
+     market gets its own shipping methods and promotions, no code.
+
+   `syncPricesAcrossChannels` stays off (prices diverge per market by owner
+   decision). The definition sync writes only the default channel's row in
+   the default currency and leaves sub-channel rows alone (verified:
+   `jobContext()` builds a default-channel context;
+   `ProductVariantService.update` writes `ctx.channelId` only). When two
+   markets share the same EUR values, the price set is **copied** between
+   markets; divergence later is an edit on one side. No custom
    `ProductVariantPriceSelectionStrategy` fallback between channels —
-   selection stays Vendure's default (channel first, then currency,
-   verified below).
-3. **VAT model (B2C-only, Hungary-based):** EU **Union OSS scheme** — one
-   OSS registration via NAV, destination-country VAT on cross-border
-   distance sales, one quarterly return. Slovakia adds a single SK
-   standard-rate TaxRate row (23%, verified 2026-11-29; SK's reduced 19%/5%
-   rates cover food/medicine/books — not this catalog). The pan-EU €2,000
-   sub-threshold (charge home VAT below it) is rejected as an accident
-   waiting to happen. B2C-only means no reverse charge, no VAT-number
-   validation, no B2B checkout fields (the B2B concern was already dropped
-   in ADR 0021's work). Italy later adds a 22% row and nothing else.
+   selection stays Vendure's default (channel first, then currency).
+
+3. **VAT stays a manual owner switch.** Every channel starts on the AAM
+   exemption (the `vatMode` default). Leaving the exemption is a manual act:
+   either the owner switches a channel to `standard` in its settings, or the
+   whole shop's Számlázz.hu account switches to another still-exempt
+   company (an environment change — one account for the whole shop,
+   `SZAMLAZZ_AGENT_KEY`/`SZAMLAZZ_INVOICE_PREFIX`). When the switch is due
+   (the €10,000 EU-wide distance-selling threshold, the exemption's reach)
+   is the owner's and the accountant's call, and its shape can change at
+   any time — so **no code is written for leaving the exemption in a
+   non-HU channel until it is needed**. Known gap, recorded so it is not
+   rediscovered: under `standard` the rate is the hardcoded HU 27%
+   (`vatPercentFor`), so switching the SK channel to `standard` today would
+   charge the wrong rate; the SK channel stays on `aam` until that code is
+   written, and SK TaxRate rows are created with it. B2C-only means no
+   reverse charge, no VAT-number validation, no B2B checkout fields (the
+   B2B concern was already dropped in ADR 0021's work).
 4. **Dark channels before go-live.** The `Channel` entity has no `enabled`
    flag (verified); a channel is dark because nothing references it. Dark
-   = the site never sends its token, no per-channel price rows exist
-   (selection finds no row — `getProductVariantPrices` filters strictly by
-   the active channel, no fallback), and optionally an env-gated guard
-   rejects the token's shop-API requests until go-live.
+   = the site never sends its token, no SK prices exist (no sub-channel
+   variant rows — `getProductVariantPrices` filters strictly by the active
+   channel, no fallback — and no SK amounts in the definitions), and
+   optionally an env-gated guard rejects the token's shop-API requests
+   until go-live.
 5. **The sub-channel creation trap is a rule, not a caution.** Vendure
    always assigns a newly created Product/Variant to the default channel
    too and writes a default-channel price row with the same numeric value
@@ -173,11 +215,18 @@ stays untouched.
   guide).
 - Slovakia VAT 2026: 23% standard, 19% and 5% reduced (slovensko.sk; the
   23%/19%/5% structure effective since 2025).
-- OSS: an EU-established seller uses the Union scheme for intra-EU
-  distance sales of goods — destination-country VAT, single registration
-  in the home member state (vat-one-stop-shop.ec.europa.eu; NAV e-commerce
-  booklets). The non-Union scheme is for sellers with no EU establishment
-  — not applicable here.
+- Distance selling: one EU-wide €10,000 yearly threshold covers all
+  intra-EU distance sales of goods to consumers (3,100,000 Ft for a
+  Hungarian seller). Below it the Hungarian rules apply; above it the
+  destination country's VAT is due, declared through the Union OSS scheme
+  registered with NAV (vat-one-stop-shop.ec.europa.eu; NAV booklet 98).
+- Repo VAT and invoicing hardcoding (2026-12-03): `vatPercentFor` returns
+  the HU 27% constant under `standard`
+  (`backend/src/plugins/tax/vat-mode.ts`); the invoice XML always writes
+  `<penznem>Ft</penznem>`
+  (`backend/src/plugins/invoicing/invoice-xml.ts`); Barion's amount
+  precision reads the one process-global `MoneyStrategy`
+  (`backend/src/plugins/barion/barion.service.ts`).
 
 ## Rollout plan
 
@@ -185,22 +234,22 @@ Slices in order; each shippable on its own. S3 builds on the checkout the
 Barion work reworked (the wizard and `src/lib/basket/api.ts`); S0 is a
 precondition for S2's EUR rows.
 
-- **S0 — currency-aware money strategy** (HUF 0 digits, EUR 2): per-currency
-  semantics only, never rescaling HUF storage; verify the installed
-  strategy's semantics first. May land opportunistically with epic 7;
-  otherwise epic 9's first slice.
+- **S0 — currency-aware money**: the money strategy per currency (HUF 0
+  digits, EUR 2), never rescaling HUF storage — verify the installed
+  strategy's semantics first; Barion's amount precision follows the order's
+  currency; the invoice XML writes the order's currency instead of `Ft`.
 - **S1 — SK channel provisioning (dark)**: SK zone, SK country membership,
-  SK TaxRate (23%), the channel (EUR, `pricesIncludeTax: true`, token,
-  languages sk/en) — idempotent bootstrap from a market record, plus
-  production delivery-method seed for the SK channel (own names, deposit
-  field values). No price rows; nothing references the token.
-- **S2 — EUR price mechanism**: decide where manual EUR prices live
-  (dashboard per-channel editing vs per-market prices in the canonical
-  definition that the resync writes — the roadmap's last gate on creating
-  the channel), then populate every priced surface: variant price rows,
-  per-cm material prices, szett promotions, embroidery per-word, the
-  deposit value. Includes the price-set copy action and the
-  default-channel-context creation rule as owner guidance.
+  the channel (EUR, `pricesIncludeTax: true`, `vatMode` `aam`, token,
+  languages sk/en) — idempotent bootstrap from a market record, plus the
+  delivery-method seed for the SK channel (own names, fees, deposit
+  values). No price rows; nothing references the token.
+- **S2 — per-market prices**: a per-market amount set in the canonical
+  definition (schema, configurator editor, server pricing selecting by
+  the order's channel, the copy-between-markets action), its own design
+  pass before code; then the owner populates the definitions, the
+  ready-made variants' SK rows, and the SK promotions (set discounts, the
+  free-shipping threshold). The default-channel creation rule ships as
+  owner guidance.
 - **S3 — site channel selection**: market from Cloudflare geo with a forced
   switcher, cookie-persisted, re-readable server-side; `vendure-token`
   plumbing through the transport, the basket API and the catalog store;
@@ -209,9 +258,8 @@ precondition for S2's EUR rows.
   env-backed accounts (ADR 0020); the SK methods carry the deposit field
   from day one; parcel-shop picker slice if wanted at launch.
 - **S5 — payments & invoicing**: Barion EUR wallet account (operational
-  checkbox, ADR 0021 §9); the SK deposit value (owner decision); Számlázz.hu
-  OSS-invoice mechanics (foreign-VAT invoice to an SK consumer — pending
-  accountant confirmation, runs in parallel).
+  checkbox, ADR 0021 §9); the SK deposit value (owner decision); a EUR
+  invoice issued end to end against the Számlázz.hu test account.
 - **S6 — translations**: the sk locale — UI strings, buyer-visible refusal
   wordings, catalog text (per docs/agents/catalog-translations.md),
   order-email templates.
@@ -221,13 +269,14 @@ precondition for S2's EUR rows.
   API per channel.
 
 A follow-on market (Italy) repeats S1/S4/S5 as config and account work,
-copies the EUR price set, adds its TaxRate row and geo-map entry, and does
+copies the EUR price set, adds its geo-map entry, and does
 its own S6 translations.
 
 ## Open questions
 
-- **S2 mechanism** — where manual EUR prices live; blocks channel creation
-  in prod (roadmap gate).
+- **S2 design** — the per-market amount shape in the canonical definition
+  and the configurator's editing UX; blocks channel creation in prod
+  (roadmap gate).
 - **Geographic scope** — only SK visitors on the SK channel, everyone else
   (including other EU countries) on HU? Depends partly on the fallback-EU
   appetite.
@@ -235,6 +284,7 @@ its own S6 translations.
   "no price rows + unexposed token" enough while dark?
 - **SK deposit value** — the HU rule is 6 000 Ft; the SK EUR rule is the
   owner's to set (ADR 0021 §9).
-- **Számlázz.hu OSS mechanics** — can it issue the OSS-style invoice
-  charging SK VAT; SK consumer-documentation requirements (language,
-  proof of purchase). Owner's accountant confirms.
+- **When the VAT switch is due** — the €10,000 threshold and whether the
+  exemption reaches the SK sales; SK consumer-documentation requirements
+  (language, proof of purchase). The owner's accountant answers; the code
+  does not depend on it.
