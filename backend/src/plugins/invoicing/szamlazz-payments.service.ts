@@ -17,6 +17,7 @@ import type { AgentDocumentState, AgentDocumentQuery, SzamlazzAgent } from "./sz
 import type { SzamlazzConfig } from "./szamlazz-config";
 import { OrderLifecycleService } from "../order-lifecycle/order-lifecycle.service";
 import { paymentArrangement } from "../../shared/arrangement";
+import { formatMoney, toMinorUnits } from "../../shared/currency";
 import { SZAMLAZZ_AGENT, SZAMLAZZ_CONFIG } from "./invoicing.service";
 import {
   correlateIpn,
@@ -30,6 +31,26 @@ import {
 import { SzamlazzFlagEvent } from "./szamlazz-flag-event";
 
 export const LOG_CONTEXT = "SzamlazzPaymentsService";
+
+function amountLabel(amount: number, currencyCode: string): string {
+  if (currencyCode === "HUF") {
+    return `${amount} Ft`;
+  }
+
+  return formatMoney(amount, currencyCode, "hu-HU");
+}
+
+function notificationAmountLabel(amount: number | undefined, currencyCode: string): string {
+  if (amount === undefined) {
+    return currencyCode === "HUF" ? "? Ft" : `? ${currencyCode}`;
+  }
+
+  if (currencyCode === "HUF") {
+    return `${amount} Ft`;
+  }
+
+  return formatMoney(toMinorUnits(amount, currencyCode), currencyCode, "hu-HU");
+}
 
 /**
  * The Számlázz.hu money side (ADR 0021 §5): the IPN receiver is the fast
@@ -85,7 +106,7 @@ export class SzamlazzPaymentsService {
         ctx,
         order,
         null,
-        `Számlázz.hu fizetés-értesítés érkezett egy nem általunk kiállított dokumentumról (${notification.szlahu_szamlaszam}, ${notification.szlahu_kifizetettbrutto ?? "?"} Ft) — kezeld kézzel.`
+        `Számlázz.hu fizetés-értesítés érkezett egy nem általunk kiállított dokumentumról (${notification.szlahu_szamlaszam}, ${notificationAmountLabel(notification.szlahu_kifizetettbrutto, order.currencyCode)}) — kezeld kézzel.`
       );
       return;
     }
@@ -190,7 +211,7 @@ export class SzamlazzPaymentsService {
 
     if (decision.excess > 0) {
       Logger.error(
-        `A(z) ${state.documentNumber} dokumentumon a rögzített állapot meghaladja a rendelés összegét (${decision.excess} Ft többlet) — a rendelés összegét rögzítettük, a többletet kézzel kell kezelni.`,
+        `A(z) ${state.documentNumber} dokumentumon a rögzített állapot meghaladja a rendelés összegét (${amountLabel(decision.excess, order.currencyCode)} többlet) — a rendelés összegét rögzítettük, a többletet kézzel kell kezelni.`,
         LOG_CONTEXT
       );
     }
@@ -203,7 +224,7 @@ export class SzamlazzPaymentsService {
     });
 
     Logger.info(
-      `A(z) ${order.code} rendelésre ${decision.amount} Ft átutalás rögzítve (Számlázz.hu: ${state.documentNumber}).`,
+      `A(z) ${order.code} rendelésre ${amountLabel(decision.amount, order.currencyCode)} átutalás rögzítve (Számlázz.hu: ${state.documentNumber}).`,
       LOG_CONTEXT
     );
   }
@@ -224,7 +245,7 @@ export class SzamlazzPaymentsService {
         ctx,
         order,
         state,
-        `A(z) ${state.documentNumber} díjbekérőn részleges átutalás látszik: ${cumulative} Ft a ${deposit} Ft előlegből — a rögzítés a teljes előleg beérkezésekor következik.`
+        `A(z) ${state.documentNumber} díjbekérőn részleges átutalás látszik: ${amountLabel(cumulative, order.currencyCode)} a ${amountLabel(deposit, order.currencyCode)} előlegből — a rögzítés a teljes előleg beérkezésekor következik.`
       );
       return;
     }

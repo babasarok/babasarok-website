@@ -59,7 +59,7 @@ export interface PromotionSource {
   label: string;
   /** Native product ids from the condition's `productIds` arg. */
   memberIds: readonly string[];
-  /** The action's flat Ft amount; null when the promotion has no usable action. */
+  /** The action's flat amount in the promotion channel's currency; null when unusable. */
   amount: number | null;
 }
 

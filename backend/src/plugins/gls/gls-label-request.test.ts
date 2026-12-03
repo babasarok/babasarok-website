@@ -125,6 +125,24 @@ describe("glsLabelRequest", () => {
     }
   });
 
+  it("words an unpaid deposit in the order currency", () => {
+    const result = glsLabelRequest(
+      order({
+        currencyCode: "EUR",
+        shippingMethodCode: "gls-utanvet",
+        deposit: 1999,
+        state: "ArrangingPayment",
+        payments: [],
+      }),
+      everyLine,
+      sender
+    );
+
+    expect(refusal(result)).toBe(
+      "A(z) ORD-1 utánvéti rendelés 19,99 EUR előlege még nincs rögzítve — a címke csak a rögzített előleg után készülhet, különben a futár az előleget is beszedné."
+    );
+  });
+
   it("collects the remainder after a recorded deposit", () => {
     const result = glsLabelRequest(
       order({

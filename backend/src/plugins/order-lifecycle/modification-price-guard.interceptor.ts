@@ -10,6 +10,7 @@ import {
 import type { ModifyOrderInput } from "@vendure/common/lib/generated-types";
 import type { Observable } from "rxjs";
 import { isRestContext } from "../../shared/rest-guard";
+import { formatMoney } from "../../shared/currency";
 
 /** Aborts the dry run's own transaction: nothing of the probe is kept. */
 class DryRunProbeDone extends Error {}
@@ -58,7 +59,9 @@ export class ModificationPriceGuardInterceptor implements NestInterceptor {
     const newTotal = await this.dryRunTotal(ctx, input);
 
     if (newTotal !== undefined && newTotal > order.totalWithTax) {
-      throw new UserInputError(raisedTotalMessage(order.totalWithTax, newTotal));
+      throw new UserInputError(
+        raisedTotalMessage(order.totalWithTax, newTotal, order.currencyCode)
+      );
     }
 
     return next.handle();
@@ -90,8 +93,14 @@ export class ModificationPriceGuardInterceptor implements NestInterceptor {
   }
 }
 
-function raisedTotalMessage(before: number, after: number): string {
-  const format = (amount: number): string => `${amount.toLocaleString("hu-HU")} Ft`;
+export function raisedTotalMessage(before: number, after: number, currencyCode: string): string {
+  const format = (amount: number): string => {
+    if (currencyCode === "HUF") {
+      return `${amount.toLocaleString("hu-HU")} Ft`;
+    }
+
+    return formatMoney(amount, currencyCode, "hu-HU");
+  };
 
   return (
     `A módosítás nem emelheti a rendelés végösszegét (${format(before)} → ${format(after)}). ` +

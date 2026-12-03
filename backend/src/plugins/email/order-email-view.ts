@@ -1,5 +1,6 @@
 import { messages, messageLanguage } from "../../shared/messages";
 import { paymentArrangement, type ArrangementOrder } from "../../shared/arrangement";
+import { formatMoney as sharedFormatMoney } from "../../shared/currency";
 import type { EmailDetail } from "../../shared/product-definition/index";
 
 export interface EmailViewLine {
@@ -74,20 +75,14 @@ export interface OrderEmailView {
 
 export interface EmailMoney {
   currencyCode: string;
-  precision: number;
 }
 
 export function formatMoney(
   amount: number,
-  { currencyCode, precision }: EmailMoney,
+  { currencyCode }: EmailMoney,
   languageCode: string
 ): string {
-  return new Intl.NumberFormat(`${messageLanguage(languageCode)}-HU`, {
-    style: "currency",
-    currency: currencyCode,
-    minimumFractionDigits: precision,
-    maximumFractionDigits: precision,
-  }).format(amount / 10 ** precision);
+  return sharedFormatMoney(amount, currencyCode, `${messageLanguage(languageCode)}-HU`);
 }
 
 /**

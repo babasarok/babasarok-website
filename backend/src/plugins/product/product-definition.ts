@@ -4,6 +4,7 @@ import {
   type ProductField,
 } from "../../shared/product-definition/index";
 import { dependencyOrder, isVisible } from "../../shared/pricing/index";
+import { formatMoney } from "../../shared/currency";
 
 export type ProductDefinitionValidationResult =
   { success: true; definition: ProductDefinition } | { success: false; errors: string[] };
@@ -67,7 +68,7 @@ function duplicateEntryErrors(definition: ProductDefinition): string[] {
   return errors;
 }
 
-/** One form-reachable configuration being priced during the 0-Ft walk. */
+/** One form-reachable configuration being priced during the zero-price walk. */
 interface Configuration {
   /** Base price plus the parts chosen so far (all nonnegative, so it only grows). */
   price: number;
@@ -103,7 +104,7 @@ function coversRule(materials: readonly string[], rule: readonly string[]): bool
  * The configurations `field` can contribute on top of `config`: one branch per
  * offered choice, mirroring the order form's reachability rules — choice
  * selections are required (a custom value where `customValue` is set counts as
- * a 0-Ft selection), a material pick is required and pruned when it would
+ * a zero-price selection), a material pick is required and pruned when it would
  * complete a forbidden combination, a toggle covers both states, input fields
  * carry no value and never block, and embroidery is optional.
  */
@@ -173,10 +174,10 @@ function extend(
 }
 
 /**
- * The order-pricing spec's 0-Ft rule, enforced at save time: a product must
- * have no form-reachable configuration that prices at 0 Ft — for a
+ * The order-pricing spec's zero-price rule, enforced at save time: a product must
+ * have no form-reachable configuration that prices at zero — for a
  * length-priced product, judged by its per-meter price, since every length
- * would sell for 0 Ft. This is the server-side half of the rule; the
+ * would sell for zero. This is the server-side half of the rule; the
  * storefront keeps its own build-time gate over Tina content
  * (`src/lib/data.ts`) until the cutover, after which this check is the only
  * one. Price composition mirrored from the storefront: choice options,
@@ -185,7 +186,7 @@ function extend(
  * enabled, and the length source field carries no price — it scales.
  *
  * Returns the picks of an offending configuration, or `undefined` when every
- * reachable configuration prices above 0 Ft.
+ * reachable configuration prices above zero.
  */
 function zeroPricePicks(definition: ProductDefinition): string[] | undefined {
   const sourceFieldId =
@@ -225,12 +226,13 @@ function zeroPricePicks(definition: ProductDefinition): string[] | undefined {
  * field ids, unique option ids per choice field, unique material ids per
  * material field, numeric-capable pricing/color-count sources, forbidden
  * combinations whose members exist in Vendure and are actually offered by
- * this product's material fields, and the 0-Ft rule (see
+ * this product's material fields, and the zero-price rule (see
  * {@link zeroPricePicks}).
  */
 export function validateProductDefinition(
   input: unknown,
-  existingMaterialSlugs: ReadonlySet<string>
+  existingMaterialSlugs: ReadonlySet<string>,
+  currencyCode: string
 ): ProductDefinitionValidationResult {
   const parsed = ProductDefinitionSchema.safeParse(input);
 
@@ -308,7 +310,9 @@ export function validateProductDefinition(
   if (zeroPicks !== undefined) {
     const combination = zeroPicks.length > 0 ? zeroPicks.join(", ") : "nincs opció";
 
-    errors.push(`${definition.id}: A termék 0 Ft-ért adható el: ${combination}.`);
+    const amount = currencyCode === "HUF" ? "0 Ft" : formatMoney(0, currencyCode, "hu-HU");
+
+    errors.push(`${definition.id}: A termék ${amount}-ért adható el: ${combination}.`);
   }
 
   if (errors.length > 0) {

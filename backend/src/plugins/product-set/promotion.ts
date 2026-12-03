@@ -85,7 +85,7 @@ export const productSetDiscountAction = new PromotionItemAction({
     amount: {
       type: "int",
       ui: { component: "currency-form-input" },
-      label: [{ languageCode: LanguageCode.hu, value: "Kedvezmény (Ft)" }],
+      label: [{ languageCode: LanguageCode.hu, value: "Kedvezmény (bruttó)" }],
     },
   },
   conditions: [productSetMembersCondition],

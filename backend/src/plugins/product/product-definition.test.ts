@@ -1,8 +1,18 @@
 import { describe, expect, it } from "vitest";
 import type { ProductDefinitionInput } from "../../shared/product-definition/index";
-import { validateProductDefinition } from "./product-definition";
+import {
+  validateProductDefinition,
+  type ProductDefinitionValidationResult,
+} from "./product-definition";
 
 const MATERIALS = new Set(["wellsoft", "velur"]);
+
+function validateHuf(
+  input: unknown,
+  materialSlugs: ReadonlySet<string> = MATERIALS
+): ProductDefinitionValidationResult {
+  return validateProductDefinition(input, materialSlugs, "HUF");
+}
 
 function definition(overrides: Partial<ProductDefinitionInput> = {}): ProductDefinitionInput {
   return {
@@ -48,7 +58,7 @@ function materialField(
 
 describe("validateProductDefinition", () => {
   it("rejects a duplicate option id within a choice field", () => {
-    const result = validateProductDefinition(
+    const result = validateHuf(
       definition({
         fields: [
           choice("meret", [
@@ -67,7 +77,7 @@ describe("validateProductDefinition", () => {
   });
 
   it("rejects the same material twice in one material field", () => {
-    const result = validateProductDefinition(
+    const result = validateHuf(
       definition({
         fields: [
           materialField("homeganyag", [
@@ -86,7 +96,7 @@ describe("validateProductDefinition", () => {
   });
 
   it("judges option id uniqueness per field, not per definition", () => {
-    const result = validateProductDefinition(
+    const result = validateHuf(
       definition({
         fields: [
           choice("meret", [{ id: "kicsi", price: 0 }]),
@@ -100,7 +110,7 @@ describe("validateProductDefinition", () => {
   });
 
   it("rejects a product whose only configuration prices at 0 Ft", () => {
-    const result = validateProductDefinition(definition({ basePrice: 0 }), MATERIALS);
+    const result = validateHuf(definition({ basePrice: 0 }));
 
     expect(result).toEqual({
       success: false,
@@ -108,8 +118,17 @@ describe("validateProductDefinition", () => {
     });
   });
 
+  it("words the zero-price refusal in the channel currency", () => {
+    const result = validateProductDefinition(definition({ basePrice: 0 }), MATERIALS, "EUR");
+
+    expect(result).toEqual({
+      success: false,
+      errors: ["teszt-termek: A termék 0,00 EUR-ért adható el: nincs opció."],
+    });
+  });
+
   it("accepts a 0 Ft base price carried by priced required selections", () => {
-    const result = validateProductDefinition(
+    const result = validateHuf(
       definition({ basePrice: 0, fields: [choice("meret", [{ id: "kicsi", price: 500 }])] }),
       MATERIALS
     );
@@ -118,7 +137,7 @@ describe("validateProductDefinition", () => {
   });
 
   it("rejects a reachable 0 Ft option among priced ones", () => {
-    const result = validateProductDefinition(
+    const result = validateHuf(
       definition({
         basePrice: 0,
         fields: [
@@ -138,7 +157,7 @@ describe("validateProductDefinition", () => {
   });
 
   it("counts a custom choice value as a 0 Ft selection", () => {
-    const result = validateProductDefinition(
+    const result = validateHuf(
       definition({
         basePrice: 0,
         fields: [
@@ -171,7 +190,7 @@ describe("validateProductDefinition", () => {
       visibility: { kind: "always" },
       pricing: { kind: "flat", price: 500 },
     };
-    const result = validateProductDefinition(
+    const result = validateHuf(
       definition({ basePrice: 0, fields: [toggle, embroidery] }),
       MATERIALS
     );
@@ -183,7 +202,7 @@ describe("validateProductDefinition", () => {
   });
 
   it("judges a length-priced product by its per-meter price", () => {
-    const result = validateProductDefinition(
+    const result = validateHuf(
       definition({
         basePrice: 0,
         pricing: { kind: "length", sourceFieldId: "hossz" },
@@ -212,7 +231,7 @@ describe("validateProductDefinition", () => {
   });
 
   it("prices a length product above 0 Ft when every material is priced", () => {
-    const result = validateProductDefinition(
+    const result = validateHuf(
       definition({
         basePrice: 0,
         pricing: { kind: "length", sourceFieldId: "hossz" },
@@ -238,7 +257,7 @@ describe("validateProductDefinition", () => {
   });
 
   it("respects depends_on visibility when hunting a 0 Ft configuration", () => {
-    const result = validateProductDefinition(
+    const result = validateHuf(
       definition({
         basePrice: 0,
         fields: [
@@ -261,7 +280,7 @@ describe("validateProductDefinition", () => {
   });
 
   it("prunes material picks that would complete a forbidden combination", () => {
-    const result = validateProductDefinition(
+    const result = validateHuf(
       definition({
         basePrice: 0,
         fields: [

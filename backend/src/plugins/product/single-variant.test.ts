@@ -32,40 +32,49 @@ describe("plannedVariant", () => {
 
 describe("variantDrift", () => {
   it("reports nothing for the planned variant, whatever the key order of its names", () => {
-    expect(variantDrift(planned, [{ ...planned, name: { en: "Pillow", hu: "Párna" } }])).toEqual(
-      []
-    );
+    expect(
+      variantDrift(planned, [{ ...planned, name: { en: "Pillow", hu: "Párna" } }], "HUF")
+    ).toEqual([]);
   });
 
   it("reports a missing variant and surplus variants", () => {
-    expect(variantDrift(planned, [])).toEqual([
+    expect(variantDrift(planned, [], "HUF")).toEqual([
       { kind: "presence", label: "A termék változata hiányzik", from: null, to: null },
     ]);
-    expect(variantDrift(planned, [planned, planned])).toEqual([
+    expect(variantDrift(planned, [planned, planned], "HUF")).toEqual([
       { kind: "presence", label: "2 változat van egy helyett", from: null, to: null },
     ]);
   });
 
   it("reports a changed SKU, name and price with their from/to values", () => {
-    expect(variantDrift(planned, [{ sku: "regi", name: { hu: "Régi" }, price: 1 }])).toEqual([
-      {
-        kind: "sku",
-        label: "SKU eltér: regi → parna",
-        from: "regi",
-        to: "parna",
-      },
-      {
-        kind: "rename",
-        label: "Név eltér: Régi → Párna",
-        from: "Régi",
-        to: "hu: Párna / en: Pillow",
-      },
-      {
-        kind: "price",
-        label: "Ár eltér: 1 → 9000",
-        from: "1 Ft",
-        to: "9000 Ft",
-      },
-    ]);
+    expect(variantDrift(planned, [{ sku: "regi", name: { hu: "Régi" }, price: 1 }], "HUF")).toEqual(
+      [
+        {
+          kind: "sku",
+          label: "SKU eltér: regi → parna",
+          from: "regi",
+          to: "parna",
+        },
+        {
+          kind: "rename",
+          label: "Név eltér: Régi → Párna",
+          from: "Régi",
+          to: "hu: Párna / en: Pillow",
+        },
+        {
+          kind: "price",
+          label: "Ár eltér: 1 → 9000",
+          from: "1 Ft",
+          to: "9000 Ft",
+        },
+      ]
+    );
+  });
+
+  it("formats changed prices in the selected variant currency", () => {
+    const drift = variantDrift({ ...planned, price: 9000 }, [{ ...planned, price: 1999 }], "EUR");
+
+    expect(drift.at(0)?.from).toBe("19,99 EUR");
+    expect(drift.at(0)?.to).toBe("90,00 EUR");
   });
 });
