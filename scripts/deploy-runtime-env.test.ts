@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { runtimeEnvFragment } from "./deploy-runtime-env";
+import { runtimeEnvFragment, withoutRuntimeKeys } from "./deploy-runtime-env";
 
 const LIVE = {
   MYGLS_HU_ACCOUNT_ID: "100021942",
@@ -131,5 +131,22 @@ describe("runtimeEnvFragment", () => {
         "MYGLS_HU_PASSWORD contains a single quote or a line break, which the env file cannot carry",
       ],
     });
+  });
+});
+
+describe("withoutRuntimeKeys", () => {
+  it("keeps the live accounts out of the dashboard build, and the build's own variables in", () => {
+    expect(
+      withoutRuntimeKeys({
+        BARION_POS_KEY: "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0",
+        BARION_PAYEE_EMAIL: "shop@example.com",
+        SZAMLAZZ_AGENT_KEY: "live-agent-key",
+        SZAMLAZZ_IPN_TOKEN: "live-ipn-token",
+        TEST_BARION_POS_KEY: "test-pos-key",
+        ...LIVE,
+        PATH: "/usr/bin",
+        PUBLIC_VENDURE_API_URL: "https://api.babasarok.net",
+      })
+    ).toEqual({ PATH: "/usr/bin", PUBLIC_VENDURE_API_URL: "https://api.babasarok.net" });
   });
 });

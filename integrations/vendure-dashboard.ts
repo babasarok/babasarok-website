@@ -11,6 +11,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import type { AstroIntegration } from "astro";
 import { previewApiUrl } from "../src/lib/preview-url";
+import { withoutRuntimeKeys } from "../scripts/deploy-runtime-env";
 
 /** Same fallback chain as the PUBLIC_VENDURE_API_URL env schema default. */
 function vendureApiUrl(): string {
@@ -44,7 +45,7 @@ export function vendureDashboard(): AstroIntegration {
             cwd: "backend",
             stdio: "inherit",
             env: {
-              ...process.env,
+              ...withoutRuntimeKeys(process.env),
               DASHBOARD_OUT_DIR: outDir,
               PUBLIC_VENDURE_API_URL: vendureApiUrl(),
             },
