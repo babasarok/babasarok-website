@@ -48,10 +48,10 @@ describe("fizmodForMethod", () => {
 });
 
 describe("vatPercentOf", () => {
-  it("sums the TaxLine rates and keeps a missing list at 0", () => {
+  it("sums the TaxLine rates and leaves an absent rate for the channel fallback", () => {
     expect(vatPercentOf([{ taxRate: 27 }])).toBe(27);
-    expect(vatPercentOf([])).toBe(0);
-    expect(vatPercentOf()).toBe(0);
+    expect(vatPercentOf([])).toBeUndefined();
+    expect(vatPercentOf()).toBeUndefined();
   });
 });
 

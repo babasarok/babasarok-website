@@ -7,13 +7,11 @@ import {
   CurrencyCode,
   Logger,
   PluginCommonModule,
-  ProductVariant,
   ProductVariantPrice,
   PromotionService,
   RequestContext,
   RequestContextService,
   ShippingMethodService,
-  TaxCategory,
   TaxCategoryService,
   TaxRate,
   TaxRateService,
@@ -25,14 +23,14 @@ import {
 import { env } from "../../env";
 import { seedDelivery } from "./delivery-seed";
 import type { ID } from "@vendure/common/lib/shared-types";
+import { standardTaxCategoryId } from "../tax/standard-vat-rate";
+import { standardVatRateForCountry } from "../tax/vat-mode";
 
 // Vendure refuses price calculations without channel default tax/shipping
 // zones, and ships with none configured. Give the default channel an HU zone
 // (idempotent; both roles point at the same zone until delivery lands).
 const ZONE_NAME = "babasarok-default";
-const STANDARD_TAX_CATEGORY = "Standard Tax";
 const HU_VAT_RATE_NAME = "HU ÁFA 27%";
-const HU_VAT = 27;
 
 @VendurePlugin({ imports: [PluginCommonModule] })
 export class ChannelSetupPlugin implements OnApplicationBootstrap {
@@ -83,14 +81,15 @@ export class ChannelSetupPlugin implements OnApplicationBootstrap {
       return;
     }
 
+    const standardRate = standardVatRateForCountry(env.shopCountryCode);
     const zoneId = zone.id;
-    const categoryId = await this.standardTaxCategoryId(ctx);
+    const categoryId = await standardTaxCategoryId(ctx, this.connection, this.taxCategoryService);
 
     const existing = await this.connection
       .getRepository(ctx, TaxRate)
       .findOne({ where: { zoneId, categoryId } });
 
-    if (existing !== null && existing.value === HU_VAT && existing.enabled) {
+    if (existing !== null && existing.value === standardRate && existing.enabled) {
       return;
     }
 
@@ -98,50 +97,25 @@ export class ChannelSetupPlugin implements OnApplicationBootstrap {
       // The plugin owns this rate; a stale value (e.g. from an earlier run
       // seeded at the wrong convention) is repaired, not left standing.
       Logger.warn(
-        `HU ÁFA TaxRate is ${String(existing.value)} — repairing to ${String(HU_VAT)}`,
+        `HU ÁFA TaxRate is ${String(existing.value)} — repairing to ${String(standardRate)}`,
         "ChannelSetupPlugin"
       );
-      await this.taxRateService.update(ctx, { id: existing.id, value: HU_VAT, enabled: true });
+      await this.taxRateService.update(ctx, {
+        id: existing.id,
+        value: standardRate,
+        enabled: true,
+      });
       return;
     }
 
     await this.taxRateService.create(ctx, {
       enabled: true,
       name: HU_VAT_RATE_NAME,
-      value: HU_VAT,
+      value: standardRate,
       categoryId,
       zoneId,
     });
     Logger.info(`HU ÁFA 27% TaxRate seeded (zone ${String(zoneId)})`, "ChannelSetupPlugin");
-  }
-
-  /**
-   * The category the catalog's variants already carry; created (and left for
-   * the import to assign) when the database holds none yet.
-   */
-  private async standardTaxCategoryId(ctx: RequestContext): Promise<ID> {
-    const used = await this.connection
-      .getRepository(ctx, ProductVariant)
-      .createQueryBuilder("variant")
-      .select("variant.taxCategoryId", "categoryId")
-      .where("variant.taxCategoryId IS NOT NULL")
-      .limit(1)
-      .getRawOne<{ categoryId: ID }>();
-
-    if (used?.categoryId !== undefined) {
-      return used.categoryId;
-    }
-
-    const byName = await this.connection
-      .getRepository(ctx, TaxCategory)
-      .findOne({ where: { name: STANDARD_TAX_CATEGORY } });
-
-    if (byName !== null) {
-      return byName.id;
-    }
-
-    const created = await this.taxCategoryService.create(ctx, { name: STANDARD_TAX_CATEGORY });
-    return created.id;
   }
 
   private async ensureZones(ctx: RequestContext, channel: Channel): Promise<void> {
