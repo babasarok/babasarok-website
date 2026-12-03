@@ -19,6 +19,7 @@ export type SzamlazzAction = keyof typeof SZAMLAZZ_ACTIONS;
 export interface AgentPayment {
   date: string;
   method: string;
+  /** Payment amount in the currency's minor units. */
   amount: number;
 }
 
@@ -27,6 +28,9 @@ export interface AgentDocumentState {
   documentNumber: string;
   /** The document type code: D díjbekérő, SZ számla, ES előlegszámla, VS végszámla, … */
   tipus: string;
+  /** Currency whose minor units the amounts use. */
+  currencyCode: string;
+  /** Document gross in minor units. */
   gross: number;
   /** The payment deadline (fizetesiHataridoDatum), when the response carries it. */
   paymentDeadline?: string;
@@ -38,6 +42,8 @@ export type AgentDocumentQuery =
 
 export interface AgentQueryRequest {
   agentKey: string;
+  /** The order's currency; a queried document in another currency is rejected. */
+  currencyCode: string;
   documentNumber?: string;
   orderNumber?: string;
 }

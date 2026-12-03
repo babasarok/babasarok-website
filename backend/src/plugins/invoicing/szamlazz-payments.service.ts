@@ -22,6 +22,7 @@ import { SZAMLAZZ_AGENT, SZAMLAZZ_CONFIG } from "./invoicing.service";
 import {
   correlateIpn,
   coveredTotal,
+  ipnCurrencyRefusal,
   parseIpnBody,
   reconcileDocument,
   type IpnNotification,
@@ -60,7 +61,10 @@ export class SzamlazzPaymentsService {
     const notification = parseIpnBody(body);
 
     if (notification === null) {
-      Logger.warn("A Számlázz.hu IPN törzse nem volt értelmezhető — eldobva.", LOG_CONTEXT);
+      Logger.warn(
+        "A Számlázz.hu IPN törzse nem volt értelmezhető (az összegeknek egész HUF értéknek kell lenniük) — eldobva.",
+        LOG_CONTEXT
+      );
       return;
     }
 
@@ -71,6 +75,18 @@ export class SzamlazzPaymentsService {
       Logger.warn(
         `A Számlázz.hu IPN nem oldható fel (dokumentum: ${notification.szlahu_szamlaszam}, rendelés: ${notification.szlahu_rendelesszam ?? "nincs"}).`,
         LOG_CONTEXT
+      );
+      return;
+    }
+
+    const currencyRefusal = ipnCurrencyRefusal(order.currencyCode);
+
+    if (currencyRefusal !== null) {
+      await this.flag(
+        ctx,
+        order,
+        null,
+        `${currencyRefusal} Dokumentum: ${notification.szlahu_szamlaszam}.`
       );
       return;
     }
@@ -112,10 +128,10 @@ export class SzamlazzPaymentsService {
     // The re-query is the real check: never the pushed amounts. A deleted
     // díjbekérő (the account's auto-invoicing) falls back to the order
     // number — the auto-issued invoice inherited it.
-    let fresh = await this.queryDocument(correlation.documentNumber);
+    let fresh = await this.queryDocument(order.currencyCode, correlation.documentNumber);
 
     if (!fresh.ok && fresh.errorCode === 7) {
-      fresh = await this.queryDocument(undefined, order.code);
+      fresh = await this.queryDocument(order.currencyCode, undefined, order.code);
     }
 
     if (!fresh.ok) {
@@ -149,6 +165,18 @@ export class SzamlazzPaymentsService {
       Logger.error(
         `A(z) ${String(orderId)} azonosítójú rendelés eltűnt — a dokumentumállapot (${state.documentNumber}) nem egyeztethető.`,
         LOG_CONTEXT
+      );
+      return;
+    }
+
+    const orderCurrencyCode: string = order.currencyCode;
+
+    if (state.currencyCode !== orderCurrencyCode) {
+      await this.flag(
+        ctx,
+        order,
+        state,
+        `A(z) ${state.documentNumber} dokumentum pénzneme (${state.currencyCode}) eltér a rendelés pénznemétől (${order.currencyCode}) — fizetést nem rögzítettünk.`
       );
       return;
     }
@@ -311,11 +339,13 @@ export class SzamlazzPaymentsService {
   }
 
   private queryDocument(
+    currencyCode: string,
     documentNumber?: string,
     orderNumber?: string
   ): Promise<AgentDocumentQuery> {
     return this.agent.queryDocument({
       agentKey: this.agentKey(),
+      currencyCode,
       documentNumber,
       orderNumber,
     });
