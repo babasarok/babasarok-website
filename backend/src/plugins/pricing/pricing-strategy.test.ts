@@ -1,3 +1,4 @@
+import { DEFAULT_CHANNEL_CODE } from "@vendure/common/lib/shared-constants";
 import { ProductDefinitionSchema } from "../../shared/product-definition/index";
 import {
   Channel,
@@ -24,7 +25,7 @@ const ctx = new RequestContext({
   apiType: "shop",
   isAuthorized: false,
   authorizedAsOwnerOnly: false,
-  channel: new Channel(),
+  channel: new Channel({ code: DEFAULT_CHANNEL_CODE }),
   languageCode: LanguageCode.hu,
 });
 
