@@ -26,6 +26,9 @@ const EnvSchema = z
     ADMIN_URL: z.string().min(1).default("http://localhost:4321/dashboard"),
     SUPERADMIN_EMAIL: z.string().min(3).optional(),
     SUPERADMIN_PASSWORD: z.string().min(8).optional(),
+    // The spacing of the retries Számlázz.hu asks for (×attempt); the
+    // integration suite sets 0.
+    SZAMLAZZ_RETRY_DELAY_SECONDS: z.coerce.number().int().nonnegative().default(120),
   })
   .superRefine((value, ctx) => {
     if (value.NODE_ENV === "production" && !value.EMAIL_TRANSPORT && !value.SMTP_HOST) {
@@ -183,6 +186,7 @@ function szamlazzIpnConfig(): SzamlazzIpnConfig {
 
 export const env = {
   isProduction: value.NODE_ENV === "production",
+  szamlazzRetryDelayMs: value.SZAMLAZZ_RETRY_DELAY_SECONDS * 1000,
   port: value.PORT,
   databaseUrl: value.DATABASE_URL,
   tokenSecret: value.TOKEN_SECRET,

@@ -776,7 +776,9 @@ describe("The invoice's buyer", () => {
     expect(xml).toContain(`<irsz>${OTHER_BILLING_ADDRESS.postalCode}</irsz>`);
     expect(xml).toContain(`<telepules>${OTHER_BILLING_ADDRESS.city}</telepules>`);
   });
+});
 
+describe("A document Számlázz.hu refuses", () => {
   it("tells the owner when Számlázz.hu refuses the document", async () => {
     const { shopper, order } = await placedOrder("gls-elore-utalas");
 
@@ -795,8 +797,42 @@ describe("The invoice's buyer", () => {
     expect(alert?.recipient).toBe(OWNER_EMAIL);
     expect(emailText(alert?.body ?? "")).toContain("Hiányzó adat: vevő címe (település)");
     expect(await privateNotes(placed.id)).toContainEqual(
-      "A Számlázz.hu elutasította a(z) számla kiállítását: Hiányzó adat: vevő címe (település) (hibakód 7). A dokumentum nem készült el."
+      "A Számlázz.hu elutasította a(z) számla kiállítását: Hiányzó adat: vevő címe (település) (hibakód 7). A művelet nem történt meg."
     );
+    expect(await documents.find({ where: { orderCode: order.code } })).toEqual([]);
+  });
+
+  it("retries a document Számlázz.hu asks to send again later, and issues it", async () => {
+    const { shopper, order } = await placedOrder("gls-elore-utalas");
+
+    agent.stageFailure({
+      ok: false,
+      errorCode: 167,
+      message: "Teszt fiók számla darabszám túllépés.",
+    });
+    await settleBarion(shopper, order, order.totalWithTax);
+    await waitForIssued(order.code, (rows) => rows.some((row) => row.kind === "szamla"));
+
+    expect(agentRequests(order.code, "<fizetve>true</fizetve>")).toHaveLength(2);
+    expect(await privateNotes((await adminOrder(order.code)).id)).not.toContainEqual(
+      expect.stringContaining("elutasította")
+    );
+  });
+
+  it("stops after five attempts and tells the owner", async () => {
+    const { shopper, order } = await placedOrder("gls-elore-utalas");
+
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      agent.stageFailure({ ok: false, errorCode: 1, message: "Rendszerkarbantartás" });
+    }
+
+    await settleBarion(shopper, order, order.totalWithTax);
+
+    const emails = await emailsFor(order.code, 3);
+    const alert = emails.find((email) => email.subject.startsWith("Számlázz.hu-figyelmeztetés"));
+
+    expect(emailText(alert?.body ?? "")).toContain("Többszöri próbálkozás után sem sikerült");
+    expect(agentRequests(order.code, "<fizetve>true</fizetve>")).toHaveLength(5);
     expect(await documents.find({ where: { orderCode: order.code } })).toEqual([]);
   });
 });
