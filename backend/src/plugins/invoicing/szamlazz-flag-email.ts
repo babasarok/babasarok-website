@@ -6,8 +6,8 @@ import { loadChannelEmails } from "../email/order-emails";
 import { SzamlazzFlagEvent } from "./szamlazz-flag-event";
 
 /**
- * The owner's payment-attention email (the GLS problem email's pattern): the
- * receiver or the sweep flagged something only the owner can settle.
+ * The owner's Számlázz.hu attention email (the GLS problem email's pattern):
+ * something only the owner can settle (SzamlazzFlagEvent).
  */
 export const szamlazzFlagHandler = new EmailEventListener("szamlazz-flag")
   .on(SzamlazzFlagEvent)

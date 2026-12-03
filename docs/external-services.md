@@ -332,8 +332,10 @@ account (account id `b64cf6f65472d9a85a44d39f7a68c81a`).
     production registers `https://api.babasarok.net/payments/szamlazz/ipn/<token>` permanently.
   - Optional: `szlahu_kifizdat` (payment dates on the IPN) activated
     via customer support — the reconciliation sweep covers its absence.
-- **Quirks:** document issuing is rate-limited (a few minutes between
-  issues — error 167 on bursts); the IPN POST is unsigned — trust is
+- **Quirks:** the test account limits how many documents the Agent issues
+  in a few minutes (error 167, "próbálkozz újra pár perc múlva"; never on a
+  live account) — the backend retries it, like maintenance (error 1),
+  `SZAMLAZZ_RETRY_DELAY_SECONDS` (default 120) × the attempt apart; the IPN POST is unsigned — trust is
   the URL token, the sender-IP allowlist (3.73.214.98, 3.76.149.232,
   18.153.156.51, overridable via `SZAMLAZZ_IPN_IPS`) and the re-query;
   the receiver must always answer 200 (a non-200 drops the IPN

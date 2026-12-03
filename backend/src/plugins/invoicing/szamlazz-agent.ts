@@ -59,6 +59,19 @@ export interface AgentDocumentFailure {
 
 export type AgentDocumentResponse = AgentDocumentResult | AgentDocumentFailure;
 
+/**
+ * The Agent's errors that ask to try again in a few minutes
+ * (docs.szamlazz.hu agent/basics/error-codes, third-party-invoicing/
+ * error-handling): 1, maintenance; 167, the test account's invoice limit
+ * (never on a live account). Every other error is the request's own and a
+ * retry would not fix it.
+ */
+const TRY_AGAIN_LATER = new Set([1, 167]);
+
+export function asksToRetryLater(failure: AgentDocumentFailure): boolean {
+  return failure.errorCode !== undefined && TRY_AGAIN_LATER.has(failure.errorCode);
+}
+
 export interface AgentDeleteRequest {
   agentKey: string;
   /** The díjbekérő's number (szamlaszam). */

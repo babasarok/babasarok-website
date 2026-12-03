@@ -27,6 +27,7 @@ import type { EmailPluginDevModeOptions, EmailPluginOptions } from "@vendure/ema
 import { ASSET_PRESETS, ASSET_QUALITY } from "./shared/asset-presets";
 import { PresetOrOriginalStrategy } from "./preset-or-original-strategy";
 import { env } from "./env";
+import { invoicingRetryDelay } from "./plugins/invoicing/retry-later";
 import { GLS_SENDER_FIELD } from "./plugins/gls/gls-sender";
 import { VAT_MODE_OPTIONS } from "./plugins/tax/vat-mode-field";
 import { BANK_ACCOUNT_FIELDS } from "./plugins/bank-transfer/bank-account";
@@ -283,7 +284,14 @@ export const config: VendureConfig = {
         allowFocalPoint: true,
       }),
     }),
-    DefaultJobQueuePlugin.init({}),
+    DefaultJobQueuePlugin.init({
+      backoffStrategy: (_queueName, attemptsMade, job) =>
+        invoicingRetryDelay(
+          typeof job.error === "string" ? job.error : undefined,
+          attemptsMade,
+          env.szamlazzRetryDelayMs
+        ),
+    }),
     // Ships in core; keeps the Admin UI's search views functional. Search
     // quality (boosting, facets) is a later milestone.
     DefaultSearchPlugin.init({ indexStockStatus: false }),

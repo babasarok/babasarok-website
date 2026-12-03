@@ -28,13 +28,15 @@ import {
 import { deadlineIn, isoDate } from "../src/plugins/invoicing/invoice-request";
 import "../src/order-state-process";
 import { seedCatalog } from "./fixtures";
-import { run, startServer, type IntegrationServer } from "./harness";
+import { emailsFor, emailText, run, startServer, type IntegrationServer } from "./harness";
 import { kendo, szalag } from "./lines";
 import {
   addLine,
   chooseShipping,
   newShopper,
+  OTHER_BILLING_ADDRESS,
   setAddress,
+  setBillingAddress,
   setCustomer,
   setChannelVatMode,
   setOrderNotes,
@@ -624,31 +626,6 @@ describe("The díjbekérő's withdrawal", () => {
     return dijbekero;
   }
 
-  async function privateNotes(orderId: string): Promise<string[]> {
-    const data = await run(
-      server.admin,
-      `query($id: ID!) { order(id: $id) { history { items { type isPublic data } } } }`,
-      { id: orderId },
-      z.object({
-        order: z.object({
-          history: z.object({
-            items: z.array(
-              z.object({
-                type: z.string(),
-                isPublic: z.boolean(),
-                data: z.record(z.string(), z.unknown()),
-              })
-            ),
-          }),
-        }),
-      })
-    );
-
-    return data.order.history.items
-      .filter((item) => item.type === "ORDER_NOTE" && !item.isPublic)
-      .map((item) => String(item.data["note"]));
-  }
-
   it("deletes a cancelled order's díjbekérő in Számlázz.hu and tells the owner", async () => {
     const { order } = await placedOrderWithChoice("gls-elore-utalas", "bank-transfer");
     const dijbekero = await issuedDijbekero(order.code);
@@ -728,5 +705,134 @@ describe("The díjbekérő's withdrawal", () => {
     expect(agent.deletions.map((request) => request.documentNumber)).not.toContain(
       dijbekero.documentNumber
     );
+  });
+});
+
+/** The owner-only notes on the order's history. */
+async function privateNotes(orderId: string): Promise<string[]> {
+  const data = await run(
+    server.admin,
+    `query($id: ID!) { order(id: $id) { history { items { type isPublic data } } } }`,
+    { id: orderId },
+    z.object({
+      order: z.object({
+        history: z.object({
+          items: z.array(
+            z.object({
+              type: z.string(),
+              isPublic: z.boolean(),
+              data: z.record(z.string(), z.unknown()),
+            })
+          ),
+        }),
+      }),
+    })
+  );
+
+  return data.order.history.items
+    .filter((item) => item.type === "ORDER_NOTE" && !item.isPublic)
+    .map((item) => String(item.data["note"]));
+}
+
+const OWNER_EMAIL = "rendeles@babasarok.test";
+
+describe("The invoice's buyer", () => {
+  it("is a pickup order's billing address, the buyer's only address", async () => {
+    const shopper = newShopper(server);
+
+    await addLine(shopper, szalag(150));
+    await setCustomer(shopper);
+    await run(
+      shopper.client,
+      `mutation($input: CreateAddressInput!) { setOrderShippingAddress(input: $input) { ... on Order { code } } }`,
+      {
+        input: {
+          fullName: "Kovács Béla",
+          phoneNumber: "+36301234567",
+          streetLine1: "",
+          postalCode: "",
+          city: "",
+          countryCode: "HU",
+        },
+      },
+      z.unknown()
+    );
+    await chooseShipping(shopper, "szemelyes");
+    await setBillingAddress(shopper, "", "Kovács Anna", OTHER_BILLING_ADDRESS);
+    await setOrderNotes(shopper, { message: "", termsAccepted: true, paymentChoice: "barion" });
+
+    const result = await transitionTo(shopper, "ArrangingPayment");
+
+    if (!("order" in result)) {
+      throw new Error(JSON.stringify(result.refusal));
+    }
+
+    await settleBarion(shopper, result.order, result.order.totalWithTax);
+    await waitForIssued(result.order.code, (rows) => rows.some((row) => row.kind === "szamla"));
+
+    const xml = agentRequests(result.order.code, "<fizetve>true</fizetve>").at(0)?.xml ?? "";
+
+    expect(xml).toContain("<nev>Kovács Anna</nev>");
+    expect(xml).toContain(`<irsz>${OTHER_BILLING_ADDRESS.postalCode}</irsz>`);
+    expect(xml).toContain(`<telepules>${OTHER_BILLING_ADDRESS.city}</telepules>`);
+  });
+});
+
+describe("A document Számlázz.hu refuses", () => {
+  it("tells the owner when Számlázz.hu refuses the document", async () => {
+    const { shopper, order } = await placedOrder("gls-elore-utalas");
+
+    agent.stageFailure({
+      ok: false,
+      errorCode: 7,
+      message: "Hiányzó adat: vevő címe (település)",
+    });
+    await settleBarion(shopper, order, order.totalWithTax);
+
+    const placed = await adminOrder(order.code);
+
+    const emails = await emailsFor(order.code, 3);
+    const alert = emails.find((email) => email.subject.startsWith("Számlázz.hu-figyelmeztetés"));
+
+    expect(alert?.recipient).toBe(OWNER_EMAIL);
+    expect(emailText(alert?.body ?? "")).toContain("Hiányzó adat: vevő címe (település)");
+    expect(await privateNotes(placed.id)).toContainEqual(
+      "A Számlázz.hu elutasította a(z) számla kiállítását: Hiányzó adat: vevő címe (település) (hibakód 7). A művelet nem történt meg."
+    );
+    expect(await documents.find({ where: { orderCode: order.code } })).toEqual([]);
+  });
+
+  it("retries a document Számlázz.hu asks to send again later, and issues it", async () => {
+    const { shopper, order } = await placedOrder("gls-elore-utalas");
+
+    agent.stageFailure({
+      ok: false,
+      errorCode: 167,
+      message: "Teszt fiók számla darabszám túllépés.",
+    });
+    await settleBarion(shopper, order, order.totalWithTax);
+    await waitForIssued(order.code, (rows) => rows.some((row) => row.kind === "szamla"));
+
+    expect(agentRequests(order.code, "<fizetve>true</fizetve>")).toHaveLength(2);
+    expect(await privateNotes((await adminOrder(order.code)).id)).not.toContainEqual(
+      expect.stringContaining("elutasította")
+    );
+  });
+
+  it("stops after five attempts and tells the owner", async () => {
+    const { shopper, order } = await placedOrder("gls-elore-utalas");
+
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      agent.stageFailure({ ok: false, errorCode: 1, message: "Rendszerkarbantartás" });
+    }
+
+    await settleBarion(shopper, order, order.totalWithTax);
+
+    const emails = await emailsFor(order.code, 3);
+    const alert = emails.find((email) => email.subject.startsWith("Számlázz.hu-figyelmeztetés"));
+
+    expect(emailText(alert?.body ?? "")).toContain("Többszöri próbálkozás után sem sikerült");
+    expect(agentRequests(order.code, "<fizetve>true</fizetve>")).toHaveLength(5);
+    expect(await documents.find({ where: { orderCode: order.code } })).toEqual([]);
   });
 });

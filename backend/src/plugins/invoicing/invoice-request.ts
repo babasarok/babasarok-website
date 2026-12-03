@@ -90,6 +90,37 @@ export interface OrderBuyerSlice {
   customerEmailAddress: string | null;
 }
 
+export interface OrderAddressSlice {
+  company?: string | null;
+  fullName?: string | null;
+  streetLine1?: string | null;
+  streetLine2?: string | null;
+  postalCode?: string | null;
+  city?: string | null;
+  countryCode?: string | null;
+}
+
+/**
+ * The address a document is made out to: the billing address when the buyer
+ * entered one (a pickup order's only address), else the delivery address. An
+ * unset billing address is stored empty.
+ */
+export function buyerAddress(order: {
+  billingAddress: OrderAddressSlice;
+  shippingAddress: OrderAddressSlice;
+}): OrderAddressSlice {
+  const billing = order.billingAddress;
+  const entered = [billing.streetLine1, billing.postalCode, billing.city].some(
+    (part) => (part?.trim() ?? "") !== ""
+  );
+
+  if (entered) {
+    return billing;
+  }
+
+  return order.shippingAddress;
+}
+
 export function invoiceBuyer(address: OrderBuyerSlice): InvoiceBuyer {
   const email = address.customerEmailAddress?.trim() ?? "";
 

@@ -35,6 +35,7 @@ import {
   orderInvoiceLines,
   settledDocumentKind,
   transitionJobData,
+  buyerAddress,
   withdrawsDijbekero,
   vatPercentOf,
   type IssueJobData,
@@ -47,7 +48,14 @@ import {
   type InvoiceRequest,
 } from "./invoice-xml";
 import { IssuedDocument } from "./issued-document.entity";
-import { PRO_FORMA_NOT_FOUND, type SzamlazzAgent } from "./szamlazz-agent";
+import {
+  asksToRetryLater,
+  PRO_FORMA_NOT_FOUND,
+  type AgentDocumentFailure,
+  type SzamlazzAgent,
+} from "./szamlazz-agent";
+import { SzamlazzFlagEvent } from "./szamlazz-flag-event";
+import { SzamlazzBusy } from "./retry-later";
 import type { SzamlazzConfig } from "./szamlazz-config";
 import { invoiceVat, orderVatMode, type InvoiceVat } from "../tax/vat-mode";
 
@@ -109,6 +117,15 @@ const MAX_ATTEMPTS = 5;
  */
 class DocumentNotReady extends Error {}
 
+/** The job's place in its retry budget: the last attempt reports instead of retrying. */
+interface JobAttempt {
+  last: boolean;
+}
+
+function attemptOf(job: { attempts: number; retries: number }): JobAttempt {
+  return { last: job.attempts > job.retries };
+}
+
 /**
  * TypeORM's bigint columns read back as strings (the pg driver's int8
  * handling) though the entity types them number — the read converts.
@@ -117,6 +134,14 @@ function documentAmountOf(row: Pick<IssuedDocument, "amount">): number {
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-conversion -- the runtime type is the bigint column's string
   return Number(row.amount);
 }
+
+const DOCUMENT_NAMES: Record<InvoiceKind, string> = {
+  szamla: "számla",
+  dijbekero: "díjbekérő",
+  elolegszamla: "előlegszámla",
+  vegszamla: "végszámla",
+  helyesbito: "helyesbítő számla",
+};
 
 function withdrawalReason(toState: WithdrawJobData["toState"]): string {
   if (toState === "Cancelled") {
@@ -163,21 +188,21 @@ export class InvoicingService implements OnApplicationBootstrap {
     this.issueQueue = await this.jobQueueService.createQueue({
       name: ISSUE_QUEUE_NAME,
       process: async (job) => {
-        await this.issueDocument(ISSUE_JOB_SCHEMA.parse(job.data));
+        await this.issueDocument(ISSUE_JOB_SCHEMA.parse(job.data), attemptOf(job));
       },
     });
 
     this.refundQueue = await this.jobQueueService.createQueue({
       name: REFUND_QUEUE_NAME,
       process: async (job) => {
-        await this.issueRefundDocument(REFUND_JOB_SCHEMA.parse(job.data));
+        await this.issueRefundDocument(REFUND_JOB_SCHEMA.parse(job.data), attemptOf(job));
       },
     });
 
     this.withdrawQueue = await this.jobQueueService.createQueue({
       name: WITHDRAW_QUEUE_NAME,
       process: async (job) => {
-        await this.withdrawDijbekero(WITHDRAW_JOB_SCHEMA.parse(job.data));
+        await this.withdrawDijbekero(WITHDRAW_JOB_SCHEMA.parse(job.data), attemptOf(job));
       },
     });
 
@@ -273,7 +298,7 @@ export class InvoicingService implements OnApplicationBootstrap {
    * due; the owner gets a private order note. A díjbekérő Számlázz.hu no
    * longer has (error 335) counts as deleted.
    */
-  private async withdrawDijbekero(data: WithdrawJobData): Promise<void> {
+  private async withdrawDijbekero(data: WithdrawJobData, attempt: JobAttempt): Promise<void> {
     const ctx = await this.jobContext();
     const order = await this.connection.getRepository(ctx, Order).findOne({
       where: { code: data.orderCode },
@@ -295,10 +320,12 @@ export class InvoicingService implements OnApplicationBootstrap {
       });
 
       if (!response.ok && response.errorCode !== PRO_FORMA_NOT_FOUND) {
-        Logger.error(
-          `A(z) ${dijbekero.documentNumber} díjbekérő törlését a Számlázz.hu elutasította` +
-            `${response.errorCode === undefined ? "" : ` (hibakód ${String(response.errorCode)})`}: ${response.message}`,
-          LOG_CONTEXT
+        await this.reportRefusal(
+          ctx,
+          order,
+          `a(z) ${dijbekero.documentNumber} díjbekérő törlését`,
+          response,
+          attempt
         );
         continue;
       }
@@ -315,6 +342,36 @@ export class InvoicingService implements OnApplicationBootstrap {
     }
   }
 
+  /**
+   * A refusal asking to try again later gives the job back to the queue
+   * (spaced out, see `invoicingRetryDelay`) until its last attempt; any other
+   * refusal, or the last attempt's, is final: the owner gets a private order
+   * note and the Számlázz.hu alert email with the Agent's reason.
+   */
+  private async reportRefusal(
+    ctx: RequestContext,
+    order: Order,
+    what: string,
+    failure: AgentDocumentFailure,
+    attempt: JobAttempt
+  ): Promise<void> {
+    const code = failure.errorCode === undefined ? "" : ` (hibakód ${String(failure.errorCode)})`;
+
+    if (asksToRetryLater(failure) && !attempt.last) {
+      throw new SzamlazzBusy(
+        `A Számlázz.hu kérésére később újrapróbáljuk ${what}: ${failure.message}${code}.`
+      );
+    }
+
+    const retried = asksToRetryLater(failure) ? " Többszöri próbálkozás után sem sikerült." : "";
+    const detail = `A Számlázz.hu elutasította ${what}: ${failure.message}${code}.${retried} A művelet nem történt meg.`;
+
+    Logger.error(`A(z) ${order.code} rendelés: ${detail}`, LOG_CONTEXT);
+
+    await this.orderService.addNoteToOrder(ctx, { id: order.id, note: detail, isPublic: false });
+    await this.eventBus.publish(new SzamlazzFlagEvent(ctx, String(order.id), order.code, detail));
+  }
+
   private async enqueueWithdraw(data: WithdrawJobData): Promise<void> {
     if (!this.withdrawQueue) {
       throw new Error("A díjbekérő-törlési sor még nem áll rendelkezésre.");
@@ -323,7 +380,7 @@ export class InvoicingService implements OnApplicationBootstrap {
     await this.withdrawQueue.add(data, { retries: MAX_ATTEMPTS - 1 });
   }
 
-  private async issueDocument(data: IssueJobData): Promise<void> {
+  private async issueDocument(data: IssueJobData, attempt: JobAttempt): Promise<void> {
     const ctx = await this.jobContext();
     const order = await this.loadOrder(ctx, data.orderCode);
 
@@ -354,10 +411,12 @@ export class InvoicingService implements OnApplicationBootstrap {
     });
 
     if (!response.ok) {
-      Logger.error(
-        `A(z) ${order.code} rendelés ${request.kind} dokumentumát a Számlázz.hu elutasította` +
-          `${response.errorCode === undefined ? "" : ` (hibakód ${String(response.errorCode)})`}: ${response.message}`,
-        LOG_CONTEXT
+      await this.reportRefusal(
+        ctx,
+        order,
+        `a(z) ${DOCUMENT_NAMES[request.kind]} kiállítását`,
+        response,
+        attempt
       );
       return;
     }
@@ -377,7 +436,7 @@ export class InvoicingService implements OnApplicationBootstrap {
    * IssuedDocument row stamped with the refund's id); a missing document
    * gives the job back for the retry budget.
    */
-  private async issueRefundDocument(data: RefundJobData): Promise<void> {
+  private async issueRefundDocument(data: RefundJobData, attempt: JobAttempt): Promise<void> {
     const ctx = await this.jobContext();
     const refund = await this.connection.getRepository(ctx, Refund).findOne({
       where: { id: data.refundId },
@@ -421,11 +480,11 @@ export class InvoicingService implements OnApplicationBootstrap {
     const kind = refundDocumentKind(refund.total, documentAmountOf(target));
 
     if (kind === "storno") {
-      await this.issueStorno(ctx, order, target, refund);
+      await this.issueStorno(ctx, order, target, refund, attempt);
       return;
     }
 
-    await this.issueCorrection(ctx, order, target, refund);
+    await this.issueCorrection(ctx, order, target, refund, attempt);
   }
 
   /** The document the refunded money rode in on: the deposit's előlegszámla,
@@ -456,7 +515,8 @@ export class InvoicingService implements OnApplicationBootstrap {
     ctx: RequestContext,
     order: Order,
     target: IssuedDocument,
-    refund: Refund
+    refund: Refund,
+    attempt: JobAttempt
   ): Promise<void> {
     const response = await this.agent.createDocument({
       action: "storno",
@@ -468,10 +528,12 @@ export class InvoicingService implements OnApplicationBootstrap {
     });
 
     if (!response.ok) {
-      Logger.error(
-        `A(z) ${target.documentNumber} dokumentum stornóját a Számlázz.hu elutasította` +
-          `${response.errorCode === undefined ? "" : ` (hibakód ${String(response.errorCode)})`}: ${response.message}`,
-        LOG_CONTEXT
+      await this.reportRefusal(
+        ctx,
+        order,
+        `a(z) ${target.documentNumber} dokumentum stornóját`,
+        response,
+        attempt
       );
       return;
     }
@@ -498,7 +560,8 @@ export class InvoicingService implements OnApplicationBootstrap {
     ctx: RequestContext,
     order: Order,
     target: IssuedDocument,
-    refund: Refund
+    refund: Refund,
+    attempt: JobAttempt
   ): Promise<void> {
     const fizmod = fizmodForMethod(refund.method);
 
@@ -537,10 +600,12 @@ export class InvoicingService implements OnApplicationBootstrap {
     });
 
     if (!response.ok) {
-      Logger.error(
-        `A(z) ${order.code} rendelés helyesbítő számláját a Számlázz.hu elutasította` +
-          `${response.errorCode === undefined ? "" : ` (hibakód ${String(response.errorCode)})`}: ${response.message}`,
-        LOG_CONTEXT
+      await this.reportRefusal(
+        ctx,
+        order,
+        `a(z) ${DOCUMENT_NAMES.helyesbito} kiállítását`,
+        response,
+        attempt
       );
       return;
     }
@@ -721,16 +786,18 @@ export class InvoicingService implements OnApplicationBootstrap {
     };
   }
 
-  /** The order's buyer slice: the ship-to address, falling back to the customer's name. */
+  /** The order's buyer slice: the billing or delivery address, falling back to the customer's name. */
   private buyerOf(order: Order): InvoiceBuyer {
+    const address = buyerAddress(order);
+
     return invoiceBuyer({
-      company: order.shippingAddress.company ?? null,
-      fullName: order.shippingAddress.fullName ?? null,
-      streetLine1: order.shippingAddress.streetLine1 ?? null,
-      streetLine2: order.shippingAddress.streetLine2 ?? null,
-      postalCode: order.shippingAddress.postalCode ?? null,
-      city: order.shippingAddress.city ?? null,
-      countryCode: order.shippingAddress.countryCode ?? null,
+      company: address.company ?? null,
+      fullName: address.fullName ?? null,
+      streetLine1: address.streetLine1 ?? null,
+      streetLine2: address.streetLine2 ?? null,
+      postalCode: address.postalCode ?? null,
+      city: address.city ?? null,
+      countryCode: address.countryCode ?? null,
       customerFirstName: order.customer?.firstName ?? null,
       customerLastName: order.customer?.lastName ?? null,
       customerEmailAddress: order.customer?.emailAddress ?? null,

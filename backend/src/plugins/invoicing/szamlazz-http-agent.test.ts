@@ -61,6 +61,23 @@ describe("createSzamlazzHttpAgent", () => {
 
     expect(result).toEqual({ ok: false, errorCode: 55, message: "Nem jó" });
   });
+
+  it("reads the header's form encoding, where a plus is a space", async () => {
+    const fetchImpl: FetchLike = async () =>
+      jsonResponse("", {
+        szlahu_error_code: "7",
+        szlahu_error: "Hi%C3%A1nyz%C3%B3+adat%3A+vev%C5%91+c%C3%ADme+%28telep%C3%BCl%C3%A9s%29",
+      });
+
+    const agent = createSzamlazzHttpAgent({ fetch: fetchImpl });
+    const result = await agent.createDocument({ action: "invoice", xml: XML });
+
+    expect(result).toEqual({
+      ok: false,
+      errorCode: 7,
+      message: "Hiányzó adat: vevő címe (település)",
+    });
+  });
 });
 
 describe("xmlResponseOf", () => {

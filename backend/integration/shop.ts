@@ -431,10 +431,19 @@ export async function setAddress(
   );
 }
 
+/** A billing address distinct from BUYER_ADDRESS, for telling the two apart. */
+export const OTHER_BILLING_ADDRESS = {
+  street: "Kossuth tér",
+  houseNumber: "2.",
+  postalCode: "1055",
+  city: "Budapest",
+};
+
 export async function setBillingAddress(
   shopper: Shopper,
   company = "",
-  fullName = ""
+  fullName = "",
+  address: typeof BUYER_ADDRESS = BUYER_ADDRESS
 ): Promise<void> {
   await run(
     shopper.client,
@@ -443,10 +452,10 @@ export async function setBillingAddress(
       input: {
         fullName,
         company,
-        streetLine1: BUYER_ADDRESS.street,
-        streetLine2: BUYER_ADDRESS.houseNumber,
-        postalCode: BUYER_ADDRESS.postalCode,
-        city: BUYER_ADDRESS.city,
+        streetLine1: address.street,
+        streetLine2: address.houseNumber,
+        postalCode: address.postalCode,
+        city: address.city,
         countryCode: "HU",
       },
     },
