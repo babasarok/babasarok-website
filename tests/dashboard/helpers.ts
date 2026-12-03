@@ -24,6 +24,8 @@ const PASSWORD = "superadmin";
 // regardless of cookie/CSRF details.
 const SESSION_TOKEN_KEY = "vendure-session-token";
 
+const sessionTokensReadAtLogin = new WeakMap<Page, string>();
+
 const GqlEnvelope = z.object({
   data: z.unknown(),
   errors: z.array(z.object({ message: z.string() })).optional(),
@@ -383,6 +385,18 @@ export async function login(page: Page, path: string): Promise<void> {
   await page.locator("#field-password").fill(PASSWORD);
   await page.locator("form").getByRole("button", { name: "Sign in" }).click();
   await page.waitForURL(`**${DASHBOARD}${path}`);
+
+  const tokenHandle = await page.waitForFunction(
+    (key) => localStorage.getItem(key),
+    SESSION_TOKEN_KEY
+  );
+  const token = await tokenHandle.jsonValue();
+
+  if (token === null) {
+    throw new Error("A bejelentkezés után nincs munkamenet-token a localStorage-ban.");
+  }
+
+  sessionTokensReadAtLogin.set(page, token);
 }
 
 /** Resolves with the admin-api response that carries the named GraphQL
@@ -431,9 +445,9 @@ export async function adminApi<S extends z.ZodType>(
   variables: Record<string, unknown>,
   dataSchema: S
 ): Promise<z.output<S>> {
-  const token = await page.evaluate((key) => localStorage.getItem(key), SESSION_TOKEN_KEY);
+  const token = sessionTokensReadAtLogin.get(page);
 
-  if (token === null) {
+  if (token === undefined) {
     throw new Error("Nincs bejelentkezési token — a login helper előbb fusson.");
   }
 

@@ -8,6 +8,7 @@ import type {
 import {
   Asset,
   configureDefaultOrderProcess,
+  defaultPaymentProcess,
   defaultPromotionActions,
   defaultPromotionConditions,
   DefaultJobQueuePlugin,
@@ -17,6 +18,7 @@ import {
   LanguageCode,
 } from "@vendure/core";
 import { lifecycleOrderProcess } from "./order-state-process";
+import { settledPaymentProcess } from "./payment-state-process";
 import { OrderLifecyclePlugin } from "./plugins/order-lifecycle/order-lifecycle.plugin";
 import { AssetServerPlugin } from "@vendure/asset-server-plugin";
 import { DashboardPlugin } from "@vendure/dashboard/plugin";
@@ -235,6 +237,7 @@ export const config: VendureConfig = {
     moneyStrategy: new ForintMoneyStrategy(),
   },
   paymentOptions: {
+    process: [defaultPaymentProcess, settledPaymentProcess],
     paymentMethodHandlers: [bankTransferHandler, barionHandler],
     paymentMethodEligibilityCheckers: [bankTransferChecker],
   },

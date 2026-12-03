@@ -62,6 +62,7 @@ test("a phone-width product list renders cards with the table's features", async
   await test.step("a wide frame switches back to the table", async () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await expect(tableCards(page)).toHaveCount(0);
+    await page.getByPlaceholder(/Search/).fill(run);
     await expect(page.getByRole("row").filter({ hasText: nameA })).toBeVisible();
   });
 });
