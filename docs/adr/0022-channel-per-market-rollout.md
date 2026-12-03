@@ -130,7 +130,7 @@ stays untouched.
 ## Decision
 
 1. **One channel per market.** Provisioned as generic per-market data —
-   country, zone, currency, delivery seed, geo-map entry — never
+   country, zone, rate-map entry, currency, delivery seed, geo-map entry — never
    SK-hardcoded. The provisioning bootstrap (S1) takes a market record.
 2. **Market prices live where each product kind prices from; no price
    sync.**
@@ -163,14 +163,20 @@ stays untouched.
    `SZAMLAZZ_AGENT_KEY`/`SZAMLAZZ_INVOICE_PREFIX`). When the switch is due
    (the €10,000 EU-wide distance-selling threshold, the exemption's reach)
    is the owner's and the accountant's call, and its shape can change at
-   any time — so **no code is written for leaving the exemption in a
-   non-HU channel until it is needed**. Known gap, recorded so it is not
-   rediscovered: under `standard` the rate is the hardcoded HU 27%
-   (`vatPercentFor`), so switching the SK channel to `standard` today would
-   charge the wrong rate; the SK channel stays on `aam` until that code is
-   written, and SK TaxRate rows are created with it. B2C-only means no
-   reverse charge, no VAT-number validation, no B2B checkout fields (the
-   B2B concern was already dropped in ADR 0021's work).
+   any time — so no code anticipates it beyond making the switch itself
+   work in every channel. The standard rate per market is **one hardcoded
+   country → rate map** (`{ HU: 27, SK: 23 }`) as the single source: the
+   setup plugin seeds (and force-repairs, as it does for HU today) one
+   TaxRate per market zone from it, and every consumer reads the rate
+   through Vendure's tax machinery for the channel's default tax zone —
+   product lines already do (`VatModeTaxLineCalculationStrategy` applies
+   the zone's TaxRate); the shipping calculator and the invoice fallback
+   for lines without tax lines (deposit, refund corrections) move off the
+   `HU_STANDARD_VAT_PERCENT` constant onto the same lookup, so all three
+   agree by construction. A unit test fails when a seeded market has no
+   map entry. B2C-only means no reverse charge, no VAT-number validation,
+   no B2B checkout fields (the B2B concern was already dropped in ADR
+   0021's work).
 4. **Dark channels before go-live.** The `Channel` entity has no `enabled`
    flag (verified); a channel is dark because nothing references it. Dark
    = the site never sends its token, no SK prices exist (no sub-channel
@@ -242,7 +248,13 @@ precondition for S2's EUR rows.
   the channel (EUR, `pricesIncludeTax: true`, `vatMode` `aam`, token,
   languages sk/en) — idempotent bootstrap from a market record, plus the
   delivery-method seed for the SK channel (own names, fees, deposit
-  values). No price rows; nothing references the token.
+  values), and the SK zone's TaxRate seeded from the rate map (decision 3).
+  No price rows; nothing references the token.
+- **S1b — the rate map** (can land before S1): `{ HU: 27 }` replaces
+  `HU_STANDARD_VAT_PERCENT`; the setup plugin seeds and force-repairs the
+  HU TaxRate from it; the shipping calculator and the invoice fallback read
+  the channel default tax zone's TaxRate instead of the constant; the
+  map-coverage unit test. HU behavior is unchanged; S1 adds the SK entry.
 - **S2 — per-market prices**: a per-market amount set in the canonical
   definition (schema, configurator editor, server pricing selecting by
   the order's channel, the copy-between-markets action), its own design
@@ -269,7 +281,7 @@ precondition for S2's EUR rows.
   API per channel.
 
 A follow-on market (Italy) repeats S1/S4/S5 as config and account work,
-copies the EUR price set, adds its geo-map entry, and does
+copies the EUR price set, adds its rate-map and geo-map entries, and does
 its own S6 translations.
 
 ## Open questions
