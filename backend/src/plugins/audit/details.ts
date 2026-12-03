@@ -268,10 +268,6 @@ function definitionEngine(currencyCode: string): EngineConfig {
       return genericFormat(value);
     }
 
-    if (currencyCode === "HUF") {
-      return `${value} Ft`;
-    }
-
     return formatMoney(value, currencyCode, "hu-HU");
   };
 

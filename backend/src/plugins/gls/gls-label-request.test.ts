@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { formatMoney } from "../../shared/currency";
 import type { GlsAddress } from "./gls-client";
 import {
   glsLabelRequest,
@@ -121,7 +122,9 @@ describe("glsLabelRequest", () => {
     expect(result.ok).toBe(false);
 
     if (!result.ok) {
-      expect(result.reason).toContain("előlege még nincs rögzítve");
+      expect(result.reason).toContain(
+        `${formatMoney(6000, "HUF", "hu-HU")} előlege még nincs rögzítve`
+      );
     }
   });
 
@@ -139,7 +142,7 @@ describe("glsLabelRequest", () => {
     );
 
     expect(refusal(result)).toBe(
-      "A(z) ORD-1 utánvéti rendelés 19,99 EUR előlege még nincs rögzítve — a címke csak a rögzített előleg után készülhet, különben a futár az előleget is beszedné."
+      `A(z) ORD-1 utánvéti rendelés ${formatMoney(1999, "EUR", "hu-HU")} előlege még nincs rögzítve — a címke csak a rögzített előleg után készülhet, különben a futár az előleget is beszedné.`
     );
   });
 

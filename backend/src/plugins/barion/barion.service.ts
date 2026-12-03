@@ -63,14 +63,6 @@ export const PAYMENT_LINK_SECRET: symbol = Symbol("PAYMENT_LINK_SECRET");
 
 const LOG_CONTEXT = "BarionService";
 
-function amountLabel(amount: number, currencyCode: string): string {
-  if (currencyCode === "HUF") {
-    return `${amount} Ft`;
-  }
-
-  return formatMoney(amount, currencyCode, "hu-HU");
-}
-
 const CALLBACK_QUEUE_NAME = "barion-callback";
 
 const CALLBACK_JOB_DATA_SCHEMA = z.object({ paymentId: z.string().min(1).max(100) });
@@ -328,7 +320,7 @@ export class BarionService implements OnApplicationBootstrap {
     const arrangement = paymentArrangement(order);
     const note =
       arrangement.kind === "deposit"
-        ? `A vevő lemondta a Barion-előleg fizetését, és átutalást választott: a ${amountLabel(arrangement.deposit, order.currencyCode)} előlegről díjbekérő megy ki automatikusan, a beérkező átutalást a Számlázz.hu értesítése rögzíti.`
+        ? `A vevő lemondta a Barion-előleg fizetését, és átutalást választott: a ${formatMoney(arrangement.deposit, order.currencyCode, "hu-HU")} előlegről díjbekérő megy ki automatikusan, a beérkező átutalást a Számlázz.hu értesítése rögzíti.`
         : "A vevő lemondta a Barion-fizetést, és átutalást választott: a díjbekérő automatikusan megy ki, a beérkező átutalást a Számlázz.hu értesítése rögzíti.";
 
     await this.orderService.addNoteToOrder(ctx, {

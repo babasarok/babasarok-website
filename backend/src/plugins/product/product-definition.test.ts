@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { formatMoney } from "../../shared/currency";
 import type { ProductDefinitionInput } from "../../shared/product-definition/index";
 import {
   validateProductDefinition,
@@ -114,7 +115,9 @@ describe("validateProductDefinition", () => {
 
     expect(result).toEqual({
       success: false,
-      errors: ["teszt-termek: A termék 0 Ft-ért adható el: nincs opció."],
+      errors: [
+        `teszt-termek: A termék ${formatMoney(0, "HUF", "hu-HU")}-ért adható el: nincs opció.`,
+      ],
     });
   });
 
@@ -152,7 +155,9 @@ describe("validateProductDefinition", () => {
 
     expect(result).toEqual({
       success: false,
-      errors: ["teszt-termek: A termék 0 Ft-ért adható el: meret=ingyen."],
+      errors: [
+        `teszt-termek: A termék ${formatMoney(0, "HUF", "hu-HU")}-ért adható el: meret=ingyen.`,
+      ],
     });
   });
 
@@ -171,7 +176,9 @@ describe("validateProductDefinition", () => {
 
     expect(result).toEqual({
       success: false,
-      errors: ["teszt-termek: A termék 0 Ft-ért adható el: felirat=__custom__."],
+      errors: [
+        `teszt-termek: A termék ${formatMoney(0, "HUF", "hu-HU")}-ért adható el: felirat=__custom__.`,
+      ],
     });
   });
 
@@ -197,7 +204,9 @@ describe("validateProductDefinition", () => {
 
     expect(result).toEqual({
       success: false,
-      errors: ["teszt-termek: A termék 0 Ft-ért adható el: nincs opció."],
+      errors: [
+        `teszt-termek: A termék ${formatMoney(0, "HUF", "hu-HU")}-ért adható el: nincs opció.`,
+      ],
     });
   });
 
@@ -226,7 +235,9 @@ describe("validateProductDefinition", () => {
 
     expect(result).toEqual({
       success: false,
-      errors: ["teszt-termek: A termék 0 Ft-ért adható el: anyag=wellsoft."],
+      errors: [
+        `teszt-termek: A termék ${formatMoney(0, "HUF", "hu-HU")}-ért adható el: anyag=wellsoft.`,
+      ],
     });
   });
 
@@ -275,7 +286,9 @@ describe("validateProductDefinition", () => {
 
     expect(result).toEqual({
       success: false,
-      errors: ["teszt-termek: A termék 0 Ft-ért adható el: alap=ingyenes."],
+      errors: [
+        `teszt-termek: A termék ${formatMoney(0, "HUF", "hu-HU")}-ért adható el: alap=ingyenes.`,
+      ],
     });
   });
 

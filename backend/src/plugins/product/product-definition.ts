@@ -310,9 +310,9 @@ export function validateProductDefinition(
   if (zeroPicks !== undefined) {
     const combination = zeroPicks.length > 0 ? zeroPicks.join(", ") : "nincs opció";
 
-    const amount = currencyCode === "HUF" ? "0 Ft" : formatMoney(0, currencyCode, "hu-HU");
-
-    errors.push(`${definition.id}: A termék ${amount}-ért adható el: ${combination}.`);
+    errors.push(
+      `${definition.id}: A termék ${formatMoney(0, currencyCode, "hu-HU")}-ért adható el: ${combination}.`
+    );
   }
 
   if (errors.length > 0) {

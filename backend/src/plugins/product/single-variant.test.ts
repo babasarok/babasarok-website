@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { formatMoney } from "../../shared/currency";
 import { ProductDefinitionSchema } from "../../shared/product-definition/index";
 import { plannedVariant, variantDrift } from "./single-variant";
 
@@ -64,8 +65,8 @@ describe("variantDrift", () => {
         {
           kind: "price",
           label: "Ár eltér: 1 → 9000",
-          from: "1 Ft",
-          to: "9000 Ft",
+          from: formatMoney(1, "HUF", "hu-HU"),
+          to: formatMoney(9000, "HUF", "hu-HU"),
         },
       ]
     );

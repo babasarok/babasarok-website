@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { formatMoney } from "../../shared/currency";
 import {
   MaterialDefinitionSchema,
   ProductDefinitionSchema,
@@ -33,7 +34,11 @@ describe("definitionDetails", () => {
     const raised = ProductDefinitionSchema.parse({ ...base, basePrice: 2500 });
 
     expect(definitionDetails(base, raised, "HUF")).toEqual([
-      { field: "Alapár", from: "1000 Ft", to: "2500 Ft" },
+      {
+        field: "Alapár",
+        from: formatMoney(1000, "HUF", "hu-HU"),
+        to: formatMoney(2500, "HUF", "hu-HU"),
+      },
     ]);
   });
 
@@ -67,7 +72,11 @@ describe("definitionDetails", () => {
     });
 
     expect(definitionDetails(before, after, "HUF")).toEqual([
-      { field: "Mezők / hossz / Ár", from: "100 Ft", to: "150 Ft" },
+      {
+        field: "Mezők / hossz / Ár",
+        from: formatMoney(100, "HUF", "hu-HU"),
+        to: formatMoney(150, "HUF", "hu-HU"),
+      },
     ]);
   });
 

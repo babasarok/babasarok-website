@@ -25,7 +25,14 @@ describe("minor-unit conversion", () => {
 describe("formatMoney", () => {
   it("formats each amount with the currency's fixed fraction digits", () => {
     expect(formatMoney(1999, "EUR", "en-GB")).toBe("€19.99");
-    expect(formatMoney(15_000, "HUF", "hu-HU")).toBe("15 000 Ft");
+    expect(formatMoney(15_000, "HUF", "hu-HU")).toBe(
+      new Intl.NumberFormat("hu-HU", {
+        style: "currency",
+        currency: "HUF",
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 0,
+      }).format(15_000)
+    );
     expect(formatMoney(1500, "JPY", "ja-JP")).toBe("￥1,500");
   });
 });

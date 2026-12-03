@@ -34,14 +34,6 @@ import type { AuditDetail } from "../audit/details";
 
 const GUARDED_MUTATIONS = new Set(["createPromotion", "updatePromotion"]);
 
-export function formatSetPromotionAmount(amount: number, currencyCode: string): string {
-  if (currencyCode === "HUF") {
-    return `${amount} Ft`;
-  }
-
-  return formatMoney(amount, currencyCode, "hu-HU");
-}
-
 type GuardedArgs = { input?: CreatePromotionInput | UpdatePromotionInput };
 
 const SavedPromotionSchema = z.object({
@@ -257,11 +249,8 @@ export class SetPromotionGuardInterceptor implements NestInterceptor {
         from:
           prior.amount === null
             ? null
-            : formatSetPromotionAmount(prior.amount, ctx.channel.defaultCurrencyCode),
-        to:
-          amount === null
-            ? null
-            : formatSetPromotionAmount(amount, ctx.channel.defaultCurrencyCode),
+            : formatMoney(prior.amount, ctx.channel.defaultCurrencyCode, "hu-HU"),
+        to: amount === null ? null : formatMoney(amount, ctx.channel.defaultCurrencyCode, "hu-HU"),
       });
     }
 

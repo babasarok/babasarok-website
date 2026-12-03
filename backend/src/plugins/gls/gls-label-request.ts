@@ -102,14 +102,9 @@ export function glsLabelRequest(
   // the deposit is recorded (the order rests in `ArrangingPayment`) the label
   // would collect the deposit too — refuse instead (ADR 0021 §4).
   if (order.deposit > 0 && order.state === "ArrangingPayment") {
-    const deposit =
-      order.currencyCode === "HUF"
-        ? `${order.deposit} Ft`
-        : formatMoney(order.deposit, order.currencyCode, "hu-HU");
-
     return {
       ok: false,
-      reason: `A(z) ${order.code} utánvéti rendelés ${deposit} előlege még nincs rögzítve — a címke csak a rögzített előleg után készülhet, különben a futár az előleget is beszedné.`,
+      reason: `A(z) ${order.code} utánvéti rendelés ${formatMoney(order.deposit, order.currencyCode, "hu-HU")} előlege még nincs rögzítve — a címke csak a rögzített előleg után készülhet, különben a futár az előleget is beszedné.`,
     };
   }
 

@@ -40,14 +40,6 @@ function textValue(text: LocalizedText): string {
         .join(" / ");
 }
 
-function formattedPrice(price: number, currencyCode: string): string {
-  if (currencyCode === "HUF") {
-    return `${price} Ft`;
-  }
-
-  return formatMoney(price, currencyCode, "hu-HU");
-}
-
 /** What a sync would change on the native variants: empty when they match the plan. */
 export function variantDrift(
   planned: VariantState,
@@ -95,8 +87,8 @@ export function variantDrift(
     drift.push({
       kind: "price",
       label: `Ár eltér: ${variant.price} → ${planned.price}`,
-      from: formattedPrice(variant.price, currencyCode),
-      to: formattedPrice(planned.price, currencyCode),
+      from: formatMoney(variant.price, currencyCode, "hu-HU"),
+      to: formatMoney(planned.price, currencyCode, "hu-HU"),
     });
   }
 

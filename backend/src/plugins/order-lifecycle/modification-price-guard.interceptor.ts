@@ -94,16 +94,8 @@ export class ModificationPriceGuardInterceptor implements NestInterceptor {
 }
 
 export function raisedTotalMessage(before: number, after: number, currencyCode: string): string {
-  const format = (amount: number): string => {
-    if (currencyCode === "HUF") {
-      return `${amount.toLocaleString("hu-HU")} Ft`;
-    }
-
-    return formatMoney(amount, currencyCode, "hu-HU");
-  };
-
   return (
-    `A módosítás nem emelheti a rendelés végösszegét (${format(before)} → ${format(after)}). ` +
+    `A módosítás nem emelheti a rendelés végösszegét (${formatMoney(before, currencyCode, "hu-HU")} → ${formatMoney(after, currencyCode, "hu-HU")}). ` +
     "Ilyenkor a rendelést teljes visszatérítéssel kell törölni, és a vevő újra leadhatja."
   );
 }
