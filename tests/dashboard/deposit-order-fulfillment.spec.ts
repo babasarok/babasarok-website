@@ -355,6 +355,30 @@ test("the ⋯ menu cancels a DepositPaid order and leaves its deposit for the re
   }
 });
 
+test("the ⋯ menu opens the refund dialog on a phone", async ({ page, playwright }) => {
+  await login(page, "/orders");
+
+  const variantId = await stockedVariant(page, "refund");
+  const guest = await playwright.request.newContext();
+
+  try {
+    const orderId = await placeCodDepositOrder(guest, variantId);
+
+    await adminApi(page, RECORD_DEPOSIT, { orderId }, RecordedDeposit);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/dashboard/orders/${orderId}`);
+    await page.getByTestId("action-bar-dropdown-trigger").click();
+    await page.getByRole("menuitem", { name: "Refund & Cancel" }).click();
+
+    const dialog = page.getByRole("dialog");
+
+    await expect(dialog.getByText("Refund and cancel order")).toBeVisible();
+    await expect(dialog.getByTestId("refund-quantity").first()).toBeVisible();
+  } finally {
+    await guest.dispose();
+  }
+});
+
 test("a DepositPaid order's decrease within the unpaid remainder needs no refund", async ({
   page,
   playwright,

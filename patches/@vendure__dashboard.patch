@@ -1,5 +1,5 @@
 diff --git a/src/app/routes/_authenticated/_assets/assets_.$id.tsx b/src/app/routes/_authenticated/_assets/assets_.$id.tsx
-index b21dbc9100f0a16faf5420c7762a97bd8d90e3b7..46b259f431bc036f9862d3229369214c05363b72 100644
+index b21dbc9..46b259f 100644
 --- a/src/app/routes/_authenticated/_assets/assets_.$id.tsx
 +++ b/src/app/routes/_authenticated/_assets/assets_.$id.tsx
 @@ -79,6 +79,7 @@ function AssetDetailPage() {
@@ -10,11 +10,43 @@ index b21dbc9100f0a16faf5420c7762a97bd8d90e3b7..46b259f431bc036f9862d3229369214c
                        }))
                      : [
                            {
+diff --git a/src/app/routes/_authenticated/_orders/components/order-detail-shared.tsx b/src/app/routes/_authenticated/_orders/components/order-detail-shared.tsx
+index 0daca98..9331928 100644
+--- a/src/app/routes/_authenticated/_orders/components/order-detail-shared.tsx
++++ b/src/app/routes/_authenticated/_orders/components/order-detail-shared.tsx
+@@ -230,16 +230,18 @@ export function OrderDetailShared({
+                         />
+                     </ActionBarItem>
+                 )}
+-                {showRefundOption && (
+-                    <RefundOrderDialog
+-                        ref={refundDialogRef}
+-                        order={entity}
+-                        onSuccess={() => {
+-                            void refreshPage();
+-                        }}
+-                    />
+-                )}
+             </PageActionBar>
++            {/* babasarok patch: upstream #6039 — PageActionBar drops plain children on mobile, so the
++                refund dialog mounts outside it. */}
++            {showRefundOption && (
++                <RefundOrderDialog
++                    ref={refundDialogRef}
++                    order={entity}
++                    onSuccess={() => {
++                        void refreshPage();
++                    }}
++                />
++            )}
+             <PageLayout>
+                 {isMobile && (
+                     <PageBlock column="side" blockId="state">
 diff --git a/src/app/routes/_authenticated/_orders/components/order-modification-preview-dialog.tsx b/src/app/routes/_authenticated/_orders/components/order-modification-preview-dialog.tsx
-index 52b8de65f7f4e2f3ec04c201871872bdef6fe959..c4ce7af76eb833f30a111e777cd3095782f17131 100644
+index 5090fff..22723a9 100644
 --- a/src/app/routes/_authenticated/_orders/components/order-modification-preview-dialog.tsx
 +++ b/src/app/routes/_authenticated/_orders/components/order-modification-preview-dialog.tsx
-@@ -114,9 +114,6 @@ export function OrderModificationPreviewDialog({
+@@ -120,9 +120,6 @@ export function OrderModificationPreviewDialog({
  
      // Price difference
      const priceDifference = previewOrder ? previewOrder.totalWithTax - orderSnapshot.totalWithTax : 0;
@@ -24,7 +56,7 @@ index 52b8de65f7f4e2f3ec04c201871872bdef6fe959..c4ce7af76eb833f30a111e777cd30957
  
      // Calculate total refund amount from form
      const totalRefundAmount =
-@@ -125,15 +122,36 @@ export function OrderModificationPreviewDialog({
+@@ -131,9 +128,30 @@ export function OrderModificationPreviewDialog({
              return total + refundAmount;
          }, 0) || 0;
  
@@ -57,14 +89,16 @@ index 52b8de65f7f4e2f3ec04c201871872bdef6fe959..c4ce7af76eb833f30a111e777cd30957
  
      // Confirm handler
      const handleConfirm = async () => {
-         if (!previewOrder) return;
-         const input: ModifyOrderInput = { ...modifyOrderInput, dryRun: false };
+@@ -142,7 +160,7 @@ export function OrderModificationPreviewDialog({
+             ...toModifyOrderInput(modifyOrderInput, orderLineCustomFields),
+             dryRun: false,
+         };
 -        if (priceDifference < 0) {
 +        if (requiredRefund > 0) {
              // Create refunds array from form data
              const { note, payments } = refundForm.getValues();
              const refunds = Object.entries(payments)
-@@ -172,7 +190,7 @@ export function OrderModificationPreviewDialog({
+@@ -181,7 +199,7 @@ export function OrderModificationPreviewDialog({
                          <>
                              <OrderTable pageId="order-modification-preview" order={previewOrder} />
                              {/* Refund/payment UI using Alert */}
@@ -73,7 +107,7 @@ index 52b8de65f7f4e2f3ec04c201871872bdef6fe959..c4ce7af76eb833f30a111e777cd30957
                                  <>
                                      <Alert variant="destructive">
                                          <AlertTitle>
-@@ -212,7 +230,7 @@ export function OrderModificationPreviewDialog({
+@@ -221,7 +239,7 @@ export function OrderModificationPreviewDialog({
                                                                          const availableAmount =
                                                                              payment.amount;
                                                                          const remainingNeeded =
@@ -82,7 +116,7 @@ index 52b8de65f7f4e2f3ec04c201871872bdef6fe959..c4ce7af76eb833f30a111e777cd30957
                                                                              totalRefundAmount;
  
                                                                          // Calculate how much we can still refund from this payment method
-@@ -330,7 +348,7 @@ export function OrderModificationPreviewDialog({
+@@ -339,7 +357,7 @@ export function OrderModificationPreviewDialog({
                                              </AlertDescription>
                                          </Alert>
                                      )}
@@ -92,7 +126,7 @@ index 52b8de65f7f4e2f3ec04c201871872bdef6fe959..c4ce7af76eb833f30a111e777cd30957
                                              <AlertTitle>
                                                  <Trans>No payment or refund required</Trans>
 diff --git a/src/app/routes/_authenticated/_orders/orders.tsx b/src/app/routes/_authenticated/_orders/orders.tsx
-index 86d2dc811beed8164ab15dc5193c3ee347a511d4..96b95dbd703b3108e7bbff969a4c15088c764c73 100644
+index 86d2dc8..96b95db 100644
 --- a/src/app/routes/_authenticated/_orders/orders.tsx
 +++ b/src/app/routes/_authenticated/_orders/orders.tsx
 @@ -78,6 +78,7 @@ function OrderListPage() {
@@ -104,10 +138,10 @@ index 86d2dc811beed8164ab15dc5193c3ee347a511d4..96b95dbd703b3108e7bbff969a4c1508
                          const value = cell.getValue() as string;
                          const id = row.original.id;
 diff --git a/src/app/routes/_authenticated/_orders/utils/order-utils.ts b/src/app/routes/_authenticated/_orders/utils/order-utils.ts
-index 0015bf719ac54bfb726b819609689d945a18985a..0b4cbcf6eec38857e14de7250090878c7b9367fe 100644
+index 532a15f..283bf5a 100644
 --- a/src/app/routes/_authenticated/_orders/utils/order-utils.ts
 +++ b/src/app/routes/_authenticated/_orders/utils/order-utils.ts
-@@ -78,10 +78,16 @@ export function canAddFulfillment(order: Order): boolean {
+@@ -79,10 +79,16 @@ export function canAddFulfillment(order: Order): boolean {
              order.nextStates.includes('Delivered')) &&
          order.state !== 'ArrangingAdditionalPayment';
  
@@ -126,10 +160,10 @@ index 0015bf719ac54bfb726b819609689d945a18985a..0b4cbcf6eec38857e14de7250090878c
      );
  }
 diff --git a/src/i18n/locales/en.po b/src/i18n/locales/en.po
-index ec4ed9ca789c9408d1d5b510c12b8415efc60c70..9acdaf19c55c00cef9d98b31b21df522e39ee789 100644
+index e4babc1..1e06ed6 100644
 --- a/src/i18n/locales/en.po
 +++ b/src/i18n/locales/en.po
-@@ -7411,3 +7411,19 @@ msgstr "Successfully updated API key"
+@@ -7457,3 +7457,19 @@ msgstr "Successfully updated API key"
  #: src/lib/components/layout/manage-languages-dialog.tsx
  msgid "These languages will be available for all channels to use"
  msgstr "These languages will be available for all channels to use"
@@ -150,10 +184,10 @@ index ec4ed9ca789c9408d1d5b510c12b8415efc60c70..9acdaf19c55c00cef9d98b31b21df522
 +msgid "Descending"
 +msgstr "Descending"
 diff --git a/src/i18n/locales/hu.po b/src/i18n/locales/hu.po
-index 6097c803d50e44318412d99b237b3e8bd6bd7f51..a63aad1fe17900570804ac2ef375bd127206e548 100644
+index 03782cc..94122fd 100644
 --- a/src/i18n/locales/hu.po
 +++ b/src/i18n/locales/hu.po
-@@ -7394,3 +7394,19 @@ msgstr "API key sikeresen frissítve"
+@@ -7440,3 +7440,19 @@ msgstr "API key sikeresen frissítve"
  #: src/lib/components/layout/manage-languages-dialog.tsx
  msgid "These languages will be available for all channels to use"
  msgstr "Ezek a nyelvek minden csatorna számára elérhetők lesznek"
@@ -174,7 +208,7 @@ index 6097c803d50e44318412d99b237b3e8bd6bd7f51..a63aad1fe17900570804ac2ef375bd12
 +msgid "Descending"
 +msgstr "Csökkenő"
 diff --git a/src/lib/components/data-table/data-table.tsx b/src/lib/components/data-table/data-table.tsx
-index 1f3e2529d9248a2f9c76348160022da6c2c4bd0e..426a2d1a3eb9defe75374c9ea5fd77a97f2487ee 100644
+index 1f3e252..426a2d1 100644
 --- a/src/lib/components/data-table/data-table.tsx
 +++ b/src/lib/components/data-table/data-table.tsx
 @@ -10,6 +10,7 @@ import { TableCell, TableRow } from '@/vdb/components/ui/table.js';
@@ -318,7 +352,7 @@ index 1f3e2529d9248a2f9c76348160022da6c2c4bd0e..426a2d1a3eb9defe75374c9ea5fd77a9
                                  navLabel: t`Pagination`,
                                  previousLabel: t`Go to previous page`,
 diff --git a/src/lib/components/data-table/use-generated-columns.tsx b/src/lib/components/data-table/use-generated-columns.tsx
-index 3f488bf7676389f4232de1ce5735a1e6815b339f..671781e753ec2d310e2ad5cde0b13da84be508aa 100644
+index 3f488bf..671781e 100644
 --- a/src/lib/components/data-table/use-generated-columns.tsx
 +++ b/src/lib/components/data-table/use-generated-columns.tsx
 @@ -177,7 +177,13 @@ export function useGeneratedColumns<T extends TypedDocumentNode<any, any>>({
@@ -337,7 +371,7 @@ index 3f488bf7676389f4232de1ce5735a1e6815b339f..671781e753ec2d310e2ad5cde0b13da8
                  enableSorting: fieldInfo.isScalar && fieldInfo.type !== 'Boolean' && enableSorting,
                  // Filtering is done on the server side, but we set this to 'equalsString' because
 diff --git a/src/lib/components/shared/paginated-list-data-table.tsx b/src/lib/components/shared/paginated-list-data-table.tsx
-index 59d9c5c52f7b5b56863eb6aa5477ec963d1cfa48..ff66823e9a4c4d507c2080947bf47a71007c5d1b 100644
+index 59d9c5c..ff66823 100644
 --- a/src/lib/components/shared/paginated-list-data-table.tsx
 +++ b/src/lib/components/shared/paginated-list-data-table.tsx
 @@ -108,6 +108,12 @@ export type ColumnDefWithMetaDependencies<T extends TypedDocumentNode<any, any>>
@@ -354,7 +388,7 @@ index 59d9c5c52f7b5b56863eb6aa5477ec963d1cfa48..ff66823e9a4c4d507c2080947bf47a71
  };
  
 diff --git a/src/lib/framework/layout-engine/page-layout.tsx b/src/lib/framework/layout-engine/page-layout.tsx
-index 9b734d06d10c37078f6416316dd736e1025b4ee7..be0cb99b8acbc67a9fac47945d4497a4d5695ccb 100644
+index 9b734d0..be0cb99 100644
 --- a/src/lib/framework/layout-engine/page-layout.tsx
 +++ b/src/lib/framework/layout-engine/page-layout.tsx
 @@ -498,8 +498,16 @@ export function PageActionBar({
