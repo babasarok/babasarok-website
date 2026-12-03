@@ -320,6 +320,13 @@ account (account id `b64cf6f65472d9a85a44d39f7a68c81a`).
     backend issues every document itself; an auto-issued invoice would
     double-invoice. (The same-named per-prefix dropdown is inert while
     the account switch is off.)
+  - **"Díjbekérő automatikus törlése" OFF** — when on, Számlázz.hu
+    deletes a díjbekérő as soon as AutoKassza records a payment on it;
+    the backend's IPN re-query and reconciliation sweep look the
+    díjbekérő up by its number, so a deleted one leaves the transfer
+    unrecorded. A transfer-paid díjbekérő also stays as the owner's
+    record of the pairing; the backend deletes the díjbekérő an order
+    no longer owes itself (the order-lifecycle spec).
   - **"Rendelésszám ismétlődése tiltása" ON** — the Agent-side
     idempotency guard (errors 71/152).
   - The **NAV technical user** connected once — Online Számla reporting
