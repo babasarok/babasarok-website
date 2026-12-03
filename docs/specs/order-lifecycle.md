@@ -98,9 +98,15 @@ only enqueue an `issue-invoice` job, the job re-reads the order and issues
 through the Számla Agent. The Agent is never called inline in an event handler
 (the Barion callback has a 15 s ACK budget), retries are bounded (at most 5
 attempts for the same request — Számlázz.hu's own guidance), a Számlázz
-refusal is logged with the order code and error code, never retried, and a
-committed fact the document needs (the payments, the issued előlegszámla)
-that is not readable yet gives back and retries inside that budget.
+refusal (of a document, a stornó, a helyesbítő számla or a díjbekérő
+deletion) is never retried — it is logged with the order code and error
+code, and the owner gets a private order note and the Számlázz.hu alert
+email (`szamlazz-flag`) carrying the Agent's reason — and a committed fact
+the document needs (the payments, the issued előlegszámla) that is not
+readable yet gives back and retries inside that budget. Every document is
+made out to the order's buyer: the billing address when one is entered (a
+pickup order's only address), else the delivery address (the
+order-submission spec's billing address).
 
 | Event                                                                                                                          | Document fired                                                                                                                                                                                      |
 | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -199,6 +205,11 @@ language element — the voided document's language is inherent to it.
   - WHEN the Agent answers a request with an error
   - THEN the failure is logged with the order code and error code, the job
     settles, and no further attempt is made
+  - AND the owner gets a private order note and the alert email with the
+    Agent's reason
+- **Scenario: A pickup order's invoice**
+  - WHEN a pickup order (no delivery address) is paid
+  - THEN its számla is made out to the billing address
 - **Scenario: The English order's document is bilingual**
   - WHEN a document is issued for an order placed through the English
     checkout

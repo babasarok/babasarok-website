@@ -35,6 +35,7 @@ import {
   orderInvoiceLines,
   settledDocumentKind,
   transitionJobData,
+  buyerAddress,
   withdrawsDijbekero,
   vatPercentOf,
   type IssueJobData,
@@ -47,7 +48,12 @@ import {
   type InvoiceRequest,
 } from "./invoice-xml";
 import { IssuedDocument } from "./issued-document.entity";
-import { PRO_FORMA_NOT_FOUND, type SzamlazzAgent } from "./szamlazz-agent";
+import {
+  PRO_FORMA_NOT_FOUND,
+  type AgentDocumentFailure,
+  type SzamlazzAgent,
+} from "./szamlazz-agent";
+import { SzamlazzFlagEvent } from "./szamlazz-flag-event";
 import type { SzamlazzConfig } from "./szamlazz-config";
 import { invoiceVat, orderVatMode, type InvoiceVat } from "../tax/vat-mode";
 
@@ -117,6 +123,14 @@ function documentAmountOf(row: Pick<IssuedDocument, "amount">): number {
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-conversion -- the runtime type is the bigint column's string
   return Number(row.amount);
 }
+
+const DOCUMENT_NAMES: Record<InvoiceKind, string> = {
+  szamla: "számla",
+  dijbekero: "díjbekérő",
+  elolegszamla: "előlegszámla",
+  vegszamla: "végszámla",
+  helyesbito: "helyesbítő számla",
+};
 
 function withdrawalReason(toState: WithdrawJobData["toState"]): string {
   if (toState === "Cancelled") {
@@ -295,10 +309,11 @@ export class InvoicingService implements OnApplicationBootstrap {
       });
 
       if (!response.ok && response.errorCode !== PRO_FORMA_NOT_FOUND) {
-        Logger.error(
-          `A(z) ${dijbekero.documentNumber} díjbekérő törlését a Számlázz.hu elutasította` +
-            `${response.errorCode === undefined ? "" : ` (hibakód ${String(response.errorCode)})`}: ${response.message}`,
-          LOG_CONTEXT
+        await this.reportRefusal(
+          ctx,
+          order,
+          `a(z) ${dijbekero.documentNumber} díjbekérő törlését`,
+          response
         );
         continue;
       }
@@ -313,6 +328,25 @@ export class InvoicingService implements OnApplicationBootstrap {
         isPublic: false,
       });
     }
+  }
+
+  /**
+   * A document Számlázz.hu refused is not retried: the owner gets a private
+   * order note and the Számlázz.hu alert email with the Agent's reason.
+   */
+  private async reportRefusal(
+    ctx: RequestContext,
+    order: Order,
+    what: string,
+    failure: AgentDocumentFailure
+  ): Promise<void> {
+    const code = failure.errorCode === undefined ? "" : ` (hibakód ${String(failure.errorCode)})`;
+    const detail = `A Számlázz.hu elutasította ${what}: ${failure.message}${code}. A dokumentum nem készült el.`;
+
+    Logger.error(`A(z) ${order.code} rendelés: ${detail}`, LOG_CONTEXT);
+
+    await this.orderService.addNoteToOrder(ctx, { id: order.id, note: detail, isPublic: false });
+    await this.eventBus.publish(new SzamlazzFlagEvent(ctx, String(order.id), order.code, detail));
   }
 
   private async enqueueWithdraw(data: WithdrawJobData): Promise<void> {
@@ -354,10 +388,11 @@ export class InvoicingService implements OnApplicationBootstrap {
     });
 
     if (!response.ok) {
-      Logger.error(
-        `A(z) ${order.code} rendelés ${request.kind} dokumentumát a Számlázz.hu elutasította` +
-          `${response.errorCode === undefined ? "" : ` (hibakód ${String(response.errorCode)})`}: ${response.message}`,
-        LOG_CONTEXT
+      await this.reportRefusal(
+        ctx,
+        order,
+        `a(z) ${DOCUMENT_NAMES[request.kind]} kiállítását`,
+        response
       );
       return;
     }
@@ -468,10 +503,11 @@ export class InvoicingService implements OnApplicationBootstrap {
     });
 
     if (!response.ok) {
-      Logger.error(
-        `A(z) ${target.documentNumber} dokumentum stornóját a Számlázz.hu elutasította` +
-          `${response.errorCode === undefined ? "" : ` (hibakód ${String(response.errorCode)})`}: ${response.message}`,
-        LOG_CONTEXT
+      await this.reportRefusal(
+        ctx,
+        order,
+        `a(z) ${target.documentNumber} dokumentum stornóját`,
+        response
       );
       return;
     }
@@ -537,10 +573,11 @@ export class InvoicingService implements OnApplicationBootstrap {
     });
 
     if (!response.ok) {
-      Logger.error(
-        `A(z) ${order.code} rendelés helyesbítő számláját a Számlázz.hu elutasította` +
-          `${response.errorCode === undefined ? "" : ` (hibakód ${String(response.errorCode)})`}: ${response.message}`,
-        LOG_CONTEXT
+      await this.reportRefusal(
+        ctx,
+        order,
+        `a(z) ${DOCUMENT_NAMES.helyesbito} kiállítását`,
+        response
       );
       return;
     }
@@ -721,16 +758,18 @@ export class InvoicingService implements OnApplicationBootstrap {
     };
   }
 
-  /** The order's buyer slice: the ship-to address, falling back to the customer's name. */
+  /** The order's buyer slice: the billing or delivery address, falling back to the customer's name. */
   private buyerOf(order: Order): InvoiceBuyer {
+    const address = buyerAddress(order);
+
     return invoiceBuyer({
-      company: order.shippingAddress.company ?? null,
-      fullName: order.shippingAddress.fullName ?? null,
-      streetLine1: order.shippingAddress.streetLine1 ?? null,
-      streetLine2: order.shippingAddress.streetLine2 ?? null,
-      postalCode: order.shippingAddress.postalCode ?? null,
-      city: order.shippingAddress.city ?? null,
-      countryCode: order.shippingAddress.countryCode ?? null,
+      company: address.company ?? null,
+      fullName: address.fullName ?? null,
+      streetLine1: address.streetLine1 ?? null,
+      streetLine2: address.streetLine2 ?? null,
+      postalCode: address.postalCode ?? null,
+      city: address.city ?? null,
+      countryCode: address.countryCode ?? null,
       customerFirstName: order.customer?.firstName ?? null,
       customerLastName: order.customer?.lastName ?? null,
       customerEmailAddress: order.customer?.emailAddress ?? null,

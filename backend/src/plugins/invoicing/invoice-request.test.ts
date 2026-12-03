@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buyerAddress,
   COD_FIZMOD,
   deadlineIn,
   depositLine,
@@ -106,6 +107,38 @@ describe("invoiceBuyer", () => {
     const noEmail = invoiceBuyer({ ...BUYER, customerEmailAddress: null });
 
     expect("email" in noEmail).toBe(false);
+  });
+});
+
+describe("buyerAddress", () => {
+  const delivery = {
+    fullName: "Kovács Béla",
+    streetLine1: "Fő u. 1.",
+    postalCode: "3894",
+    city: "Telkibánya",
+  };
+  const billing = {
+    fullName: "Kovács Anna",
+    streetLine1: "Kossuth tér 2.",
+    postalCode: "1055",
+    city: "Budapest",
+  };
+
+  it("makes the document out to the billing address the buyer entered", () => {
+    expect(buyerAddress({ billingAddress: billing, shippingAddress: delivery })).toBe(billing);
+  });
+
+  it("is a pickup order's billing address, its only address", () => {
+    const pickup = { fullName: "", streetLine1: "", postalCode: "", city: "", countryCode: "HU" };
+
+    expect(buyerAddress({ billingAddress: billing, shippingAddress: pickup })).toBe(billing);
+  });
+
+  it("falls back to the delivery address while the billing address is unset (stored empty)", () => {
+    expect(buyerAddress({ billingAddress: {}, shippingAddress: delivery })).toBe(delivery);
+    expect(
+      buyerAddress({ billingAddress: { city: " ", countryCode: "HU" }, shippingAddress: delivery })
+    ).toBe(delivery);
   });
 });
 

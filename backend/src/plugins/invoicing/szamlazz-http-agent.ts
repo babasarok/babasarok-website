@@ -166,7 +166,7 @@ function headerErrorOf(response: Response): AgentDocumentFailure | undefined {
     message:
       message === null
         ? `HTTP ${String(response.status)} without an error message`
-        : decodeURIComponent(message),
+        : decodeURIComponent(message.replaceAll("+", " ")),
   };
 }
 

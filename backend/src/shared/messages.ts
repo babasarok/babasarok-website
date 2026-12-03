@@ -38,7 +38,7 @@ const hu = {
   glsShippedSubject: (orderCode: string): string => `Rendelésed úton van: ${orderCode}`,
   glsProblemSubject: (orderCode: string): string => `GLS-probléma a(z) ${orderCode} rendelésnél`,
   szamlazzFlagSubject: (orderCode: string): string =>
-    `Fizetés-figyelmeztetés a(z) ${orderCode} rendelésnél`,
+    `Számlázz.hu-figyelmeztetés a(z) ${orderCode} rendelésnél`,
   barionAlertSubject: (orderCode: string): string =>
     `Barion-fizetés figyelmeztetés a(z) ${orderCode} rendelésnél`,
 };
@@ -67,7 +67,7 @@ const en: Messages = {
   transferDetailsSubject: (orderCode) => `Bank transfer details for your order: ${orderCode}`,
   glsShippedSubject: (orderCode) => `Your order is on its way: ${orderCode}`,
   glsProblemSubject: (orderCode) => `GLS problem with order ${orderCode}`,
-  szamlazzFlagSubject: (orderCode) => `Payment attention for order ${orderCode}`,
+  szamlazzFlagSubject: (orderCode) => `Számlázz.hu attention for order ${orderCode}`,
   barionAlertSubject: (orderCode) => `Barion payment attention for order ${orderCode}`,
 };
 
