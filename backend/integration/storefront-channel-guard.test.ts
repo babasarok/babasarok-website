@@ -79,7 +79,12 @@ beforeAll(async () => {
     {
       input: {
         translations: [
-          { languageCode: "hu", name: "Storefront guard test", slug: "storefront-guard-test" },
+          {
+            languageCode: "hu",
+            name: "Storefront guard test",
+            slug: "storefront-guard-test",
+            description: "",
+          },
         ],
       },
     },
@@ -155,6 +160,7 @@ describe("the storefront channel guard at the admin API boundary", () => {
                   languageCode: "hu",
                   name: "Blocked storefront product",
                   slug: "blocked-storefront-product",
+                  description: "",
                 },
               ],
             },
