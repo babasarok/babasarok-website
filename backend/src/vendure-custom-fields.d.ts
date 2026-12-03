@@ -13,15 +13,26 @@ declare module "@vendure/core/dist/entity/custom-entity-fields" {
         string | null
       >
     > | null;
+    vatMode: string;
+    transferBeneficiary: string | null;
+    transferAccountNumber: string | null;
+    transferIban: string | null;
+    transferSwift: string | null;
   }
 
   interface CustomOrderFields {
     termsAccepted: boolean | null;
     taxNumber: string | null;
+    fulfillmentStartedAt: Date | null;
+    paymentChoice: string | null;
+    languageCode: string | null;
+    placementSessionId: string | null;
+    vatMode: string | null;
   }
 
   interface CustomShippingMethodFields {
     requiresAddress: boolean;
+    deposit: number;
   }
 
   interface CustomProductFields {

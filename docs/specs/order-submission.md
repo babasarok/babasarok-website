@@ -13,9 +13,10 @@ owner.
 
 The system SHALL provide the order form on a dedicated checkout page
 (`/checkout`) as a multi-step wizard: **Kapcsolat** (contact), **Szállítás**
-(delivery), **Számlázás** (billing) and **Áttekintés** (review). On mobile a
-**Kosár** (basket) step showing the order summary comes first; desktop has no
-such step because its summary column shows the basket beside every step. The
+(delivery), **Számlázás** (billing), **Fizetés** (payment) and **Áttekintés**
+(review). On mobile a **Kosár** (basket) step showing the order summary comes
+first; desktop has no such step because its summary column shows the basket
+beside every step. The
 step list is data rendered as a progress strip (completed ✓ / active /
 upcoming), and the active step's form is the only editable one. The step index
 is synced to the URL hash: browser back returns to the previous step, a
@@ -80,11 +81,21 @@ The system SHALL offer delivery as native Vendure shipping methods, seeded at
 backend start if missing (looked up by code, deleted rows included, never
 overwritten):
 
-| Code               | Name (hu)                                         | Price (Ft, gross) | `requiresAddress` |
-| ------------------ | ------------------------------------------------- | ----------------- | ----------------- |
-| `gls-elore-utalas` | GLS házhozszállítás előre utalással               | 2 500             | true              |
-| `gls-utanvet`      | GLS házhozszállítás utánvéttel (előleg szükséges) | 3 500             | true              |
-| `szemelyes`        | Személyes átvétel Telkibányán                     | 0                 | false             |
+| Code               | Name (hu)                                         | Price (Ft, gross) | `requiresAddress` | `deposit` |
+| ------------------ | ------------------------------------------------- | ----------------- | ----------------- | --------- |
+| `gls-elore-utalas` | GLS házhozszállítás                               | 2 500             | true              | 0         |
+| `gls-utanvet`      | GLS házhozszállítás utánvéttel (előleg szükséges) | 3 500             | true              | 6 000     |
+| `szemelyes`        | Személyes átvétel Telkibányán                     | 0                 | false             | 0         |
+
+The `deposit` column is the variant's payment arrangement ([ADR
+0021](../adr/0021-barion-payment-integration.md) §1, the
+[order-lifecycle spec](order-lifecycle.md)): 0 = full prepay, > 0 = the
+deposit collected at placement, the remainder at handover — read by the
+checkout, the Barion gateway request, the GLS label and the invoice builder
+from the variant itself, never hardcoded per consumer. Existing method rows
+carry the value from the `shipping-method-deposit` migration (the owner's
+dashboard edits keep it afterwards; the seed fills only freshly created
+rows).
 
 The system SHALL seed a promotion that gives free shipping when the order's
 subtotal with tax, after line and set discounts, is at least 60 000. The
@@ -199,6 +210,210 @@ field and native `company` address column stay supported without the site
 ever setting them. The invoice buyer is therefore always
 `billingAddress ?? shippingAddress`.
 
+### Payment method
+
+The Fizetés step SHALL offer exactly two payment methods ([ADR
+0021](../adr/0021-barion-payment-integration.md) §2), for every delivery
+variant:
+
+- **Online fizetés (Barion)** — after the order is placed, the site calls
+  `createBarionPaymentIntent` and redirects the browser to the returned
+  `gatewayUrl` (a full-page redirect; the gateway must never sit in an
+  iframe). No success panel precedes the redirect. The submit re-reads the
+  payment step's form like every step's inputs and saves the choice onto
+  the order (`paymentChoice`).
+- **Átutalás** — the order parks in `ArrangingPayment`, and the saved
+  choice fires the unpaid díjbekérő at placement (the demand instrument
+  rides the placement — the
+  [order-lifecycle spec](order-lifecycle.md)), whose email Számlázz.hu
+  delivers to the buyer; the site shows the success panel, which tells the
+  buyer the díjbekérő arrives by email and is paid by transfer with the
+  order code as the reference (the conversion tracking above fires at
+  placement, per [ADR 0021](../adr/0021-barion-payment-integration.md) §8 /
+  issue #135). On a deferred variant the option's note names the deposit
+  as the díjbekérő's amount.
+
+The payment choice applies to the delivery variant's arrangement ([ADR
+0021](../adr/0021-barion-payment-integration.md) §1, the
+[order-lifecycle spec](order-lifecycle.md)): a full-prepay variant charges
+the full total, a deferred one (`deposit` > 0) charges the deposit alone.
+The step SHALL show the deposit disclosure when the selected variant is
+deferred — the deposit and the remainder come from the arrangement data
+(never hardcoded) — and the review step's payment section carries the same
+disclosure.
+
+- **Scenario: Deposit disclosed**
+  - WHEN the buyer selects a deferred delivery variant and reaches the
+    Fizetés step
+  - THEN both payment methods stay available and the step discloses the
+    deposit paid now and the remainder collected at handover, from the
+    variant's arrangement data
+
+**The basket is cleared only when the order is truly on our end:** at
+placement for átutalás (the díjbekérő obligation starts), and on a
+**confirmed** Barion payment for the gateway path — never on the redirect
+itself. Vendure evicts the session's active-order pointer when it comes to
+rest on a placed order, so after placement the server-side basket is empty;
+the unpaid Barion order stays in view through `barionPendingOrder` (below).
+
+A refused payment intent (e.g. the coded refusal `BARION_INTENT_FAILED` or
+`BARION_ORDER_STATE`) SHALL redirect the buyer to the payment confirmation
+page (`?orderCode=<order code>`, no payment id) — the placed order is
+inactive, so re-submitting the wizard cannot retry, and the confirmation
+page owns the retry (the wizard's local basket view is not finished; the
+success panel does not appear).
+
+- **Scenario: Barion chosen**
+  - WHEN the buyer picks Barion and submits
+  - THEN the order is placed by the unchanged submission sequence, the site
+    requests the payment intent and the browser is redirected to the Barion
+    gateway without an intervening success panel, the basket staying intact
+  - AND for a deferred variant the gateway payment charges the variant's
+    deposit alone, shown as a single bare deposit line
+    (the order-lifecycle spec)
+- **Scenario: Barion intent refused**
+  - WHEN `createBarionPaymentIntent` returns a coded refusal
+  - THEN the browser is redirected to the payment confirmation page with the
+    order code, which renders the declined view with the retry button (the
+    retry refuses again while the underlying cause persists)
+- **Scenario: Bank transfer chosen**
+  - WHEN the buyer picks átutalás and submits
+  - THEN the order is placed, the basket is cleared, and the success panel
+    names the díjbekérő email and shows the transfer details (below)
+
+### Payment confirmation page
+
+The system SHALL provide the payment confirmation page at
+`/payment/confirmation` (`/en/payment/confirmation` in English), the
+`RedirectUrl` the buyer lands on straight from the Barion gateway, the
+target of the confirmation email's payment link and the failure/retry hub
+for Barion payments. It reads `orderCode` (required), `paymentId`
+(optional — the wizard's failure redirect omits it) and `token` (optional —
+the emailed link's) from the query string (zod-validated; a query without an
+order code renders the declined view) and polls
+`barionPaymentStatus(orderCode, token)` every ~3 seconds through the site's
+shop-API transport (the POSKey never reaches the client). The page SHALL
+render by the polled status only, never by the redirect's parameters:
+**Processing** is the default on arrival (spinner copy, confirmation may
+take a moment; polling continues) — except for a page reached from the
+emailed link (a token and no `paymentId`): there a `Processing` attempt
+renders the Failed view's actions at once, because a buyer coming back from
+the email abandoned the gateway (the attempt stays `Processing` until
+Barion's window expires), while the gateway's own return keeps waiting for
+the callback. **Succeeded** shows the confirmed order
+code and what happens next (the számla — the előlegszámla for a deposit —
+arrives by email), **Switched** shows the bank-transfer outcome (the
+díjbekérő arrives by email) with the transfer details,
+**Failed**/`Expired` shows decline copy with a retry button —
+`createBarionPaymentIntent(orderCode, token)` again, with a redirect to the
+gateway on success — a switch-to-transfer button
+(`switchPendingOrderToBankTransfer(orderCode, token)`, then the Switched
+view) and a plain link back to `/checkout`. Both actions are authorized by
+the session (the session that placed the order — recorded on the order at
+placement, so a start the gateway refused can still be retried — this
+session's intent row, the order's registered buyer, or the session's
+not-yet-evicted placement pointer) or by the emailed link's
+token, from any device; anyone else is refused (`BARION_ORDER_STATE`), and
+the bare order code opens nothing (it is printed on the GLS label and is the
+bank-transfer reference). The rendered basket is cleared on a success or a
+switch only when it is this order (on another device it is an unrelated
+basket). Polling stops after ~5 minutes and the page stays on the
+Processing copy with a hint to check the confirmation email or contact the
+shop. The basket after a failed payment renders the placed order read-only
+(it cannot be modified in `ArrangingPayment`): the retry happens on this
+page, not in the wizard.
+
+**The confirmation email's payment link:** a Barion order's confirmation
+email links this page with the order's token — the order code signed with
+the server secret (`TOKEN_SECRET`, a purpose prefix keeps it apart from the
+session cookies), recomputed to verify, nothing stored — in the email's
+language, under the site's primary origin. It is the buyer's way back after
+an abandoned or failed payment from any device; a bank-transfer order's
+email carries no link (the díjbekérő is its demand).
+
+- **Scenario: The caller's unpaid Barion order as the basket**
+  - WHEN the site loads with no active order but the caller's session (or
+    buyer record) started an intent whose order is placed, unpaid and in
+    `ArrangingPayment`
+  - THEN the basket renders that order's lines read-only with a
+    fizetés-folytatása link to its confirmation page, and stops rendering it
+    once the payment settles
+- **Scenario: The pending order in the checkout**
+  - WHEN the buyer opens the checkout while the rendered order is the
+    pending one (the delivery methods list is empty for a session without an
+    active order, so the earlier steps are unreachable anyway)
+  - THEN the wizard shows only the Fizetés step: Barion restarts the gateway
+    payment from the placed order, Átutalás closes the Barion track on the
+    server (`switchPendingOrderToBankTransfer` — the intent rows end as
+    `Switched`, an owner order note records the choice, and new Barion
+    intents are refused) and shows the placed order's code, the steps before
+    the payment are not offered, and the summary column renders the lines
+    read-only — no edit or remove, no review hint
+
+- **Scenario: Payment confirmed while the buyer waits**
+  - WHEN the polled status turns `Succeeded`
+  - THEN the page stops polling and shows the order code with the
+    what-happens-next copy
+- **Scenario: Payment failed or expired, buyer retries**
+  - WHEN the polled status turns `Failed` or `Expired` and the buyer presses
+    the retry button
+  - THEN the site starts a new payment intent for the same order (a new
+    gateway payment, the previous attempt id retired) and redirects to the
+    gateway; the basket stays intact until a retry is confirmed
+- **Scenario: Retry from a foreign session**
+  - WHEN the retry button is pressed in a session that did not place the
+    order, without the emailed link's token
+  - THEN the intent is refused (`BARION_ORDER_STATE`) and the declined view
+    persists
+- **Scenario: The emailed link from another device**
+  - WHEN the buyer opens the confirmation email's payment link on another
+    device after an abandoned or failed payment
+  - THEN the page shows the order's payment status, and the retry and the
+    switch to bank transfer both work (the switch shows the díjbekérő
+    outcome)
+- **Scenario: Polling exhausts the budget**
+  - WHEN the status stays `Processing` for ~5 minutes
+  - THEN the page stops polling, keeps the Processing copy and adds the hint
+    to check the email or contact the shop
+
+### Bank transfer details
+
+The system SHALL give a bank-transfer buyer everything needed to pay without
+opening the díjbekérő (the Számlázz.hu email that carries it only links it).
+The owner enters her account on the channel (beneficiary, account number,
+IBAN, SWIFT/BIC — `plugins/bank-transfer`); until the beneficiary and the
+account number are both entered, no transfer details are shown or sent. The
+instructions are built in one place on the server: the amount still to pay
+(the arrangement's payable — the deposit, or the full total — less the
+order's live payments), the reference (the order code alone, which
+AutoKassza pairs on), and the deadline (8 days, counted from the
+díjbekérő's issue, or from now before it is issued). Hungarian surfaces
+show the domestic account; English ones add the IBAN and SWIFT for buyers
+paying from abroad. They appear in:
+
+- the confirmation email of an order placed with Átutalás (an "Utalási
+  adatok" table);
+- a separate "Utalási adatok a rendelésedhez" email after a switch to
+  transfer, since that order's confirmation carried the Barion wording;
+- the wizard's success panel and the confirmation page's Switched view,
+  through `bankTransferInstructions(orderCode, token)` — authorized like the
+  payment page's actions (the placing session, its buyer, the emailed link's
+  holder); anyone else, an order already paid or out of `ArrangingPayment`
+  gets null.
+
+- **Scenario: A transfer order's confirmation**
+  - WHEN an order is placed with Átutalás and the owner's account is entered
+  - THEN the confirmation email and the success panel show the beneficiary,
+    the account number, the amount (the deposit for a deferred variant), the
+    order code as the reference and the deadline
+- **Scenario: The switch to transfer**
+  - WHEN the buyer switches a pending Barion order to bank transfer
+  - THEN a transfer-details email follows, and the Switched view shows the
+    same details, on any device holding the emailed link
+- **Scenario: No account entered**
+  - WHEN the channel's beneficiary or account number is empty
+  - THEN no transfer table is shown or sent; the díjbekérő is still issued
+
 ### Order submission
 
 The system SHALL place the order with these native shop-API mutations, in
@@ -215,22 +430,33 @@ this order, each result checked before the next:
 5. `setOrderBillingAddress` — the billing step's own address with its
    `fullName`, or `unsetOrderBillingAddress` when the toggle
    keeps the billing address off the order (the billing section above);
-6. `setOrderCustomFields` — `message` and `termsAccepted`;
-7. `transitionOrderToState("ArrangingPayment")` — the order is placed (there
-   is no payment step yet).
+6. `setOrderCustomFields` — `message`, `termsAccepted` and the payment
+   step's choice (`paymentChoice`);
+7. `transitionOrderToState("ArrangingPayment")` — the order is placed; the
+   buyer's payment-method choice (the section below) then decides what
+   happens next, without changing this sequence.
 
 Prices, set discounts, delivery and the total are the order's own
 (price authority: the server pricing strategy and promotions, ADR 0002).
 
 On the AddingItems → ArrangingPayment transition the backend SHALL email the
 buyer a confirmation (subject: `Köszönjük a rendelésed: <rendelésszám>`) and
-the shop owner a notification (subject: `Új árajánlatkérés: <rendelésszám>`),
+the shop owner a notification (subject: `Új rendelés: <rendelésszám>`),
 both carrying the per-product details, the set-discount summary and the
 order code. Email delivery goes through Cloudflare
 Email Sending (REST); previews/dev run file transport and physically cannot
 email a buyer. The confirmation is written in the order's language; the
 notification is always Hungarian (subject, labels, product, material and
 delivery names), whatever language the buyer ordered in.
+
+The confirmation's payment paragraph follows the saved payment choice and
+the arrangement: Barion — the card payment on Barion's page, then the
+számla (deposit: the előlegszámla) by email, plus the payment link (the
+payment confirmation section); Átutalás — the díjbekérő (deposit: for the
+deposit) by email, paid by transfer with the order code as the reference,
+then the számla (deposit: the előlegszámla); a deposit adds the remainder
+collected by the courier. An order placed without a saved choice keeps a
+neutral wording naming both methods.
 
 The per-product description is built server-side from each order line's
 `selections` and the product's canonical definition: visible fields only,

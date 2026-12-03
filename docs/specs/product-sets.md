@@ -152,7 +152,18 @@ The product configurator SHALL offer to add related set members, and SHALL
 present the members of any related-items collection the product belongs to as
 a separate "related items" list per group. Links to a set member's page carry
 the current item's materials, preselected on fields of the same name, and
-every member and related-item link stays in the page's language.
+every member and related-item link stays in the page's language. While the
+page shows an untouched fresh item (on arrival, or after an add reset it)
+and the basket holds a line of this product, the sibling's configure button
+saves nothing and carries the product's latest basket line's materials
+instead.
+
+- **Scenario: Configure sibling after the page reset**
+  - WHEN the buyer adds a set member from its fresh page and then clicks a
+    sibling's configure button on the reset (or reloaded) page
+  - THEN nothing is saved, the sibling's page opens with the added product's
+    latest basket line's materials preselected, and the basket still holds
+    exactly that line
 
 - **Scenario: Basket-level instance list**
   - WHEN set instances are formed in the basket

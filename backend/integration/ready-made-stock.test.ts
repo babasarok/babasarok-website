@@ -17,9 +17,11 @@ import {
   addLine,
   completeCheckout,
   newShopper,
+  setOrderNotes,
   transitionTo,
   type Shopper,
 } from "./shop";
+import { startIntent } from "./barion-flow";
 
 const SKU = "int-kesztermek";
 const SLUG = "int-kesztermek";
@@ -145,6 +147,33 @@ describe("ready-made stock", () => {
     await expect(addLine(second, { sku: SKU })).rejects.toMatchObject({
       errorCode: "INSUFFICIENT_STOCK_ERROR",
     });
+  });
+
+  it("does not flag the unit its own placed order holds while the Barion payment is pending", async () => {
+    const shopper = newShopper(server);
+
+    await addLine(shopper, { sku: SKU });
+    await completeCheckout(shopper);
+    await setOrderNotes(shopper, { message: "", termsAccepted: true, paymentChoice: "barion" });
+
+    const placed = await transitionTo(shopper, "ArrangingPayment");
+
+    if (!("order" in placed)) {
+      throw new Error(JSON.stringify(placed.refusal));
+    }
+
+    await startIntent(shopper, placed.order.code);
+
+    const pending = await run(
+      shopper.client,
+      `query { barionPendingOrder { lines { invalidReason } } }`,
+      {},
+      z.object({
+        barionPendingOrder: z.object({ lines: z.array(z.object({ invalidReason: z.unknown() })) }),
+      })
+    );
+
+    expect(pending.barionPendingOrder.lines[0]?.invalidReason).toBeNull();
   });
 
   it("frees the unit when the placed order is cancelled", async () => {

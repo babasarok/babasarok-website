@@ -1,0 +1,82 @@
+<html lang="hu">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  </head>
+  <body style="margin:0; padding:0; background-color:#fbf7f4;">
+    <div style="background-color:#fbf7f4; padding:24px 12px;">
+      <table
+        role="presentation"
+        width="100%"
+        cellpadding="0"
+        cellspacing="0"
+        style="max-width:600px; margin:0 auto; background-color:#ffffff; border-radius:8px; overflow:hidden; font-family: Arial, Helvetica, sans-serif; color:#444444;"
+      >
+        <tr>
+          <td style="background-color:#6f5447; padding:20px 24px; text-align:center;">
+            <span
+              style="font-family: Georgia, 'Times New Roman', serif; font-size:26px; color:#fbf7f4; letter-spacing:1px;"
+            >Babasarok</span>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:28px 28px 8px 28px;">
+            <p style="margin:0 0 12px 0;">Kedves vásárlónk!</p>
+            <p style="margin:0 0 12px 0;">A(z)
+              <strong>{{orderCode}}</strong>
+              rendelésedet átutalással fizeted. A díjbekérőt külön e-mailben küldjük; az utaláshoz
+              minden adatot itt is megtalálsz.</p>
+            {{#with transfer}}
+              <p style="margin:0 0 6px 0;"><strong>🏦 Utalási adatok</strong></p>
+              <table
+                role="presentation"
+                cellpadding="0"
+                cellspacing="0"
+                style="margin:0 0 8px 0; font-size:14px; border-collapse:collapse;"
+              >
+                <tr>
+                  <td style="padding:2px 16px 2px 0; color:#6f5447;">Kedvezményezett</td>
+                  <td style="padding:2px 0;">{{beneficiary}}</td>
+                </tr>
+                <tr>
+                  <td style="padding:2px 16px 2px 0; color:#6f5447;">Bankszámlaszám</td>
+                  <td style="padding:2px 0;"><strong>{{accountNumber}}</strong></td>
+                </tr>
+                <tr>
+                  <td style="padding:2px 16px 2px 0; color:#6f5447;">Összeg</td>
+                  <td style="padding:2px 0;"><strong>{{amount}}</strong></td>
+                </tr>
+                <tr>
+                  <td style="padding:2px 16px 2px 0; color:#6f5447;">Közlemény</td>
+                  <td style="padding:2px 0;"><strong>{{reference}}</strong></td>
+                </tr>
+                <tr>
+                  <td style="padding:2px 16px 2px 0; color:#6f5447;">Fizetési határidő</td>
+                  <td style="padding:2px 0;">{{deadline}}</td>
+                </tr>
+              </table>
+              <p style="margin:0 0 12px 0; font-size:14px;">A közleménybe csak a rendelésszámot írd,
+                így a befizetésedet automatikusan azonosítjuk.</p>
+            {{/with}}
+            <p style="margin:0 0 12px 0;">A befizetés beérkezése után a számlát is e-mailben
+              küldjük.</p>
+            <p style="margin:0 0 12px 0;">Hogyha időközben bármi kérdés merül fel benned, keress
+              bátran! 🫶</p>
+            <p style="margin:0 0 12px 0;">Üdvözlettel,<br />
+              A Babasarok csapata 🤍</p>
+          </td>
+        </tr>
+        <tr>
+          <td style="background-color:#f3e7dc; padding:14px 28px; text-align:center;">
+            <p style="margin:0; font-size:12px; color:#6f5447;">
+              <a
+                href="https://babasarok.net"
+                style="color:#6f5447; text-decoration:none;"
+              >babasarok.net</a>
+            </p>
+          </td>
+        </tr>
+      </table>
+    </div>
+  </body>
+</html>

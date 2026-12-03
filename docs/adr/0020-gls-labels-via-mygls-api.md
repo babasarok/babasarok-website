@@ -101,6 +101,12 @@ PaymentSettled`). This makes `Delivered` an invariant: fully paid and
    payout/settlement surface; GLS status 5 is only a proxy for the money.
    AutoKassza pairs the bank statement line via the parcel's
    `CODReference`, and the owner records the payment in the dashboard.
+   _Amended 2026-11-30 (owner decision, [ADR 0021](0021-barion-payment-integration.md)
+   §5):_ GLS delivers a COD parcel only against the courier's collection,
+   so the poll records the remainder on the delivery status and closes
+   the order — decision 5's "deliver only when the payments cover the
+   total" holds, the recording comes first. GLS's payout stays outside
+   the backend.
 7. **Test modes, chosen from the environment only** (`glsConfigFromEnv`):
    `live` only when `NODE_ENV=production` (previews run `development`,
    hard-coded in their compose file) and only from `MYGLS_HU_*`; prod

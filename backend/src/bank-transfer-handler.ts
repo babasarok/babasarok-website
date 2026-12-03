@@ -1,4 +1,5 @@
 import { LanguageCode, PaymentMethodEligibilityChecker, PaymentMethodHandler } from "@vendure/core";
+import type { DemandInstrument } from "./shared/demand";
 
 export const bankTransferHandler = new PaymentMethodHandler({
   code: "bank-transfer",
@@ -6,7 +7,7 @@ export const bankTransferHandler = new PaymentMethodHandler({
     {
       languageCode: LanguageCode.hu,
       value:
-        "Banki átutalás rögzítése a dashboardon — a vevő a fizetés lépésben sosem választhatja",
+        "Banki átutalás rögzítése a dashboardon — a vevő a fizetés lépésben választhatja; az online fizetési lehetőség a Barion",
     },
   ],
   args: {},
@@ -19,9 +20,22 @@ export const bankTransferChecker = new PaymentMethodEligibilityChecker({
   description: [
     {
       languageCode: LanguageCode.hu,
-      value: "Sosem jogosult: az átutalást a tulaj rögzíti a rendelésen, a vevő nem fizethet vele",
+      value:
+        "A vevő a fizetés lépésben választhatja az átutalást, ezért minden rendelésre jogosult",
     },
   ],
   args: {},
-  check: () => false,
+  check: () => true,
 });
+
+/**
+ * The option's demand instrument (ADR 0021 §6): bank transfer cannot demand
+ * the money itself — the díjbekérő is the demand, emailed via Számlázz.hu.
+ */
+export const BANK_TRANSFER_DEADLINE_DAYS = 8;
+
+export const bankTransferDemand: DemandInstrument = {
+  kind: "dijbekero",
+  fizmod: "Átutalás",
+  deadlineDays: BANK_TRANSFER_DEADLINE_DAYS,
+};

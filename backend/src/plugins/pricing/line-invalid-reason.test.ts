@@ -1,5 +1,12 @@
 import { ProductDefinitionSchema } from "../../shared/product-definition/index";
-import { Channel, LanguageCode, OrderLine, ProductVariant, RequestContext } from "@vendure/core";
+import {
+  Channel,
+  LanguageCode,
+  Order,
+  OrderLine,
+  ProductVariant,
+  RequestContext,
+} from "@vendure/core";
 import { describe, expect, it } from "vitest";
 import { ProductDefinition } from "../product/product.entity";
 import { lineInvalidReason, type LineInvalidReasonDeps } from "./line-invalid-reason";
@@ -45,9 +52,11 @@ function depsFor(
 
 function lineOf(
   variantFields: Partial<ProductVariant>,
-  selections: string | null = null
+  selections: string | null = null,
+  orderPlacedAt?: Date
 ): OrderLine {
   return new OrderLine({
+    order: new Order({ orderPlacedAt }),
     productVariant: new ProductVariant({
       id: 7,
       productId: 3,
@@ -94,6 +103,16 @@ describe("lineInvalidReason", () => {
 
     expect(reason).toEqual({ code: "OUT_OF_STOCK", productName: "Párna" });
     expect(lockRequests).toEqual([true]);
+  });
+
+  it("does not count a placed order's own allocated units against the free stock", async () => {
+    lockRequests.length = 0;
+    const line = lineOf({}, null, new Date());
+
+    line.quantity = 1;
+
+    expect(await lineInvalidReason(depsFor(null, 0), ctx, line)).toBeUndefined();
+    expect(lockRequests).toEqual([]);
   });
 
   it("does not lock the stock rows for the read-only check", async () => {

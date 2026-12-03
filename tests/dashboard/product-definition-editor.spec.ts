@@ -225,7 +225,9 @@ test("the configurator product lifecycle: create, edit every field kind, delete"
     const native = await nativeVariants(page, productIdFromUrl(page.url()));
 
     expect(native.optionGroups).toEqual([]);
-    expect(native.variants).toEqual([expect.objectContaining({ sku: "e2e-f1", price: 15_000 })]);
+    expect(native.variants).toEqual([
+      expect.objectContaining({ sku: "e2e-f1", priceWithTax: 15_000 }),
+    ]);
   });
 
   await test.step("editing option rows and adding a field persists on save", async () => {

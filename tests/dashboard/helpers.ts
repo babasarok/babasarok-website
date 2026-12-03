@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { z } from "zod";
 
 /**
@@ -12,7 +12,9 @@ import { z } from "zod";
  * provoke drift).
  */
 export const DASHBOARD = "/dashboard";
-const ADMIN_API_URL = "http://localhost:4000/admin-api"; // Fixed e2e superadmin, also set in backend/e2e.env (fresh database every
+const ADMIN_API_URL = "http://localhost:4000/admin-api";
+const SHOP_API_URL = "http://localhost:4000/shop-api";
+// Fixed e2e superadmin, also set in backend/e2e.env (fresh database every
 // run, so Vendure bootstraps exactly this administrator).
 const EMAIL = "admin@babasarok.local";
 const PASSWORD = "superadmin";
@@ -39,7 +41,7 @@ const NativeVariants = z.object({
   product: z
     .object({
       optionGroups: z.array(z.object({ code: z.string() })),
-      variants: z.array(z.object({ id: z.string(), sku: z.string(), price: z.number() })),
+      variants: z.array(z.object({ id: z.string(), sku: z.string(), priceWithTax: z.number() })),
     })
     .nullable(),
 });
@@ -52,7 +54,7 @@ const NATIVE_VARIANTS = `query NativeVariantsE2E($id: ID!) {
     variants {
       id
       sku
-      price
+      priceWithTax
     }
   }
 }`;
@@ -243,7 +245,7 @@ export async function nativeVariants(
   nativeProductId: number
 ): Promise<{
   optionGroups: string[];
-  variants: Array<{ id: string; sku: string; price: number }>;
+  variants: Array<{ id: string; sku: string; priceWithTax: number }>;
 }> {
   const { product } = await adminApi(
     page,
@@ -390,6 +392,35 @@ export async function waitForMutation(page: Page, name: string): Promise<void> {
     (response) =>
       response.url().includes("/admin-api") && (response.request().postData() ?? "").includes(name)
   );
+}
+
+/** Runs one shop-API operation on the given request context's session (the
+ * order rides the context's cookie jar — pass an isolated context from
+ * `request.newContext()` so the guest buyer's session stays separate from
+ * the browser's logged-in admin session) and returns its `data` parsed
+ * through `dataSchema`; GraphQL errors throw. */
+export async function shopApi<S extends z.ZodType>(
+  context: APIRequestContext,
+  query: string,
+  variables: Record<string, unknown>,
+  dataSchema: S
+): Promise<z.output<S>> {
+  const response = await context.post(SHOP_API_URL, {
+    data: { query, variables },
+  });
+
+  if (!response.ok()) {
+    throw new Error(`shop-api responded ${response.status()}: ${await response.text()}`);
+  }
+
+  const body: unknown = await response.json();
+  const envelope = GqlEnvelope.parse(body);
+
+  if (envelope.errors !== undefined && envelope.errors.length > 0) {
+    throw new Error(envelope.errors.map((error) => error.message).join("\n"));
+  }
+
+  return dataSchema.parse(envelope.data);
 }
 
 /** Runs one admin-API operation with the signed-in session's token and

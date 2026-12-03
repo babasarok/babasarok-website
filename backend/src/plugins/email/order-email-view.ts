@@ -1,4 +1,5 @@
 import { messages, messageLanguage } from "../../shared/messages";
+import { paymentArrangement, type ArrangementOrder } from "../../shared/arrangement";
 import type { EmailDetail } from "../../shared/product-definition/index";
 
 export interface EmailViewLine {
@@ -87,6 +88,37 @@ export function formatMoney(
     minimumFractionDigits: precision,
     maximumFractionDigits: precision,
   }).format(amount / 10 ** precision);
+}
+
+/**
+  The confirmation email's payment path (the arrangement axis, ADR 0021 §1):
+  the formatted deposit when the remainder is collected on delivery,
+  undefined when the order is prepaid in full — a deposit at or above the
+  total prepaids the whole order, so those get the prepay wording too.
+  */
+export function depositView(
+  order: ArrangementOrder,
+  money: EmailMoney,
+  languageCode: string
+): string | undefined {
+  const arrangement = paymentArrangement(order);
+
+  if (arrangement.kind !== "deposit" || arrangement.deposit >= order.totalWithTax) {
+    return undefined;
+  }
+
+  return formatMoney(arrangement.deposit, money, languageCode);
+}
+
+/** The payment step's choice the confirmation's wording follows; undefined for an order placed without one. */
+export type EmailPaymentPath = "barion" | "bank-transfer" | undefined;
+
+export function emailPaymentPath(choice?: string | null): EmailPaymentPath {
+  if (choice === "barion" || choice === "bank-transfer") {
+    return choice;
+  }
+
+  return undefined;
 }
 
 function indented(details: readonly EmailDetail[]): NonNullable<EmailProductView["details"]> {

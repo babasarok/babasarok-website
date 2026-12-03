@@ -11,6 +11,7 @@ import {
   GLS_HANDLER_CODE,
   GLS_PREPAID_METHOD_CODE,
 } from "../gls/gls-label-request";
+import { VAT_MODE_SHIPPING_CALCULATOR_CODE } from "../tax/vat-mode-shipping-calculator";
 
 const SEED_LOCK_KEY = 5_130_001;
 
@@ -19,15 +20,18 @@ export interface SeedShippingMethod {
   name: string;
   rate: number;
   requiresAddress: boolean;
+  /** The deposit (Ft) the variant collects at placement; 0 = full prepay. */
+  deposit: number;
   fulfillmentHandler: typeof GLS_HANDLER_CODE | "manual-fulfillment";
 }
 
 export const SHIPPING_METHODS: readonly SeedShippingMethod[] = [
   {
     code: GLS_PREPAID_METHOD_CODE,
-    name: "GLS házhozszállítás előre utalással",
+    name: "GLS házhozszállítás",
     rate: 2500,
     requiresAddress: true,
+    deposit: 0,
     fulfillmentHandler: GLS_HANDLER_CODE,
   },
   {
@@ -35,6 +39,7 @@ export const SHIPPING_METHODS: readonly SeedShippingMethod[] = [
     name: "GLS házhozszállítás utánvéttel (előleg szükséges)",
     rate: 3500,
     requiresAddress: true,
+    deposit: 6000,
     fulfillmentHandler: GLS_HANDLER_CODE,
   },
   {
@@ -42,6 +47,7 @@ export const SHIPPING_METHODS: readonly SeedShippingMethod[] = [
     name: "Személyes átvétel Telkibányán",
     rate: 0,
     requiresAddress: false,
+    deposit: 0,
     fulfillmentHandler: "manual-fulfillment",
   },
 ];
@@ -81,6 +87,19 @@ async function seedShippingMethod(
     .findOne({ where: { code: method.code }, withDeleted: true });
 
   if (existing !== null) {
+    // The shipping's VAT follows the order's VAT mode (plugins/tax): a row
+    // still on Vendure's default calculator, with its fixed taxRate, moves
+    // to the VAT-mode calculator keeping its (possibly owner-edited) rate.
+    if (existing.calculator.code === "default-shipping-calculator") {
+      const rate = existing.calculator.args.find((arg) => arg.name === "rate")?.value;
+
+      existing.calculator = {
+        code: VAT_MODE_SHIPPING_CALCULATOR_CODE,
+        args: [{ name: "rate", value: rate ?? String(method.rate) }],
+      };
+      await connection.getRepository(ctx, ShippingMethod).save(existing);
+    }
+
     return;
   }
 
@@ -92,15 +111,11 @@ async function seedShippingMethod(
       arguments: [{ name: "orderMinimum", value: "0" }],
     },
     calculator: {
-      code: "default-shipping-calculator",
-      arguments: [
-        { name: "rate", value: String(method.rate) },
-        { name: "includesTax", value: "include" },
-        { name: "taxRate", value: "0" },
-      ],
+      code: VAT_MODE_SHIPPING_CALCULATOR_CODE,
+      arguments: [{ name: "rate", value: String(method.rate) }],
     },
     translations: [{ languageCode: LanguageCode.hu, name: method.name, description: "" }],
-    customFields: { requiresAddress: method.requiresAddress },
+    customFields: { requiresAddress: method.requiresAddress, deposit: method.deposit },
   });
 }
 

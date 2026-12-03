@@ -1,0 +1,25 @@
+diff --git a/dist/service/helpers/order-modifier/order-modifier.js b/dist/service/helpers/order-modifier/order-modifier.js
+index ad8ea646414c1a8b84acbdd0d769e180ae586b7a..aaec306234046510a44a55ad3f5bbb999265f5b5 100644
+--- a/dist/service/helpers/order-modifier/order-modifier.js
++++ b/dist/service/helpers/order-modifier/order-modifier.js
+@@ -566,10 +566,18 @@ let OrderModifier = class OrderModifier {
+         // Create the actual modification and commit all changes
+         const newTotalWithTax = order.totalWithTax;
+         const delta = newTotalWithTax - initialTotalWithTax;
+-        if (delta < 0) {
+-            if (refundInputs.length === 0) {
++        // babasarok patch: a partially paid order (a COD deposit) owes back only
++        // what was paid beyond the new total, so a decrease within the unpaid
++        // remainder needs no refund.
++        if (delta < 0 && refundInputs.length === 0) {
++            const paidBeyondNewTotal = (0, order_utils_1.totalCoveredByPayments)({
++                payments: await this.getOrderPayments(ctx, order.id),
++            }) - newTotalWithTax;
++            if (paidBeyondNewTotal > 0) {
+                 return new generated_graphql_admin_errors_1.RefundPaymentIdMissingError();
+             }
++        }
++        if (delta < 0 && refundInputs.length > 0) {
+             // If there are multiple refunds, we select the largest one as the
+             // "primary" refund to associate with the OrderModification.
+             const primaryRefund = refundInputs.slice().sort((a, b) => (b.amount || 0) - (a.amount || 0))[0];

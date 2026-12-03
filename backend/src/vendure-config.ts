@@ -13,8 +13,11 @@ import {
   DefaultJobQueuePlugin,
   DefaultMoneyStrategy,
   DefaultSearchPlugin,
+  defaultShippingCalculator,
   LanguageCode,
 } from "@vendure/core";
+import { lifecycleOrderProcess } from "./order-state-process";
+import { OrderLifecyclePlugin } from "./plugins/order-lifecycle/order-lifecycle.plugin";
 import { AssetServerPlugin } from "@vendure/asset-server-plugin";
 import { DashboardPlugin } from "@vendure/dashboard/plugin";
 import { EmailPlugin } from "@vendure/email-plugin";
@@ -25,9 +28,21 @@ import { ASSET_PRESETS, ASSET_QUALITY } from "./shared/asset-presets";
 import { PresetOrOriginalStrategy } from "./preset-or-original-strategy";
 import { env } from "./env";
 import { GLS_SENDER_FIELD } from "./plugins/gls/gls-sender";
+import { VAT_MODE_OPTIONS } from "./plugins/tax/vat-mode-field";
+import { BANK_ACCOUNT_FIELDS } from "./plugins/bank-transfer/bank-account";
+import { transferDetailsHandler } from "./plugins/bank-transfer/transfer-details-email";
+import { vatModeShippingCalculator } from "./plugins/tax/vat-mode-shipping-calculator";
+import { VatModeTaxLineCalculationStrategy } from "./plugins/tax/vat-mode-tax-line-strategy";
 import { GlsPlugin } from "./plugins/gls/gls.plugin";
 import { glsProblemHandler, glsShippedHandler } from "./plugins/gls/gls-emails";
 import { glsStatusPollTask } from "./plugins/gls/gls-poll-task";
+import { BarionPlugin } from "./plugins/barion/barion.plugin";
+import { barionReconcileTask } from "./plugins/barion/barion-reconcile-task";
+import { barionHandler } from "./plugins/barion/barion.handler";
+import { InvoicingPlugin } from "./plugins/invoicing/invoicing.plugin";
+import { szamlazzFlagHandler } from "./plugins/invoicing/szamlazz-flag-email";
+import { barionAlertHandler } from "./plugins/barion/barion-alert-email";
+import { szamlazzSweepTask } from "./plugins/invoicing/szamlazz-sweep.task";
 import { z } from "zod";
 import { HandlebarsHtmlGenerator } from "./plugins/email/handlebars-html-generator";
 import { CloudflareEmailSender } from "./plugins/email/cloudflare-email-sender";
@@ -75,6 +90,9 @@ function emailPluginOptions(): EmailPluginOptions | EmailPluginDevModeOptions {
       nativeOrderNotificationHandler,
       glsShippedHandler,
       glsProblemHandler,
+      szamlazzFlagHandler,
+      barionAlertHandler,
+      transferDetailsHandler,
     ],
     globalTemplateVars: { fromAddress: env.orderEmailFrom },
   };
@@ -117,9 +135,10 @@ function emailPluginOptions(): EmailPluginOptions | EmailPluginDevModeOptions {
   }
 }
 
-// An order is "placed" the moment the buyer submits checkout: the flow stops
-// at ArrangingPayment (no payment integration yet) and must not linger as an
-// active order. Revisit when Barion lands.
+// An order is "placed" the moment the buyer submits checkout: payment happens
+// after placement (a Barion intent on the placed order, or the bank-transfer
+// park in ArrangingPayment — ADR 0021 §2), so the order must not linger as an
+// active order.
 export class QuoteOrderPlacedStrategy implements OrderPlacedStrategy {
   shouldSetAsPlaced(_ctx: RequestContext, fromState: string, toState: string): boolean {
     return fromState === "AddingItems" && toState === "ArrangingPayment";
@@ -188,10 +207,25 @@ export const config: VendureConfig = {
     },
   },
   orderOptions: {
-    process: [configureDefaultOrderProcess({ arrangingPaymentRequiresShipping: false })],
+    process: [
+      configureDefaultOrderProcess({
+        arrangingPaymentRequiresShipping: false,
+        // Re-implemented deposit-aware in lifecycleOrderProcess.
+        checkModificationPayments: false,
+      }),
+      lifecycleOrderProcess,
+    ],
     orderPlacedStrategy: new QuoteOrderPlacedStrategy(),
     stockAllocationStrategy: new PlacedOrderStockAllocationStrategy(),
     orderItemPriceCalculationStrategy: new ServerPricingStrategy(),
+  },
+  // The seller's VAT mode (alanyi adómentes or 27%) decides both the order
+  // lines' and the shipping's VAT — plugins/tax.
+  taxOptions: {
+    taxLineCalculationStrategy: new VatModeTaxLineCalculationStrategy(),
+  },
+  shippingOptions: {
+    shippingCalculators: [defaultShippingCalculator, vatModeShippingCalculator],
   },
   // Prices are whole Forints everywhere (definitions, seed, sync, order lines);
   // the default precision 2 would make the stock dashboard read a stored
@@ -200,7 +234,7 @@ export const config: VendureConfig = {
     moneyStrategy: new ForintMoneyStrategy(),
   },
   paymentOptions: {
-    paymentMethodHandlers: [bankTransferHandler],
+    paymentMethodHandlers: [bankTransferHandler, barionHandler],
     paymentMethodEligibilityCheckers: [bankTransferChecker],
   },
   promotionOptions: {
@@ -215,9 +249,10 @@ export const config: VendureConfig = {
     // run by the server and worker on boot. No synchronize anywhere: server
     // and worker share one database.
   },
-  // The GLS poll runs in the worker only (the DefaultSchedulerStrategy's
-  // database bookkeeping keeps it exactly-once across processes).
-  schedulerOptions: { tasks: [glsStatusPollTask] },
+  // The GLS poll and the Barion reconciliation sweep run in the worker only
+  // (the DefaultSchedulerStrategy's database bookkeeping keeps them
+  // exactly-once across processes).
+  schedulerOptions: { tasks: [glsStatusPollTask, barionReconcileTask, szamlazzSweepTask] },
   plugins: [
     DefaultSchedulerPlugin.init(),
     MaterialPlugin,
@@ -228,6 +263,12 @@ export const config: VendureConfig = {
     PricingPlugin,
     CheckoutPlugin,
     GlsPlugin,
+    // Payments (ADR 0021 slice 1: full prepay) — orders are placed at
+    // ArrangingPayment submission (QuoteOrderPlacedStrategy) and the Barion
+    // callback records the money afterwards.
+    BarionPlugin,
+    InvoicingPlugin,
+    OrderLifecyclePlugin,
     ChannelSetupPlugin,
     // Owns the material/product imagery (ADR 0009): uploads and previews are
     // stored on local disk (a docker volume in deploys) and served at /assets.
@@ -261,6 +302,72 @@ export const config: VendureConfig = {
         type: "string",
         label: [{ languageCode: LanguageCode.hu, value: "Adószám" }],
       },
+      {
+        name: "fulfillmentStartedAt",
+        type: "datetime",
+        nullable: true,
+        label: [{ languageCode: LanguageCode.hu, value: "Gyártás elindítva" }],
+        description: [
+          {
+            languageCode: LanguageCode.hu,
+            value:
+              "A tulaj ekkor kezdte el készíteni a terméket (gyártás + szállítás — a készterméket jelenti, nem a Vendure teljesítést). A visszatérítési szabály eszerint dönt.",
+          },
+        ],
+      },
+      {
+        name: "paymentChoice",
+        type: "string",
+        nullable: true,
+        label: [{ languageCode: LanguageCode.hu, value: "Fizetési mód" }],
+        description: [
+          {
+            languageCode: LanguageCode.hu,
+            value:
+              "A vevő választása a fizetés lépésben (barion | bank-transfer). Átutalás esetén a leadáskor díjbekérő keletkezik.",
+          },
+        ],
+      },
+      {
+        name: "languageCode",
+        type: "string",
+        nullable: true,
+        readonly: true,
+        label: [{ languageCode: LanguageCode.hu, value: "Rendelés nyelve" }],
+        description: [
+          {
+            languageCode: LanguageCode.hu,
+            value:
+              "A nyelv (hu vagy en), amelyen a vevő a rendelést leadta — a szerver rögzíti a rendelés leadásakor. Ezen a nyelven készülnek a számlák (angol esetén kétnyelvűen) és a „csomagod úton van” e-mail.",
+          },
+        ],
+      },
+      {
+        // The shop session that placed the order: it may retry the Barion
+        // payment or switch to transfer even when no gateway payment was
+        // ever started. Internal — never exposed through either API.
+        name: "placementSessionId",
+        type: "string",
+        nullable: true,
+        internal: true,
+      },
+      {
+        // Recorded at placement from the channel's switch (plugins/tax):
+        // every document and correction of the order follows it.
+        name: "vatMode",
+        type: "string",
+        nullable: true,
+        readonly: true,
+        options: VAT_MODE_OPTIONS,
+        label: [{ languageCode: LanguageCode.hu, value: "ÁFA mód (leadáskor)" }],
+        description: [
+          {
+            languageCode: LanguageCode.hu,
+            value:
+              "A rendelés leadásakor érvényes ÁFA mód. A rendelés minden számlája és javítása ehhez igazodik, akkor is, ha az ÁFA mód azóta megváltozott.",
+          },
+        ],
+      },
     ],
     // configText is the dashboard-visible line summary (written server-side
     // by LineSummaryService from the selections). lengthCm and selections
@@ -291,6 +398,19 @@ export const config: VendureConfig = {
           {
             languageCode: LanguageCode.hu,
             value: "Igen esetén a vevőnek szállítási címet kell megadnia a rendeléshez.",
+          },
+        ],
+      },
+      {
+        name: "deposit",
+        type: "int",
+        defaultValue: 0,
+        label: [{ languageCode: LanguageCode.hu, value: "Előleg (Ft)" }],
+        description: [
+          {
+            languageCode: LanguageCode.hu,
+            value:
+              "0 = teljes előre fizetés. Nagyobb érték esetén a vevő a megrendeléskor ennyi előleget fizet (Barion vagy átutalás), a fennmaradó összeget a kézbesítéskor szedjük be.",
           },
         ],
       },
@@ -358,6 +478,22 @@ export const config: VendureConfig = {
         nullable: true,
       },
       GLS_SENDER_FIELD,
+      ...BANK_ACCOUNT_FIELDS,
+      {
+        name: "vatMode",
+        type: "string",
+        nullable: false,
+        defaultValue: "aam",
+        options: VAT_MODE_OPTIONS,
+        label: [{ languageCode: LanguageCode.hu, value: "ÁFA mód" }],
+        description: [
+          {
+            languageCode: LanguageCode.hu,
+            value:
+              "Alanyi adómentes (AAM): a számlákon nincs ÁFA. 27% ÁFA: az alanyi adómentesség megszűnése után. A váltás csak az utána leadott rendelésekre vonatkozik; a korábbi rendelések számlái és javításai a leadáskori módban készülnek.",
+          },
+        ],
+      },
     ],
     Product: [
       {

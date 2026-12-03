@@ -50,8 +50,14 @@ Content edits ──▶ Tina Cloud (CMS) ──▶ GitHub repo ──▶ Workers
     allowlisted per stack in `scripts/deploy-runtime-env.ts` — rotation in
     the CF dashboard propagates on the next deploy. Prod:
     `CLOUDFLARE_EMAIL_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `MYGLS_HU_*`,
-    `GLS_LABEL_FORMAT`; previews: `TEST_MYGLS_HU_*`, `GLS_LABEL_FORMAT`
-    (never the live account or the email transport).
+    `GLS_LABEL_FORMAT`, `BARION_POS_KEY`, `BARION_PAYEE_EMAIL`; previews:
+    `TEST_MYGLS_HU_*`, `GLS_LABEL_FORMAT`, `TEST_BARION_POS_KEY`,
+    `TEST_BARION_PAYEE_EMAIL` (never the live accounts or the email
+    transport). The Barion URL origins are derived, not set:
+    `PUBLIC_API_URL` from the branch's `api-<slug>` host on previews and
+    from `PUBLIC_VENDURE_API_URL` in prod; `BARION_REDIRECT_BASE` from
+    `SITE_URL` in prod and from the `wrangler preview` URL on previews
+    (written into the stack's `.env` beside `ADMIN_URL` per deploy).
 - **Cron on the box:** nightly `docker system prune -af` (in the `deploy`
   user's crontab, installed by every deploy — note it runs as `deploy`, whose
   docker-group membership makes it work); hourly `preview-teardown.ts` plus
@@ -221,6 +227,120 @@ account (account id `b64cf6f65472d9a85a44d39f7a68c81a`).
   redeploy, or label creation fails until then. Locally, put the
   `TEST_MYGLS_HU_*` set in `backend/.env` (see `backend/.env.example`);
   the live set never belongs there — non-production never reads it.
+
+## Barion payments
+
+- **Contract:** Barion merchant account. Live-shop registration is
+  human-gated (unverified accounts carry limits until full KYC); the
+  sandbox is self-serve at `api.test.barion.com`. The owner's login is
+  currently blocked by 2FA (regaining access is the first go-live step).
+- **API:** the Barion Smart Gateway — verified claim-by-claim in
+  [barion-api.md](barion-api.md), design in
+  [ADR 0021](adr/0021-barion-payment-integration.md). The backend's
+  callback (`/payments/barion/callback`) and per-payment RedirectUrl
+  need no Barion-side URL configuration beyond the shop's registered
+  primary domain.
+- **Environments:** sandbox (`secure.test.barion.com` /
+  `api.test.barion.com`) and live are completely separate — POSKeys are
+  per-environment and do **not** carry over. Copy the live POSKey only
+  after the shop registration is approved.
+- **Credentials placement** (Workers Builds build variables; carried
+  into the stack's `.env.cloudflare` per stack):
+
+  | Variable                  | Production (prod stack)     | Preview (branch stacks) |
+  | ------------------------- | --------------------------- | ----------------------- |
+  | `BARION_POS_KEY`          | the live shop's POSKey      | — never                 |
+  | `BARION_PAYEE_EMAIL`      | the shop's own wallet email | — never                 |
+  | `TEST_BARION_POS_KEY`     | —                           | the sandbox POSKey      |
+  | `TEST_BARION_PAYEE_EMAIL` | —                           | the sandbox payee email |
+
+  The URL origins are derived, never set: `PUBLIC_API_URL` comes from
+  the `PUBLIC_VENDURE_API_URL` build variable (prod) / the branch slug
+  (preview), `BARION_REDIRECT_BASE` from `SITE_URL` (prod) / the preview
+  URL (written by `deploy-backend.ts`). Setting them by hand is a
+  mistake — they would desync from the actual hosts.
+
+- **Degraded modes:** production without `BARION_*` boots with the
+  Barion method seeded **disabled** (orders place; payment intents are
+  refused); preview/local without the `TEST_*` set runs the in-process
+  fake. A live payment can only start with both keys set.
+- **Account-side settings (live shop):** Payee = the shop's **own**
+  wallet (a different Payee silently becomes a "sharing economy"
+  payment); logo + price package during registration (fees are
+  package-based, deducted from the wallet); the primary domain
+  registered (the second domain needs nothing — RedirectUrl echoes the
+  buyer's starting origin); Barion's **additional GT&C for the Pixel**
+  accepted and the **privacy notice covering the Pixel before** the
+  shop is submitted for approval; the site's T&C covering Barion
+  payment (staff check); wallet top-up from the business bank account
+  (card top-up doesn't count).
+- **Quirks:** callbacks require **TLS 1.2** (TLS 1.3 not supported by
+  Barion yet); PaymentState re-queries for the same payment more than
+  once per 5 s return 429; the callback is a signal only — the state is
+  always re-queried; refunds draw from the wallet balance
+  (`TooLowBalanceToMakeRefund`) and card refunds can take up to 30 days
+  to reach the buyer; HMAC request/callback signing is opt-in — an
+  explicit go-live decision, not a default.
+
+## Számlázz.hu invoicing
+
+- **Contract:** a Számlázz.hu account per environment (a test account
+  with **tesztüzem on** exists for previews; the live account issues the
+  legal documents). No bank account is needed on the test account.
+- **API:** Számla Agent (one multipart POST per document) — verified
+  reference in [szamlazz-api.md](szamlazz-api.md), design in
+  [ADR 0021](adr/0021-barion-payment-integration.md).
+- **Credentials placement** (Workers Builds build variables; carried
+  into the stack's `.env.cloudflare` per stack):
+
+  | Variable                       | Production (prod stack)                                  | Preview (branch stacks)        |
+  | ------------------------------ | -------------------------------------------------------- | ------------------------------ |
+  | `SZAMLAZZ_AGENT_KEY`           | the live account's Agent kulcs (42 chars)                | — never                        |
+  | `SZAMLAZZ_INVOICE_PREFIX`      | the live account's registered prefix (not `BAB`)         | — never                        |
+  | `SZAMLAZZ_IPN_TOKEN`           | a self-generated secret (e.g. `openssl rand -hex 24`)    | — never                        |
+  | `TEST_SZAMLAZZ_AGENT_KEY`      | —                                                        | the test account's Agent kulcs |
+  | `TEST_SZAMLAZZ_INVOICE_PREFIX` | —                                                        | `BAB` (the test account's)     |
+  | `TEST_SZAMLAZZ_IPN_TOKEN`      | —                                                        | a self-generated secret        |
+  | `SZAMLAZZ_IPN_IP_HEADER`       | `X-Forwarded-For` (set in the stack's `.env` on the box) | same                           |
+  | `SZAMLAZZ_IPN_IPS`             | optional CSV override of the sender IPs                  | optional                       |
+
+  The Agent key is generated on the account's Vezérlőpult, bottom,
+  "Számla Agent kulcsok" block (42 lowercase characters, revocable). The
+  IPN token is never issued by Számlázz — it is invented by us and
+  pasted into the registered IPN URL.
+
+- **Account-side settings (both accounts):**
+  - Register the account's invoice prefix (Beállítások / Előtagok, type
+    Számlaszám előtag) and set it as the account's `…_INVOICE_PREFIX`
+    variable — an unregistered prefix fails with **error 202**.
+    Számlázz.hu does not let two accounts share a prefix: the test
+    account keeps **`BAB`** (it issued test documents with it, so it
+    cannot be deleted there); the live account registers its own.
+  - **"Díjbekérő automatikus számlázása" (account-level) OFF** — the
+    backend issues every document itself; an auto-issued invoice would
+    double-invoice. (The same-named per-prefix dropdown is inert while
+    the account switch is off.)
+  - **"Rendelésszám ismétlődése tiltása" ON** — the Agent-side
+    idempotency guard (errors 71/152).
+  - The **NAV technical user** connected once — Online Számla reporting
+    then rides Számlázz.hu; the backend never submits to NAV.
+  - **"Engedélyezem az online fizetési módot" unchecked** on the prefix
+    — Számlázz's own payment path would compete with Barion.
+  - **IPN URL registered** (Fiók beállítások / Számlázás alapadatok):
+    `https://<PUBLIC_API_URL>/payments/szamlazz/ipn/<IPN token>` — one
+    URL per account, so per-preview live-IPN testing re-points it;
+    production registers `https://api.babasarok.net/payments/szamlazz/ipn/<token>` permanently.
+  - Optional: `szlahu_kifizdat` (payment dates on the IPN) activated
+    via customer support — the reconciliation sweep covers its absence.
+- **Quirks:** document issuing is rate-limited (a few minutes between
+  issues — error 167 on bursts); the IPN POST is unsigned — trust is
+  the URL token, the sender-IP allowlist (3.73.214.98, 3.76.149.232,
+  18.153.156.51, overridable via `SZAMLAZZ_IPN_IPS`) and the re-query;
+  the receiver must always answer 200 (a non-200 drops the IPN
+  permanently — Számlázz only retries connection failures); the API
+  hosts are DNS-only (no Cloudflare proxy) behind the box's Caddy, so the
+  socket IP is Caddy's, hence `SZAMLAZZ_IPN_IP_HEADER=X-Forwarded-For`
+  (Caddy sets it to the real sender and ignores a client-sent value).
 
 ## Retired / rejected (kept so nobody re-proposes them)
 

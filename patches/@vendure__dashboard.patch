@@ -10,6 +10,87 @@ index b21dbc9100f0a16faf5420c7762a97bd8d90e3b7..46b259f431bc036f9862d3229369214c
                        }))
                      : [
                            {
+diff --git a/src/app/routes/_authenticated/_orders/components/order-modification-preview-dialog.tsx b/src/app/routes/_authenticated/_orders/components/order-modification-preview-dialog.tsx
+index 52b8de65f7f4e2f3ec04c201871872bdef6fe959..c4ce7af76eb833f30a111e777cd3095782f17131 100644
+--- a/src/app/routes/_authenticated/_orders/components/order-modification-preview-dialog.tsx
++++ b/src/app/routes/_authenticated/_orders/components/order-modification-preview-dialog.tsx
+@@ -114,9 +114,6 @@ export function OrderModificationPreviewDialog({
+ 
+     // Price difference
+     const priceDifference = previewOrder ? previewOrder.totalWithTax - orderSnapshot.totalWithTax : 0;
+-    const formattedDiff = previewOrder
+-        ? formatCurrency(Math.abs(priceDifference), previewOrder.currencyCode)
+-        : '';
+ 
+     // Calculate total refund amount from form
+     const totalRefundAmount =
+@@ -125,15 +122,36 @@ export function OrderModificationPreviewDialog({
+             return total + refundAmount;
+         }, 0) || 0;
+ 
++    // babasarok patch: a partially paid order (a COD deposit) owes back only what
++    // was paid beyond the new total — a decrease within the unpaid remainder
++    // needs no refund (mirrors the patched OrderModifier).
++    const paidAmount =
++        orderSnapshot.payments
++            ?.filter(payment => !['Error', 'Declined', 'Cancelled'].includes(payment.state))
++            .reduce(
++                (total, payment) =>
++                    total +
++                    payment.amount -
++                    (payment.refunds ?? [])
++                        .filter(refund => refund.state === 'Settled')
++                        .reduce((refunded, refund) => refunded + refund.total, 0),
++                0,
++            ) ?? 0;
++    const requiredRefund =
++        previewOrder && priceDifference < 0 ? Math.max(0, paidAmount - previewOrder.totalWithTax) : 0;
++    const formattedDiff = previewOrder
++        ? formatCurrency(priceDifference < 0 ? requiredRefund : priceDifference, previewOrder.currencyCode)
++        : '';
++
+     // Check if total refund matches the required amount
+-    const isRefundComplete = priceDifference > 0 || totalRefundAmount >= Math.abs(priceDifference);
+-    const remainingAmount = Math.abs(priceDifference) - totalRefundAmount;
++    const isRefundComplete = priceDifference > 0 || totalRefundAmount >= requiredRefund;
++    const remainingAmount = requiredRefund - totalRefundAmount;
+ 
+     // Confirm handler
+     const handleConfirm = async () => {
+         if (!previewOrder) return;
+         const input: ModifyOrderInput = { ...modifyOrderInput, dryRun: false };
+-        if (priceDifference < 0) {
++        if (requiredRefund > 0) {
+             // Create refunds array from form data
+             const { note, payments } = refundForm.getValues();
+             const refunds = Object.entries(payments)
+@@ -172,7 +190,7 @@ export function OrderModificationPreviewDialog({
+                         <>
+                             <OrderTable pageId="order-modification-preview" order={previewOrder} />
+                             {/* Refund/payment UI using Alert */}
+-                            {priceDifference < 0 && (
++                            {requiredRefund > 0 && (
+                                 <>
+                                     <Alert variant="destructive">
+                                         <AlertTitle>
+@@ -212,7 +230,7 @@ export function OrderModificationPreviewDialog({
+                                                                         const availableAmount =
+                                                                             payment.amount;
+                                                                         const remainingNeeded =
+-                                                                            Math.abs(priceDifference) -
++                                                                            requiredRefund -
+                                                                             totalRefundAmount;
+ 
+                                                                         // Calculate how much we can still refund from this payment method
+@@ -330,7 +348,7 @@ export function OrderModificationPreviewDialog({
+                                             </AlertDescription>
+                                         </Alert>
+                                     )}
+-                                    {priceDifference === 0 && (
++                                    {(priceDifference === 0 || (priceDifference < 0 && requiredRefund === 0)) && (
+                                         <Alert variant="default">
+                                             <AlertTitle>
+                                                 <Trans>No payment or refund required</Trans>
 diff --git a/src/app/routes/_authenticated/_orders/orders.tsx b/src/app/routes/_authenticated/_orders/orders.tsx
 index 86d2dc811beed8164ab15dc5193c3ee347a511d4..96b95dbd703b3108e7bbff969a4c15088c764c73 100644
 --- a/src/app/routes/_authenticated/_orders/orders.tsx
@@ -22,6 +103,28 @@ index 86d2dc811beed8164ab15dc5193c3ee347a511d4..96b95dbd703b3108e7bbff969a4c1508
                      cell: ({ cell, row }) => {
                          const value = cell.getValue() as string;
                          const id = row.original.id;
+diff --git a/src/app/routes/_authenticated/_orders/utils/order-utils.ts b/src/app/routes/_authenticated/_orders/utils/order-utils.ts
+index 0015bf719ac54bfb726b819609689d945a18985a..0b4cbcf6eec38857e14de7250090878c7b9367fe 100644
+--- a/src/app/routes/_authenticated/_orders/utils/order-utils.ts
++++ b/src/app/routes/_authenticated/_orders/utils/order-utils.ts
+@@ -78,10 +78,16 @@ export function canAddFulfillment(order: Order): boolean {
+             order.nextStates.includes('Delivered')) &&
+         order.state !== 'ArrangingAdditionalPayment';
+ 
++    // The deposit branch ships partially paid (ADR 0021): the COD remainder is
++    // outstanding by design until handover. DepositPaid guarantees the deposit
++    // itself is recorded (payment-method-agnostic — order-lifecycle spec);
++    // Returned is the returned parcel's re-fulfillment path.
++    const depositOutstandingAllowed = order.state === 'DepositPaid' || order.state === 'Returned';
++
+     return (
+         !allItemsFulfilled &&
+         !hasUnsettledModifications(order) &&
+-        calculateOutstandingPaymentAmount(order) === 0 &&
++        (calculateOutstandingPaymentAmount(order) === 0 || depositOutstandingAllowed) &&
+         isFulfillableState
+     );
+ }
 diff --git a/src/i18n/locales/en.po b/src/i18n/locales/en.po
 index ec4ed9ca789c9408d1d5b510c12b8415efc60c70..9acdaf19c55c00cef9d98b31b21df522e39ee789 100644
 --- a/src/i18n/locales/en.po

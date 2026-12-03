@@ -28,6 +28,11 @@ error and nothing created at GLS, when:
 - the order's delivery method is not a GLS one;
 - the order already has a non-cancelled GLS fulfillment (GLS itself would
   create a second parcel);
+- the order is a deposit-bearing utánvét order whose deposit is not yet
+  recorded (the order still in `ArrangingPayment`) — without it the courier
+  would collect the deposit too, breaking the deposit-now,
+  rest-at-handover promise (the
+  [order-lifecycle spec](order-lifecycle.md));
 - the fulfillment does not cover every line in full;
 - the shipping address lacks the name, street, city, postal code or country
   (the reason names the missing parts);
@@ -44,10 +49,15 @@ answer, the reason warns that the parcel may still exist and to check MyGLS
   - THEN the fulfillment carries the parcel number as its tracking code and
     the label collects no cash
 - **Scenario: Utánvét order**
-  - WHEN a `gls-utanvet` order is fulfilled
-  - THEN the label collects the order total minus its authorized and
-    settled payments, in the order's currency, with the order code as the
-    COD reference; a fully paid order collects nothing
+  - WHEN a `gls-utanvet` order is fulfilled after its deposit is recorded
+  - THEN the label collects the outstanding total (the remainder after the
+    deposit), in the order's currency, with the order code as the COD
+    reference; a fully paid order collects nothing
+- **Scenario: Utánvét order before its deposit**
+  - WHEN a deposit-bearing `gls-utanvet` order still in `ArrangingPayment`
+    is fulfilled
+  - THEN the fulfillment is refused with the deposit named, nothing created
+    at GLS
 - **Scenario: Partial fulfillment**
   - WHEN the owner fulfills only some of an order's items with the `gls`
     handler
@@ -86,22 +96,32 @@ is skipped quietly). The poll moves only the fulfillment — Vendure moves the
 order — from the parcel's full status history:
 
 - handed over (status 1) SHALL mark the fulfillment `Shipped` and email the
-  buyer (hu; the order does not record the checkout language) the parcel
+  buyer in the order's own language (the checkout's language recorded at
+  placement; Hungarian for orders placed before the record) the parcel
   number and the tracking link
   `https://gls-group.eu/HU/en/parcel-tracking?match=<csomagszám>`. The
   transition also happens for a problem parcel that was already handed over;
   it never happens for a parcel the history marks delivered.
 - delivered (5/54/58/92) SHALL mark the fulfillment `Delivered` — Vendure
-  closes the order — and drop the stored label PDF, but only when the order's
-  authorized and settled payments cover its total. An unpaid utánvét parcel
-  (the cash arrives with GLS's payout) SHALL hold in `Shipped` silently until
-  the owner records the payment; the next poll closes it.
+  closes the order — and drop the stored label PDF, once the order's
+  authorized and settled payments cover its total. GLS delivers a utánvét
+  parcel only against the courier's collection, so for a deposit-bearing
+  utánvét order the delivery is the remainder's payment: the poll first
+  records it — a settled `cod-remainder` payment of the outstanding total
+  (the amount the label collected), the parcel number as its transaction
+  id, `role: "remainder"` — through the settle-on-delivery leg into
+  `PaymentSettled` (the végszámla fires), then closes the order (the
+  [order-lifecycle spec](order-lifecycle.md)). Any other order its payments
+  do not cover holds in `Shipped`, logged.
 - a problem status (16 no cash, 17 refused, 20 address problem, 23/40
   returned) SHALL email the owner (the channel's notification address) once
   per distinct problem code — a new code notifies again, the same code never
   repeats — and record a private note on the order. A refused or unpaid COD
   parcel never reaches "delivered": the refusal path is what these statuses
-  report.
+  report. A parcel returned to the sender (23/40) additionally moves a
+  `Shipped` order to the custom `Returned` state — the automatic act stops
+  at the flag; the owner's exits (cancel, or re-fulfill back to `Shipped`)
+  are manual ([order-lifecycle spec](order-lifecycle.md)).
 - statuses after the latest delivery or problem (transit noise) SHALL NOT
   change the verdict; a delivery anywhere in the history wins over an earlier
   problem (the re-attempt succeeded), while a problem after a delivery is
@@ -111,12 +131,18 @@ The verdict SHALL be a pure decision over the date-ordered history; the poll
 SHALL NOT retry on a failed call beyond the next scheduled run, and SHALL log
 unexpected GLS errors while ignoring error 26.
 
-- **Scenario: Utánvét delivered before the payment is recorded**
-  - WHEN GLS reports the parcel delivered while the order's payments do not
-    cover the total
-  - THEN the fulfillment stays `Pending`/`Shipped` and nothing is emailed;
-    after the owner records the COD payment, the next poll marks it
-    `Delivered` and drops the PDF
+- **Scenario: Utánvét delivered**
+  - WHEN GLS reports a utánvét parcel delivered while the order's payments do
+    not cover the total (only the deposit is recorded)
+  - THEN the poll records the remainder as a `cod-remainder` payment with the
+    parcel number, the order settles (végszámla), the fulfillment and the
+    order are `Delivered`, and the PDF is dropped — whether the order was
+    already `Shipped` or the first poll sees the delivery
+- **Scenario: The English order's shipped email**
+  - WHEN GLS hands over the parcel of an order placed through the English
+    checkout
+  - THEN the buyer's shipped email is the English variant (subject and
+    body), with the same parcel number and tracking link
 - **Scenario: Refused parcel**
   - WHEN GLS reports status 17 after hand-over
   - THEN the buyer got the shipped email (the parcel did travel), the owner

@@ -24,6 +24,7 @@
   import { instantiateProduct, hasConfigurableOptions } from "@/lib/configurator/instantiate";
   import { siblingsFor, relatedGroupsFor, resolveSetDiscount } from "@/lib/configurator/groups";
   import { prefillFromParams, buildMaterialParams } from "@/lib/configurator/queryParams";
+  import { relatedAddPlan } from "@/lib/configurator/relatedAdd";
   import { productPath } from "@/lib/product/pageParams";
   import { sanitizeItem, isItemValid, validateItem } from "@/lib/configurator/validation";
   import type {
@@ -62,6 +63,7 @@
   let item = $state<ConfiguratorItemModel | null>(null);
   let editingLineId = $state<string | null>(null);
   let savedKey = $state<string | null>(null);
+  let freshKey = $state<string | null>(null);
   let saved = $state(false);
   let busy = $state(false);
   let error = $state<Reason | null>(null);
@@ -110,6 +112,7 @@
     item = sanitizeItem(fresh);
     editingLineId = null;
     savedKey = null;
+    freshKey = configKey(item);
   }
 
   onMount(() => {
@@ -306,9 +309,16 @@
       return;
     }
 
-    const materials = buildMaterialParams($state.snapshot(item));
+    const plan = relatedAddPlan({
+      slug,
+      currentKey: configKey(item),
+      freshKey,
+      editingLineId,
+      currentMaterials: buildMaterialParams($state.snapshot(item)),
+      lines: basket.order?.lines ?? [],
+    });
 
-    if (!(await persistCurrent())) {
+    if (plan.persist && !(await persistCurrent())) {
       return;
     }
 
@@ -319,7 +329,7 @@
     }
 
     if (hasConfigurableOptions($state.snapshot(target))) {
-      globalThis.location.href = productPath(targetSlug, locale, materials);
+      globalThis.location.href = productPath(targetSlug, locale, plan.materials);
       return;
     }
 

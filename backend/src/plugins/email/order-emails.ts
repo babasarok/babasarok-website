@@ -18,7 +18,16 @@ import {
 import { env } from "../../env";
 import { messages } from "../../shared/messages";
 import { loadNativeLineContent } from "./native-line-content";
-import { orderEmailView, type OrderEmailView } from "./order-email-view";
+import {
+  depositView,
+  emailPaymentPath,
+  orderEmailView,
+  type EmailPaymentPath,
+  type OrderEmailView,
+} from "./order-email-view";
+import { paymentLinkToken, paymentLinkUrl } from "../barion/payment-link";
+import { loadTransferInstructions } from "../bank-transfer/load-transfer-instructions";
+import { transferEmailView, type TransferEmailView } from "../bank-transfer/transfer-email-view";
 
 // Channel-level email config, editable in the dashboard's channel settings;
 // fall back to the env values while unset.
@@ -84,6 +93,10 @@ function onNativeOrderPlaced(
       orderEmailFrom: string;
       ownerEmail: string;
       view: OrderEmailView;
+      deposit: string | undefined;
+      paymentPath: EmailPaymentPath;
+      paymentLink: string | undefined;
+      transfer: TransferEmailView | undefined;
     }
   >
 > {
@@ -106,18 +119,23 @@ function onNativeOrderPlaced(
           "customer",
           "shippingLines",
           "shippingLines.shippingMethod",
+          "payments",
           // The email job serializes the order, and its taxSummary getter needs these.
           "surcharges",
         ],
       });
 
+      const precision = injector.get(ConfigService).entityOptions.moneyStrategy.precision ?? 2;
+      const money = { currencyCode: order.currencyCode, precision };
+      const paymentPath = emailPaymentPath(order.customFields.paymentChoice);
+      const instructions =
+        paymentPath === "bank-transfer"
+          ? await loadTransferInstructions(connection, ctx, order, new Date())
+          : null;
       const view = orderEmailView(
         order,
         await loadNativeLineContent(connection, ctx, order),
-        {
-          currencyCode: order.currencyCode,
-          precision: injector.get(ConfigService).entityOptions.moneyStrategy.precision ?? 2,
-        },
+        money,
         languageCode
       );
 
@@ -125,6 +143,19 @@ function onNativeOrderPlaced(
         order,
         subject: email.subject(order.code, languageCode),
         view,
+        deposit: depositView(order, money, languageCode),
+        paymentPath,
+        paymentLink:
+          paymentPath === "barion"
+            ? paymentLinkUrl(
+                env.barion.redirectBase,
+                order.code,
+                paymentLinkToken(env.tokenSecret, order.code),
+                languageCode
+              )
+            : undefined,
+        transfer:
+          instructions === null ? undefined : transferEmailView(instructions, money, languageCode),
         ...(await loadChannelEmails(connection, ctx)),
       };
     })
@@ -133,6 +164,11 @@ function onNativeOrderPlaced(
       fromAddress: event.data.orderEmailFrom,
       adminOrderUrl: adminOrderUrl(event.data.order),
       subject: event.data.subject,
+      deposit: event.data.deposit,
+      paidByBarion: event.data.paymentPath === "barion",
+      paidByTransfer: event.data.paymentPath === "bank-transfer",
+      paymentLink: event.data.paymentLink,
+      transfer: event.data.transfer,
       ...event.data.view,
     }));
 }

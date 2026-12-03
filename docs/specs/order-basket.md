@@ -124,7 +124,11 @@ translated message may surface there instead of the coded refusal.
     while a basket still holds a line for it
   - THEN the line's `invalidReason` is `OUT_OF_STOCK` naming the product, and
     checkout is blocked until the line is removed
-
+- **Scenario: A placed order's own unit**
+  - WHEN a placed order awaiting its Barion payment holds the last unit of a
+    ready-made product
+  - THEN its own line has no `OUT_OF_STOCK` — the unit is allocated to that
+    order, not taken from it
 - **Scenario: Option withdrawn after adding**
   - WHEN the owner removes an option a basket line selected
   - THEN the line's `invalidReason` is a refusal naming the field and the

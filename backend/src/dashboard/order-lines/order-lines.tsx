@@ -14,7 +14,8 @@
  *   placed before ADR 0016 also names its historical variant.
  */
 import { defineDashboardExtension } from "@vendure/dashboard";
-import { type ResultOf, graphql } from "@/gql";
+import { z } from "zod";
+import { graphql } from "@/gql";
 import { DetailPageButton } from "@/vdb/components/shared/detail-page-button.js";
 
 const orderDetailExtension = graphql(`
@@ -36,12 +37,15 @@ const orderDetailExtension = graphql(`
 `);
 
 /**
- * The order line's variant as the order-detail cell sees it: `id` and `name`
- * come from the dashboard's own line fragment, `product` from the extension.
+ * The order line's variant as the cell sees it: `name` comes from the
+ * dashboard's own line fragment, `product` from the detail-document
+ * extension — absent when the same table renders an order fetched without
+ * it (the modification preview, the order refreshed by a mutation result).
  */
-type ProductVariantValue = NonNullable<
-  ResultOf<typeof orderDetailExtension>["order"]
->["lines"][number]["productVariant"];
+const ProductVariantCellSchema = z.object({
+  name: z.string(),
+  product: z.object({ id: z.string(), name: z.string() }).nullish(),
+});
 
 // Extensions load for side effects only.
 defineDashboardExtension({
@@ -60,9 +64,17 @@ defineDashboardExtension({
         },
         {
           column: "productVariant",
-          component: ({ value }: { value?: ProductVariantValue }) => {
-            if (!value) {
+          component: ({ value }: { value?: unknown }) => {
+            const parsed = ProductVariantCellSchema.safeParse(value);
+
+            if (!parsed.success) {
               return null;
+            }
+
+            const { name, product } = parsed.data;
+
+            if (!product) {
+              return <span className="break-words whitespace-pre-wrap">{name}</span>;
             }
 
             return (
@@ -71,14 +83,12 @@ defineDashboardExtension({
                     force the cell to one line and squeeze configText into
                     wrapping its every line — re-allow wrapping on the label. */}
                 <DetailPageButton
-                  id={value.product.id}
-                  label={
-                    <span className="break-words whitespace-pre-wrap">{value.product.name}</span>
-                  }
-                  href={`/products/${value.product.id}`}
+                  id={product.id}
+                  label={<span className="break-words whitespace-pre-wrap">{product.name}</span>}
+                  href={`/products/${product.id}`}
                 />
-                {value.name !== value.product.name && (
-                  <span className="text-muted-foreground text-xs">{value.name}</span>
+                {name !== product.name && (
+                  <span className="text-muted-foreground text-xs">{name}</span>
                 )}
               </div>
             );

@@ -1,0 +1,58 @@
+import { paymentArrangement, type ArrangementOrder } from "../../shared/arrangement";
+import { BANK_TRANSFER_DEADLINE_DAYS } from "../../bank-transfer-handler";
+import { deadlineIn } from "../invoicing/invoice-request";
+import type { BankAccount } from "./bank-account";
+
+/** Everything a buyer needs to pay the order by bank transfer. */
+export interface TransferInstructions extends BankAccount {
+  /** What is still to transfer, in the order's minor units. */
+  amount: number;
+  currencyCode: string;
+  /** The közlemény: the order code alone, which AutoKassza pairs on. */
+  reference: string;
+  /** The díjbekérő's payment deadline (ISO date). */
+  deadline: string;
+}
+
+export interface TransferOrder extends ArrangementOrder {
+  code: string;
+  currencyCode: string;
+  payments: ReadonlyArray<{ state: string; amount: number }>;
+}
+
+const FAILED_PAYMENT_STATES = new Set(["Error", "Declined", "Cancelled"]);
+
+/**
+ * The arrangement's payable (the deposit, or the full total) less what the
+ * order's payments already cover; null when nothing is left to transfer or
+ * the owner has not entered her account. The deadline counts from the
+ * díjbekérő's issue (or `now`, before it is issued), as the díjbekérő's own.
+ */
+export function transferInstructions(
+  order: TransferOrder,
+  account: BankAccount | null,
+  deadlineFrom: Date
+): TransferInstructions | null {
+  if (account === null) {
+    return null;
+  }
+
+  const arrangement = paymentArrangement(order);
+  const payable = arrangement.kind === "deposit" ? arrangement.deposit : order.totalWithTax;
+  const paid = order.payments
+    .filter((payment) => !FAILED_PAYMENT_STATES.has(payment.state))
+    .reduce((sum, payment) => sum + payment.amount, 0);
+  const amount = payable - paid;
+
+  if (amount <= 0) {
+    return null;
+  }
+
+  return {
+    ...account,
+    amount,
+    currencyCode: order.currencyCode,
+    reference: order.code,
+    deadline: deadlineIn(BANK_TRANSFER_DEADLINE_DAYS, deadlineFrom),
+  };
+}

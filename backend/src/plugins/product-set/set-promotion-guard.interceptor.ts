@@ -19,6 +19,7 @@ import type {
 } from "@vendure/common/lib/generated-types";
 import { switchMap, tap, type Observable } from "rxjs";
 import { z } from "zod";
+import { isRestContext } from "../../shared/rest-guard";
 import { canonicalJson, byCodeUnit } from "../../shared/product-definition/index";
 import {
   huName,
@@ -88,6 +89,10 @@ export class SetPromotionGuardInterceptor implements NestInterceptor {
   ) {}
 
   async intercept(context: ExecutionContext, next: CallHandler): Promise<Observable<unknown>> {
+    if (isRestContext(context)) {
+      return next.handle();
+    }
+
     const gqlContext = GqlExecutionContext.create(context);
     const info = gqlContext.getInfo<
       { fieldName: string; parentType: { name: string } } | undefined

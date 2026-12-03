@@ -36,6 +36,50 @@ included) cover a rule — at add/adjust and as a `FORBIDDEN_COMBINATION`
 
 ## Requirements
 
+### The VAT mode (alanyi adómentes or 27% HU)
+
+The shop is **alanyi adómentes** (AAM, Áfa tv. 187–195. §) while its yearly
+revenue stays under the limit (20 M Ft in 2026, 22 M in 2027, 24 M in 2028):
+no document carries VAT. The owner confirmed AAM for 2027 too (2026-12-02). The owner's switch is the channel's `vatMode`
+custom field (`aam`, the default, or `standard` — the 27% HU rate once she
+leaves the exemption); each order records the mode at placement
+(`Order.vatMode`), and everything about that order follows the recorded
+mode after a switch — its tax lines, every invoice line, the deposit line
+and the refund corrections (`plugins/tax`).
+
+The system SHALL carry a 27% HU `TaxRate` (Vendure stores `TaxRate.value` as a
+percent — 27, not 0.27) for the channel's default zone and the catalog's tax
+category, seeded idempotently at boot by the setup plugin (a stale value is
+repaired, not left standing). The tax-line strategy applies it only under
+`standard`; under `aam` an order line carries no tax line. Shipping methods
+use the VAT-mode calculator (one `rate` argument, gross): its VAT follows the
+order's mode (rows still on Vendure's default calculator move to it at boot,
+keeping their rate). Stored prices stay gross either way, so no buyer-facing
+amount changes. Under `standard` the order's tax summary shows the 27%
+entries (product lines under the rate's name, the shipping line as "shipping
+tax" — descriptions differ, so they never merge) with `taxBase + taxTotal`
+summing to the gross total. The invoice builder sends `AAM` (net = gross, no
+VAT; a line total that does not divide by its quantity splits into at most
+two whole-forint unit prices) or the line's rate
+([ADR 0021 §6](../adr/0021-barion-payment-integration.md)).
+
+- **Scenario: An alanyi adómentes order**
+  - WHEN an order is placed while the channel's mode is `aam`
+  - THEN it records `aam`, its total equals its net, and its documents carry
+    `AAM` lines
+- **Scenario: The switch to 27%**
+  - WHEN the owner switches the channel to `standard`
+  - THEN orders placed afterwards extract 27% on lines and shipping and their
+    documents carry 27%, while an order placed before keeps `AAM` on every
+    later document and correction
+
+Stored prices are the owner's prices without VAT while the shop is AAM. A
+switch keeps them as they are and extracts the 27% from them (the buyer
+price stays, her net drops). Whether prices rise with the switch is
+**postponed (2026-12-02)**: decided at switch time, by raising prices in the
+catalog; adding the VAT on top automatically would need the site's price
+display and the configurator to follow the mode.
+
 ### Price part composition
 
 The system SHALL compute an item's unit price as the sum of the product's base

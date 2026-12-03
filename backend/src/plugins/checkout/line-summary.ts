@@ -1,5 +1,5 @@
 import { selectionDetails, type ProductDefinition } from "../../shared/product-definition/index";
-import { Injectable } from "@nestjs/common";
+import { Injectable, OnApplicationBootstrap } from "@nestjs/common";
 import {
   EventBus,
   Logger,
@@ -25,7 +25,7 @@ const VISIBLE_DELAY_MS = 200;
  * summary their own flow wrote.
  */
 @Injectable()
-export class LineSummaryService {
+export class LineSummaryService implements OnApplicationBootstrap {
   constructor(
     private eventBus: EventBus,
     private connection: TransactionalConnection,

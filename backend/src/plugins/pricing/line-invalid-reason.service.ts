@@ -37,7 +37,7 @@ export class LineInvalidReasonService {
   ): Promise<LineInvalidReason | undefined> {
     const line = await this.connection.getRepository(ctx, OrderLine).findOne({
       where: { id: lineId },
-      relations: { productVariant: true },
+      relations: { productVariant: true, order: true },
       withDeleted: true,
     });
 
@@ -55,7 +55,7 @@ export class LineInvalidReasonService {
   ): Promise<LineInvalidReason | undefined> {
     const lines = await this.connection.getRepository(ctx, OrderLine).find({
       where: { order: { id: orderId } },
-      relations: { productVariant: true },
+      relations: { productVariant: true, order: true },
       withDeleted: true,
     });
 

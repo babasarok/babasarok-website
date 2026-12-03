@@ -12,6 +12,8 @@ import {
 export interface SubmitInput {
   values: CheckoutValues;
   shippingMethod: ShippingQuote;
+  /** The payment step's choice, saved onto the order at submission. */
+  paymentChoice: "barion" | "bank-transfer";
   termsAccepted: boolean;
   /** The active order's code — the buyer-facing failure reference. */
   orderCode: string;
@@ -69,6 +71,7 @@ async function runSequence(api: BasketApi, input: SubmitInput): Promise<Result<O
   const fields = await api.setOrderCustomFields({
     message: values.message,
     termsAccepted: input.termsAccepted,
+    paymentChoice: input.paymentChoice,
   });
 
   if (!fields.ok) {

@@ -22,4 +22,5 @@ allowBuilds:
 
 patchedDependencies:
   "@vendure-io/ui": patches/@vendure-io__ui.patch
+  "@vendure/core": patches/@vendure__core.patch
   "@vendure/dashboard": patches/@vendure__dashboard.patch

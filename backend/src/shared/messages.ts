@@ -10,6 +10,17 @@ export function messageLanguage(languageCode: string): MessageLanguage {
   return languageCode === "en" ? "en" : "hu";
 }
 
+/**
+ * The language an order's own documents and buyer emails use: the checkout's
+ * language, recorded server-side at the placement transition. Orders placed
+ * before the record are Hungarian.
+ */
+export function orderLanguage(order: {
+  customFields: { languageCode: string | null };
+}): MessageLanguage {
+  return messageLanguage(order.customFields.languageCode ?? "hu");
+}
+
 const hu = {
   defaultProductName: (): string => "A termék",
   detailLength: (): string => "Hossz",
@@ -21,9 +32,15 @@ const hu = {
   productionTime: (days: number): string =>
     days >= 7 && days % 7 === 0 ? `${days / 7} hét` : `${days} nap`,
   orderConfirmationSubject: (orderCode: string): string => `Köszönjük a rendelésed: ${orderCode}`,
-  orderNotificationSubject: (orderCode: string): string => `Új árajánlatkérés: ${orderCode}`,
+  orderNotificationSubject: (orderCode: string): string => `Új rendelés: ${orderCode}`,
+  transferDetailsSubject: (orderCode: string): string =>
+    `Utalási adatok a rendelésedhez: ${orderCode}`,
   glsShippedSubject: (orderCode: string): string => `Rendelésed úton van: ${orderCode}`,
   glsProblemSubject: (orderCode: string): string => `GLS-probléma a(z) ${orderCode} rendelésnél`,
+  szamlazzFlagSubject: (orderCode: string): string =>
+    `Fizetés-figyelmeztetés a(z) ${orderCode} rendelésnél`,
+  barionAlertSubject: (orderCode: string): string =>
+    `Barion-fizetés figyelmeztetés a(z) ${orderCode} rendelésnél`,
 };
 
 type Messages = typeof hu;
@@ -46,9 +63,12 @@ const en: Messages = {
     return days === 1 ? "1 day" : `${days} days`;
   },
   orderConfirmationSubject: (orderCode) => `Thank you for your order: ${orderCode}`,
-  orderNotificationSubject: (orderCode) => `New quote request: ${orderCode}`,
+  orderNotificationSubject: (orderCode) => `New order: ${orderCode}`,
+  transferDetailsSubject: (orderCode) => `Bank transfer details for your order: ${orderCode}`,
   glsShippedSubject: (orderCode) => `Your order is on its way: ${orderCode}`,
   glsProblemSubject: (orderCode) => `GLS problem with order ${orderCode}`,
+  szamlazzFlagSubject: (orderCode) => `Payment attention for order ${orderCode}`,
+  barionAlertSubject: (orderCode) => `Barion payment attention for order ${orderCode}`,
 };
 
 const TABLE: Record<MessageLanguage, Messages> = { hu, en };

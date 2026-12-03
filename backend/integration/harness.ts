@@ -132,6 +132,11 @@ export function emailText(html: string): string {
     .trim();
 }
 
+/** A forint amount as `emailText` reads it from an email (grouped, plain spaces). */
+export function forintText(amount: number): string {
+  return `${new Intl.NumberFormat("hu-HU").format(amount).replaceAll(/\s/g, " ")} Ft`;
+}
+
 /** Runs one operation and parses its `data` through `schema`; GraphQL errors throw. */
 export async function run<S extends z.ZodType>(
   client: SimpleGraphQLClient,

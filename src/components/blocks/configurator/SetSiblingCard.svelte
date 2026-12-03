@@ -39,6 +39,7 @@
     {/snippet}
 
     <div
+      data-testid="set-sibling-card"
       class="flex w-40 shrink-0 flex-col overflow-hidden rounded-xl border border-brown-200 bg-white"
     >
       <div class="relative aspect-square bg-brown-50">

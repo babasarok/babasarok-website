@@ -44,7 +44,7 @@ const NativeIdSchema = z.object({
 const ProductSchema = z.object({
   product: z.object({
     optionGroups: z.array(z.object({ id: z.string() })),
-    variants: z.array(z.object({ id: z.string(), sku: z.string(), price: z.number() })),
+    variants: z.array(z.object({ id: z.string(), sku: z.string(), priceWithTax: z.number() })),
   }),
 });
 
@@ -83,7 +83,7 @@ async function runMigration(): Promise<void> {
 async function nativeProduct(): Promise<z.infer<typeof ProductSchema>["product"]> {
   const { product } = await run(
     server.admin,
-    `query($id: ID!) { product(id: $id) { optionGroups { id } variants { id sku price } } }`,
+    `query($id: ID!) { product(id: $id) { optionGroups { id } variants { id sku priceWithTax } } }`,
     { id: nativeProductId },
     ProductSchema
   );
@@ -193,8 +193,8 @@ describe("the one-variant migration", () => {
     const product = await nativeProduct();
 
     expect(product.optionGroups).toEqual([]);
-    expect(product.variants.map(({ sku, price }) => ({ sku, price }))).toEqual([
-      { sku: "int-elavulo", price: 6000 },
+    expect(product.variants.map(({ sku, priceWithTax }) => ({ sku, priceWithTax }))).toEqual([
+      { sku: "int-elavulo", priceWithTax: 6000 },
     ]);
 
     const after = await activeOrder(basketBuyer);

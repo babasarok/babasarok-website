@@ -1,4 +1,11 @@
-import { expect, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import {
+  expect,
+  type APIRequestContext,
+  type BrowserContext,
+  type Locator,
+  type Page,
+} from "@playwright/test";
+import { z } from "zod";
 
 export async function openProductFromList(page: Page, name: RegExp): Promise<void> {
   await page.goto("/product/", { waitUntil: "domcontentloaded" });
@@ -75,7 +82,10 @@ export async function expectLineHighlight(page: Page, text: RegExp, on: boolean)
   await expect(line).not.toHaveClass(/ring-2/);
 }
 
-function step(page: Page, id: "contact" | "shipping" | "billing" | "review"): Locator {
+export function step(
+  page: Page,
+  id: "contact" | "shipping" | "billing" | "payment" | "review"
+): Locator {
   return page.getByTestId(`step-${id}`);
 }
 
@@ -121,6 +131,8 @@ export async function continueFromShipping(page: Page): Promise<void> {
 }
 
 export async function fillPickupBilling(page: Page): Promise<void> {
+  // Billing continues to the Fizetés step (checkout.stepIds), which continues
+  // to Áttekintés — the function ends on review, as before the payment step.
   const billing = step(page, "billing");
   const saved = shopMutation(page, "setOrderBillingAddress");
 
@@ -129,8 +141,20 @@ export async function fillPickupBilling(page: Page): Promise<void> {
   await billing.getByLabel(/^Házszám/).fill("1");
   await billing.getByLabel(/^Irányítószám/).fill("3896");
   await billing.getByLabel(/^Város/).fill("Telkibánya");
-  await billing.getByRole("button", { name: /Tovább az áttekintéshez/ }).click();
+  await billing.getByRole("button", { name: /Tovább a fizetéshez/ }).click();
   await saved;
+  await expect(page).toHaveURL(/#payment$/);
+
+  await choosePayment(page, /Átutalás/);
+}
+
+/** Nothing is preselected: the buyer picks explicitly (Átutalás keeps the placed-order behavior the suite asserts). */
+export async function choosePayment(page: Page, name: RegExp): Promise<void> {
+  await step(page, "payment").getByRole("radio", { name }).check();
+
+  await step(page, "payment")
+    .getByRole("button", { name: /Tovább az áttekintéshez/ })
+    .click();
   await expect(page).toHaveURL(/#review$/);
 }
 
@@ -140,6 +164,34 @@ export async function completeDetailsWithPickup(page: Page): Promise<void> {
   await chooseDelivery(page, /Személyes átvétel/);
   await continueFromShipping(page);
   await fillPickupBilling(page);
+}
+
+/**
+ * A cash-on-delivery journey: contact, the deferred GLS variant with its
+ * address, the same-as-shipping billing, ending on the Fizetés step.
+ */
+export async function completeDetailsWithCod(page: Page): Promise<void> {
+  await fillContact(page);
+  await chooseDelivery(page, /utánvéttel/);
+
+  const shipping = step(page, "shipping");
+  const saved = shopMutation(page, "setOrderShippingAddress");
+
+  await shipping.getByLabel(/^Utca/).fill("Fő utca");
+  await shipping.getByLabel(/^Házszám/).fill("1");
+  await shipping.getByLabel(/^Irányítószám/).fill("3896");
+  await shipping.getByLabel(/^Város/).fill("Telkibánya");
+
+  await shipping.getByRole("button", { name: /Tovább a számlázáshoz/ }).click();
+  await saved;
+  await expect(page).toHaveURL(/#billing$/);
+
+  // The billing step: the same-as-shipping toggle is on, so no billing save
+  // happens — continuing goes to the Fizetés step.
+  await step(page, "billing")
+    .getByRole("button", { name: /Tovább a fizetéshez/ })
+    .click();
+  await expect(page).toHaveURL(/#payment$/);
 }
 
 export async function writeMessage(page: Page, message: string): Promise<void> {
@@ -158,8 +210,110 @@ export async function acceptTermsAndSubmit(page: Page): Promise<void> {
   await review.getByTestId("place-order").click();
 }
 
+/** The payment step's continue button (its label differs for a pending order). */
+export async function continueFromPayment(page: Page, name: RegExp): Promise<void> {
+  await step(page, "payment").getByRole("button", { name }).click();
+}
+
+/** The account the e2e server seeds on the channel (backend/scripts/e2e-server.ts). */
+const E2E_ACCOUNT_NUMBER = "11111111-22222222-33333333";
+
+/** A transfer order's success card: the code, and the details to pay it with. */
 export async function expectOrderPlaced(page: Page): Promise<void> {
   await expect(page.getByTestId("order-code")).not.toBeEmpty();
+  await expectTransferDetails(page, (await page.getByTestId("order-code").textContent()) ?? "");
+}
+
+export async function expectTransferDetails(page: Page, orderCode: string): Promise<void> {
+  const details = page.getByTestId("transfer-details");
+
+  await expect(details).toContainText(E2E_ACCOUNT_NUMBER);
+  await expect(details).toContainText(orderCode);
+}
+
+/**
+ * Submits the filled-in pickup checkout with Barion and lets the gateway
+ * redirect start, then cuts it off — the "buyer closed the gateway page"
+ * case. Resolves the fake gateway payment's id.
+ */
+export async function abandonBarionAtGateway(page: Page): Promise<string> {
+  await choosePayment(page, /Online fizetés/);
+  await acceptTermsAndSubmit(page);
+  await page.waitForURL(/secure\.test\.barion\.com/, { waitUntil: "commit" }).catch(() => {});
+
+  return new URL(page.url()).searchParams.get("t") ?? "";
+}
+
+/** The E2E backend's dev mailbox (file transport, `route: "/mailbox"`). */
+const MAILBOX = "http://localhost:4000/mailbox";
+
+const MailboxListSchema = z.array(
+  z.object({ fileName: z.string(), subject: z.string(), recipient: z.string() })
+);
+
+const MailboxItemSchema = z.object({ body: z.string() });
+
+async function buyerConfirmations(request: APIRequestContext): Promise<string[]> {
+  const list = MailboxListSchema.parse(await (await request.get(`${MAILBOX}/list`)).json());
+
+  return list
+    .filter(
+      (email) =>
+        email.recipient === BUYER.email && email.subject.startsWith("Köszönjük a rendelésed")
+    )
+    .map((email) => email.fileName);
+}
+
+/** The newest buyer confirmation's file name: the mark a later email is newer than. */
+export async function latestConfirmationEmail(
+  request: APIRequestContext
+): Promise<string | undefined> {
+  return (await buyerConfirmations(request)).at(0);
+}
+
+/**
+ * The payment link of the first buyer confirmation newer than `after`, as a
+ * site-relative path (the link's origin is the backend's configured site
+ * base, not necessarily the site under test).
+ */
+export async function emailedPaymentLink(
+  request: APIRequestContext,
+  after: string | undefined
+): Promise<string> {
+  let fileName: string | undefined;
+
+  await expect
+    .poll(async () => {
+      fileName = (await buyerConfirmations(request)).find(
+        (name) => after === undefined || name > after
+      );
+
+      return fileName;
+    })
+    .toBeDefined();
+
+  const item = MailboxItemSchema.parse(
+    await (await request.get(`${MAILBOX}/item/${fileName ?? ""}`)).json()
+  );
+  const href = /href="([^"]*payment\/confirmation[^"]*)"/.exec(item.body)?.[1];
+
+  expect(href, "the confirmation email carries the payment link").toBeDefined();
+
+  const url = new URL((href ?? "").replaceAll("&#x3D;", "=").replaceAll("&amp;", "&"));
+
+  return `${url.pathname}${url.search}`;
+}
+
+/** The confirmation page's failed/unfinished view: both ways forward are offered. */
+export async function expectPaymentActions(page: Page): Promise<void> {
+  await expect(page.getByTestId("confirmation-retry")).toBeVisible();
+  await expect(page.getByTestId("confirmation-switch")).toBeVisible();
+}
+
+export async function switchToTransferOnConfirmation(page: Page): Promise<void> {
+  await page.getByTestId("confirmation-switch").click();
+  await expect(page.getByText("Átutalásra váltottál")).toBeVisible();
+  await expectTransferDetails(page, new URL(page.url()).searchParams.get("orderCode") ?? "");
 }
 
 export async function expectEmptyBasket(page: Page): Promise<void> {
@@ -261,6 +415,15 @@ export async function expectNoSetChip(page: Page): Promise<void> {
   await expect(setChips(page)).toHaveCount(0);
 }
 
+/** Clicks the set sibling card's configure (Beállítom) button on a product page. */
+export async function configureSetSibling(page: Page, partner: RegExp): Promise<void> {
+  await page
+    .getByTestId("set-sibling-card")
+    .filter({ hasText: partner })
+    .getByRole("button", { name: "Beállítom" })
+    .click();
+}
+
 export async function editLineMaterial(
   page: Page,
   product: RegExp | string,
@@ -338,7 +501,7 @@ export async function expectNoDeliveryChosen(page: Page): Promise<void> {
   const shipping = step(page, "shipping");
 
   await expect(
-    shipping.getByRole("radio", { name: /GLS házhozszállítás előre/, includeHidden: true })
+    shipping.getByRole("radio", { name: /^GLS házhozszállítás ·/, includeHidden: true })
   ).not.toBeChecked();
   await expect(
     shipping.getByRole("radio", { name: /GLS házhozszállítás utánvéttel/, includeHidden: true })
