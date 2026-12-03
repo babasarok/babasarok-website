@@ -378,6 +378,20 @@ back.
     the order's current total
   - THEN it is refused with both totals named, and the order is unchanged
 
+A **settled payment is never cancelled**: the payment process
+(`backend/src/payment-state-process.ts`) closes Vendure's `Settled →
+Cancelled`, so the dashboard offers no "Cancel payment" on it and
+`cancelPayment` is refused. No handler of ours cancels at the gateway — the
+cancellation would move no money, yet leave the order unpaid (a `Modifying`
+order could not return to `PaymentSettled`) and the money unrefundable.
+Settled money goes back only through a refund. Payments that are not yet
+settled stay cancellable.
+
+- **Scenario: A settled payment stays settled**
+  - WHEN the owner tries to cancel a settled payment
+  - THEN no cancellation is offered, `cancelPayment` is refused, and the
+    payment and the order's state are unchanged
+
 - **Scenario: Cancel first, refund after**
   - WHEN the owner cancels a paid order from the ⋯ menu
   - THEN the order is `Cancelled`, its payments are untouched, and the
