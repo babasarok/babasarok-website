@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { buildInvoiceXml, netOf, type InvoiceRequest } from "./invoice-xml";
 
@@ -129,18 +131,57 @@ describe("buildInvoiceXml", () => {
     expectLineArithmetic(xml);
   });
 
-  it("keeps a standard-rate EUR line's quantity and rounded VAT arithmetic exact", () => {
+  it("preserves an EUR standard-rate line total with VAT absorbing rounding", () => {
     const xml = buildInvoiceXml({
       ...PAID_SZAMLA,
       currencyCode: "EUR",
-      lines: [{ name: "Szalag", quantity: 3, gross: 10_001, vat: { kind: "rate", percent: 27 } }],
+      lines: [{ name: "Szalag", quantity: 3, gross: 10_000, vat: { kind: "rate", percent: 27 } }],
     });
 
     expect(xml).toContain("<nettoEgysegar>26.25</nettoEgysegar>");
     expect(xml).toContain("<nettoErtek>78.75</nettoErtek>");
-    expect(xml).toContain("<afaErtek>21.26</afaErtek>");
-    expect(xml).toContain("<bruttoErtek>100.01</bruttoErtek>");
+    expect(xml).toContain("<afaErtek>21.25</afaErtek>");
+    expect(xml).toContain("<bruttoErtek>100.00</bruttoErtek>");
     expectLineArithmetic(xml);
+  });
+
+  it("does not reject a cent amount whose VAT rounds away", () => {
+    const xml = buildInvoiceXml({
+      ...PAID_SZAMLA,
+      currencyCode: "EUR",
+      lines: [{ name: "Szalag", quantity: 1, gross: 2, vat: { kind: "rate", percent: 27 } }],
+    });
+
+    expect(xml).toContain("<nettoEgysegar>0.02</nettoEgysegar>");
+    expect(xml).toContain("<nettoErtek>0.02</nettoErtek>");
+    expect(xml).toContain("<afaErtek>0.00</afaErtek>");
+    expect(xml).toContain("<bruttoErtek>0.02</bruttoErtek>");
+    expectLineArithmetic(xml);
+  });
+
+  it("keeps HUF standard-rate XML byte-identical to origin/main's builder", () => {
+    const originMainXml = readFileSync(
+      path.resolve("src/plugins/invoicing/fixtures/huf-standard-origin-main.xml"),
+      "utf8"
+    );
+
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-03T10:00:00.000Z"));
+
+    try {
+      const xml = buildInvoiceXml({
+        ...PAID_SZAMLA,
+        lines: [{ name: "Szalag", quantity: 3, gross: 10_000, vat: { kind: "rate", percent: 27 } }],
+      });
+
+      expect(xml).toContain("<nettoEgysegar>2625</nettoEgysegar>");
+      expect(xml).toContain("<nettoErtek>7875</nettoErtek>");
+      expect(xml).toContain("<afaErtek>2125</afaErtek>");
+      expect(xml).toContain("<bruttoErtek>10000</bruttoErtek>");
+      expect(xml).toBe(originMainXml);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("issues an EUR correction using the order currency and exact negative cents", () => {
@@ -286,17 +327,13 @@ function expectLineArithmetic(xml: string): void {
     const net = centsOf(tagValue(line, "nettoErtek"));
     const vat = centsOf(tagValue(line, "afaErtek"));
     const gross = centsOf(tagValue(line, "bruttoErtek"));
-    const vatRate = tagValue(line, "afakulcs");
 
     expect(unitNet * quantity).toBe(net);
     expect(gross).toBe(net + vat);
 
-    if (vatRate === "AAM") {
+    if (tagValue(line, "afakulcs") === "AAM") {
       expect(vat).toBe(0);
-      continue;
     }
-
-    expect(vat).toBe(Math.round((net * Number(vatRate)) / 100));
   }
 }
 

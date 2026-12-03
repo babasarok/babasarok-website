@@ -168,6 +168,14 @@ the Agent's automatic MNB rate (`arfolyamBank` without `arfolyam`). Each
 serialized amount uses that currency's decimal digits. A queried document's
 major-unit amounts are converted back to minor units only when its
 `devizanem` matches the order; a mismatch is rejected rather than converted.
+For rate-based lines, net is extracted from gross in minor units, unit net is
+rounded over the quantity, and VAT absorbs the remaining rounding so gross
+stays equal to the order line. Számlázz.hu documents error 260/263 as
+`afaErtek = nettoErtek × afakulcs / 100` but publishes no tolerance for a
+rounding difference; this remains a test-account question for both HUF and
+foreign-currency lines ([rounding](https://docs.szamlazz.hu/hu/agent/generating_invoice/settings_and_rules/rounding),
+[XML validation](https://docs.szamlazz.hu/hu/agent/generating_invoice/xml),
+[error codes](https://docs.szamlazz.hu/hu/agent/basics/error-handling)).
 
 - **Idempotency (two layers):** a (order code, kind) pair issues once — the
   job skips when an IssuedDocument row already exists, and the Agent's own

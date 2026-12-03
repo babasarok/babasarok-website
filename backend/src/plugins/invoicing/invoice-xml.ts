@@ -143,10 +143,6 @@ function invoiceLineXml(line: InvoiceLine, currencyCode: string): string {
     return aamLinesXml(line.name, line.quantity, line.gross, currencyCode);
   }
 
-  if (currencyCode !== "HUF") {
-    return rateLinesXml(line.name, line.quantity, line.gross, line.vat, currencyCode);
-  }
-
   const netTotal = netOf(line.gross, line.vat.percent);
   const unitNet = line.quantity === 1 ? netTotal : Math.round(netTotal / line.quantity);
   const productNet = unitNet * line.quantity;
@@ -172,39 +168,6 @@ function aamLinesXml(name: string, quantity: number, gross: number, currencyCode
   return parts
     .map((part) => tetelXml(name, part.quantity, part.unit, "AAM", 0, currencyCode))
     .join("\n");
-}
-
-function rateLinesXml(
-  name: string,
-  quantity: number,
-  grossAmount: number,
-  vatRate: { kind: "rate"; percent: number },
-  currencyCode: string
-): string {
-  const approximateNet = netOf(grossAmount, vatRate.percent);
-
-  for (let offset = -5; offset <= 5; offset += 1) {
-    const parts = splitAtMinorUnit(approximateNet + offset, quantity);
-    const lines = parts.map((part) => {
-      const net = part.unit * part.quantity;
-      const vat = Math.round((net * vatRate.percent) / 100);
-
-      return { part, vat, gross: net + vat };
-    });
-    const gross = lines.reduce((sum, item) => sum + item.gross, 0);
-
-    if (gross === grossAmount) {
-      return lines
-        .map(({ part, vat }) =>
-          tetelXml(name, part.quantity, part.unit, String(vatRate.percent), vat, currencyCode)
-        )
-        .join("\n");
-    }
-  }
-
-  throw new Error(
-    `The ${currencyCode} gross amount ${String(grossAmount)} cannot be represented exactly at ${String(vatRate.percent)}% VAT.`
-  );
 }
 
 function splitAtMinorUnit(total: number, quantity: number): { quantity: number; unit: number }[] {
