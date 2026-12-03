@@ -21,6 +21,7 @@ import { ClientRouter } from "astro:transitions";
 import { GTM_ID } from "astro:env/client";
 import { getCollection, getEntry } from "astro:content";
 import ConsentBanner from "@/components/blocks/ConsentBanner.svelte";
+import StorefrontChooser from "@/components/blocks/StorefrontChooser.svelte";
 import type { HTMLAttributes } from "astro/types";
 
 interface Props extends HTMLAttributes<"html"> {
@@ -131,6 +132,7 @@ const themeColor = config.themeColor ?? "#F1D3B2";
   </head>
   <body>
     <Header />
+    <StorefrontChooser locale={locale} client:only="svelte" />
     <div id="content" role="document" data-pagefind-body>
       <slot />
     </div>

@@ -7,6 +7,11 @@ const translation = {
     region: "Régió",
     regionValue: "Magyarország (HUF)",
   },
+  storefrontSelection: {
+    unavailable: "Válassz régiót az árak megjelenítéséhez.",
+    hu: "Magyarország (Ft)",
+    eur: "Európa (€)",
+  },
   common: {
     logoAlt: "Babasarok logó",
     close: "Bezárás",

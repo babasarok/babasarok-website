@@ -13,7 +13,12 @@ const Envelope = z.object({
 
 let adminToken: string | null = null;
 
-const shopQuery = createShopQuery({ fetch, apiUrl: API, languageCode: "hu" });
+const shopQuery = createShopQuery({
+  fetch,
+  apiUrl: API,
+  languageCode: "hu",
+  getStorefront: () => Promise.resolve({ storefront: "hu", currency: "HUF" }),
+});
 
 async function gql<Schema extends z.ZodType>(
   query: string,

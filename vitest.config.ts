@@ -1,4 +1,7 @@
 import { defineConfig } from "vitest/config";
+import { svelte } from "@sveltejs/vite-plugin-svelte";
+import { svelteTesting } from "@testing-library/svelte/vite";
+import { fileURLToPath } from "node:url";
 
 /**
  * Unit-test config for the order-form domain logic in `src/lib/*`
@@ -10,6 +13,8 @@ import { defineConfig } from "vitest/config";
  */
 export default defineConfig({
   plugins: [
+    svelte(),
+    svelteTesting(),
     // Serves the astro:env/client virtual module for unit tests with the
     // schema-default values from astro.config.ts, so modules like
     // order/submit.ts (which read PUBLIC_VENDURE_API_URL through the env
@@ -29,6 +34,7 @@ export default defineConfig({
     },
   ],
   resolve: {
+    alias: { "@": fileURLToPath(new URL("src", import.meta.url)) },
     tsconfigPaths: true,
   },
   test: {

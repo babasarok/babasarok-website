@@ -17,6 +17,7 @@ describe.skipIf(apiUrl === undefined)("catalog contract against the live shop AP
     fetch: (input, init) => fetch(input, init),
     apiUrl: apiUrl ?? "",
     languageCode: "hu",
+    getStorefront: () => Promise.resolve({ storefront: "hu", currency: "HUF" }),
   });
 
   it("serves every catalog query in the shape the schemas expect", async () => {

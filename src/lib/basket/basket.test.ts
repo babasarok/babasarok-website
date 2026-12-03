@@ -29,6 +29,7 @@ import {
 } from "./setDiscounts";
 import { isTokenRejection, loadActiveOrder } from "./tokenRejection";
 import { placeOrder, type SubmitInput } from "./submit";
+import type { StorefrontSelection } from "@/lib/storefront/policy";
 
 const definition = ProductDefinitionSchema.parse({
   id: "parna",
@@ -321,14 +322,28 @@ describe("stale prices", () => {
       setItem: (key: string, value: string) => void store.set(key, value),
     };
 
-    rememberShownPrice(storage, "10", 5);
-    expect(loadShownPrices(storage)).toEqual({ "10": 5 });
+    rememberShownPrice(storage, "hu", "10", 5);
+    expect(loadShownPrices(storage, "hu")).toEqual({ "10": 5 });
 
     for (const key of store.keys()) {
       store.set(key, "{bad");
     }
 
-    expect(loadShownPrices(storage)).toEqual({});
+    expect(loadShownPrices(storage, "hu")).toEqual({});
+  });
+
+  it("keeps shown-price snapshots separate for each storefront", () => {
+    const values = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => void values.set(key, value),
+    };
+
+    rememberShownPrice(storage, "hu", "10", 100);
+    rememberShownPrice(storage, "eur", "10", 200);
+
+    expect(loadShownPrices(storage, "hu")).toEqual({ "10": 100 });
+    expect(loadShownPrices(storage, "eur")).toEqual({ "10": 200 });
   });
 });
 
@@ -532,7 +547,12 @@ describe("createBasketApi", () => {
       fetch: fetchMock,
       apiUrl: "http://x",
       languageCode: "hu",
-      tokens: { get: () => token, set: (t) => void (token = t), clear: () => void (token = null) },
+      getStorefront: () => Promise.resolve({ storefront: "hu", currency: "HUF" }),
+      tokens: {
+        get: () => token,
+        set: (_storefront, value) => void (token = value),
+        clear: () => void (token = null),
+      },
     });
 
     return { api, fetchMock, token: () => token };
@@ -609,6 +629,56 @@ describe("createBasketApi", () => {
       "Bearer old"
     );
     expect(token()).toBe("new");
+  });
+
+  it("sends the selected channel token with the storefront's basket session", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(() =>
+      Promise.resolve(Response.json({ data: { activeOrder: null } }))
+    );
+    const api = createBasketApi({
+      fetch,
+      apiUrl: "http://x",
+      languageCode: "en",
+      getStorefront: () =>
+        Promise.resolve({ storefront: "eur", currency: "EUR", token: "eur-channel-token" }),
+      tokens: {
+        get: () => "eur-session-token",
+        set: vi.fn(),
+        clear: vi.fn(),
+      },
+    });
+
+    await api.activeOrder();
+
+    const headers = new Headers(fetch.mock.calls[0]?.[1]?.headers);
+    expect(headers.get("vendure-token")).toBe("eur-channel-token");
+    expect(headers.get("authorization")).toBe("Bearer eur-session-token");
+  });
+
+  it("does not contact the shop API before storefront selection resolves", async () => {
+    let resolveSelection = (_selection: StorefrontSelection): void => {};
+    const selection = new Promise<StorefrontSelection>((resolve) => {
+      resolveSelection = resolve;
+    });
+    const fetch = vi.fn<typeof globalThis.fetch>(() =>
+      Promise.resolve(Response.json({ data: { activeOrder: null } }))
+    );
+    const api = createBasketApi({
+      fetch,
+      apiUrl: "http://x",
+      languageCode: "hu",
+      getStorefront: () => selection,
+      tokens: { get: () => null, set: vi.fn(), clear: vi.fn() },
+    });
+    const pending = api.activeOrder();
+
+    await Promise.resolve();
+    expect(fetch).not.toHaveBeenCalled();
+
+    resolveSelection({ storefront: "hu", currency: "HUF" });
+    await pending;
+
+    expect(fetch).toHaveBeenCalledOnce();
   });
 
   it("decodes a refusal the interceptor sends as JSON", async () => {

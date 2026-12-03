@@ -1,10 +1,12 @@
 import { z } from "zod";
+import type { StorefrontSelection } from "@/lib/storefront/policy";
 
 export interface ShopTransport {
   fetch: typeof fetch;
   apiUrl: string;
   /** The default request language; each request may override it. */
   languageCode: string;
+  getStorefront: () => Promise<StorefrontSelection>;
 }
 
 export interface ShopRequest<Schema extends z.ZodType> {
@@ -28,10 +30,20 @@ const EnvelopeSchema = z.object({
 export function createShopQuery(transport: ShopTransport): ShopQuery {
   return async ({ query, variables, schema, languageCode: requestLanguage }) => {
     const languageCode = requestLanguage ?? transport.languageCode;
+    const storefront = await transport.getStorefront();
     const url = `${transport.apiUrl}/shop-api?languageCode=${encodeURIComponent(languageCode)}`;
+    const headers = new Headers({
+      "Content-Type": "application/json",
+      "Accept-Language": languageCode,
+    });
+
+    if (storefront.storefront === "eur") {
+      headers.set("vendure-token", storefront.token);
+    }
+
     const response = await transport.fetch(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "Accept-Language": languageCode },
+      headers,
       body: JSON.stringify({ query, variables }),
     });
 

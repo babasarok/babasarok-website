@@ -13,11 +13,12 @@ import {
 } from "./schemas";
 import type { BarionGateway, BarionIntent, BarionPaymentStatus } from "./barion";
 import { TransferInstructionsSchema, type TransferInstructions } from "./transfer";
+import type { StorefrontCode, StorefrontSelection } from "@/lib/storefront/policy";
 
 export interface TokenStore {
-  get(): string | null;
-  set(token: string): void;
-  clear(): void;
+  get(storefront: StorefrontCode): string | null;
+  set(storefront: StorefrontCode, token: string): void;
+  clear(storefront: StorefrontCode): void;
 }
 
 export interface BasketApiDeps {
@@ -29,6 +30,7 @@ export interface BasketApiDeps {
    * single page.
    */
   languageCode: string | (() => string);
+  getStorefront: () => Promise<StorefrontSelection>;
   tokens: TokenStore;
 }
 
@@ -198,11 +200,23 @@ export function createBasketApi(deps: BasketApiDeps): BasketApi {
     variables: Record<string, unknown>,
     schema: Schema
   ): Promise<Result<z.output<Schema>>> {
+    let storefront: StorefrontSelection;
+
+    try {
+      storefront = await deps.getStorefront();
+    } catch (error) {
+      return { ok: false, failure: asFailure(error) };
+    }
+
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
       "Accept-Language": language(),
     };
-    const token = deps.tokens.get();
+    const token = deps.tokens.get(storefront.storefront);
+
+    if (storefront.storefront === "eur") {
+      headers["vendure-token"] = storefront.token;
+    }
 
     if (token !== null) {
       headers.Authorization = `Bearer ${token}`;
@@ -222,7 +236,7 @@ export function createBasketApi(deps: BasketApiDeps): BasketApi {
     const issued = response.headers.get("vendure-auth-token");
 
     if (issued !== null) {
-      deps.tokens.set(issued);
+      deps.tokens.set(storefront.storefront, issued);
     }
 
     const status = `HTTP ${response.status.toString()}`;

@@ -13,6 +13,11 @@ const translation = {
     region: "Region",
     regionValue: "Hungary (HUF)",
   },
+  storefrontSelection: {
+    unavailable: "Choose a storefront to see prices.",
+    hu: "Hungary (Ft)",
+    eur: "Europe (€)",
+  },
   common: {
     logoAlt: "Babasarok logo",
     close: "Close",
