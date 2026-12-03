@@ -28,7 +28,7 @@ const ChannelVatModeSchema = z.object({
 });
 
 beforeAll(async () => {
-  server = await startServer();
+  server = await startServer({ eurChannelToken: "integration-eur-channel-token" });
 });
 
 afterAll(async () => {

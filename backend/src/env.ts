@@ -5,6 +5,8 @@ import { szamlazzConfigFromEnv, type SzamlazzConfig } from "./plugins/invoicing/
 import { szamlazzIpnConfigFromEnv, type SzamlazzIpnConfig } from "./plugins/invoicing/ipn-config";
 import { VatRateCountryCodeSchema } from "./plugins/tax/vat-mode";
 
+const EurChannelTokenSchema = z.string().trim().min(1).optional();
+
 const EnvSchema = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -12,7 +14,7 @@ const EnvSchema = z
     DATABASE_URL: z.string().min(1),
     TOKEN_SECRET: z.string().min(16),
     API_ALLOWED_ORIGINS: z.string().min(1).optional(),
-    EUR_CHANNEL_TOKEN: z.string().trim().min(1).optional(),
+    EUR_CHANNEL_TOKEN: EurChannelTokenSchema,
     EMAIL_TRANSPORT: z.enum(["smtp", "cloudflare"]).optional(),
     CLOUDFLARE_ACCOUNT_ID: z.string().min(1).optional(),
     CLOUDFLARE_EMAIL_TOKEN: z.string().min(1).optional(),
@@ -88,6 +90,10 @@ if (!parsed.success) {
 }
 
 const value = parsed.data;
+
+export function eurChannelTokenFromEnvironment(): string | undefined {
+  return EurChannelTokenSchema.parse(process.env.EUR_CHANNEL_TOKEN);
+}
 
 function parseCsv(raw: string | undefined): string[] | undefined {
   const entries = raw
@@ -193,7 +199,6 @@ export const env = {
   databaseUrl: value.DATABASE_URL,
   tokenSecret: value.TOKEN_SECRET,
   allowedOrigins: parseCsv(value.API_ALLOWED_ORIGINS)?.map(toCorsOrigin),
-  eurChannelToken: value.EUR_CHANNEL_TOKEN,
   email: emailConfig(),
   shopOwnerEmail: value.SHOP_OWNER_EMAIL,
   orderEmailFrom: value.ORDER_EMAIL_FROM,

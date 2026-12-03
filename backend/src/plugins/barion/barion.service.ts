@@ -51,7 +51,7 @@ import { formatMoney } from "../email/order-email-view";
 import { BarionAlertEvent } from "./barion-alert-event";
 import { BarionPayment } from "./barion-payment.entity";
 import { paymentLinkTokenMatches } from "./payment-link";
-import { env } from "../../env";
+import { eurChannelTokenFromEnvironment } from "../../env";
 import { STOREFRONTS } from "../../shared/storefront";
 import { withSetupSeedLock } from "../setup/seed-lock";
 import {
@@ -829,7 +829,7 @@ export class BarionService implements OnApplicationBootstrap {
   }
 
   private async assignPaymentMethodToEurChannel(): Promise<void> {
-    if (env.eurChannelToken === undefined) {
+    if (eurChannelTokenFromEnvironment() === undefined) {
       return;
     }
 

@@ -20,7 +20,7 @@ import type {
   ZoneService,
 } from "@vendure/core";
 import type { ID } from "@vendure/common/lib/shared-types";
-import { env } from "../../env";
+import { eurChannelTokenFromEnvironment } from "../../env";
 import { STOREFRONTS } from "../../shared/storefront";
 import { BARION_PAYMENT_METHOD_CODE } from "../barion/barion-shared";
 import { GLS_HANDLER_CODE } from "../gls/gls-label-request";
@@ -57,7 +57,7 @@ export async function seedEurStorefront(
   defaultChannel: Channel,
   services: EurStorefrontSeedServices
 ): Promise<void> {
-  const channelToken = env.eurChannelToken;
+  const channelToken = eurChannelTokenFromEnvironment();
 
   if (channelToken === undefined) {
     Logger.info(
