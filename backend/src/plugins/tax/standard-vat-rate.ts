@@ -9,11 +9,10 @@ import type { ID } from "@vendure/common/lib/shared-types";
 
 const STANDARD_TAX_CATEGORY = "Standard Tax";
 
-export async function standardTaxCategoryId(
+async function findStandardTaxCategoryId(
   ctx: RequestContext,
-  connection: TransactionalConnection,
-  taxCategoryService: TaxCategoryService
-): Promise<ID> {
+  connection: TransactionalConnection
+): Promise<ID | undefined> {
   const used = await connection
     .getRepository(ctx, ProductVariant)
     .createQueryBuilder("variant")
@@ -30,8 +29,18 @@ export async function standardTaxCategoryId(
     .getRepository(ctx, TaxCategory)
     .findOne({ where: { name: STANDARD_TAX_CATEGORY } });
 
-  if (byName !== null) {
-    return byName.id;
+  return byName?.id;
+}
+
+export async function standardTaxCategoryId(
+  ctx: RequestContext,
+  connection: TransactionalConnection,
+  taxCategoryService: TaxCategoryService
+): Promise<ID> {
+  const existingId = await findStandardTaxCategoryId(ctx, connection);
+
+  if (existingId !== undefined) {
+    return existingId;
   }
 
   const created = await taxCategoryService.create(ctx, { name: STANDARD_TAX_CATEGORY });
@@ -41,10 +50,16 @@ export async function standardTaxCategoryId(
 export async function standardVatRateForChannelDefaultZone(
   ctx: RequestContext,
   connection: TransactionalConnection,
-  taxCategoryService: TaxCategoryService,
   taxRateService: TaxRateService
 ): Promise<number> {
-  const categoryId = await standardTaxCategoryId(ctx, connection, taxCategoryService);
+  const categoryId = await findStandardTaxCategoryId(ctx, connection);
+
+  if (categoryId === undefined) {
+    throw new Error(
+      "Standard tax category is missing; ChannelSetupPlugin must create it before VAT lookup"
+    );
+  }
+
   const taxRate = await taxRateService.getApplicableTaxRate(
     ctx,
     ctx.channel.defaultTaxZone,

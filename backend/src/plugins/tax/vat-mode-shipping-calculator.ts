@@ -1,7 +1,6 @@
 import {
   LanguageCode,
   ShippingCalculator,
-  TaxCategoryService,
   TaxRateService,
   TransactionalConnection,
 } from "@vendure/core";
@@ -13,7 +12,6 @@ export const VAT_MODE_SHIPPING_CALCULATOR_CODE = "vat-mode-shipping-calculator";
 let taxRateServices:
   | {
       connection: TransactionalConnection;
-      taxCategoryService: TaxCategoryService;
       taxRateService: TaxRateService;
     }
   | undefined;
@@ -41,7 +39,6 @@ export const vatModeShippingCalculator = new ShippingCalculator({
   init(injector) {
     taxRateServices = {
       connection: injector.get(TransactionalConnection),
-      taxCategoryService: injector.get(TaxCategoryService),
       taxRateService: injector.get(TaxRateService),
     };
   },
@@ -63,7 +60,6 @@ export const vatModeShippingCalculator = new ShippingCalculator({
     const standardRate = await standardVatRateForChannelDefaultZone(
       ctx,
       taxRateServices.connection,
-      taxRateServices.taxCategoryService,
       taxRateServices.taxRateService
     );
 
