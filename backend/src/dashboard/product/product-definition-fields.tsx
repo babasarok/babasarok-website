@@ -49,11 +49,13 @@ export function NumberInput({
   onChange,
   className,
   currencyCode,
+  disabled,
 }: {
   value: number;
   onChange: (value: number) => void;
   className?: string;
   currencyCode?: string;
+  disabled?: boolean;
 }): ReactElement {
   const previousCurrencyCode = useRef(currencyCode);
   const [text, setText] = useState(formatDefinitionMoneyInput(value, currencyCode));
@@ -79,6 +81,7 @@ export function NumberInput({
       type="text"
       inputMode="decimal"
       className={className}
+      disabled={disabled}
       value={text}
       onChange={(e) => {
         setText(e.target.value);
@@ -328,6 +331,7 @@ function ChoiceSettings({
                     className="w-28"
                     value={option.price}
                     currencyCode={currencyCode}
+                    disabled={currencyCode === undefined}
                     onChange={(price) => {
                       updateOptions(
                         field.options.map((candidate, at) =>
@@ -507,6 +511,7 @@ function ToggleSettings({
         className="w-32"
         value={field.price}
         currencyCode={currencyCode}
+        disabled={currencyCode === undefined}
         onChange={(price) => {
           onFieldChange({ ...field, price });
         }}
@@ -637,6 +642,7 @@ function MaterialSettings({
                 className="w-28"
                 value={entry.price}
                 currencyCode={currencyCode}
+                disabled={currencyCode === undefined}
                 onChange={(price) => {
                   onFieldChange({
                     ...field,
@@ -713,6 +719,7 @@ function InputSettings({
               className="w-28"
               value={field.price}
               currencyCode={currencyCode}
+              disabled={currencyCode === undefined}
               onChange={(price) => {
                 onFieldChange({ ...field, price });
               }}
@@ -907,6 +914,7 @@ function EmbroiderySettings({
           <NumberInput
             className="w-28"
             currencyCode={currencyCode}
+            disabled={currencyCode === undefined}
             value={
               field.pricing.kind === "per-word" ? field.pricing.pricePerWord : field.pricing.price
             }

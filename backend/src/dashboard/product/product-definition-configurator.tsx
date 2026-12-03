@@ -31,12 +31,12 @@ import {
 import { defineStateEntries } from "@vendure/dashboard";
 import type { PageContextValue } from "@vendure/dashboard";
 import type { LanguageCode } from "@vendure/common/lib/generated-types";
+import { z } from "zod";
 import {
   ProductDefinitionSchema,
   type ProductDefinitionInput,
 } from "../../shared/product-definition/index";
 import { graphql } from "@/gql";
-import { useChannel } from "@/vdb/hooks/use-channel.js";
 import { useLocalFormat } from "@/vdb/hooks/use-local-format.js";
 import { UnsavedChangesGuard } from "./unsaved-changes-guard";
 import { ErrorNotice, rowKey } from "../shared";
@@ -98,6 +98,24 @@ const materialOptionsQuery = graphql(`
   }
 `);
 
+const defaultChannelCurrencyQuery = graphql(`
+  query DefaultChannelCurrency {
+    channels {
+      items {
+        code
+        defaultCurrencyCode
+      }
+    }
+  }
+`);
+
+const channelCurrenciesSchema = z.array(
+  z.object({
+    code: z.string(),
+    defaultCurrencyCode: z.string(),
+  })
+);
+
 const createProductDefinitionMutation = graphql(`
   mutation CreateProductDefinition($definition: JSON!, $name: String!) {
     createProductDefinition(definition: $definition, name: $name) {
@@ -139,6 +157,11 @@ interface SyncInfo {
   stale: boolean;
   details: Array<{ kind: string; label: string }>;
 }
+
+type CurrencyState =
+  | { status: "loading" }
+  | { status: "ready"; currencyCode: string | undefined }
+  | { status: "error" };
 
 const syncStateDictionary = defineStateEntries({
   pending: { tone: "progress", defaultLabel: "Szinkronizálás…" },
@@ -258,10 +281,10 @@ export function ConfiguratorEditor({
 }): ReactElement {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { channels } = useChannel();
   const { formatCurrencyName } = useLocalFormat();
   const creatingNew = mode === "create";
-  const currencyCode = definitionCurrencyCode(channels);
+  const [currencyState, setCurrencyState] = useState<CurrencyState>({ status: "loading" });
+  const currencyCode = currencyState.status === "ready" ? currencyState.currencyCode : undefined;
   const currencyLabel =
     currencyCode === undefined ? undefined : formatCurrencyName(currencyCode, "symbol");
   const perLengthCurrencyLabel =
@@ -288,6 +311,34 @@ export function ConfiguratorEditor({
     label: string;
   } | null>(null);
   const pollRun = useRef(0);
+
+  useEffect(() => {
+    let active = true;
+
+    api
+      .query(defaultChannelCurrencyQuery, {})
+      .then((result) => {
+        if (!active) {
+          return;
+        }
+
+        const channels = channelCurrenciesSchema.parse(result.channels.items);
+
+        setCurrencyState({
+          status: "ready",
+          currencyCode: definitionCurrencyCode(channels),
+        });
+      })
+      .catch(() => {
+        if (active) {
+          setCurrencyState({ status: "error" });
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     api
@@ -872,6 +923,12 @@ export function ConfiguratorEditor({
           </ul>
         )}
         {errors !== null && <ErrorNotice message={errors.join("\n")} />}
+        {currencyState.status === "error" && (
+          <ErrorNotice message="A pénznem betöltése nem sikerült. Frissítsd az oldalt." />
+        )}
+        {currencyState.status === "ready" && currencyCode === undefined && (
+          <ErrorNotice message="Az alapértelmezett csatorna pénzneme nem érhető el." />
+        )}
         {saved && (
           <Alert>
             <AlertTitle>Mentés sikeres — a szinkronizálás fut.</AlertTitle>
@@ -899,6 +956,7 @@ export function ConfiguratorEditor({
               className="w-full max-w-40"
               value={definition.basePrice}
               currencyCode={currencyCode}
+              disabled={currencyCode === undefined}
               onChange={(basePrice) => {
                 setDefinition({ ...definition, basePrice });
               }}
