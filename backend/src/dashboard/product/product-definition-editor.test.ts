@@ -5,11 +5,13 @@
  * against it where a shape matters.
  */
 import { describe, expect, test } from "vitest";
+import { DEFAULT_CHANNEL_CODE } from "@vendure/common/lib/shared-constants";
 import { ProductDefinitionSchema } from "../../shared/product-definition/index";
 import {
   applyLengthSourceDefaults,
   assignGeneratedIds,
   canUnifiedSave,
+  definitionCurrencyCode,
   planUnifiedSave,
   carryOver,
   colorCountValueErrors,
@@ -999,6 +1001,14 @@ describe("summaryChips", () => {
 });
 
 describe("definition money inputs", () => {
+  test("uses the default channel currency while another channel is active", () => {
+    const activeChannel = { code: "sk", defaultCurrencyCode: "EUR" };
+    const channels = [activeChannel, { code: DEFAULT_CHANNEL_CODE, defaultCurrencyCode: "HUF" }];
+
+    expect(definitionCurrencyCode(channels)).toBe("HUF");
+    expect(definitionCurrencyCode(channels)).not.toBe(activeChannel.defaultCurrencyCode);
+  });
+
   test("formats and round-trips HUF forints and EUR cents", () => {
     expect(formatDefinitionMoneyInput(0, "HUF")).toBe("0");
     expect(formatDefinitionMoneyInput(0, "EUR")).toBe("0.00");

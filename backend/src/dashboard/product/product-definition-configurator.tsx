@@ -51,6 +51,7 @@ import {
   assignGeneratedIds,
   carryOver,
   colorCountValueErrors,
+  definitionCurrencyCode,
   hasEditableData,
   lengthSourceCandidates,
   lengthSourceValueErrors,
@@ -257,10 +258,10 @@ export function ConfiguratorEditor({
 }): ReactElement {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { activeChannel } = useChannel();
+  const { channels } = useChannel();
   const { formatCurrencyName } = useLocalFormat();
   const creatingNew = mode === "create";
-  const currencyCode = activeChannel?.defaultCurrencyCode;
+  const currencyCode = definitionCurrencyCode(channels);
   const currencyLabel =
     currencyCode === undefined ? undefined : formatCurrencyName(currencyCode, "symbol");
   const perLengthCurrencyLabel =

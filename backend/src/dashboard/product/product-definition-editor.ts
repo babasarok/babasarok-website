@@ -8,6 +8,7 @@
  * Definition prices remain integer minor units; the editor interprets them
  * using the active channel currency at the numeric input boundary.
  */
+import { DEFAULT_CHANNEL_CODE } from "@vendure/common/lib/shared-constants";
 import {
   DEFAULT_TEXT_LANGUAGE,
   canonicalJson,
@@ -55,6 +56,12 @@ export const EMBROIDERY_PRICING_LABELS: Record<
 };
 
 export type TextInput = FieldInput["label"];
+
+export function definitionCurrencyCode(
+  channels: ReadonlyArray<{ code: string; defaultCurrencyCode: string }>
+): string | undefined {
+  return channels.find((channel) => channel.code === DEFAULT_CHANNEL_CODE)?.defaultCurrencyCode;
+}
 
 export function formatDefinitionMoneyInput(minorUnits: number, currencyCode?: string): string {
   if (currencyCode === undefined) {
