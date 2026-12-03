@@ -3,6 +3,7 @@ import { glsConfigFromEnv, type GlsConfig } from "./plugins/gls/gls-config";
 import { barionConfigFromEnv, type BarionConfig } from "./plugins/barion/barion-config";
 import { szamlazzConfigFromEnv, type SzamlazzConfig } from "./plugins/invoicing/szamlazz-config";
 import { szamlazzIpnConfigFromEnv, type SzamlazzIpnConfig } from "./plugins/invoicing/ipn-config";
+import { VatRateCountryCodeSchema } from "./plugins/tax/vat-mode";
 
 const EnvSchema = z
   .object({
@@ -21,7 +22,7 @@ const EnvSchema = z
     SMTP_USER: z.string().optional(),
     SMTP_PASS: z.string().optional(),
     SMTP_SECURE: z.enum(["true", "false"]).default("false"),
-    SHOP_COUNTRY_CODE: z.string().length(2).default("HU"),
+    SHOP_COUNTRY_CODE: VatRateCountryCodeSchema.default("HU"),
     SHOP_COUNTRY_NAME: z.string().min(1).default("Magyarország"),
     ADMIN_URL: z.string().min(1).default("http://localhost:4321/dashboard"),
     SUPERADMIN_EMAIL: z.string().min(3).optional(),

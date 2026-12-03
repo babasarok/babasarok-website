@@ -1,12 +1,23 @@
-import { LanguageCode, ShippingCalculator } from "@vendure/core";
+import {
+  LanguageCode,
+  ShippingCalculator,
+  TaxRateService,
+  TransactionalConnection,
+} from "@vendure/core";
 import { orderVatMode, vatPercentFor } from "./vat-mode";
+import { standardVatRateForChannelDefaultZone } from "./standard-vat-rate";
 
 export const VAT_MODE_SHIPPING_CALCULATOR_CODE = "vat-mode-shipping-calculator";
 
+let taxRateServices:
+  | {
+      connection: TransactionalConnection;
+      taxRateService: TaxRateService;
+    }
+  | undefined;
+
 /**
- * A flat, VAT-inclusive shipping rate whose VAT follows the order's VAT mode
- * (none under AAM, 27% under standard) — the rate is never an argument the
- * owner has to keep in sync with the mode.
+ * A flat, VAT-inclusive shipping rate whose VAT follows the order's VAT mode.
  */
 export const vatModeShippingCalculator = new ShippingCalculator({
   code: VAT_MODE_SHIPPING_CALCULATOR_CODE,
@@ -25,9 +36,37 @@ export const vatModeShippingCalculator = new ShippingCalculator({
       ],
     },
   },
-  calculate: (ctx, order, args) => ({
-    price: args.rate,
-    priceIncludesTax: true,
-    taxRate: vatPercentFor(orderVatMode(order, ctx.channel)),
-  }),
+  init(injector) {
+    taxRateServices = {
+      connection: injector.get(TransactionalConnection),
+      taxRateService: injector.get(TaxRateService),
+    };
+  },
+  calculate: async (ctx, order, args) => {
+    const mode = orderVatMode(order, ctx.channel);
+
+    if (mode === "aam") {
+      return {
+        price: args.rate,
+        priceIncludesTax: true,
+        taxRate: vatPercentFor(mode, 0),
+      };
+    }
+
+    if (taxRateServices === undefined) {
+      throw new Error("VAT mode shipping calculator was not initialized");
+    }
+
+    const standardRate = await standardVatRateForChannelDefaultZone(
+      ctx,
+      taxRateServices.connection,
+      taxRateServices.taxRateService
+    );
+
+    return {
+      price: args.rate,
+      priceIncludesTax: true,
+      taxRate: vatPercentFor(mode, standardRate),
+    };
+  },
 });
