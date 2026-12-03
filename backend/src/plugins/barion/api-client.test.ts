@@ -201,7 +201,11 @@ describe("createBarionApiClient", () => {
       { status: 200, body: {} },
     ]);
 
-    await client.refundPayment({ paymentId: "guid-1", total: 26_500 });
+    await client.refundPayment({
+      paymentId: "guid-1",
+      totalMinorUnits: 26_500,
+      currencyCode: "HUF",
+    });
 
     const body = JSON.parse(calls[1].body) as { TransactionsToRefund: unknown[] };
 
@@ -209,6 +213,69 @@ describe("createBarionApiClient", () => {
     expect(body.TransactionsToRefund).toEqual([
       { TransactionId: "tx-1", POSTransactionId: "ABCD1234-1", AmountToRefund: 20_000 },
       { TransactionId: "tx-2", POSTransactionId: "ABCD1234-2", AmountToRefund: 6500 },
+    ]);
+  });
+
+  it("serializes a EUR refund of 1999 cents as 19.99", async () => {
+    const { client, calls } = clientFor([
+      {
+        status: 200,
+        body: {
+          Status: "Succeeded",
+          Transactions: [
+            {
+              TransactionId: "tx-eur",
+              POSTransactionId: "ABCD1234-1",
+              Total: 20,
+              TransactionType: "CardPayment",
+            },
+          ],
+        },
+      },
+      { status: 200, body: {} },
+    ]);
+
+    await client.refundPayment({ paymentId: "guid-1", totalMinorUnits: 1999, currencyCode: "EUR" });
+
+    const body = JSON.parse(calls[1].body) as { TransactionsToRefund: unknown[] };
+
+    expect(body.TransactionsToRefund).toEqual([
+      { TransactionId: "tx-eur", POSTransactionId: "ABCD1234-1", AmountToRefund: 19.99 },
+    ]);
+  });
+
+  it("allocates a partial EUR refund across transactions in cents", async () => {
+    const { client, calls } = clientFor([
+      {
+        status: 200,
+        body: {
+          Status: "Succeeded",
+          Transactions: [
+            {
+              TransactionId: "tx-1",
+              POSTransactionId: "ABCD1234-1",
+              Total: 10,
+              TransactionType: "CardPayment",
+            },
+            {
+              TransactionId: "tx-2",
+              POSTransactionId: "ABCD1234-2",
+              Total: 15,
+              TransactionType: "CardPayment",
+            },
+          ],
+        },
+      },
+      { status: 200, body: {} },
+    ]);
+
+    await client.refundPayment({ paymentId: "guid-1", totalMinorUnits: 1999, currencyCode: "EUR" });
+
+    const body = JSON.parse(calls[1].body) as { TransactionsToRefund: unknown[] };
+
+    expect(body.TransactionsToRefund).toEqual([
+      { TransactionId: "tx-1", POSTransactionId: "ABCD1234-1", AmountToRefund: 10 },
+      { TransactionId: "tx-2", POSTransactionId: "ABCD1234-2", AmountToRefund: 9.99 },
     ]);
   });
 });

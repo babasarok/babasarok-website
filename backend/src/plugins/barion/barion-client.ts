@@ -64,7 +64,8 @@ export interface BarionPaymentState {
 /** Full or partial refund amount against a Succeeded payment. */
 export interface BarionRefundRequest {
   paymentId: string;
-  total: number;
+  totalMinorUnits: number;
+  currencyCode: string;
 }
 
 export type BarionOperation = "startPayment" | "getPaymentState" | "refundPayment";

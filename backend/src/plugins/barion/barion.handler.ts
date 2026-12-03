@@ -49,14 +49,15 @@ export const barionHandler = new PaymentMethodHandler({
     };
   },
   settlePayment: () => ({ success: true }),
-  createRefund: async (_ctx, _input, amount, _order, payment) => {
+  createRefund: async (_ctx, _input, amount, order, payment) => {
     if (!client) {
       throw new Error("A Barion kliens nem áll rendelkezésre (a handler nem inicializált).");
     }
 
     await client.refundPayment({
       paymentId: payment.transactionId,
-      total: Math.min(amount, payment.amount),
+      totalMinorUnits: Math.min(amount, payment.amount),
+      currencyCode: order.currencyCode,
     });
 
     return { state: "Settled" };

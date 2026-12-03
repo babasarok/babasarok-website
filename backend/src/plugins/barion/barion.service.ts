@@ -1,7 +1,6 @@
 import { Inject, Injectable, OnApplicationBootstrap } from "@nestjs/common";
 import {
   ChannelService,
-  ConfigService,
   EventBus,
   isGraphQlErrorResult,
   JobQueueService,
@@ -101,7 +100,6 @@ export class BarionService implements OnApplicationBootstrap {
     private readonly jobQueueService: JobQueueService,
     private readonly requestContextService: RequestContextService,
     private readonly channelService: ChannelService,
-    private readonly configService: ConfigService,
     private readonly translator: TranslatorService,
     @Inject(BARION_CLIENT) private readonly client: BarionClient,
     @Inject(BARION_CONFIG) private readonly config: BarionConfig,
@@ -200,13 +198,8 @@ export class BarionService implements OnApplicationBootstrap {
 
     const request =
       arrangement.kind === "deposit"
-        ? barionDepositStartRequest(
-            snapshot,
-            arrangement.deposit,
-            this.moneyPrecision(),
-            startOptions
-          )
-        : barionStartRequest(snapshot, this.moneyPrecision(), startOptions);
+        ? barionDepositStartRequest(snapshot, arrangement.deposit, startOptions)
+        : barionStartRequest(snapshot, startOptions);
 
     const started = await this.client.startPayment(request).catch((error: unknown) => {
       Logger.error(
@@ -767,11 +760,6 @@ export class BarionService implements OnApplicationBootstrap {
     }
 
     return "bolt@babasarok.test";
-  }
-
-  /** Stored minor units (whole forints at precision 0) → Barion major-unit decimals. */
-  private moneyPrecision(): number {
-    return this.configService.entityOptions.moneyStrategy.precision ?? 0;
   }
 
   private async jobContext(): Promise<RequestContext> {

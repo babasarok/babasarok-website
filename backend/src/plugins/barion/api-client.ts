@@ -10,6 +10,7 @@ import {
   type BarionStartPaymentRequest,
   type BarionStartResult,
 } from "./barion-client";
+import { toMajorUnits, toMinorUnits } from "../../shared/currency";
 
 export interface BarionApiClientOptions {
   mode: "test" | "live";
@@ -162,7 +163,12 @@ export function createBarionApiClient(options: BarionApiClientOptions): BarionCl
 
     async refundPayment(request: BarionRefundRequest): Promise<void> {
       const state = await this.getPaymentState(request.paymentId);
-      const lines = allocateRefund(request.total, refundableTransactions(state.transactions));
+      const transactions = refundableTransactions(state.transactions).map((transaction) => ({
+        transactionId: transaction.transactionId,
+        posTransactionId: transaction.posTransactionId,
+        totalMinorUnits: toMinorUnits(transaction.total, request.currencyCode),
+      }));
+      const lines = allocateRefund(request.totalMinorUnits, transactions);
 
       await call(
         "refundPayment",
@@ -176,7 +182,7 @@ export function createBarionApiClient(options: BarionApiClientOptions): BarionCl
             TransactionsToRefund: lines.map((line) => ({
               TransactionId: line.transactionId,
               POSTransactionId: line.posTransactionId,
-              AmountToRefund: line.amountToRefund,
+              AmountToRefund: toMajorUnits(line.amountToRefundMinorUnits, request.currencyCode),
             })),
           }),
         },
@@ -302,23 +308,31 @@ function refundableTransactions(
 
 /** Splits the refund amount across the payment's transactions (per-transaction refunds). */
 function allocateRefund(
-  total: number,
-  transactions: { transactionId: string; posTransactionId: string; total: number }[]
-): { transactionId: string; posTransactionId: string; amountToRefund: number }[] {
-  let remaining = total;
-  const lines: { transactionId: string; posTransactionId: string; amountToRefund: number }[] = [];
+  totalMinorUnits: number,
+  transactions: {
+    transactionId: string;
+    posTransactionId: string;
+    totalMinorUnits: number;
+  }[]
+): { transactionId: string; posTransactionId: string; amountToRefundMinorUnits: number }[] {
+  let remaining = totalMinorUnits;
+  const lines: {
+    transactionId: string;
+    posTransactionId: string;
+    amountToRefundMinorUnits: number;
+  }[] = [];
 
   for (const transaction of transactions) {
     if (remaining <= 0) {
       break;
     }
 
-    const amount = Math.min(remaining, transaction.total);
+    const amount = Math.min(remaining, transaction.totalMinorUnits);
 
     lines.push({
       transactionId: transaction.transactionId,
       posTransactionId: transaction.posTransactionId,
-      amountToRefund: amount,
+      amountToRefundMinorUnits: amount,
     });
     remaining -= amount;
   }
