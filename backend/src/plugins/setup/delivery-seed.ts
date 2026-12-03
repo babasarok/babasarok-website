@@ -12,17 +12,20 @@ import {
   GLS_PREPAID_METHOD_CODE,
 } from "../gls/gls-label-request";
 import { VAT_MODE_SHIPPING_CALCULATOR_CODE } from "../tax/vat-mode-shipping-calculator";
-
-const SEED_LOCK_KEY = 5_130_001;
+import { withSetupSeedLock } from "./seed-lock";
 
 export interface SeedShippingMethod {
   code: string;
   name: string;
   rate: number;
   requiresAddress: boolean;
-  /** The deposit (Ft) the variant collects at placement; 0 = full prepay. */
   deposit: number;
   fulfillmentHandler: typeof GLS_HANDLER_CODE | "manual-fulfillment";
+  checker?: {
+    code: string;
+    arguments: Array<{ name: string; value: string }>;
+  };
+  translations?: Array<{ languageCode: LanguageCode; name: string; description: string }>;
 }
 
 export const SHIPPING_METHODS: readonly SeedShippingMethod[] = [
@@ -55,28 +58,7 @@ export const SHIPPING_METHODS: readonly SeedShippingMethod[] = [
 export const FREE_SHIPPING_PROMOTION_NAME = "Ingyenes szállítás 60 000 Ft felett";
 export const FREE_SHIPPING_THRESHOLD = 60_000;
 
-/**
- * The server and the worker both boot the setup plugin; the advisory lock
- * makes the second one wait and then find the first one's rows.
- */
-async function withSeedLock(
-  connection: TransactionalConnection,
-  work: () => Promise<void>
-): Promise<void> {
-  const runner = connection.rawConnection.createQueryRunner();
-
-  await runner.connect();
-  await runner.query("select pg_advisory_lock($1)", [SEED_LOCK_KEY]);
-
-  try {
-    await work();
-  } finally {
-    await runner.query("select pg_advisory_unlock($1)", [SEED_LOCK_KEY]);
-    await runner.release();
-  }
-}
-
-async function seedShippingMethod(
+export async function seedShippingMethod(
   connection: TransactionalConnection,
   shippingMethodService: ShippingMethodService,
   ctx: RequestContext,
@@ -106,7 +88,7 @@ async function seedShippingMethod(
   await shippingMethodService.create(ctx, {
     code: method.code,
     fulfillmentHandler: method.fulfillmentHandler,
-    checker: {
+    checker: method.checker ?? {
       code: "default-shipping-eligibility-checker",
       arguments: [{ name: "orderMinimum", value: "0" }],
     },
@@ -114,7 +96,9 @@ async function seedShippingMethod(
       code: VAT_MODE_SHIPPING_CALCULATOR_CODE,
       arguments: [{ name: "rate", value: String(method.rate) }],
     },
-    translations: [{ languageCode: LanguageCode.hu, name: method.name, description: "" }],
+    translations: method.translations ?? [
+      { languageCode: LanguageCode.hu, name: method.name, description: "" },
+    ],
     customFields: { requiresAddress: method.requiresAddress, deposit: method.deposit },
   });
 }
@@ -165,7 +149,7 @@ export async function seedDelivery(
   promotionService: PromotionService,
   ctx: RequestContext
 ): Promise<void> {
-  await withSeedLock(connection, async () => {
+  await withSetupSeedLock(connection, async () => {
     for (const method of SHIPPING_METHODS) {
       await seedShippingMethod(connection, shippingMethodService, ctx, method);
     }

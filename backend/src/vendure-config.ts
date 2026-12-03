@@ -14,6 +14,7 @@ import {
   DefaultJobQueuePlugin,
   DefaultMoneyStrategy,
   DefaultSearchPlugin,
+  defaultShippingEligibilityChecker,
   defaultShippingCalculator,
   LanguageCode,
 } from "@vendure/core";
@@ -69,6 +70,7 @@ import { TranslationDriftPlugin } from "./plugins/translation-drift/translation-
 import { hexColorError } from "./plugins/product/thread-color";
 import { ChannelSetupPlugin } from "./plugins/setup/channel-setup.plugin";
 import { bankTransferChecker, bankTransferHandler } from "./bank-transfer-handler";
+import { destinationCountryShippingChecker } from "./plugins/setup/destination-country-shipping-checker";
 
 // Zod's built-in validation messages surface to the owner (definition and
 // material validation); the Hungarian locale localizes them for every process
@@ -229,6 +231,10 @@ export const config: VendureConfig = {
   },
   shippingOptions: {
     shippingCalculators: [defaultShippingCalculator, vatModeShippingCalculator],
+    shippingEligibilityCheckers: [
+      defaultShippingEligibilityChecker,
+      destinationCountryShippingChecker,
+    ],
   },
   // Prices are whole Forints everywhere (definitions, seed, sync, order lines);
   // the default precision 2 would make the stock dashboard read a stored
