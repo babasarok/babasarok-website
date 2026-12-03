@@ -12,6 +12,7 @@ import {
   RefundStateTransitionEvent,
   RequestContext,
   RequestContextService,
+  TaxRateService,
   TransactionalConnection,
   TranslatorService,
 } from "@vendure/core";
@@ -57,7 +58,8 @@ import {
 import { SzamlazzFlagEvent } from "./szamlazz-flag-event";
 import { SzamlazzBusy } from "./retry-later";
 import type { SzamlazzConfig } from "./szamlazz-config";
-import { invoiceVat, orderVatMode, type InvoiceVat } from "../tax/vat-mode";
+import { invoiceVat, orderVatMode, type InvoiceVat, type VatMode } from "../tax/vat-mode";
+import { standardVatRateForChannelDefaultZone } from "../tax/standard-vat-rate";
 
 export const SZAMLAZZ_AGENT: InjectionToken<SzamlazzAgent> = Symbol("SZAMLAZZ_AGENT");
 
@@ -179,6 +181,7 @@ export class InvoicingService implements OnApplicationBootstrap {
     private readonly channelService: ChannelService,
     private readonly translator: TranslatorService,
     private readonly orderService: OrderService,
+    private readonly taxRateService: TaxRateService,
     @Inject(SZAMLAZZ_AGENT) private readonly agent: SzamlazzAgent,
     @Inject(SZAMLAZZ_CONFIG) private readonly config: SzamlazzConfig,
     @Inject(INVOICING_FIRING) private readonly firing: boolean
@@ -574,6 +577,8 @@ export class InvoicingService implements OnApplicationBootstrap {
     }
 
     const now = new Date();
+    const mode = orderVatMode(order, ctx.channel);
+    const ratePercent = await this.standardRateForMode(ctx, mode);
     const request: InvoiceRequest = {
       kind: "helyesbito",
       orderCode: order.code,
@@ -583,13 +588,7 @@ export class InvoicingService implements OnApplicationBootstrap {
       deadline: isoDate(now),
       buyer: this.buyerOf(order),
       language: orderLanguage(order),
-      lines: [
-        refundCorrectionLine(
-          order.code,
-          refund.total,
-          invoiceVat(orderVatMode(order, ctx.channel))
-        ),
-      ],
+      lines: [refundCorrectionLine(order.code, refund.total, invoiceVat(mode, ratePercent))],
       helyesbitettSzamlaszam: target.documentNumber,
       agentKey: this.agentKey(),
     };
@@ -667,6 +666,8 @@ export class InvoicingService implements OnApplicationBootstrap {
   ): Promise<InvoiceRequest | null> {
     const now = new Date();
     const buyer = this.buyerOf(order);
+    const mode = orderVatMode(order, ctx.channel);
+    const standardRate = await this.standardRateForMode(ctx, mode);
 
     const base = {
       orderCode: order.code,
@@ -701,9 +702,7 @@ export class InvoicingService implements OnApplicationBootstrap {
         fizmod,
         paid: true,
         deadline: isoDate(now),
-        lines: [
-          depositLine(order.code, deposit.amount, invoiceVat(orderVatMode(order, ctx.channel))),
-        ],
+        lines: [depositLine(order.code, deposit.amount, invoiceVat(mode, standardRate))],
       };
     }
 
@@ -735,14 +734,11 @@ export class InvoicingService implements OnApplicationBootstrap {
         deadline: deadlineIn(data.deadlineDays, now),
         lines:
           arrangement.kind === "deposit"
-            ? [
-                depositLine(
-                  order.code,
-                  arrangement.deposit,
-                  invoiceVat(orderVatMode(order, ctx.channel))
-                ),
-              ]
-            : orderInvoiceLines(this.lineSlices(ctx, order), this.shippingSlice(ctx, order)),
+            ? [depositLine(order.code, arrangement.deposit, invoiceVat(mode, standardRate))]
+            : orderInvoiceLines(
+                this.lineSlices(ctx, order, standardRate),
+                this.shippingSlice(ctx, order, standardRate)
+              ),
       };
     }
 
@@ -753,7 +749,10 @@ export class InvoicingService implements OnApplicationBootstrap {
         fizmod: COD_FIZMOD,
         paid: true,
         deadline: isoDate(now),
-        lines: orderInvoiceLines(this.lineSlices(ctx, order), this.shippingSlice(ctx, order)),
+        lines: orderInvoiceLines(
+          this.lineSlices(ctx, order, standardRate),
+          this.shippingSlice(ctx, order, standardRate)
+        ),
         elolegszamlaNumber: resolved.elolegszamlaNumber,
       };
     }
@@ -782,7 +781,10 @@ export class InvoicingService implements OnApplicationBootstrap {
       fizmod,
       paid: true,
       deadline: isoDate(now),
-      lines: orderInvoiceLines(this.lineSlices(ctx, order), this.shippingSlice(ctx, order)),
+      lines: orderInvoiceLines(
+        this.lineSlices(ctx, order, standardRate),
+        this.shippingSlice(ctx, order, standardRate)
+      ),
     };
   }
 
@@ -804,26 +806,35 @@ export class InvoicingService implements OnApplicationBootstrap {
     });
   }
 
+  private standardRateForMode(ctx: RequestContext, mode: VatMode): Promise<number> {
+    if (mode === "aam") {
+      return Promise.resolve(0);
+    }
+
+    return standardVatRateForChannelDefaultZone(ctx, this.connection, this.taxRateService);
+  }
+
   /**
    * The order's lines in the document's own units: the gross line totals after
    * every promotion (the set discounts are item-level promotions, absent from
    * the undiscounted `linePriceWithTax`) under the order's VAT treatment
    * (AAM, or the TaxLine percents).
    */
-  private lineSlices(ctx: RequestContext, order: Order): OrderLineSlice[] {
+  private lineSlices(ctx: RequestContext, order: Order, standardRate: number): OrderLineSlice[] {
     const mode = orderVatMode(order, ctx.channel);
 
     return order.lines.map((line) => ({
       name: this.translator.translate(line.productVariant, ctx).name,
       quantity: line.quantity,
       gross: line.proratedLinePriceWithTax,
-      vat: invoiceVat(mode, vatPercentOf(line.taxLines)),
+      vat: invoiceVat(mode, vatPercentOf(line.taxLines) ?? standardRate),
     }));
   }
 
   private shippingSlice(
     ctx: RequestContext,
-    order: Order
+    order: Order,
+    standardRate: number
   ): { gross: number; vat: InvoiceVat } | undefined {
     if (order.shippingWithTax <= 0) {
       return undefined;
@@ -833,7 +844,7 @@ export class InvoicingService implements OnApplicationBootstrap {
       gross: order.shippingWithTax,
       vat: invoiceVat(
         orderVatMode(order, ctx.channel),
-        vatPercentOf(order.shippingLines[0]?.taxLines)
+        vatPercentOf(order.shippingLines[0]?.taxLines) ?? standardRate
       ),
     };
   }

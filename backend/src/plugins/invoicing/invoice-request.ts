@@ -14,12 +14,13 @@ export const COD_FIZMOD = "Utánvét";
 const BANK_CARD_FIZMOD = "Bankkártya";
 const TRANSFER_FIZMOD = "Átutalás";
 const SHIPPING_LINE_NAME = "Szállítás";
-/**
- * A line's VAT rate as a percent (Vendure's TaxLine values: 27 = 27%). An
- * entity without tax lines keeps 0 — never an invented rate.
- */
-export function vatPercentOf(taxLines?: readonly { taxRate: number }[]): number {
-  return (taxLines ?? []).reduce((sum, line) => sum + line.taxRate, 0);
+/** A line's VAT rate as a percent (Vendure's TaxLine values: 27 = 27%). */
+export function vatPercentOf(taxLines?: readonly { taxRate: number }[]): number | undefined {
+  if (taxLines === undefined || taxLines.length === 0) {
+    return undefined;
+  }
+
+  return taxLines.reduce((sum, line) => sum + line.taxRate, 0);
 }
 
 export function fizmodForMethod(methodCode: string): string | undefined {

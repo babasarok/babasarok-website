@@ -3,7 +3,7 @@ import { z } from "zod";
 /**
  * The seller's VAT status (Áfa tv.): `aam` — alanyi adómentes, the shop's
  * status while its yearly revenue stays under the limit (no VAT on any
- * document) — or `standard`, the general 27% HU rate once she leaves the
+ * document) — or `standard`, the applicable country rate once she leaves the
  * exemption. Stored on the channel (the owner's switch) and recorded on
  * each order at placement, so an order keeps the treatment it was sold
  * under after the switch.
@@ -14,7 +14,32 @@ export const VatModeSchema = z.enum(VAT_MODES);
 
 export type VatMode = z.output<typeof VatModeSchema>;
 
-export const HU_STANDARD_VAT_PERCENT = 27;
+export const STANDARD_VAT_RATE_BY_COUNTRY = {
+  HU: 27,
+} satisfies Record<"HU", number>;
+
+export type VatRateCountryCode = keyof typeof STANDARD_VAT_RATE_BY_COUNTRY;
+
+function isVatRateCountryCode(value: unknown): value is VatRateCountryCode {
+  if (typeof value !== "string") {
+    return false;
+  }
+
+  return Object.hasOwn(STANDARD_VAT_RATE_BY_COUNTRY, value);
+}
+
+export const VatRateCountryCodeSchema = z.custom<VatRateCountryCode>(
+  isVatRateCountryCode,
+  "Country has no configured standard VAT rate"
+);
+
+export function standardVatRateForCountry(countryCode: string): number {
+  if (!isVatRateCountryCode(countryCode)) {
+    throw new Error(`No standard VAT rate configured for country ${countryCode}`);
+  }
+
+  return STANDARD_VAT_RATE_BY_COUNTRY[countryCode];
+}
 
 /** An invoice line's VAT: the AAM exemption (Számlázz.hu `AAM`), or a rate. */
 export type InvoiceVat = { kind: "aam" } | { kind: "rate"; percent: number };
@@ -45,23 +70,23 @@ export function orderVatMode(
 }
 
 /** The rate Vendure's tax lines and the shipping calculator apply under `mode`. */
-export function vatPercentFor(mode: VatMode): number {
+export function vatPercentFor(mode: VatMode, standardRatePercent: number): number {
   if (mode === "aam") {
     return 0;
   }
 
-  return HU_STANDARD_VAT_PERCENT;
+  return standardRatePercent;
 }
 
 /**
  * An invoice line's VAT under `mode`. Under `standard` an order line's own
- * tax lines carry the rate; a line without any (the deposit, a refund
- * correction) takes the HU standard rate.
+ * tax lines carry the rate; callers supply the standard rate for a line
+ * without tax lines.
  */
-export function invoiceVat(mode: VatMode, ratePercent?: number): InvoiceVat {
+export function invoiceVat(mode: VatMode, ratePercent: number): InvoiceVat {
   if (mode === "aam") {
     return { kind: "aam" };
   }
 
-  return { kind: "rate", percent: ratePercent ?? HU_STANDARD_VAT_PERCENT };
+  return { kind: "rate", percent: ratePercent };
 }
