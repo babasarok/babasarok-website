@@ -488,4 +488,8 @@ Everything below needs a human; automated checks cover the rest. Each item names
 - [ ] The shop API's CORS preflight accepts the `vendure-token` header.
 - [ ] GLS live contract includes export to Slovakia, at the owner's rate.
 - [ ] The SK tax treatment (AAM vs NAV cross-border SME) confirmed with the accountant before go-live.
+- [ ] Ordering: the backend's `EUR_CHANNEL_TOKEN` is set and the channel
+      provisioned **before** the site's `EUR_STOREFRONT_TOKEN` — an unknown
+      channel token falls back to the default channel, so the site's token
+      alone would put EUR visitors into the HU storefront's data.
 - [ ] Barion wallet has an EUR account; Számlázz.hu account settings allow EUR/MNB invoicing.
