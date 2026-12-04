@@ -24,7 +24,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { z } from "zod";
 import { previewSlug } from "../src/lib/preview-slug";
-import { runtimeEnvFragment } from "./deploy-runtime-env";
+import { frontendVarFlags, runtimeEnvFragment } from "./deploy-runtime-env";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 
@@ -248,9 +248,13 @@ exec node "$DIR/repo/deploy/remote/deploy-stack.ts" "$@"
   // dist/server/wrangler.json (assets in dist/client).
   const frontend = spawnSync(
     "npx",
-    isPreview
-      ? ["wrangler", "preview", "--config", "dist/server/wrangler.json"]
-      : ["wrangler", "deploy", "--config", "dist/server/wrangler.json"],
+    [
+      "wrangler",
+      ...(isPreview
+        ? ["preview", "--config", "dist/server/wrangler.json"]
+        : ["deploy", "--config", "dist/server/wrangler.json"]),
+      ...frontendVarFlags(process.env),
+    ],
     { cwd: REPO_ROOT, encoding: "utf8" }
   );
   process.stdout.write(frontend.stdout ?? "");
