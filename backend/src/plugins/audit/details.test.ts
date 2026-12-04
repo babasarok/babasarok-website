@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { formatMoney } from "../../shared/currency";
 import {
   MaterialDefinitionSchema,
   ProductDefinitionSchema,
@@ -26,14 +27,26 @@ describe("definitionDetails", () => {
   it("is empty when nothing changed", () => {
     const revised = ProductDefinitionSchema.parse({ ...base, revision: "rev-1" });
 
-    expect(definitionDetails(base, revised)).toEqual([]);
+    expect(definitionDetails(base, revised, "HUF")).toEqual([]);
   });
 
   it("reports a base price change with its formatted values", () => {
     const raised = ProductDefinitionSchema.parse({ ...base, basePrice: 2500 });
 
-    expect(definitionDetails(base, raised)).toEqual([
-      { field: "Alapár", from: "1000 Ft", to: "2500 Ft" },
+    expect(definitionDetails(base, raised, "HUF")).toEqual([
+      {
+        field: "Alapár",
+        from: formatMoney(1000, "HUF", "hu-HU"),
+        to: formatMoney(2500, "HUF", "hu-HU"),
+      },
+    ]);
+  });
+
+  it("formats definition prices in the channel currency", () => {
+    const revised = ProductDefinitionSchema.parse({ ...base, basePrice: 1999 });
+
+    expect(definitionDetails(base, revised, "EUR")).toEqual([
+      { field: "Alapár", from: "10,00 EUR", to: "19,99 EUR" },
     ]);
   });
 
@@ -43,7 +56,7 @@ describe("definitionDetails", () => {
       pricing: { kind: "length", sourceFieldId: "hossz" },
     });
 
-    expect(definitionDetails(base, lengthPriced)).toEqual([
+    expect(definitionDetails(base, lengthPriced, "HUF")).toEqual([
       { field: "Árazás", from: "egységár", to: "hossz alapú (mező: hossz)" },
     ]);
   });
@@ -58,8 +71,12 @@ describe("definitionDetails", () => {
       fields: [inputField("hossz", "Hossz", 150)],
     });
 
-    expect(definitionDetails(before, after)).toEqual([
-      { field: "Mezők / hossz / Ár", from: "100 Ft", to: "150 Ft" },
+    expect(definitionDetails(before, after, "HUF")).toEqual([
+      {
+        field: "Mezők / hossz / Ár",
+        from: formatMoney(100, "HUF", "hu-HU"),
+        to: formatMoney(150, "HUF", "hu-HU"),
+      },
     ]);
   });
 
@@ -73,7 +90,7 @@ describe("definitionDetails", () => {
       fields: [{ ...inputField("hossz", "Hossz", 100), label: { hu: "Hosszúság", en: "Length" } }],
     });
 
-    expect(definitionDetails(before, after)).toEqual([
+    expect(definitionDetails(before, after, "HUF")).toEqual([
       { field: "Mezők / hossz / Címke (hu)", from: "Hossz", to: "Hosszúság" },
       { field: "Mezők / hossz / Címke (en)", from: null, to: "Length" },
     ]);
@@ -89,7 +106,7 @@ describe("definitionDetails", () => {
       fields: [inputField("hossz", "Hossz", 100), inputField("felirat", "Felirat", 500)],
     });
 
-    expect(definitionDetails(before, after)).toEqual([
+    expect(definitionDetails(before, after, "HUF")).toEqual([
       { field: "Mezők", from: null, to: "„Felirat” (felirat, beviteli mező)" },
       { field: "Mezők", from: "„Régi mező” (regi, beviteli mező)", to: null },
     ]);
@@ -108,7 +125,7 @@ describe("definitionDetails", () => {
       ],
     });
 
-    expect(definitionDetails(before, after)).toEqual([
+    expect(definitionDetails(before, after, "HUF")).toEqual([
       {
         field: "Tiltott anyag-kombinációk",
         from: "fa+masik",

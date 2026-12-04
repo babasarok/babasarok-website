@@ -1,4 +1,5 @@
 import { canonicalJson } from "../../shared/product-definition/index";
+import { formatMoney } from "../../shared/currency";
 import type {
   MaterialDefinitionInput,
   ProductDefinitionInput,
@@ -34,6 +35,7 @@ const MAX_DETAILS = 20;
 type Labels = Record<string, string>;
 type ValueFormatter = (value: unknown) => string | null;
 type ItemFormatter = (item: Record<string, unknown>) => string;
+type MoneyFormatter = (value: unknown) => string | null;
 
 interface EngineConfig {
   labels: Labels;
@@ -155,9 +157,6 @@ function genericFormat(value: unknown): string | null {
   return truncate(canonicalJson(value));
 }
 
-const money: ValueFormatter = (value) =>
-  typeof value === "number" ? `${value} Ft` : genericFormat(value);
-
 const assetRef: ValueFormatter = (value) =>
   isRecord(value) && typeof value.assetId === "string"
     ? `kép #${value.assetId}`
@@ -166,7 +165,7 @@ const assetRef: ValueFormatter = (value) =>
 const assetId: ValueFormatter = (value) =>
   typeof value === "number" ? `kép #${value}` : genericFormat(value);
 
-function formatPricing(value: unknown): string | null {
+function formatPricing(value: unknown, money: MoneyFormatter): string | null {
   if (!isRecord(value)) {
     return genericFormat(value);
   }
@@ -245,11 +244,11 @@ function colorItem(item: Record<string, unknown>): string {
   return `„${label}” (${String(item.id)})`;
 }
 
-function materialOptionItem(item: Record<string, unknown>): string {
+function materialOptionItem(item: Record<string, unknown>, money: MoneyFormatter): string {
   return `${String(item.materialId)}: ${money(item.price)}`;
 }
 
-function choiceOptionItem(item: Record<string, unknown>): string {
+function choiceOptionItem(item: Record<string, unknown>, money: MoneyFormatter): string {
   const label = isRecord(item.label) && typeof item.label.hu === "string" ? item.label.hu : "";
 
   return `${label} (${String(item.id)}): ${money(item.price)}`;
@@ -263,31 +262,41 @@ function translationItem(item: Record<string, unknown>): string {
   return `${String(item.languageCode)}: ${String(item.name)}`;
 }
 
-const DEFINITION_ENGINE: EngineConfig = {
-  labels: DEFINITION_LABELS,
-  formats: {
-    basePrice: money,
-    price: money,
-    pricePerWord: money,
-    pricing: formatPricing,
-    visibility: formatVisibility,
-    colorCount: formatColorCount,
-    appearance: formatAppearance,
-    forbiddenMaterialCombinations: formatCombinations,
-  },
-  itemFormats: {
-    fields: fieldItem,
-    "material.options": materialOptionItem,
-    "choice.options": choiceOptionItem,
-    suggestions: suggestionItem,
-  },
-  arrayKeys: {
-    fields: ["id"],
-    options: ["materialId", "id"],
-    suggestions: [],
-    forbiddenMaterialCombinations: [],
-  },
-};
+function definitionEngine(currencyCode: string): EngineConfig {
+  const money: MoneyFormatter = (value) => {
+    if (typeof value !== "number") {
+      return genericFormat(value);
+    }
+
+    return formatMoney(value, currencyCode, "hu-HU");
+  };
+
+  return {
+    labels: DEFINITION_LABELS,
+    formats: {
+      basePrice: money,
+      price: money,
+      pricePerWord: money,
+      pricing: (value) => formatPricing(value, money),
+      visibility: formatVisibility,
+      colorCount: formatColorCount,
+      appearance: formatAppearance,
+      forbiddenMaterialCombinations: formatCombinations,
+    },
+    itemFormats: {
+      fields: fieldItem,
+      "material.options": (item) => materialOptionItem(item, money),
+      "choice.options": (item) => choiceOptionItem(item, money),
+      suggestions: suggestionItem,
+    },
+    arrayKeys: {
+      fields: ["id"],
+      options: ["materialId", "id"],
+      suggestions: [],
+      forbiddenMaterialCombinations: [],
+    },
+  };
+}
 
 const MATERIAL_ENGINE: EngineConfig = {
   labels: MATERIAL_LABELS,
@@ -546,9 +555,10 @@ export function capDetails(details: AuditDetail[]): AuditDetail[] {
 
 export function definitionDetails(
   before: ProductDefinitionInput,
-  after: ProductDefinitionInput
+  after: ProductDefinitionInput,
+  currencyCode: string
 ): AuditDetail[] {
-  return capDetails(diffNode(DEFINITION_ENGINE, [], "", before, after));
+  return capDetails(diffNode(definitionEngine(currencyCode), [], "", before, after));
 }
 
 export function materialDetails(

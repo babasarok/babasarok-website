@@ -1,4 +1,5 @@
 import type { GlsAddress, GlsParcelRequest } from "./gls-client";
+import { formatMoney } from "../../shared/currency";
 
 export const GLS_PREPAID_METHOD_CODE = "gls-elore-utalas";
 
@@ -103,7 +104,7 @@ export function glsLabelRequest(
   if (order.deposit > 0 && order.state === "ArrangingPayment") {
     return {
       ok: false,
-      reason: `A(z) ${order.code} utánvéti rendelés ${order.deposit} Ft előlege még nincs rögzítve — a címke csak a rögzített előleg után készülhet, különben a futár az előleget is beszedné.`,
+      reason: `A(z) ${order.code} utánvéti rendelés ${formatMoney(order.deposit, order.currencyCode, "hu-HU")} előlege még nincs rögzítve — a címke csak a rögzített előleg után készülhet, különben a futár az előleget is beszedné.`,
     };
   }
 
