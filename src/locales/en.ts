@@ -209,6 +209,7 @@ const translation = {
     city: "City *",
     country: "Country *",
     countryHU: "Hungary",
+    countrySK: "Slovakia",
     addressNote: "Your details are saved automatically; you can continue later.",
     phoneHint: "for GLS SMS notifications",
     sameAsShipping: "Same as the shipping address",

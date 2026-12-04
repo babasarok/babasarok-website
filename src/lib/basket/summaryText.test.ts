@@ -76,6 +76,19 @@ describe("shippingRows", () => {
     ]);
   });
 
+  it("names Slovakia in the delivery address and leaves other codes raw", () => {
+    const slovak = { ...address, country: "SK" };
+
+    expect(shippingRows(gls, slovak, charged, "EUR", t)[2]).toEqual({
+      label: "checkout.detail.address",
+      value: "Fő u. 12, 3894 Telkibánya, checkout.countrySK",
+    });
+    expect(shippingRows(gls, { ...address, country: "DE" }, charged, "EUR", t)[2]).toEqual({
+      label: "checkout.detail.address",
+      value: "Fő u. 12, 3894 Telkibánya, DE",
+    });
+  });
+
   it("says free when a promotion zeroed a charged delivery", () => {
     expect(shippingRows(gls, address, { listPrice: 2500, charged: 0 }, "HUF", t)[1]).toEqual({
       label: "checkout.detail.fee",
