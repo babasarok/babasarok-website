@@ -85,7 +85,7 @@ describe("EUR storefront provisioning", () => {
     expect(eurChannel.defaultCurrencyCode).toBe(CurrencyCode.EUR);
     expect(eurChannel.availableCurrencyCodes).toEqual([CurrencyCode.EUR]);
     expect(eurChannel.availableLanguageCodes).toEqual(["en", "hu"]);
-    expect(eurChannel.pricesIncludeTax).toBe(true);
+    expect(eurChannel.pricesIncludeTax).toBe(false);
     expect(eurChannel.defaultTaxZone.name).toBe("babasarok-eur");
     expect(eurChannel.defaultShippingZone.name).toBe("babasarok-eur");
     expect(eurChannel.sellerId).toBe(huChannel.sellerId);

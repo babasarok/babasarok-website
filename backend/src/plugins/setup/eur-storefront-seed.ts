@@ -207,7 +207,7 @@ async function ensureEurChannel(
       token: channelToken,
       defaultLanguageCode: defaultChannel.defaultLanguageCode,
       availableLanguageCodes: languageCodes,
-      pricesIncludeTax: true,
+      pricesIncludeTax: false,
       defaultCurrencyCode: CurrencyCode.EUR,
       availableCurrencyCodes: [CurrencyCode.EUR],
       defaultTaxZoneId: zone.id,
@@ -227,7 +227,7 @@ async function ensureEurChannel(
     existing.token === channelToken &&
     existing.defaultLanguageCode === defaultChannel.defaultLanguageCode &&
     sameValues(existing.availableLanguageCodes, languageCodes) &&
-    existing.pricesIncludeTax &&
+    existing.pricesIncludeTax === false &&
     existing.defaultCurrencyCode === CurrencyCode.EUR &&
     sameValues(existing.availableCurrencyCodes, [CurrencyCode.EUR]) &&
     existing.defaultTaxZone.id === zone.id &&
@@ -243,7 +243,7 @@ async function ensureEurChannel(
     token: channelToken,
     defaultLanguageCode: defaultChannel.defaultLanguageCode,
     availableLanguageCodes: languageCodes,
-    pricesIncludeTax: true,
+    pricesIncludeTax: false,
     defaultCurrencyCode: CurrencyCode.EUR,
     availableCurrencyCodes: [CurrencyCode.EUR],
     defaultTaxZoneId: zone.id,
