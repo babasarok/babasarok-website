@@ -157,4 +157,8 @@ const client = createStorefrontClient({
 export const storefrontState = client.state;
 export const getStorefront = client.resolve;
 export const waitForStorefrontSelection = client.waitForSelection;
-export const chooseStorefront = client.chooseStorefront;
+
+export async function chooseStorefront(code: StorefrontCode): Promise<void> {
+  await client.chooseStorefront(code);
+  globalThis.location.reload();
+}
