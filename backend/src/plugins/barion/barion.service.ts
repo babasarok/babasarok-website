@@ -2,7 +2,6 @@ import { Inject, Injectable, OnApplicationBootstrap } from "@nestjs/common";
 import {
   ChannelService,
   Channel,
-  ConfigService,
   EventBus,
   isGraphQlErrorResult,
   JobQueueService,

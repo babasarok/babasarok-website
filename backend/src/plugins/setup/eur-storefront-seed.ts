@@ -227,7 +227,7 @@ async function ensureEurChannel(
     existing.token === channelToken &&
     existing.defaultLanguageCode === defaultChannel.defaultLanguageCode &&
     sameValues(existing.availableLanguageCodes, languageCodes) &&
-    existing.pricesIncludeTax === false &&
+    !existing.pricesIncludeTax &&
     existing.defaultCurrencyCode === CurrencyCode.EUR &&
     sameValues(existing.availableCurrencyCodes, [CurrencyCode.EUR]) &&
     existing.defaultTaxZone.id === zone.id &&
