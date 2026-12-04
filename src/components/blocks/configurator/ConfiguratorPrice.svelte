@@ -1,19 +1,23 @@
 <script lang="ts">
   import type { ProductDefinition } from "@babasarok/product-definition";
   import { priceBreakdown } from "@/lib/configurator/priceBreakdown";
+  import type { FieldPricePart } from "@/lib/configurator/behavior";
   import { liveUnitPrice } from "@/lib/configurator/livePrice";
   import type { ConfiguratorItem } from "@/lib/configurator/item.svelte";
   import type { i18n as I18n } from "i18next";
   import I18nGate from "@/components/ui/I18nGate.svelte";
   import type { Locale } from "@/lib/i18n";
+  import { formatMoney, surcharge } from "@/lib/basket/money";
 
   interface Props {
     locale: Locale;
     product: ConfiguratorItem;
     definition: ProductDefinition;
+    /** The storefront currency the definition's prices are denominated in. */
+    currencyCode: string;
   }
 
-  const { locale, product, definition }: Props = $props();
+  const { locale, product, definition, currencyCode }: Props = $props();
 
   const breakdown = $derived(priceBreakdown(product));
 
@@ -26,7 +30,9 @@
   });
 
   const activeOptions = $derived.by(() => {
-    return price.options.filter((opt) => opt.price !== undefined && opt.price > 0);
+    return price.options.filter(
+      (opt): opt is FieldPricePart & { price: number } => opt.price !== undefined && opt.price > 0
+    );
   });
 
   const hasBreakdown = $derived.by(() => {
@@ -45,7 +51,7 @@
             <p>
               {price.basePrice.price === undefined
                 ? "??"
-                : `${price.basePrice.price.toLocaleString("hu-HU")} Ft`}
+                : formatMoney(price.basePrice.price, currencyCode)}
               {#if price.priced_by_length}
                 /m
               {/if}
@@ -55,7 +61,7 @@
           {#each activeOptions as opt (opt.label)}
             <div class="flex justify-between">
               <p>{opt.label}</p>
-              <p>+{opt.price?.toLocaleString("hu-HU")} Ft</p>
+              <p>{surcharge(opt.price, currencyCode)}</p>
             </div>
           {/each}
 
@@ -65,7 +71,7 @@
               <p>
                 {price.per_meter_price === undefined
                   ? "??"
-                  : `${price.per_meter_price.toLocaleString("hu-HU")} Ft/m`}
+                  : `${formatMoney(price.per_meter_price, currencyCode)}/m`}
               </p>
             </div>
           {/if}
@@ -74,9 +80,7 @@
             <div class="flex justify-between font-medium text-brown-700">
               <p>{i18n.t("price.perUnit")}</p>
               <p>
-                {price.unitPrice === undefined
-                  ? "??"
-                  : `${price.unitPrice.toLocaleString("hu-HU")} Ft`}
+                {price.unitPrice === undefined ? "??" : formatMoney(price.unitPrice, currencyCode)}
               </p>
             </div>
           {/if}
@@ -95,7 +99,7 @@
           {/if}
         </p>
         <p class="text-base font-semibold text-brown-800">
-          {price.totalPrice === undefined ? "--" : `${price.totalPrice.toLocaleString("hu-HU")} Ft`}
+          {price.totalPrice === undefined ? "--" : formatMoney(price.totalPrice, currencyCode)}
         </p>
       </div>
     </div>

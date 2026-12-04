@@ -39,10 +39,10 @@ export interface FieldContext {
   banned: string[][] | undefined;
 }
 
-/** One line of the price breakdown: the label shown, and the price (Ft) the
- *  field contributes. `price` may be `undefined` for a present-but-unpriced
- *  field (rendered as "??"), distinct from the field contributing nothing at
- *  all. */
+/** One line of the price breakdown: the label shown, and the price the field
+ *  contributes, in the definition's currency's minor units. `price` may be
+ *  `undefined` for a present-but-unpriced field (rendered as "??"), distinct
+ *  from the field contributing nothing at all. */
 export interface FieldPricePart {
   label: string;
   price: number | undefined;
@@ -80,7 +80,7 @@ export interface FieldBehavior {
   /**
    * The complete field shapes a buyer can produce for this field: one per
    * offered choice, plus a sentinel custom value where `allow_custom_value`
-   * is set. The build-time 0-Ft gate composes these into every reachable
+   * is set. The build-time zero-price gate composes these into every reachable
    * configuration; it applies the banned-combination pruning itself, because
    * that rule is cross-field. The field is returned with its value set
    * (otherwise unchanged).
