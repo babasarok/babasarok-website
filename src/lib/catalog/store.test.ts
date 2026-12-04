@@ -1,9 +1,11 @@
+import { atom } from "nanostores";
 import { describe, expect, it, vi } from "vitest";
 import productFixture from "./__fixtures__/product.json";
 import type { Catalog } from "./index";
 import { toProductDetail } from "./mappers";
 import { ProductResponseSchema } from "./schemas";
 import { bothReady, CATALOG_MAX_AGE_MS, createCatalogStore, type CatalogStoreDeps } from "./store";
+import type { StorefrontState } from "@/lib/storefront/policy";
 
 function catalogNamed(name: string): Catalog {
   return {
@@ -25,10 +27,19 @@ function setup(overrides: Partial<CatalogStoreDeps> = {}): {
   deps: CatalogStoreDeps & { clock: { now: number } };
 } {
   const clock = { now: 0 };
+  const storefront = atom<StorefrontState>({
+    status: "ready",
+    selection: { storefront: "hu", currency: "HUF" },
+  });
   const deps = {
     clock,
-    loadCatalog: vi.fn((locale: string) => Promise.resolve(catalogNamed(locale))),
-    loadProduct: vi.fn(() => Promise.resolve(null)),
+    storefront,
+    loadCatalog: vi.fn((_storefront: string, locale: string) =>
+      Promise.resolve(catalogNamed(locale))
+    ),
+    loadProduct: vi.fn((_storefront: string, _locale: string, _slug: string) =>
+      Promise.resolve(null)
+    ),
     now: () => clock.now,
     onError: vi.fn(),
     ...overrides,
@@ -48,7 +59,9 @@ describe("catalog store", () => {
   });
 
   it("shares one load between concurrent accesses", async () => {
-    const loadCatalog = vi.fn((locale: string) => Promise.resolve(catalogNamed(locale)));
+    const loadCatalog = vi.fn((_storefront: string, locale: string) =>
+      Promise.resolve(catalogNamed(locale))
+    );
     const { store } = setup({ loadCatalog });
 
     store.catalog("hu");
@@ -59,7 +72,9 @@ describe("catalog store", () => {
   });
 
   it("serves fresh data without reloading and keeps one store per language", async () => {
-    const loadCatalog = vi.fn((locale: string) => Promise.resolve(catalogNamed(locale)));
+    const loadCatalog = vi.fn((_storefront: string, locale: string) =>
+      Promise.resolve(catalogNamed(locale))
+    );
     const { store, deps } = setup({ loadCatalog });
     const first = store.catalog("hu");
 
@@ -69,7 +84,10 @@ describe("catalog store", () => {
     expect(store.catalog("hu")).toBe(first);
     expect(store.catalog("en")).not.toBe(first);
     await settle();
-    expect(loadCatalog.mock.calls).toEqual([["hu"], ["en"]]);
+    expect(loadCatalog.mock.calls).toEqual([
+      ["hu", "hu"],
+      ["hu", "en"],
+    ]);
   });
 
   it("keeps showing stale data while it refreshes in the background", async () => {
@@ -130,7 +148,7 @@ describe("catalog store", () => {
   it("loads a product per language and slug, null when there is none", async () => {
     const row = ProductResponseSchema.parse(productFixture).product;
     const detail = row === null ? null : toProductDetail(row);
-    const loadProduct = vi.fn((_locale: string, slug: string) =>
+    const loadProduct = vi.fn((_storefront: string, _locale: string, slug: string) =>
       Promise.resolve(slug === "tornazsak" ? detail : null)
     );
     const { store } = setup({ loadProduct });

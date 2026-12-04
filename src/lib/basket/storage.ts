@@ -1,10 +1,16 @@
 import type { TokenStore } from "./api";
+import type { StorefrontCode } from "@/lib/storefront/policy";
 
-const TOKEN_KEY = "babasarok-basket-token-v1";
+const TOKEN_KEYS: Record<StorefrontCode, string> = {
+  hu: "babasarok-basket-token-v1:hu",
+  eur: "babasarok-basket-token-v1:eur",
+};
 const REVISION_KEY = "babasarok-basket-revision";
 const LEGACY_BASKET_KEY = "babasarok-order-state";
 
-export const BASKET_STORAGE_KEYS: readonly string[] = [TOKEN_KEY, REVISION_KEY];
+export const BASKET_STORAGE_KEYS: readonly string[] = [...Object.values(TOKEN_KEYS), REVISION_KEY];
+
+type StorageAccess = () => Storage | null;
 
 function getStorage(): Storage | null {
   try {
@@ -14,27 +20,31 @@ function getStorage(): Storage | null {
   }
 }
 
-export function createTokenStore(): TokenStore {
-  let memory: string | null = null;
+export function createTokenStore(storage: StorageAccess = getStorage): TokenStore {
+  const memory: Record<StorefrontCode, string | null> = { hu: null, eur: null };
 
   return {
-    get() {
-      return getStorage()?.getItem(TOKEN_KEY) ?? memory;
+    get(storefront) {
+      try {
+        return storage()?.getItem(TOKEN_KEYS[storefront]) ?? memory[storefront];
+      } catch {
+        return memory[storefront];
+      }
     },
-    set(token) {
-      memory = token;
+    set(storefront, token) {
+      memory[storefront] = token;
 
       try {
-        getStorage()?.setItem(TOKEN_KEY, token);
+        storage()?.setItem(TOKEN_KEYS[storefront], token);
       } catch {
         // Persisting is best effort: the basket still works in-session.
       }
     },
-    clear() {
-      memory = null;
+    clear(storefront) {
+      memory[storefront] = null;
 
       try {
-        getStorage()?.removeItem(TOKEN_KEY);
+        storage()?.removeItem(TOKEN_KEYS[storefront]);
       } catch {
         // Nothing to clear when storage is unavailable.
       }

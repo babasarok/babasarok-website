@@ -57,6 +57,36 @@ const REQUIRED_KEYS = {
   preview: [],
 } as const satisfies Record<DeployStack, readonly string[]>;
 
+/** The frontend Worker's runtime variables carried from the Cloudflare build environment. */
+const FRONTEND_CARRIED_KEYS = ["EUR_STOREFRONT_TOKEN"] as const;
+
+/**
+ * The frontend Worker's runtime bindings as wrangler `--var` argv flags: the
+ * build variables are build-time only, so the ship script passes each
+ * present key to `wrangler deploy`/`wrangler preview` explicitly. A key
+ * absent from the build environment binds nothing — the EUR storefront
+ * stays dark until its variable is set (Production at go-live).
+ */
+export function frontendVarFlags(source: Readonly<Record<string, string | undefined>>): string[] {
+  const flags: string[] = [];
+
+  for (const key of FRONTEND_CARRIED_KEYS) {
+    const value = source[key];
+
+    if (!value) {
+      continue;
+    }
+
+    if (/['\n\r:]/.test(value)) {
+      throw new Error(`${key} contains a character the wrangler --var flag cannot carry`);
+    }
+
+    flags.push("--var", `${key}:${value}`);
+  }
+
+  return flags;
+}
+
 export type RuntimeEnvFragment = { ok: true; text: string } | { ok: false; problems: string[] };
 
 /**

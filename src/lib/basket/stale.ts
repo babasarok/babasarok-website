@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { ConfiguredLine } from "./configuratorLine";
 import type { Order, OrderLine } from "./schemas";
+import type { StorefrontCode } from "@/lib/storefront/policy";
 
 const SHOWN_PRICES_KEY = "babasarok-basket-shown-prices-v1";
 const ShownPricesSchema = z.partialRecord(z.string(), z.number());
@@ -14,9 +15,13 @@ export interface PriceChange {
   actual: number;
 }
 
-export function loadShownPrices(storage: PriceStorage): ShownPrices {
+function shownPricesKey(storefront: StorefrontCode): string {
+  return `${SHOWN_PRICES_KEY}:${storefront}`;
+}
+
+export function loadShownPrices(storage: PriceStorage, storefront: StorefrontCode): ShownPrices {
   try {
-    const raw = storage?.getItem(SHOWN_PRICES_KEY);
+    const raw = storage?.getItem(shownPricesKey(storefront));
     const parsed = ShownPricesSchema.safeParse(raw ? JSON.parse(raw) : {});
 
     return parsed.success ? parsed.data : {};
@@ -25,11 +30,16 @@ export function loadShownPrices(storage: PriceStorage): ShownPrices {
   }
 }
 
-export function rememberShownPrice(storage: PriceStorage, lineId: string, price: number): void {
+export function rememberShownPrice(
+  storage: PriceStorage,
+  storefront: StorefrontCode,
+  lineId: string,
+  price: number
+): void {
   try {
     storage?.setItem(
-      SHOWN_PRICES_KEY,
-      JSON.stringify({ ...loadShownPrices(storage), [lineId]: price })
+      shownPricesKey(storefront),
+      JSON.stringify({ ...loadShownPrices(storage, storefront), [lineId]: price })
     );
   } catch {
     // Without storage the notice only shows on the page that added the line.

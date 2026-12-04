@@ -168,6 +168,11 @@ export default defineConfig({
             branch: process.env.WORKERS_CI_BRANCH,
           }) ?? "http://localhost:4000",
       }),
+      EUR_STOREFRONT_TOKEN: envField.string({
+        context: "server",
+        access: "secret",
+        optional: true,
+      }),
     },
   },
 });

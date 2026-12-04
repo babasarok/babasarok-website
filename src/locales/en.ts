@@ -11,7 +11,8 @@ const translation = {
     close: "Close",
     language: "Language",
     region: "Region",
-    regionValue: "Hungary (HUF)",
+    regionHu: "Hungary (Ft)",
+    regionEur: "Europe (€)",
   },
   common: {
     logoAlt: "Babasarok logo",

@@ -1,4 +1,10 @@
 import { z } from "zod";
+import type { BrowserContext } from "@playwright/test";
+import {
+  STOREFRONT_OVERRIDE_COOKIE,
+  StorefrontOverrideCookieSchema,
+  type StorefrontCode,
+} from "../../src/lib/storefront/policy";
 import { createShopQuery } from "../../src/lib/vendure/transport";
 
 const API = "http://localhost:4000";
@@ -13,7 +19,37 @@ const Envelope = z.object({
 
 let adminToken: string | null = null;
 
-const shopQuery = createShopQuery({ fetch, apiUrl: API, languageCode: "hu" });
+const shopQuery = createShopQuery({
+  fetch,
+  apiUrl: API,
+  languageCode: "hu",
+  getStorefront: () => Promise.resolve({ storefront: "hu", currency: "HUF" }),
+});
+
+export async function setHuStorefrontOverride(
+  context: BrowserContext,
+  baseURL: string
+): Promise<void> {
+  await setStorefrontOverride(context, baseURL, "hu");
+}
+
+export async function setStorefrontOverride(
+  context: BrowserContext,
+  baseURL: string,
+  storefront: StorefrontCode
+): Promise<void> {
+  const { hostname } = new URL(baseURL);
+
+  await context.addCookies([
+    {
+      name: STOREFRONT_OVERRIDE_COOKIE,
+      value: StorefrontOverrideCookieSchema.parse(storefront),
+      domain: hostname,
+      path: "/",
+      sameSite: "Lax",
+    },
+  ]);
+}
 
 async function gql<Schema extends z.ZodType>(
   query: string,

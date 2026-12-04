@@ -5,7 +5,8 @@ const translation = {
     close: "Bezárás",
     language: "Nyelv",
     region: "Régió",
-    regionValue: "Magyarország (HUF)",
+    regionHu: "Magyarország (Ft)",
+    regionEur: "Európa (€)",
   },
   common: {
     logoAlt: "Babasarok logó",
