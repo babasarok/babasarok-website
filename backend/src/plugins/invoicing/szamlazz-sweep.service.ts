@@ -100,6 +100,7 @@ export class SzamlazzSweepService implements OnApplicationBootstrap {
 
       const fresh = await this.agent.queryDocument({
         agentKey: this.agentKey(),
+        currencyCode: order.currencyCode,
         orderNumber: order.code,
       });
 

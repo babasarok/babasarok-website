@@ -1,0 +1,478 @@
+# ADR 0022 — Storefront per channel: the multi-market rollout architecture
+
+Status: proposed (2026-11-29; revised 2026-12-03 after the pricing and
+money audits and the owner's storefront requirements)
+
+Part of epic 9 (expand to Slovakia). The owner's earlier decisions are
+recorded in [ADR 0021 §9](0021-barion-payment-integration.md) (2026-11-22)
+and the
+[roadmap's epic 9 notes](../roadmap.md#epic-9-design-notes-multi-market-tax--pricing).
+Per-market prices in the canonical definition and the market assignment of
+products are [ADR 0023](0023-per-market-definition-prices.md).
+
+Evidence base, gathered 2026-11-27 to 2026-12-03: the installed Vendure
+3.8.1 source (cited file:line), the repo's pricing, sync, VAT, invoicing
+and money code (audited 2026-12-03), the Vendure Channels and Taxes guides
+(docs.vendure.io), Saleor's channel docs (docs.saleor.io), Shopify Markets
+docs (help.shopify.com), Slovak VAT rates (slovensko.sk), the EU OSS pages
+(vat-one-stop-shop.ec.europa.eu, NAV booklets) and the Consumer Rights
+Directive (EUR-Lex).
+
+## Requirements
+
+Stated by the owner (2026-12-03):
+
+1. **No B2B** anywhere.
+2. **Slovakia first, with EUR prices set independently of HUF.**
+3. **Delivery options per country** (likely).
+4. **Visitors get the right prices for where they visit from**: the
+   storefront follows the visitor's location, carried in the request
+   headers. Hungary gets the HU storefront; **every other country gets the
+   EUR storefront**. A visitor may switch storefront by hand where that is
+   the simpler build.
+5. **Nothing points Slovak visitors to a Hungarian site or company**, scoped
+   for now to:
+   - **brand and domain:** `babacot.eu` with its own logo, picked **by
+     domain** (the owner's plan); both domains serve the same site;
+   - **deferred:** site content (product names and slugs, pages, contact
+     details) — a known leak, its own later work;
+   - **staying for now:** third-party touchpoints — Barion's merchant name,
+     the Számlázz.hu seller, the GLS sender, the email sender;
+   - **legal floor:** the Hungarian company stays disclosed as the trader
+     (Consumer Rights Directive Art. 6(1)(b)–(c): the trader's identity and
+     geographical address).
+6. **Language stays independent of the storefront**: it follows the
+   browser locale as today (ADR 0015). There is no Slovak locale; Slovak
+   visitors are expected to land on English.
+
+Constraints carried from ADR 0021 §9: currency always comes from order or
+price data (never hardcoded HUF); EUR has two decimals; the market
+channel shares the default channel's products.
+
+**Assumptions, not requirements** — the design keeps these open rather than
+building on them: what a third country needs (its own prices or the EUR
+ones); whether countries sharing a currency ever need different prices;
+which payment methods and promotions the EUR storefront offers; whether
+stock stays shared (decision 6 records today's behavior).
+
+## Context
+
+Today the shop is one channel: the Vendure default channel with HUF,
+`pricesIncludeTax`, the HU zone as both default zones, and HU delivery
+methods. The site sends no `vendure-token` (`src/lib/vendure/transport.ts`,
+`src/lib/basket/api.ts`), so every request lands in the default channel.
+The site is a static build (`astro.config.ts`: `output: "static"`); only
+the detail routes, the search index and the sitemap render per request.
+Catalog prices load in the browser through the catalog store (ADR 0017),
+and no prerendered HTML carries a price (`src/lib/catalog/crawlerMeta.ts`).
+No site code reads the visitor's location today.
+
+Epic 7's Barion work has landed (ADR 0021): the deposit is a
+shipping-method custom field (single source, 0 = full prepay), and the
+payment handler takes the currency from the order. The seller is VAT
+exempt (alanyi adómentes): `vatMode` is a channel custom field defaulting to
+`aam`; the owner switches a channel to `standard` in its settings, and each
+order records the mode it was placed under.
+
+Configurable products price entirely from their canonical definition, one
+HUF value set in a JSONB column with no market dimension (ADR 0023).
+
+## Priorities (ranked)
+
+1. **Buyer pays the authored gross price.** A price that drifts with a
+   VAT-rate difference is a pricing distortion, not a rounding note.
+2. **Inside a storefront, every amount is in its currency by
+   construction.** Product prices are keyed by currency in Vendure, but
+   promotion amounts, shipping fees and our deposit are single numbers:
+   Vendure's `minimum_order_amount` compares the order total to a raw
+   number (`min-order-amount-condition.js:19`), so a 60 000 HUF threshold
+   would read as 600 € in a shared channel.
+3. **Per-country scope where buyers see it**: delivery methods and the VAT
+   a country's law requires.
+4. **No bespoke branching inside core pricing or payment logic.**
+5. **Smallest change wins; the third country stays cheap either way.**
+
+## Options
+
+### A. Do nothing / not now
+
+Rejected: epic 9 is the owner's goal.
+
+### B. One channel, HUF and EUR as its currencies
+
+Vendure lets a channel carry several currencies with a price row per
+currency. Rejected by priority 2: every promotion, shipping method and the
+deposit would need currency branching.
+
+### C. One channel per country
+
+Rejected: countries that share prices would each carry a full copy of
+every price, kept equal by hand — and requirement 4 sends every non-HU
+country to one EUR storefront.
+
+### D. One channel per storefront (chosen)
+
+A **storefront** is a channel: one currency, one price list, its
+promotions, its delivery methods. It serves the countries mapped to it.
+The catalog is shared: every variant stays assigned to the default channel
+and is assigned to storefront channels, which carry their own
+`ProductVariantPrice` rows for ready-made products; configurable products
+carry per-storefront amounts in their definition (ADR 0023). This is
+Vendure's documented "multiple shops sharing inventory" pattern (Channels
+guide) and the mainstream model: Saleor channels have exactly one currency
+and its docs' own example is an `EU` channel covering eight countries
+(docs.saleor.io, Channels); a Shopify market is a group of regions priced
+in one currency (help.shopify.com, Markets).
+
+What differs between countries _inside_ a storefront uses Vendure's
+extension points, each written when first needed:
+
+- **Delivery per country:** a shipping eligibility checker "destination
+  country is in [...]" (`ShippingEligibilityChecker`) gives each country
+  its own methods — names, fees and deposits, the deposit staying the
+  method's single source (ADR 0021). Countries without a method cannot
+  check out: the EUR storefront shows prices to every non-HU visitor, but
+  only countries with delivery can order.
+- **VAT per country** once the storefront leaves the exemption:
+  `AddressBasedTaxZoneStrategy` picks the destination's zone, and a custom
+  `ProductVariantPriceCalculationStrategy`
+  (`catalogOptions.productVariantPriceCalculationStrategy`,
+  `vendure-config.d.ts:893`) keeps the authored gross fixed in every zone,
+  extracting each country's own rate. The default strategy would re-derive
+  the net at the channel default zone's rate and add the destination rate
+  on top, so 100 € authored under 23% would charge an Italian buyer
+  100/1.23×1.22 = 99.19 € — the fixed-gross strategy is what keeps
+  priority 1.
+
+## Decision
+
+1. **Two storefronts: HU (HUF) and EUR.** The HU storefront is the default
+   channel; the EUR storefront is a new channel, internally a neutral
+   market (not named after a country), with Slovakia its first country
+   with delivery. Storefronts are provisioned as generic data — code,
+   currency, delivery countries, zone, delivery seed — never SK-hardcoded.
+   If a country ever needs prices, promotions or a currency of its own, it
+   becomes its own storefront: a new channel plus a price copy; nothing in
+   the EUR storefront changes.
+2. **Storefront prices live where each product kind prices from; no price
+   sync.**
+   - **Configurable products:** per-storefront amounts inside the canonical
+     definition — ADR 0023.
+   - **Ready-made products:** Vendure's native per-channel
+     `ProductVariantPrice` rows, entered when the product is added to a
+     storefront — ADR 0023.
+   - **Shipping fees, deposits, set promotions, the free-shipping
+     threshold:** one number per Vendure object, scoped by channel.
+
+   `syncPricesAcrossChannels` stays off. The definition sync writes only
+   the default channel's row and leaves storefront rows alone (verified:
+   `jobContext()` builds a default-channel context;
+   `ProductVariantService.update` writes `ctx.channelId` only). Selection
+   stays Vendure's default (channel first, then currency).
+
+3. **VAT stays a manual owner switch.** Every channel starts on the AAM
+   exemption. Leaving it is the owner's act: switching a channel to
+   `standard` in its settings, or moving the whole shop's Számlázz.hu
+   account to another still-exempt company (an environment change). When
+   the switch is due (the €10,000 EU-wide distance-selling threshold, the
+   exemption's reach) is the owner's and the accountant's call, so no code
+   anticipates it beyond making the switch work. The standard rate per
+   country is **one hardcoded country → rate map**, the single source: the
+   setup plugin seeds (and force-repairs) one TaxRate per zone from it, and
+   product lines, the shipping calculator and the invoice fallback read
+   the rate through Vendure's tax machinery for the channel's default tax
+   zone (S1b, PR #145). The per-country VAT tools of option D are written
+   when the EUR storefront leaves the exemption. B2C-only means no reverse
+   charge, no VAT-number validation, no B2B checkout fields.
+4. **Storefront selection: the visitor's country, decided by a per-request
+   site endpoint.** Hungary → HU storefront; every other country → EUR
+   storefront. The shop API (`api.babasarok.net`) is not behind Cloudflare
+   (verified 2026-12-03: Caddy response, DNS straight to the VPS), so the
+   backend never sees geo — the **site's Worker** decides. Prerendered
+   pages are served as static assets without running the Worker
+   (`run_worker_first` defaults to false; the repo's `wrangler.jsonc` sets
+   no override), so selection is a no-store on-demand endpoint
+   (`/storefront.json`, `prerender = false`) reading
+   `Astro.request.cf?.country` (the Astro 7 / `@astrojs/cloudflare` 14 API;
+   the old `locals.runtime.cf` throws). An allow-listed override cookie
+   wins over geo (the manual switch, kept because it is nearly free); an
+   unknown country shows **no prices** until the visitor chooses — never a
+   silent HUF fallback. The catalog store and the basket await this one
+   memoized selection before their first shop-API request and send its
+   `vendure-token` from the two request builders
+   (`src/lib/vendure/transport.ts`, `src/lib/basket/api.ts`); catalog
+   resources are keyed by storefront + locale. **Each storefront keeps its
+   own basket session** (its own bearer token): Vendure's active order
+   belongs to one channel (`default-active-order-strategy.js:28-52`), and
+   adding an item in the other channel would repoint the session's active
+   order. Brand and logo follow the **domain**, independently of the
+   storefront.
+5. **Dark storefront before go-live.** The `Channel` entity has no
+   `enabled` flag (verified); a channel is dark because nothing references
+   it: the site never selects it and no storefront prices exist
+   (`getProductVariantPrices` filters strictly by the active channel, no
+   fallback; no EUR amounts in the definitions).
+6. **Products and variants are created only in the default channel.**
+   Vendure always assigns a new Product/Variant to the default channel and
+   writes a default-channel price row with the same numeric value
+   (`ProductVariantService.create`; the Channels guide carries the same
+   caution). A guard refuses creation in a storefront channel's context
+   (ADR 0023).
+7. **Stock is per-variant, shared across storefronts.** A unit is buyable
+   from any storefront; allocation is shared — today's behavior, kept.
+8. **Money is stored in each currency's minor units, interpreted per
+   currency at every boundary.** HUF stays whole forints (no stored value
+   is rescaled), EUR is stored in cents. Vendure's `MoneyStrategy` has one
+   process-global `precision` that is only a UI hint — "changing the
+   precision has no effect on the stored value"
+   (`money-strategy.d.ts:28-33`); server rounding goes through `round()`,
+   never `precision` (`common/round-money.js`), and no per-currency hook
+   exists. So one shared helper — the currency's decimal digits, HUF 0 and
+   ISO 4217 otherwise, the rule `src/lib/basket/money.ts` already applies —
+   converts and formats at every display and external boundary, always
+   from the order's or price row's currency. This refines ADR 0021 §9's
+   "the money strategy becomes currency-aware": the outcome (HUF 0, EUR 2,
+   no rescale) stands, reached at the boundaries.
+
+## Verified mechanics (ground truth)
+
+- `ProductVariantPrice` is `(variant, channelId, currencyCode)`.
+  `DefaultProductVariantPriceSelectionStrategy` filters the variant's rows
+  by `ctx.channelId`, then finds by `ctx.currencyCode`;
+  `ProductPriceApplicator.applyChannelPriceAndTax` applies the selected row.
+- Assigning a variant to a channel copies its current price:
+  `assignProductVariantsToChannel` writes `price × priceFactor` into the
+  target channel in the target's default currency
+  (`product-variant.service.js:701-714`) — a 15 000 HUF variant gets an EUR
+  row of 15 000. ADR 0023 guards this path.
+- Channel selection is per request: `RequestContextService.getChannelToken`
+  reads the header or query named by `apiOptions.channelTokenKey`
+  (default `vendure-token`); an unknown or absent token falls back to the
+  default channel.
+- Prices are not synchronized across channels by default
+  (`ProductVariantPriceUpdateStrategy`).
+- The default `TaxZoneStrategy` uses the channel's default tax zone;
+  `AddressBasedTaxZoneStrategy` is the documented opt-in.
+- The stock dashboard formats and parses every amount with the global
+  precision (`@vendure/dashboard/src/lib/hooks/use-local-format.ts:28-56`,
+  `components/data-input/money-input.tsx:24-41,90-108`); the app-wide
+  format bridge overrides `@vendure-io/ui`'s currency-derived fallback
+  (`lib/providers/format-bridge.tsx:18-25`). An EUR row of 1999 shows as
+  €1,999 at precision 0.
+- Slovakia VAT 2026: 23% standard, 19% and 5% reduced (slovensko.sk).
+- Distance selling: one EU-wide €10,000 yearly threshold covers all
+  intra-EU distance sales of goods to consumers (3,100,000 Ft for a
+  Hungarian seller). Below it the Hungarian rules apply; above it the
+  destination country's VAT is due, declared through the Union OSS scheme
+  registered with NAV (vat-one-stop-shop.ec.europa.eu; NAV booklet 98).
+- Barion takes decimal amounts per currency (EUR two digits, HUF none —
+  `docs/barion-api.md`); the Számlázz.hu Agent takes document amounts in
+  the document's units and does no arithmetic (`docs/szamlazz-api.md`).
+  Our Számlázz.hu IPN and document-query parsing accept whole numbers only
+  (`backend/src/plugins/invoicing/reconciliation.ts`,
+  `szamlazz-http-agent.ts`) — EUR amounts would be dropped today.
+
+## De-risking results (2026-12-03)
+
+Every external unknown of the MVP was grounded in primary docs or a
+test-environment probe; each item names its source and what is left.
+
+- **GLS to Slovakia.** The MyGLS API takes `DeliveryAddress.CountryIsoCode`
+  as an ISO 3166-1 code with no destination allowlist
+  ([MyGLS API guide](https://api.mygls.hu/docs/MyGLS_API.pdf)). Probe on
+  `api.test.mygls.hu` with the Hungarian test account: one prepaid parcel
+  to Bratislava (`SK`, `81101`), no `ServiceList`, no COD — created without
+  errors (`ParcelId 16699614`), then deleted (`SuccessfullyDeletedList`).
+  Our builder already takes the country from the order address
+  (`gls-label-request.ts`, `mygls-client.ts:wireAddress`) and stays on the
+  HU API host; no code change. **Left:** whether the owner's live contract
+  includes export to Slovakia, and at what rate (GLS Hungary offers EU
+  export products to business accounts —
+  [export products](https://gls-group.com/HU/hu/rendszeres-csomagfeladas/szallitas-menete/csomag/),
+  [business terms 2026-11-01](https://gls-group.com/HU/media/downloads/GLS_Altalanos_Uzleti_Feltetelek_20261101.pdf)).
+- **Számlázz.hu EUR invoices.** `<penznem>EUR</penznem>`; the automatic MNB
+  rate is `<arfolyamBank>MNB</arfolyamBank>` with `<arfolyam>` **omitted**
+  (XSD comment; the XML sample's `0.0` is inconsistent with it); fixed
+  `<fejlec>` order `fizmod, penznem, szamlaNyelve, megjegyzes?,
+arfolyamBank?, arfolyam?, rendelesSzam…`
+  ([xmlszamla.xsd](https://www.szamlazz.hu/szamla/docs/xsds/agent/xmlszamla.xsd),
+  [currencies](https://docs.szamlazz.hu/hu/agent/generating_invoice/settings_and_rules/currencies)).
+  Line amounts are `double` and fractional amounts are allowed for foreign
+  currency, but the Agent validates each line's arithmetic (errors
+  259–264) — EUR lines must be exact in cents, not built with our
+  whole-forint rounding (`invoice-xml.ts` `netOf`, `aamLinesXml`).
+  `szamlaNyelve` `en` is allowed; consumers need no tax number. Storno
+  references the document by number (no amounts); a correction is a
+  regular invoice and must carry the EUR currency and decimal amount.
+  The document-query response is decimal with `devizanem`; our parser
+  requires integers (`szamlazz-http-agent.ts` `AgentDocumentStateSchema`).
+  **Left:** one test-account run (omitted vs `0.0` rate, an EUR correction).
+- **Barion EUR.** `Total` allows two decimals for EUR; items are not
+  validated against the total; `AmountToRefund` is a decimal; the EUR card
+  minimum is €0.10; the shop's wallet needs an EUR account, no separate
+  POSKey is documented ([Payment-Start-v2](https://web.archive.org/web/20260122015633/https://docs.barion.com/Payment-Start-v2),
+  [Payment-Refund-v2](https://web.archive.org/web/20241204150844/https://docs.barion.com/Payment-Refund-v2),
+  [Supported currencies](https://docs.barion.com/Supported_currencies)).
+  In our code, Start converts through `toBarionAmount()` but with the
+  process-global precision (`barion.service.ts` `moneyPrecision()`), and
+  **refunds send the raw minor-unit amount** (`barion.handler.ts`
+  `createRefund` → `api-client.ts` `refundPayment`). **Left:** a sandbox
+  run once the EUR wallet account exists.
+- **Storefront selection.** Verified above (decision 4): the API is not
+  proxied; the site Worker reads `Astro.request.cf?.country` in an
+  on-demand route; static assets bypass the Worker by default
+  ([static assets routing](https://developers.cloudflare.com/workers/static-assets/binding/),
+  [Astro Cloudflare guide](https://docs.astro.build/en/guides/integrations-guide/cloudflare/#the-cf-object)).
+  **Left:** the zones' IP Geolocation setting and a deployed probe of
+  `request.cf.country` on both domains; whether the shop API's CORS
+  preflight accepts the `vendure-token` header (`vendure-config.ts` CORS
+  sets origin/credentials only).
+- **The bank-transfer paths stay out of EUR.** The Számlázz.hu sweep only
+  walks orders still in `ArrangingPayment` with issued documents
+  (`szamlazz-sweep.service.ts`), so Barion-paid EUR orders never reach the
+  integer-only IPN parsing — provided the EUR storefront offers no bank
+  transfer, including the pending-order "switch to bank transfer" path.
+- **Dashboard money patch.** Prototyped (branch
+  `spike/dashboard-currency-money`): every stock-dashboard money consumer
+  was inventoried — all 18 call sites of `useLocalFormat` and `MoneyInput`
+  already have a currency (the order's, or the active channel's) — and the
+  patch makes `useLocalFormat`, `MoneyInput`, the refund conversions,
+  operation-argument summaries and metrics use that currency's digits;
+  `FormatBridge` moves inside `ChannelProvider` to read the active currency,
+  and `@vendure-io/ui`'s `Money` pins HUF to 0. The patch applies cleanly,
+  `check:dashboard` shows no new errors, the global precision stays 0. The
+  patched source cannot import our shared helper reliably (no workspace
+  package; a relative path into `node_modules` is layout-bound), so the
+  rule is inlined in the patch and **a repo test compares the two** so they
+  cannot drift. **Left:** the owner's click-through (HUF and EUR variant
+  price, a promotion amount argument, an order's totals, in both channels).
+
+## MVP
+
+Scope decided by the owner on 2026-12-03: EUR prices in cents (two
+decimals), set discounts and the free-shipping threshold in EUR, ready-made
+products included (through the "Add to storefront" dialog and the guard),
+**Barion prepay only**, home delivery to Slovakia, no cash on delivery, no
+bank transfer. Out of the MVP: VAT per country, the side-by-side price
+editor, the site content leaks, third-party branding.
+
+Slices; each lands on its own. Status as of 2026-12-03.
+
+| #   | Slice                                                                                                                                                                                                                                                                                                 | Depends on | Status           |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ---------------- |
+| M1  | **Rate map** (S1b): `{ HU: 27 }` as the single standard-rate source                                                                                                                                                                                                                                   | —          | merged (PR #145) |
+| M2  | **Storefront channel guard**: refuses the stock assign-to-channel mutations and product/variant creation outside the default channel                                                                                                                                                                  | —          | merged (PR #146) |
+| M3  | **Projection** (S2.1): `definitionForStorefront` at both read points; non-default channels are not priced                                                                                                                                                                                             | —          | merged (PR #147) |
+| M4  | **Currency helper and our surfaces** (S0a): one currency-digits rule; order/transfer/alert emails, audit log, order-lifecycle and definition dashboard extensions, the set-promotion action label and guard formatting use the row's or order's currency                                              | —          | merged (PR #148) |
+| M5  | **Stock dashboard patch** (S0b): price display and entry per currency                                                                                                                                                                                                                                 | M4         | PR #152          |
+| M6  | **Barion EUR**: per-currency conversion at Start; convert refunds before allocation                                                                                                                                                                                                                   | M4         | PR #150          |
+| M7  | **Számlázz.hu EUR**: `penznem`/`arfolyamBank` from the order, exact-cent line arithmetic, EUR corrections, decimal document-query parsing with `devizanem`                                                                                                                                            | M4         | PR #151          |
+| M8  | **EUR storefront provisioning (dark)** (S1): storefront record, SK zone and country, channel (EUR, `aam`), SK rate-map entry, Barion as its only payment method, SK home-delivery method (EUR fee, deposit 0) behind a "destination country is in [SK]" eligibility checker                           | M1         | PR #153          |
+| M9  | **Per-storefront stored prices** (S2.2): stored schema, migration, completeness, per-storefront 0 rule, the sync's EUR channel membership and variant row                                                                                                                                             | M3, M8     | planned          |
+| M10 | **Editor toggle** (S2.3, MVP form): a HU/EUR switch edits the selected storefront's amounts; "EUR prices missing" warnings                                                                                                                                                                            | M5, M9     | planned          |
+| M11 | **"Add to storefront" dialog** (S2.4): required per-variant EUR prices, one server call assigning and pricing in a transaction                                                                                                                                                                        | M2, M5, M8 | planned          |
+| M12 | **Site storefront selection**: `/storefront.json`, the memoized storefront client, `vendure-token` in both request builders, catalog keyed by storefront + locale, a basket session per storefront, the manual switch                                                                                 | M8         | PR #149          |
+| M13 | **Site EUR checkout**: configurator prices in the storefront's currency (the `Ft` literals in the configurator components), Slovakia in the address form, Barion only on the payment step (the step hardcodes Barion and bank transfer — `PaymentStep.svelte`), no pending-order bank-transfer switch | M12        | planned          |
+| M14 | **Seam tests**: backend integration — the same configuration in HU and EUR, an unpriced product refused in EUR, the guard; checkout E2E in both storefronts via the manual switch                                                                                                                     | M8–M13     | planned          |
+| M15 | **Go-live**: Barion EUR wallet + sandbox run, Számlázz.hu test-account run, GLS contract, IP Geolocation on both zones + deployed probe, prices and promotions entered, preview rehearsal on a production copy, then enable selection                                                                 | all        | owner + ops      |
+
+M4, M8 and M12's endpoint can start in parallel; M5–M7 follow M4.
+
+**Deferred, recorded as known leaks** (requirement 5): Hungarian site
+content shown to EUR visitors (product names and slugs, pages, contact
+details), Barion's merchant name, the Számlázz.hu seller, the GLS sender,
+the email sender.
+
+## After the MVP
+
+The side-by-side price editor; VAT per country (address-based zone and the
+fixed-gross price strategy) once the EUR storefront leaves the exemption;
+cash on delivery and bank transfer in EUR (an EUR bank account, decimal
+IPN parsing); the content leaks; a country of its own when one needs it.
+
+## Open questions
+
+Owner:
+
+1. **EUR delivery data** — the SK method's name and EUR fee; the EUR
+   free-shipping threshold and set-discount amounts (data, not code — but
+   the seed needs the method name).
+2. **GLS contract** — does the live contract include export to Slovakia,
+   and at what rate? (GLS sales; the API side is proven.)
+3. **Tax treatment of SK sales** — below the €10,000 threshold the
+   Hungarian rules apply; is the domestic AAM exemption (and the `AAM`
+   code on the invoice) the right treatment for these sales, or is NAV's
+   cross-border SME exemption involved
+   ([NAV](https://nav.gov.hu/ado/sme---kisvallalkozasok-kozossegi-alanyi-adomentessegi-rendszere/uj-lehetoseg-a-kisvallalkozasoknak-az-unios-alanyi-adomentesseg-azaz-az-sme-rendszer))?
+   The accountant answers; it decides the invoice's VAT code, not the
+   architecture.
+4. **Basket on a manual switch** — keep a separate basket per storefront
+   (recommended) or empty the basket on switch?
+5. **Unknown country** — show no prices until the visitor picks a
+   storefront (recommended), or default unknowns to the EUR storefront?
+6. **Invoice language for EUR orders** — English (`szamlaNyelve` `en`)?
+7. **Barion funding sources** — card plus Google Pay, Apple Pay and Barion
+   balance as today, for EUR too?
+
+8. **Számlázz.hu VAT rounding (affects HUF today too)** — the
+   standard-rate invoice lines let VAT absorb rounding (VAT = gross − net);
+   the Agent checks VAT = net × rate (errors 260/263) and its docs state no
+   tolerance ([error handling](https://docs.szamlazz.hu/hu/agent/basics/error-handling)).
+   Only relevant once a channel leaves the exemption; one test-account
+   invoice at 27% settles it.
+
+Ops checks (no decision needed): IP Geolocation on both Cloudflare zones;
+the Barion wallet's EUR account; the shop API's CORS preflight with the
+`vendure-token` header.
+
+## Manual verification checklist (unverified in the slice PRs; a human must do these)
+
+Everything below needs a human; automated checks cover the rest. Each item names the PR that introduced it.
+
+### Storefront selection on the site (#149) — on a preview with `EUR_STOREFRONT_TOKEN` set
+
+- [ ] From an unknown/unavailable-geo request the Language and Region dialog opens by itself; prices stay absent until a storefront is chosen.
+- [ ] Choose **Magyarország (Ft)**: the page reloads with HU prices; add a product to the basket.
+- [ ] Open the dialog, choose **Europe (€)**: the EUR basket is separate from the HU one; switch back to Hungary — the HU basket is restored.
+- [ ] The choice survives a page reload and a new tab (override cookie, 1 year).
+
+### Dashboard money (#152)
+
+- [ ] In the HU channel: a variant price displays and enters as whole forints; save and reopen.
+- [ ] In the EUR channel: a variant price stored as 1999 displays as 19.99; entering 19.99 stores 1999; save and reopen.
+- [ ] A promotion's amount argument displays/enters per the channel currency; save and reopen.
+- [ ] HUF and EUR orders: totals, and the order-lifecycle block's deposit and refundable balance, format with the order's currency.
+- [ ] Product definition editor prices behave per the current display rule while the EUR channel is active (HU amounts stay whole forints).
+
+### EUR storefront provisioning (#153)
+
+- [ ] Set `EUR_CHANNEL_TOKEN` (backend) and boot: the EUR channel, SK country/zone/rate, Barion-only payment, and the SK home-delivery method exist; HU is unchanged.
+- [ ] Without the token set, boot logs that the EUR storefront stays unprovisioned and nothing changes.
+
+### Per-storefront stored prices (#156)
+
+- [ ] After the migration runs, edit a configurable product's HU prices in the dashboard and save: HU behavior unchanged, authored EUR prices preserved.
+- [ ] A fully EUR-priced definition becomes available in the EUR storefront at its authored EUR price; an incompletely priced one is not offered there.
+
+### Barion (#150) — sandbox, needs the wallet's EUR account
+
+- [ ] A EUR payment starts and completes at two decimals (e.g. €19.99; check the €0.10 minimum boundary and >2-decimal rejection if cheap to test).
+- [ ] A partial EUR refund refunds exactly the chosen amount; a **second** partial refund also succeeds (remaining-based allocation); the running total never exceeds what was paid.
+- [ ] A refund larger than the remaining amount is refused with the Hungarian owner-facing message.
+- [ ] HU (HUF) start/refund behavior unchanged.
+
+### Számlázz.hu (#151) — test account
+
+- [ ] An EUR AAM invoice with `arfolyamBank=MNB` and omitted `arfolyam` is accepted (and compared against `arfolyam=0.0`, settling the docs discrepancy).
+- [ ] The Agent accepts the cent-exact EUR lines (errors 259–264 stay silent).
+- [ ] An EUR correction (helyesbítő) issues correctly against an EUR invoice.
+- [ ] The document query returns `devizanem` and decimal amounts that parse into minor units.
+- [ ] One standard-rate (27%) invoice settles the VAT-tolerance question (open question 8 — affects HUF today too).
+
+### Environment / ops (spans the PRs)
+
+- [ ] IP Geolocation verified on both Cloudflare zones; a deployed probe of `request.cf.country` on both domains.
+- [ ] The shop API's CORS preflight accepts the `vendure-token` header.
+- [ ] GLS live contract includes export to Slovakia, at the owner's rate.
+- [ ] The SK tax treatment (AAM vs NAV cross-border SME) confirmed with the accountant before go-live.
+- [ ] Barion wallet has an EUR account; Számlázz.hu account settings allow EUR/MNB invoicing.

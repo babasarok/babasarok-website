@@ -126,6 +126,9 @@ export default defineConfig({
         "@babasarok/asset-presets": fileURLToPath(
           new URL("backend/src/shared/asset-presets.ts", import.meta.url)
         ),
+        "@babasarok/currency": fileURLToPath(
+          new URL("backend/src/shared/currency.ts", import.meta.url)
+        ),
       },
     },
     // Bundle @tinacms/astro into the SSR build instead of resolving it

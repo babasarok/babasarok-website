@@ -7,7 +7,6 @@ import {
   barionSettlePlan,
   barionStartRequest,
   coveredByPayments,
-  toBarionAmount,
 } from "./barion-payment-items";
 
 describe("barionReconcilePlan", () => {
@@ -149,20 +148,7 @@ describe("coveredByPayments", () => {
   });
 });
 
-describe("toBarionAmount", () => {
-  it("passes whole forints through at precision 0", () => {
-    expect(toBarionAmount(15_000, 0)).toBe(15_000);
-    expect(toBarionAmount(10, 0)).toBe(10);
-  });
-
-  it("divides the stored minor units by 10^precision", () => {
-    expect(toBarionAmount(150_000, 2)).toBe(1500);
-    expect(toBarionAmount(1050, 2)).toBe(10.5);
-  });
-});
-
 describe("barionDepositStartRequest", () => {
-  const precision = 0;
   const options = {
     orderCode: "ABCD1234",
     attempt: 1,
@@ -196,7 +182,7 @@ describe("barionDepositStartRequest", () => {
   };
 
   it("charges the deposit as the single bare deposit line", () => {
-    const request = barionDepositStartRequest(order, 6000, precision, options);
+    const request = barionDepositStartRequest(order, 6000, options);
 
     expect(request.total).toBe(6000);
 
@@ -209,7 +195,7 @@ describe("barionDepositStartRequest", () => {
   });
 
   it("carries a description — the gateway rejects items without one", () => {
-    const request = barionDepositStartRequest(order, 6000, precision, options);
+    const request = barionDepositStartRequest(order, 6000, options);
 
     expect(request.items[0]?.description).toContain("ABCD1234");
     expect(request.items[0]?.description?.length).toBeGreaterThan(0);
@@ -217,7 +203,6 @@ describe("barionDepositStartRequest", () => {
 });
 
 describe("barionStartRequest", () => {
-  const precision = 0;
   const options = {
     orderCode: "ABCD1234",
     attempt: 1,
@@ -251,7 +236,7 @@ describe("barionStartRequest", () => {
   };
 
   it("builds the Immediate full-prepay request with honest itemized totals", () => {
-    const request = barionStartRequest(order, precision, options);
+    const request = barionStartRequest(order, options);
 
     expect(request.total).toBe(26_500);
     expect(request.currencyCode).toBe("HUF");
@@ -288,7 +273,6 @@ describe("barionStartRequest", () => {
         ...order,
         lines: [{ name: "  ", description: null, quantity: 1, proratedLinePriceWithTax: 25_000 }],
       },
-      precision,
       options
     );
 
@@ -301,17 +285,16 @@ describe("barionStartRequest", () => {
       lines: [{ name: "Kendő", description: null, quantity: 1, proratedLinePriceWithTax: 25_000 }],
     };
 
-    expect(barionStartRequest(readyMade, precision, options).items[0]?.description).toBe(
+    expect(barionStartRequest(readyMade, options).items[0]?.description).toBe(
       `A(z) #${order.code} rendelés tétele`
     );
     expect(
-      barionStartRequest({ ...readyMade, languageCode: "en" }, precision, options).items[0]
-        ?.description
+      barionStartRequest({ ...readyMade, languageCode: "en" }, options).items[0]?.description
     ).toBe(`Item of order #${order.code}`);
   });
 
   it("names the shipping line in the order's language", () => {
-    const english = barionStartRequest({ ...order, languageCode: "en" }, precision, options);
+    const english = barionStartRequest({ ...order, languageCode: "en" }, options);
 
     expect(english.items.at(-1)).toMatchObject({
       name: "Shipping",
@@ -319,7 +302,7 @@ describe("barionStartRequest", () => {
       unit: "pcs",
     });
 
-    const hungarian = barionStartRequest(order, precision, options);
+    const hungarian = barionStartRequest(order, options);
 
     expect(hungarian.items.at(-1)).toMatchObject({
       name: "Szállítás",
@@ -330,7 +313,6 @@ describe("barionStartRequest", () => {
   it("omits the shipping item when delivery is free", () => {
     const request = barionStartRequest(
       { ...order, totalWithTax: 25_000, shippingWithTax: 0 },
-      precision,
       options
     );
 
@@ -339,10 +321,9 @@ describe("barionStartRequest", () => {
     expect(request.items.reduce((sum, item) => sum + item.total, 0)).toBe(25_000);
   });
 
-  it("converts stored cents at precision 2 (a future EUR channel)", () => {
+  it("converts stored cents according to the order currency", () => {
     const request = barionStartRequest(
       { ...order, currencyCode: "EUR", totalWithTax: 26_500, shippingWithTax: 1500 },
-      2,
       options
     );
 
@@ -350,8 +331,50 @@ describe("barionStartRequest", () => {
     expect(request.items.at(-1)?.total).toBe(15);
   });
 
+  it("converts EUR line, shipping, and order totals from cents", () => {
+    const request = barionStartRequest(
+      {
+        ...order,
+        currencyCode: "EUR",
+        totalWithTax: 2499,
+        shippingWithTax: 500,
+        lines: [{ ...order.lines[0], quantity: 1, proratedLinePriceWithTax: 1999 }],
+      },
+      options
+    );
+
+    expect(request.total).toBe(24.99);
+    expect(request.items).toMatchObject([
+      { unitPrice: 19.99, total: 19.99 },
+      { unitPrice: 5, total: 5 },
+    ]);
+  });
+
+  it("rounds an EUR quantity-split unit price in cents", () => {
+    const request = barionStartRequest(
+      {
+        ...order,
+        currencyCode: "EUR",
+        totalWithTax: 1999,
+        shippingWithTax: 0,
+        lines: [{ ...order.lines[0], quantity: 3, proratedLinePriceWithTax: 1999 }],
+      },
+      options
+    );
+
+    expect(request.items).toMatchObject([{ unitPrice: 6.66, total: 19.99 }]);
+    expect(request.total).toBe(19.99);
+  });
+
+  it("converts an EUR deposit from cents to the single gateway line", () => {
+    const request = barionDepositStartRequest({ ...order, currencyCode: "EUR" }, 1999, options);
+
+    expect(request.total).toBe(19.99);
+    expect(request.items).toMatchObject([{ unitPrice: 19.99, total: 19.99 }]);
+  });
+
   it("feeds the 3DS payer hints from the checkout's collected fields", () => {
-    const request = barionStartRequest(order, precision, options);
+    const request = barionStartRequest(order, options);
     expect(request.payer).toEqual({
       emailAddress: "vevo@example.com",
       fullName: "Kovács Béla",
@@ -363,7 +386,6 @@ describe("barionStartRequest", () => {
   it("sends no payer when the order has no customer", () => {
     const request = barionStartRequest(
       { ...order, customer: null, shippingAddress: null },
-      precision,
       options
     );
 

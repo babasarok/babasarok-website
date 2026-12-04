@@ -114,9 +114,8 @@
    * methods list is empty for a session without an active order).
    */
   const pending = $derived(basket.pendingPayment && order !== null);
-  const currency = $derived(order?.currencyCode ?? "HUF");
   const disclosure = $derived(
-    order === null ? null : depositDisclosure(method, order.totalWithTax, currency)
+    order === null ? null : depositDisclosure(method, order.totalWithTax, order.currencyCode)
   );
   const wizardSteps = $derived(
     pending ? steps.filter((stepDef) => stepDef.id === "payment") : steps
@@ -223,6 +222,7 @@
     }
 
     if (own === step) {
+      focusHeading(own);
       return;
     }
 

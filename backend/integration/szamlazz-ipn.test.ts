@@ -222,6 +222,7 @@ function documentStateFor(
   state: {
     documentNumber: string;
     tipus: string;
+    currencyCode: string;
     gross: number;
     paymentDeadline?: string;
     payments: { date: string; method: string; amount: number }[];
@@ -232,6 +233,7 @@ function documentStateFor(
     state: {
       documentNumber,
       tipus,
+      currencyCode: "HUF",
       gross,
       ...(paymentDeadline === undefined ? {} : { paymentDeadline }),
       payments: amounts.map((amount, index) => ({

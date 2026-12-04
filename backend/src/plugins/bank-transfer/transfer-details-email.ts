@@ -1,4 +1,4 @@
-import { ConfigService, Order, TransactionalConnection } from "@vendure/core";
+import { Order, TransactionalConnection } from "@vendure/core";
 import { EmailEventListener } from "@vendure/email-plugin";
 import { messages } from "../../shared/messages";
 import { loadChannelEmails } from "../email/order-emails";
@@ -24,18 +24,13 @@ export const transferDetailsHandler = new EmailEventListener("transfer-details")
       throw new Error(`A(z) ${order.code} rendeléshez nincs elküldhető utalási adat.`);
     }
 
-    const precision = injector.get(ConfigService).entityOptions.moneyStrategy.precision ?? 2;
     const languageCode = event.ctx.languageCode;
 
     return {
       orderCode: order.code,
       buyerEmail: order.customer?.emailAddress ?? "",
       subject: messages(languageCode).transferDetailsSubject(order.code),
-      transfer: transferEmailView(
-        instructions,
-        { currencyCode: order.currencyCode, precision },
-        languageCode
-      ),
+      transfer: transferEmailView(instructions, { currencyCode: order.currencyCode }, languageCode),
       ...(await loadChannelEmails(connection, event.ctx)),
     };
   })

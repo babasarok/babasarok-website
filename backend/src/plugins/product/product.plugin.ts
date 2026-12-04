@@ -1,4 +1,5 @@
 import { PluginCommonModule, VendurePlugin } from "@vendure/core";
+import { APP_INTERCEPTOR } from "@nestjs/core";
 import { ProductDefinition } from "./product.entity";
 import {
   ProductDefinitionResolver,
@@ -10,6 +11,7 @@ import {
 } from "./product.resolver";
 import { ShopThreadColorResolver } from "./thread-color.resolver";
 import { ProductDefinitionService } from "./product-definition.service";
+import { StorefrontChannelGuardInterceptor } from "./storefront-channel-guard.interceptor";
 
 @VendurePlugin({
   imports: [PluginCommonModule],
@@ -22,7 +24,10 @@ import { ProductDefinitionService } from "./product-definition.service";
     schema: shopProductSchema,
     resolvers: [ShopProductFieldResolver, ShopVariantFieldResolver, ShopThreadColorResolver],
   },
-  providers: [ProductDefinitionService],
+  providers: [
+    ProductDefinitionService,
+    { provide: APP_INTERCEPTOR, useClass: StorefrontChannelGuardInterceptor },
+  ],
   dashboard: "../../dashboard/product/product-definition.tsx",
 })
 export class ProductPlugin {}

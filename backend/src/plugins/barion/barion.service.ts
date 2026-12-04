@@ -1,7 +1,6 @@
 import { Inject, Injectable, OnApplicationBootstrap } from "@nestjs/common";
 import {
   ChannelService,
-  ConfigService,
   EventBus,
   isGraphQlErrorResult,
   JobQueueService,
@@ -24,13 +23,20 @@ import type { ID } from "@vendure/core";
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import { paymentArrangement } from "../../shared/arrangement";
+import { formatMoney } from "../../shared/currency";
+import { barionRefundLimitMessage, barionRemainingRefundMinorUnits } from "./barion-refund";
 import { bankTransferDemand } from "../../bank-transfer-handler";
 import { OrderDemandChosenEvent } from "../invoicing/order-demand-chosen-event";
 import { loadTransferInstructions } from "../bank-transfer/load-transfer-instructions";
 import { OrderSwitchedToTransferEvent } from "../bank-transfer/order-switched-to-transfer-event";
 import type { TransferInstructions } from "../bank-transfer/transfer-instructions";
 import { encodeRefusal } from "../../shared/refusal";
-import { BarionError, type BarionClient, type BarionPaymentState } from "./barion-client";
+import {
+  BarionError,
+  BarionRefundAmountExceedsRemainingError,
+  type BarionClient,
+  type BarionPaymentState,
+} from "./barion-client";
 import {
   barionCallbackUrl,
   barionOriginFromRequest,
@@ -46,7 +52,6 @@ import {
   type BarionOrderSnapshot,
   type BarionStatus,
 } from "./barion-payment-items";
-import { formatMoney } from "../email/order-email-view";
 import { BarionAlertEvent } from "./barion-alert-event";
 import { BarionPayment } from "./barion-payment.entity";
 import { paymentLinkTokenMatches } from "./payment-link";
@@ -101,7 +106,6 @@ export class BarionService implements OnApplicationBootstrap {
     private readonly jobQueueService: JobQueueService,
     private readonly requestContextService: RequestContextService,
     private readonly channelService: ChannelService,
-    private readonly configService: ConfigService,
     private readonly translator: TranslatorService,
     @Inject(BARION_CLIENT) private readonly client: BarionClient,
     @Inject(BARION_CONFIG) private readonly config: BarionConfig,
@@ -200,13 +204,8 @@ export class BarionService implements OnApplicationBootstrap {
 
     const request =
       arrangement.kind === "deposit"
-        ? barionDepositStartRequest(
-            snapshot,
-            arrangement.deposit,
-            this.moneyPrecision(),
-            startOptions
-          )
-        : barionStartRequest(snapshot, this.moneyPrecision(), startOptions);
+        ? barionDepositStartRequest(snapshot, arrangement.deposit, startOptions)
+        : barionStartRequest(snapshot, startOptions);
 
     const started = await this.client.startPayment(request).catch((error: unknown) => {
       Logger.error(
@@ -231,6 +230,70 @@ export class BarionService implements OnApplicationBootstrap {
     );
 
     return { paymentId: started.paymentId, gatewayUrl: started.gatewayUrl };
+  }
+
+  async refundPayment(
+    ctx: RequestContext,
+    paymentId: string,
+    totalMinorUnits: number
+  ): Promise<void> {
+    await this.connection.withTransaction(ctx, async (txCtx) => {
+      const repository = this.connection.getRepository(txCtx, BarionPayment);
+      const row = await repository
+        .createQueryBuilder("barionPayment")
+        .setLock("pessimistic_write")
+        .where("barionPayment.paymentId = :paymentId", { paymentId })
+        .getOne();
+
+      if (row === null) {
+        throw new UserInputError("A Barion-fizetés visszatérítési adatai nem találhatók.");
+      }
+
+      const previouslyRefundedMinorUnits = z
+        .number()
+        .int()
+        .nonnegative()
+        .parse(row.refundedMinorUnits);
+      const remainingMinorUnits = barionRemainingRefundMinorUnits(
+        row.amount,
+        previouslyRefundedMinorUnits
+      );
+
+      if (totalMinorUnits > remainingMinorUnits) {
+        throw new UserInputError(
+          barionRefundLimitMessage(totalMinorUnits, remainingMinorUnits, row.currencyCode)
+        );
+      }
+
+      let refundedMinorUnits: number;
+
+      try {
+        const result = await this.client.refundPayment({
+          paymentId,
+          totalMinorUnits,
+          previouslyRefundedMinorUnits,
+          currencyCode: row.currencyCode,
+        });
+        refundedMinorUnits = z.number().int().positive().parse(result.refundedMinorUnits);
+      } catch (error) {
+        if (error instanceof BarionRefundAmountExceedsRemainingError) {
+          throw new UserInputError(
+            barionRefundLimitMessage(
+              error.requestedMinorUnits,
+              error.remainingMinorUnits,
+              row.currencyCode
+            )
+          );
+        }
+
+        throw error;
+      }
+
+      await repository.update(
+        { id: row.id },
+        { refundedMinorUnits: previouslyRefundedMinorUnits + refundedMinorUnits }
+      );
+    });
   }
 
   /**
@@ -320,7 +383,7 @@ export class BarionService implements OnApplicationBootstrap {
     const arrangement = paymentArrangement(order);
     const note =
       arrangement.kind === "deposit"
-        ? `A vevő lemondta a Barion-előleg fizetését, és átutalást választott: a ${arrangement.deposit} Ft előlegről díjbekérő megy ki automatikusan, a beérkező átutalást a Számlázz.hu értesítése rögzíti.`
+        ? `A vevő lemondta a Barion-előleg fizetését, és átutalást választott: a ${formatMoney(arrangement.deposit, order.currencyCode, "hu-HU")} előlegről díjbekérő megy ki automatikusan, a beérkező átutalást a Számlázz.hu értesítése rögzíti.`
         : "A vevő lemondta a Barion-fizetést, és átutalást választott: a díjbekérő automatikusan megy ki, a beérkező átutalást a Számlázz.hu értesítése rögzíti.";
 
     await this.orderService.addNoteToOrder(ctx, {
@@ -752,11 +815,7 @@ export class BarionService implements OnApplicationBootstrap {
   }
 
   private amountText(row: BarionPayment): string {
-    return formatMoney(
-      row.amount,
-      { currencyCode: row.currencyCode, precision: this.moneyPrecision() },
-      "hu"
-    );
+    return formatMoney(row.amount, row.currencyCode, "hu-HU");
   }
 
   private async updateStatus(paymentId: string, status: BarionStatus): Promise<void> {
@@ -771,11 +830,6 @@ export class BarionService implements OnApplicationBootstrap {
     }
 
     return "bolt@babasarok.test";
-  }
-
-  /** Stored minor units (whole forints at precision 0) → Barion major-unit decimals. */
-  private moneyPrecision(): number {
-    return this.configService.entityOptions.moneyStrategy.precision ?? 0;
   }
 
   private async jobContext(): Promise<RequestContext> {
