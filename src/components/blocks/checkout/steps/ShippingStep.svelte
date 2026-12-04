@@ -16,6 +16,8 @@
     locale: Locale;
     initial: AddressValues;
     methods: ShippingQuote[];
+    /** False while the eligible methods are still loading: the empty list is not yet the verdict. */
+    methodsLoaded: boolean;
     selectedId: string | undefined;
     methodPending: boolean;
     methodResets: number;
@@ -32,6 +34,7 @@
     locale,
     initial,
     methods,
+    methodsLoaded,
     selectedId,
     methodPending,
     methodResets,
@@ -48,7 +51,14 @@
 
   const method = $derived(selectedMethod(methods, selectedId));
   const addressError = $derived(error !== undefined && error.field !== "method");
-  const showAddress = $derived(requiresAddress(method) || addressError);
+  // No eligible method at all (the EUR storefront's delivery is the only one,
+  // and it is address-gated): the buyer needs the address form to unlock the
+  // methods — without it the step dead-ends on an empty radio list.
+  const showAddress = $derived(
+    requiresAddress(method) ||
+      addressError ||
+      (methodsLoaded && method === undefined && methods.length === 0)
+  );
 
   function onChange(event: Event & { currentTarget: HTMLFormElement }): void {
     if (event.target instanceof HTMLInputElement && event.target.name === METHOD_INPUT) {

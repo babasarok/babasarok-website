@@ -88,7 +88,9 @@ async function gql<Schema extends z.ZodType>(
 export function definition(withLargeSize: boolean): Record<string, unknown> {
   return {
     id: PRODUCT_ID,
-    basePrice: 9000,
+    // Per-storefront amounts (ADR 0023): the HU forints every existing test
+    // asserts, plus the EUR cents the Europe storefront's journey sells at.
+    basePrice: { hu: 9000, eur: 2000 },
     pricing: { kind: "unit" },
     forbiddenMaterialCombinations: [],
     fields: [
@@ -99,8 +101,10 @@ export function definition(withLargeSize: boolean): Record<string, unknown> {
         presentation: "radio",
         visibility: { kind: "always" },
         options: [
-          { id: "40", label: { hu: "40x40" }, price: 0 },
-          ...(withLargeSize ? [{ id: "50", label: { hu: "50x50" }, price: 2000 }] : []),
+          { id: "40", label: { hu: "40x40" }, price: { hu: 0, eur: 0 } },
+          ...(withLargeSize
+            ? [{ id: "50", label: { hu: "50x50" }, price: { hu: 2000, eur: 500 } }]
+            : []),
         ],
       },
     ],

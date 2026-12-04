@@ -1,0 +1,88 @@
+/** Seam: the Language and Region dialog's manual storefront switch vs. the
+ * per-storefront checkout (ADR 0022 M13/M14): the HU basket and its forint
+ * totals stay behind, the Europe storefront starts with an empty basket,
+ * prices the same configuration in euros, unlocks its address-gated delivery
+ * for a Slovak address, and offers Barion alone on the payment step. The
+ * gateway itself is out of scope: the journey stops at the offered methods. */
+import { expect, test } from "./fixtures";
+import {
+  addToBasket,
+  chooseDelivery,
+  chooseOption,
+  chooseRegion,
+  continueFromBilling,
+  continueFromShipping,
+  expectEmptyBasket,
+  expectLine,
+  expectTotal,
+  fillContact,
+  fillSlovakAddress,
+  goToCheckoutInApp,
+  openCheckout,
+  openProductFromList,
+  step,
+} from "./pages";
+import { createProduct } from "./helpers";
+
+test.beforeAll(async () => {
+  await createProduct();
+});
+
+test("the manual region switch moves the checkout from HUF to the Europe storefront", async ({
+  page,
+}) => {
+  await test.step("HU: the configurator's forint total in the basket", async () => {
+    await openProductFromList(page, /E2E Párna/);
+    await chooseOption(page, /40x40/);
+    await addToBasket(page);
+    await goToCheckoutInApp(page);
+    await expectLine(page, /40x40/, 1);
+    await expectTotal(page, /9\s?000\s?Ft/);
+    await expect(page.getByTestId("checkout-total").first()).not.toContainText("€");
+  });
+
+  await test.step("the dialog's region choice switches to Europe", async () => {
+    await chooseRegion(page, /Európa \(€\)/);
+  });
+
+  await test.step("the catalog prices in euros and the basket is separate", async () => {
+    await openCheckout(page);
+    await expectEmptyBasket(page);
+
+    await openProductFromList(page, /E2E Párna/);
+    await chooseOption(page, /40x40/);
+    await expect(page.getByText(/20[.,]00\s?(EUR|€)/).first()).toBeVisible();
+
+    await addToBasket(page);
+    await goToCheckoutInApp(page);
+    await expectLine(page, /40x40/, 1);
+    await expectTotal(page, /20[.,]00\s?(EUR|€)/);
+  });
+
+  await test.step("the shipping step: Slovakia in the Ország select, the address-gated method", async () => {
+    await fillContact(page);
+
+    const shipping = step(page, "shipping");
+    const country = shipping.getByLabel(/^Ország/);
+
+    await expect(country.locator("option[value='SK']")).toHaveText("Szlovákia");
+
+    // The wrong-country check: with the default Hungarian address the EUR
+    // storefront offers no delivery at all — the method is address-gated.
+    await expect(shipping.getByRole("radio", { name: /GLS home delivery/ })).toHaveCount(0);
+
+    await fillSlovakAddress(page);
+    await chooseDelivery(page, /GLS home delivery/);
+    await continueFromShipping(page);
+  });
+
+  await test.step("the payment step offers Barion only, totals in euros", async () => {
+    await continueFromBilling(page);
+
+    const payment = step(page, "payment");
+
+    await expect(payment.getByTestId("payment-barion")).toBeAttached();
+    await expect(payment.getByTestId("payment-bank-transfer")).toHaveCount(0);
+    await expectTotal(page, /20[.,]00\s?(EUR|€)/);
+  });
+});

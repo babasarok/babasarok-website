@@ -685,6 +685,7 @@
                           {locale}
                           initial={initial.address}
                           {methods}
+                          {methodsLoaded}
                           selectedId={method?.id}
                           {methodPending}
                           {methodResets}
