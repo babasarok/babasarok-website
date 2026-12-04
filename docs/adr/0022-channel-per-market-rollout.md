@@ -385,7 +385,7 @@ Slices; each lands on its own. Status as of 2026-12-03.
 | M10 | **Editor toggle** (S2.3, MVP form): a HU/EUR switch edits the selected storefront's amounts; "EUR prices missing" warnings                                                                                                                                                                            | M5, M9     | planned          |
 | M11 | **"Add to storefront" dialog** (S2.4): required per-variant EUR prices, one server call assigning and pricing in a transaction                                                                                                                                                                        | M2, M5, M8 | planned          |
 | M12 | **Site storefront selection**: `/storefront.json`, the memoized storefront client, `vendure-token` in both request builders, catalog keyed by storefront + locale, a basket session per storefront, the manual switch                                                                                 | M8         | PR #149          |
-| M13 | **Site EUR checkout**: configurator prices in the storefront's currency (the `Ft` literals in the configurator components), Slovakia in the address form, Barion only on the payment step (the step hardcodes Barion and bank transfer — `PaymentStep.svelte`), no pending-order bank-transfer switch | M12        | this PR          |
+| M13 | **Site EUR checkout**: configurator prices in the storefront's currency (the `Ft` literals in the configurator components), Slovakia in the address form, Barion only on the payment step (the step hardcodes Barion and bank transfer — `PaymentStep.svelte`), no pending-order bank-transfer switch | M12        | PR #157          |
 | M14 | **Seam tests**: backend integration — the same configuration in HU and EUR, an unpriced product refused in EUR, the guard; checkout E2E in both storefronts via the manual switch                                                                                                                     | M8–M13     | planned          |
 | M15 | **Go-live**: Barion EUR wallet + sandbox run, Számlázz.hu test-account run, GLS contract, IP Geolocation on both zones + deployed probe, prices and promotions entered, preview rehearsal on a production copy, then enable selection                                                                 | all        | owner + ops      |
 
@@ -442,7 +442,7 @@ the Barion wallet's EUR account; the shop API's CORS preflight with the
 
 Everything below needs a human; automated checks cover the rest. Each item names the PR that introduced it.
 
-### Site EUR checkout (M13) — on a preview with `EUR_STOREFRONT_TOKEN` set
+### Site EUR checkout (M13, #157) — on a preview with `EUR_STOREFRONT_TOKEN` set
 
 - [ ] Europe (€) storefront: a configurator product's option surcharges, the breakdown rows and the total show the authored EUR prices formatted in euros (cents); a length-priced product's per-meter row too.
 - [ ] Europe (€) storefront: the Szállítás step offers Slovakia in the Ország dropdown; choosing it brings up the SK home-delivery method, and the Fizetés step offers Barion only (no Átutalás) — also when returning to a pending Barion order's checkout.
