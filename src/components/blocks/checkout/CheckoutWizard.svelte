@@ -223,6 +223,7 @@
     }
 
     if (own === step) {
+      focusHeading(own);
       return;
     }
 
