@@ -962,12 +962,19 @@ describe("summaryChips", () => {
     expect(summaryChips(field)).toEqual(["javaslatok"]);
   });
 
-  test("toggle chips format the price in the active currency", () => {
+  test("toggle chips use Intl default fraction digits for the supplied currency", () => {
     const field = sampleToggle("kapcsolo", "Kapcsoló");
     field.price = 500;
 
-    expect(summaryChips(field, "HUF")).toEqual(["ár bekapcsolva: 500 Ft"]);
-    expect(summaryChips(field, "EUR")).toEqual(["ár bekapcsolva: 5,00 EUR"]);
+    const hufPrice = new Intl.NumberFormat("hu-HU", { style: "currency", currency: "HUF" })
+      .format(500)
+      .replaceAll("\u00A0", " ");
+    const eurPrice = new Intl.NumberFormat("hu-HU", { style: "currency", currency: "EUR" })
+      .format(5)
+      .replaceAll("\u00A0", " ");
+
+    expect(summaryChips(field, "HUF")).toEqual([`ár bekapcsolva: ${hufPrice}`]);
+    expect(summaryChips(field, "EUR")).toEqual([`ár bekapcsolva: ${eurPrice}`]);
   });
 
   test("material chips count options and describe the colorCount mode", () => {

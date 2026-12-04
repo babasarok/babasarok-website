@@ -5,8 +5,8 @@
  * transforms the configurator editor applies to that state. No React, no API
  * access — unit-tested by product-definition-editor.test.ts.
  *
- * Definition prices remain integer minor units; the editor interprets them
- * using the active channel currency at the numeric input boundary.
+ * Definition prices remain integer minor units; input scaling follows the
+ * definition currency's storage digits.
  */
 import { DEFAULT_CHANNEL_CODE } from "@vendure/common/lib/shared-constants";
 import {
@@ -14,7 +14,7 @@ import {
   canonicalJson,
   type ProductDefinitionInput,
 } from "../../shared/product-definition/index";
-import { currencyDigits, formatMoney, toMajorUnits, toMinorUnits } from "../../shared/currency";
+import { currencyDigits, toMajorUnits, toMinorUnits } from "../../shared/currency";
 import { MAX_LINE_LENGTH_CM } from "../../shared/pricing/selection-validation";
 
 export type FieldInput = ProductDefinitionInput["fields"][number];
@@ -69,6 +69,12 @@ export function formatDefinitionMoneyInput(minorUnits: number, currencyCode?: st
   }
 
   return toMajorUnits(minorUnits, currencyCode).toFixed(currencyDigits(currencyCode));
+}
+
+function formatDefinitionMoneyDisplay(minorUnits: number, currencyCode: string): string {
+  return new Intl.NumberFormat("hu-HU", { style: "currency", currency: currencyCode }).format(
+    toMajorUnits(minorUnits, currencyCode)
+  );
 }
 
 export function parseDefinitionMoneyInput(
@@ -227,7 +233,7 @@ export function summaryChips(field: FieldInput, currencyCode?: string): string[]
       return ["ár bekapcsolva"];
     }
 
-    const formattedPrice = formatMoney(field.price, currencyCode, "hu-HU").replaceAll(
+    const formattedPrice = formatDefinitionMoneyDisplay(field.price, currencyCode).replaceAll(
       "\u00A0",
       " "
     );

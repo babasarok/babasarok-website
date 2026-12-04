@@ -29,7 +29,7 @@ import {
 } from "@vendure/dashboard";
 import { graphql } from "@/gql";
 import { ErrorNotice } from "../shared";
-import { formatMoney } from "../../shared/currency";
+import { useLocalFormat } from "@/vdb/hooks/use-local-format.js";
 import {
   refundPolicyStatus,
   type RefundPolicyStatus,
@@ -133,6 +133,7 @@ function fulfillmentStatusText(startedAt: string | null | undefined, cancelled: 
 }
 
 function OrderLifecycleBlock({ context }: { context: PageContextValue }): ReactElement {
+  const { formatCurrency } = useLocalFormat();
   const info = orderInfo(context);
   const [busy, setBusy] = useState<"deposit" | "fulfillment" | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -183,7 +184,7 @@ function OrderLifecycleBlock({ context }: { context: PageContextValue }): ReactE
       {depositRecordable && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-sm">
-            Előleg: <strong>{formatMoney(deposit, currencyCode, "hu-HU")}</strong>
+            Előleg: <strong>{formatCurrency(deposit, currencyCode)}</strong>
           </span>
           <Button
             type="button"
@@ -250,6 +251,7 @@ const STATUS_TEXT: Record<RefundPolicyStatus, string> = {
 
 /** The refund-policy readout: why the gate lets or stops the owner's refund (ADR 0021 §7). */
 function RefundPolicyBlock({ context }: { context: PageContextValue }): ReactElement {
+  const { formatCurrency } = useLocalFormat();
   const parsed = RefundOrderSchema.safeParse(context.entity);
 
   if (!parsed.success) {
@@ -279,8 +281,7 @@ function RefundPolicyBlock({ context }: { context: PageContextValue }): ReactEle
       <span>{STATUS_TEXT[status]}</span>
       {refundableTotal > 0 && (
         <span className="text-muted-foreground">
-          Visszatéríthető egyenleg:{" "}
-          {formatMoney(refundableTotal, parsed.data.currencyCode, "hu-HU")}
+          Visszatéríthető egyenleg: {formatCurrency(refundableTotal, parsed.data.currencyCode)}
         </span>
       )}
     </div>
