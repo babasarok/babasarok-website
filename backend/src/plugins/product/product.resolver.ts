@@ -250,55 +250,59 @@ export const shopProductSchema = gql`
   ${shopThreadColorTypes}
 `;
 
-export const productDefinitionSchema = gql`
-  # The Node/PaginatedList implementations are what the dashboard's table
-  # machinery keys on (the admin-api schema plugin marks list types by the
-  # PaginatedList interface); without them the lists render without columns.
-  type ProductDefinitionDrift {
-    kind: String!
-    label: String!
-  }
+export function productDefinitionSchema(extraSdl: string): ReturnType<typeof gql> {
+  return gql`
+    # The Node/PaginatedList implementations are what the dashboard's table
+    # machinery keys on (the admin-api schema plugin marks list types by the
+    # PaginatedList interface); without them the lists render without columns.
+    type ProductDefinitionDrift {
+      kind: String!
+      label: String!
+    }
 
-  type ProductDefinition implements Node {
-    id: ID!
-    productId: String!
-    label: String!
-    basePrice: Int!
-    nativeProductId: Int
-    definition: JSON!
-    syncState: String!
-    syncError: String
-    stale: Boolean!
-    driftDetails: [ProductDefinitionDrift!]
-  }
+    type ProductDefinition implements Node {
+      id: ID!
+      productId: String!
+      label: String!
+      basePrice: Int!
+      nativeProductId: Int
+      definition: JSON!
+      syncState: String!
+      syncError: String
+      stale: Boolean!
+      driftDetails: [ProductDefinitionDrift!]
+    }
 
-  type ProductDefinitionList implements PaginatedList {
-    items: [ProductDefinition!]!
-    totalItems: Int!
-  }
+    type ProductDefinitionList implements PaginatedList {
+      items: [ProductDefinition!]!
+      totalItems: Int!
+    }
 
-  input ProductDefinitionListOptions {
-    # Non-null with defaults: the dashboard's PaginatedListDataTable contract
-    # types skip/take as plain numbers, so nullable fields fail its constraint.
-    skip: Int! = 0
-    take: Int! = 20
-    # The table always sends sort/filter keys; JSON keeps the input tolerant.
-    sort: JSON
-    filter: JSON
-  }
+    input ProductDefinitionListOptions {
+      # Non-null with defaults: the dashboard's PaginatedListDataTable contract
+      # types skip/take as plain numbers, so nullable fields fail its constraint.
+      skip: Int! = 0
+      take: Int! = 20
+      # The table always sends sort/filter keys; JSON keeps the input tolerant.
+      sort: JSON
+      filter: JSON
+    }
 
-  extend type Query {
-    productDefinition(productId: String!): ProductDefinition
-    productDefinitions(options: ProductDefinitionListOptions!): ProductDefinitionList!
-  }
+    extend type Query {
+      productDefinition(productId: String!): ProductDefinition
+      productDefinitions(options: ProductDefinitionListOptions!): ProductDefinitionList!
+    }
 
-  extend type Product {
-    productDefinition: ProductDefinition
-  }
+    extend type Product {
+      productDefinition: ProductDefinition
+    }
 
-  extend type Mutation {
-    createProductDefinition(definition: JSON!, name: String!): ProductDefinition!
-    updateProductDefinition(productId: String!, definition: JSON!): ProductDefinition!
-    deleteProductDefinition(productId: String!): Boolean!
-  }
-`;
+    extend type Mutation {
+      createProductDefinition(definition: JSON!, name: String!): ProductDefinition!
+      updateProductDefinition(productId: String!, definition: JSON!): ProductDefinition!
+      deleteProductDefinition(productId: String!): Boolean!
+    }
+
+    ${extraSdl}
+  `;
+}

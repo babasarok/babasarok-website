@@ -12,13 +12,18 @@ import {
 import { ShopThreadColorResolver } from "./thread-color.resolver";
 import { ProductDefinitionService } from "./product-definition.service";
 import { StorefrontChannelGuardInterceptor } from "./storefront-channel-guard.interceptor";
+import {
+  ReadyMadeStorefrontResolver,
+  readyMadeStorefrontSdl,
+} from "./ready-made-storefront.resolver";
+import { ReadyMadeStorefrontService } from "./ready-made-storefront.service";
 
 @VendurePlugin({
   imports: [PluginCommonModule],
   entities: [ProductDefinition],
   adminApiExtensions: {
-    schema: productDefinitionSchema,
-    resolvers: [ProductDefinitionResolver, ProductFieldResolver],
+    schema: productDefinitionSchema(readyMadeStorefrontSdl),
+    resolvers: [ProductDefinitionResolver, ProductFieldResolver, ReadyMadeStorefrontResolver],
   },
   shopApiExtensions: {
     schema: shopProductSchema,
@@ -26,6 +31,7 @@ import { StorefrontChannelGuardInterceptor } from "./storefront-channel-guard.in
   },
   providers: [
     ProductDefinitionService,
+    ReadyMadeStorefrontService,
     { provide: APP_INTERCEPTOR, useClass: StorefrontChannelGuardInterceptor },
   ],
   dashboard: "../../dashboard/product/product-definition.tsx",
