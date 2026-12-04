@@ -1,5 +1,4 @@
 import {
-  ConfigService,
   EntityHydrator,
   type Injector,
   LanguageCode,
@@ -125,8 +124,7 @@ function onNativeOrderPlaced(
         ],
       });
 
-      const precision = injector.get(ConfigService).entityOptions.moneyStrategy.precision ?? 2;
-      const money = { currencyCode: order.currencyCode, precision };
+      const money = { currencyCode: order.currencyCode };
       const paymentPath = emailPaymentPath(order.customFields.paymentChoice);
       const instructions =
         paymentPath === "bank-transfer"

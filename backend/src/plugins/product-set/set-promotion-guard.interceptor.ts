@@ -20,6 +20,7 @@ import type {
 import { switchMap, tap, type Observable } from "rxjs";
 import { z } from "zod";
 import { isRestContext } from "../../shared/rest-guard";
+import { formatMoney } from "../../shared/currency";
 import { canonicalJson, byCodeUnit } from "../../shared/product-definition/index";
 import {
   huName,
@@ -77,7 +78,7 @@ interface ConditionArgs {
 
 /**
  * The save-time guard for set promotions (ADR 0014): the members condition and
- * the allocation action belong together, the amount is a positive whole Ft,
+ * the allocation action belong together, the amount is positive in the channel currency,
  * and two active promotions must not list the same product — the invariant the
  * runtime allocation refuses to break.
  */
@@ -245,8 +246,11 @@ export class SetPromotionGuardInterceptor implements NestInterceptor {
     if (amount !== prior.amount) {
       details.push({
         field: "Kedvezmény összege",
-        from: prior.amount === null ? null : `${prior.amount} Ft`,
-        to: amount === null ? null : `${amount} Ft`,
+        from:
+          prior.amount === null
+            ? null
+            : formatMoney(prior.amount, ctx.channel.defaultCurrencyCode, "hu-HU"),
+        to: amount === null ? null : formatMoney(amount, ctx.channel.defaultCurrencyCode, "hu-HU"),
       });
     }
 

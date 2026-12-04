@@ -12,7 +12,7 @@ const INSTRUCTIONS = {
   deadline: "2026-12-10",
 };
 
-const HUF = { currencyCode: "HUF", precision: 0 };
+const HUF = { currencyCode: "HUF" };
 
 describe("transferEmailView", () => {
   it("words the Hungarian table with the domestic account only", () => {
@@ -31,5 +31,15 @@ describe("transferEmailView", () => {
     expect(view.iban).toBe("HU91 1030 0002 1071 4839 4901 0016");
     expect(view.swift).toBe("MKKBHUHB");
     expect(view.deadline).toBe("10 December 2026");
+  });
+
+  it("formats EUR cents with two digits", () => {
+    const view = transferEmailView(
+      { ...INSTRUCTIONS, amount: 1999 },
+      { currencyCode: "EUR" },
+      "en"
+    );
+
+    expect(view.amount).toBe("€19.99");
   });
 });

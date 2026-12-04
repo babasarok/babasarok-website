@@ -24,6 +24,7 @@ import type { ID } from "@vendure/core";
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import { paymentArrangement } from "../../shared/arrangement";
+import { formatMoney } from "../../shared/currency";
 import { bankTransferDemand } from "../../bank-transfer-handler";
 import { OrderDemandChosenEvent } from "../invoicing/order-demand-chosen-event";
 import { loadTransferInstructions } from "../bank-transfer/load-transfer-instructions";
@@ -46,7 +47,6 @@ import {
   type BarionOrderSnapshot,
   type BarionStatus,
 } from "./barion-payment-items";
-import { formatMoney } from "../email/order-email-view";
 import { BarionAlertEvent } from "./barion-alert-event";
 import { BarionPayment } from "./barion-payment.entity";
 import { paymentLinkTokenMatches } from "./payment-link";
@@ -320,7 +320,7 @@ export class BarionService implements OnApplicationBootstrap {
     const arrangement = paymentArrangement(order);
     const note =
       arrangement.kind === "deposit"
-        ? `A vevő lemondta a Barion-előleg fizetését, és átutalást választott: a ${arrangement.deposit} Ft előlegről díjbekérő megy ki automatikusan, a beérkező átutalást a Számlázz.hu értesítése rögzíti.`
+        ? `A vevő lemondta a Barion-előleg fizetését, és átutalást választott: a ${formatMoney(arrangement.deposit, order.currencyCode, "hu-HU")} előlegről díjbekérő megy ki automatikusan, a beérkező átutalást a Számlázz.hu értesítése rögzíti.`
         : "A vevő lemondta a Barion-fizetést, és átutalást választott: a díjbekérő automatikusan megy ki, a beérkező átutalást a Számlázz.hu értesítése rögzíti.";
 
     await this.orderService.addNoteToOrder(ctx, {
@@ -752,11 +752,7 @@ export class BarionService implements OnApplicationBootstrap {
   }
 
   private amountText(row: BarionPayment): string {
-    return formatMoney(
-      row.amount,
-      { currencyCode: row.currencyCode, precision: this.moneyPrecision() },
-      "hu"
-    );
+    return formatMoney(row.amount, row.currencyCode, "hu-HU");
   }
 
   private async updateStatus(paymentId: string, status: BarionStatus): Promise<void> {

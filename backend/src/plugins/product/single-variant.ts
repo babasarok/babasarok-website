@@ -1,4 +1,5 @@
 import { canonicalJson } from "../../shared/product-definition/index";
+import { formatMoney } from "../../shared/currency";
 import type { LocalizedText, ProductDefinition } from "../../shared/product-definition/index";
 
 /** The one native variant a generated product carries (ADR 0016). */
@@ -39,14 +40,11 @@ function textValue(text: LocalizedText): string {
         .join(" / ");
 }
 
-function ft(price: number): string {
-  return `${price} Ft`;
-}
-
 /** What a sync would change on the native variants: empty when they match the plan. */
 export function variantDrift(
   planned: VariantState,
-  current: readonly VariantState[]
+  current: readonly VariantState[],
+  currencyCode: string
 ): VariantDrift[] {
   const variant = current.at(0);
 
@@ -89,8 +87,8 @@ export function variantDrift(
     drift.push({
       kind: "price",
       label: `Ár eltér: ${variant.price} → ${planned.price}`,
-      from: ft(variant.price),
-      to: ft(planned.price),
+      from: formatMoney(variant.price, currencyCode, "hu-HU"),
+      to: formatMoney(planned.price, currencyCode, "hu-HU"),
     });
   }
 

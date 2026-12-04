@@ -304,7 +304,11 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
       return txRepo.findOneByOrFail({ productId });
     });
 
-    const details = definitionDetails(existing.definition, row.definition);
+    const details = definitionDetails(
+      existing.definition,
+      row.definition,
+      ctx.channel.defaultCurrencyCode
+    );
 
     await this.withNativeLabels(ctx, [row]);
     await this.enqueueSync(ctx, row.productId);
@@ -419,7 +423,10 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
 
       const planned = plannedVariant(row.definition, names.get(row.nativeProductId) ?? { hu: "" });
 
-      analysis.set(row.productId, variantDrift(planned, variants.get(row.nativeProductId) ?? []));
+      analysis.set(
+        row.productId,
+        variantDrift(planned, variants.get(row.nativeProductId) ?? [], ctx.currencyCode)
+      );
     }
 
     return analysis;
@@ -700,7 +707,7 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
         },
       ]);
 
-      return variantDrift(planned, []);
+      return variantDrift(planned, [], ctx.currencyCode);
     }
 
     const current = this.variantState(ctx, existing);
@@ -711,7 +718,7 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
       update.trackInventory = GlobalFlag.FALSE;
     }
 
-    const drift = variantDrift(planned, [current]);
+    const drift = variantDrift(planned, [current], ctx.currencyCode);
 
     for (const entry of drift) {
       changed = true;
@@ -776,7 +783,9 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
       sku: variant.sku,
       name: textOf(variant.translations, variant.sku),
       price:
-        variant.productVariantPrices.find((price) => price.channelId === ctx.channelId)?.price ?? 0,
+        variant.productVariantPrices.find(
+          (price) => price.channelId === ctx.channelId && price.currencyCode === ctx.currencyCode
+        )?.price ?? 0,
     };
   }
 
@@ -820,7 +829,8 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
     const materials = await this.connection.getRepository(ctx, Material).find();
     const result = validateProductDefinition(
       input,
-      new Set(materials.map((material) => material.slug))
+      new Set(materials.map((material) => material.slug)),
+      ctx.channel.defaultCurrencyCode
     );
 
     if (!result.success) {

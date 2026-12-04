@@ -416,7 +416,7 @@ export const config: VendureConfig = {
         name: "deposit",
         type: "int",
         defaultValue: 0,
-        label: [{ languageCode: LanguageCode.hu, value: "Előleg (Ft)" }],
+        label: [{ languageCode: LanguageCode.hu, value: "Előleg (bruttó)" }],
         description: [
           {
             languageCode: LanguageCode.hu,
