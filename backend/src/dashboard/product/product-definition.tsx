@@ -25,6 +25,7 @@ import { Switch } from "@/vdb/components/ui/switch.js";
 import { z } from "zod";
 import { ConfiguratorEditor } from "./product-definition-configurator";
 import { ProductSaveActionBarItem } from "./product-save-action-bar-item";
+import { ReadyMadeStorefrontBlock } from "./ready-made-storefront";
 import {
   resetConfiguratorCreate,
   setConfiguratorCreate,
@@ -32,6 +33,7 @@ import {
 } from "./product-definition-create-store";
 
 import "../shared-markdown-editor/markdown-editor-extension";
+import { definitionIdOf, entityIdOf } from "./page-context";
 
 // The editor re-validates the definition client-side with the canonical zod
 // schema; its built-in messages are English, and the dashboard's UI language
@@ -132,6 +134,28 @@ defineDashboardExtension({
       shouldRender: isGeneratedProduct,
     },
     {
+      id: "ready-made-storefront-with-variants",
+      title: "Áruházak",
+      location: {
+        pageId: "product-detail",
+        column: "main",
+        position: { blockId: "product-variants-table", order: "after" },
+      },
+      component: ReadyMadeStorefrontBlock,
+      shouldRender: isReadyMadeProduct,
+    },
+    {
+      id: "ready-made-storefront-without-variants",
+      title: "Áruházak",
+      location: {
+        pageId: "product-detail",
+        column: "main",
+        position: { blockId: "generate-variants", order: "after" },
+      },
+      component: ReadyMadeStorefrontBlock,
+      shouldRender: isReadyMadeProduct,
+    },
+    {
       id: "variant-parent-product",
       title: "Termék",
       location: {
@@ -184,17 +208,14 @@ function isGeneratedProduct(context: PageContextValue): boolean {
 }
 
 function isCreatingEntity(context: PageContextValue): boolean {
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access -- PageContextValue.entity is typed `any` by the dashboard's own contract (page-provider.tsx); there is no typed alternative for extension blocks
-  const entityId: unknown = context.entity?.id;
-
-  return typeof entityId !== "string";
+  return entityIdOf(context) === null;
 }
 
-function definitionIdOf(context: PageContextValue): string | null {
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access -- PageContextValue.entity is typed `any` by the dashboard's own contract (page-provider.tsx); there is no typed alternative for extension blocks
-  const productId: unknown = context.entity?.productDefinition?.productId;
-
-  return typeof productId === "string" ? productId : null;
+/** The storefront card is the ready-made products': a definition product's
+ * storefront membership is the sync's business, and a page still loading its
+ * entity has no id to query by. */
+function isReadyMadeProduct(context: PageContextValue): boolean {
+  return definitionIdOf(context) === null && entityIdOf(context) !== null;
 }
 
 /** The configurator card on the stock new-product page: the Konfigurátor
