@@ -32,8 +32,11 @@ Stated by the owner (2026-12-03):
    the simpler build.
 5. **Nothing points Slovak visitors to a Hungarian site or company**, scoped
    for now to:
-   - **brand and domain:** `babacot.eu` with its own logo, picked **by
-     domain** (the owner's plan); both domains serve the same site;
+   - **brand and domain:** `bellacot.eu` with its own logo, picked **by
+     domain** (the owner's plan); both domains serve the same site. Owned
+     and attached 2026-12-04 (zone in the same Cloudflare account, the
+     Worker's custom domain, www redirect, the prod CORS origins — the
+     logo-by-domain feature is still unbuilt);
    - **deferred:** site content (product names and slugs, pages, contact
      details) — a known leak, its own later work;
    - **staying for now:** third-party touchpoints — Barion's merchant name,
@@ -387,7 +390,7 @@ Slices; each lands on its own. Status as of 2026-12-03.
 | M12 | **Site storefront selection**: `/storefront.json`, the memoized storefront client, `vendure-token` in both request builders, catalog keyed by storefront + locale, a basket session per storefront, the manual switch                                                                                 | M8         | PR #149          |
 | M13 | **Site EUR checkout**: configurator prices in the storefront's currency (the `Ft` literals in the configurator components), Slovakia in the address form, Barion only on the payment step (the step hardcodes Barion and bank transfer — `PaymentStep.svelte`), no pending-order bank-transfer switch | M12        | planned          |
 | M14 | **Seam tests**: backend integration — the same configuration in HU and EUR, an unpriced product refused in EUR, the guard; checkout E2E in both storefronts via the manual switch                                                                                                                     | M8–M13     | planned          |
-| M15 | **Go-live**: Barion EUR wallet + sandbox run, Számlázz.hu test-account run, GLS contract, IP Geolocation on both zones + deployed probe, prices and promotions entered, preview rehearsal on a production copy, then enable selection                                                                 | all        | owner + ops      |
+| M15 | **Go-live**: Barion EUR wallet + sandbox run, Számlázz.hu test-account run, GLS contract, deployed geo probe on both domains, prices and promotions entered, preview rehearsal on a production copy, then enable selection                                                                            | all        | owner + ops      |
 
 M4, M8 and M12's endpoint can start in parallel; M5–M7 follow M4.
 
@@ -434,9 +437,12 @@ Owner:
    Only relevant once a channel leaves the exemption; one test-account
    invoice at 27% settles it.
 
-Ops checks (no decision needed): IP Geolocation on both Cloudflare zones;
-the Barion wallet's EUR account; the shop API's CORS preflight with the
-`vendure-token` header.
+Ops checks (no decision needed): ~~IP Geolocation on both Cloudflare
+zones~~ (on; verified by the owner 2026-12-04 — belt-and-braces: the
+Worker's `request.cf.country` comes from the runtime, and the preview
+resolved geography without any zone toggle); ~~the shop API's CORS
+preflight with the `vendure-token` header~~ (verified 2026-12-04 for
+`bellacot.eu` too); the Barion wallet's EUR account.
 
 ## Manual verification checklist (unverified in the slice PRs; a human must do these)
 
@@ -484,8 +490,13 @@ Everything below needs a human; automated checks cover the rest. Each item names
 
 ### Environment / ops (spans the PRs)
 
-- [ ] IP Geolocation verified on both Cloudflare zones; a deployed probe of `request.cf.country` on both domains.
-- [ ] The shop API's CORS preflight accepts the `vendure-token` header.
+- [x] IP Geolocation on both Cloudflare zones (owner, 2026-12-04).
+- [ ] A deployed probe of `request.cf.country` on both domains (go-live:
+      `curl https://bellacot.eu/storefront.json` from the SK-egress VPS
+      returns `{"storefront":"eur",…}` once the prod tokens are in).
+- [x] The shop API's CORS preflight accepts the `vendure-token` header
+      (2026-12-04; the new domain's origins added to prod's
+      `API_ALLOWED_ORIGINS` at the same time).
 - [ ] GLS live contract includes export to Slovakia, at the owner's rate.
 - [ ] The SK tax treatment (AAM vs NAV cross-border SME) confirmed with the accountant before go-live.
 - [ ] Ordering: the backend's `EUR_CHANNEL_TOKEN` is set and the channel
