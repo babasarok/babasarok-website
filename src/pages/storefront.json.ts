@@ -16,8 +16,7 @@ export const GET: APIRoute = ({ cache, request, cookies }) => {
   if (new URL(request.url).searchParams.has("debug-storefront")) {
     return Response.json({
       selection,
-      tokenConfigured:
-        EUR_STOREFRONT_TOKEN !== undefined && EUR_STOREFRONT_TOKEN.trim().length > 0,
+      tokenConfigured: EUR_STOREFRONT_TOKEN !== undefined && EUR_STOREFRONT_TOKEN.trim().length > 0,
       tokenLength: EUR_STOREFRONT_TOKEN?.length ?? 0,
     });
   }
