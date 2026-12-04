@@ -67,15 +67,32 @@ describe("FakeBarionClient", () => {
     const started = await client.startPayment(REQUEST);
 
     await expect(
-      client.refundPayment({ paymentId: started.paymentId, total: 26_500 })
+      client.refundPayment({
+        paymentId: started.paymentId,
+        totalMinorUnits: 26_500,
+        previouslyRefundedMinorUnits: 0,
+        currencyCode: "HUF",
+      })
     ).rejects.toMatchObject({
       failure: { kind: "rejected" },
     });
 
     client.setStatus(started.paymentId, "Succeeded");
-    await client.refundPayment({ paymentId: started.paymentId, total: 26_500 });
+    await client.refundPayment({
+      paymentId: started.paymentId,
+      totalMinorUnits: 26_500,
+      previouslyRefundedMinorUnits: 0,
+      currencyCode: "HUF",
+    });
 
-    expect(client.refundRequests).toEqual([{ paymentId: started.paymentId, total: 26_500 }]);
+    expect(client.refundRequests).toEqual([
+      {
+        paymentId: started.paymentId,
+        totalMinorUnits: 26_500,
+        previouslyRefundedMinorUnits: 0,
+        currencyCode: "HUF",
+      },
+    ]);
   });
 
   it("answers a rejected state for an unknown payment", async () => {

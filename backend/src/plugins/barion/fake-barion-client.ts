@@ -6,6 +6,7 @@ import {
   type BarionPaymentState,
   type BarionPaymentTransaction,
   type BarionRefundRequest,
+  type BarionRefundResult,
   type BarionStartPaymentRequest,
   type BarionStartResult,
 } from "./barion-client";
@@ -96,7 +97,7 @@ export class FakeBarionClient implements BarionClient {
     return state;
   }
 
-  async refundPayment(request: BarionRefundRequest): Promise<void> {
+  async refundPayment(request: BarionRefundRequest): Promise<BarionRefundResult> {
     const state = this.states.get(request.paymentId);
 
     if (!state || state.status !== "Succeeded") {
@@ -112,5 +113,7 @@ export class FakeBarionClient implements BarionClient {
     }
 
     this.refunds.push(request);
+
+    return { refundedMinorUnits: request.totalMinorUnits };
   }
 }
