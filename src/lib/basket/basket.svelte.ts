@@ -58,6 +58,9 @@ class Basket {
 
     this.#started = true;
     dropLegacyBasket();
+    globalThis.document.addEventListener("astro:page-load", () => {
+      void this.refresh();
+    });
     globalThis.addEventListener("storage", (event) => {
       if (event.key !== null && BASKET_STORAGE_KEYS.includes(event.key)) {
         void this.refresh();

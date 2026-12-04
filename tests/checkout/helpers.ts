@@ -3,6 +3,7 @@ import type { BrowserContext } from "@playwright/test";
 import {
   STOREFRONT_OVERRIDE_COOKIE,
   StorefrontOverrideCookieSchema,
+  type StorefrontCode,
 } from "../../src/lib/storefront/policy";
 import { createShopQuery } from "../../src/lib/vendure/transport";
 
@@ -29,12 +30,20 @@ export async function setHuStorefrontOverride(
   context: BrowserContext,
   baseURL: string
 ): Promise<void> {
+  await setStorefrontOverride(context, baseURL, "hu");
+}
+
+export async function setStorefrontOverride(
+  context: BrowserContext,
+  baseURL: string,
+  storefront: StorefrontCode
+): Promise<void> {
   const { hostname } = new URL(baseURL);
 
   await context.addCookies([
     {
       name: STOREFRONT_OVERRIDE_COOKIE,
-      value: StorefrontOverrideCookieSchema.parse("hu"),
+      value: StorefrontOverrideCookieSchema.parse(storefront),
       domain: hostname,
       path: "/",
       sameSite: "Lax",
