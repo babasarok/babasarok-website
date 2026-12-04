@@ -6,6 +6,7 @@ import {
   Logger,
   PaymentMethod,
   ShippingMethod,
+  StockLocation,
   Zone,
 } from "@vendure/core";
 import type {
@@ -99,6 +100,13 @@ export async function seedEurStorefront(
     });
 
     await assignBarion(defaultCtx, services.connection, services.channelService, channel.id);
+    await shareDefaultStockLocations(
+      defaultCtx,
+      services.connection,
+      services.channelService,
+      defaultChannel.id,
+      channel.id
+    );
     await seedEurShippingMethod(
       eurCtx,
       channel.id,
@@ -279,6 +287,35 @@ async function assignBarion(
   }
 
   await channelService.assignToChannels(ctx, PaymentMethod, paymentMethod.id, [eurChannelId]);
+}
+
+/**
+ * ADR 0022 decision 7: a variant's stock is shared across storefronts. Vendure
+ * 3.8's default MultiChannelStockLocationStrategy counts a StockLevel only in
+ * channels holding its StockLocation, so a storefront channel without the
+ * default channel's locations would sell every stock-tracked variant at
+ * saleable stock 0 — the ready-made products could never be bought there.
+ */
+async function shareDefaultStockLocations(
+  ctx: RequestContext,
+  connection: TransactionalConnection,
+  channelService: ChannelService,
+  defaultChannelId: ID,
+  eurChannelId: ID
+): Promise<void> {
+  const locations = await connection.getRepository(ctx, StockLocation).find({
+    relations: { channels: true },
+  });
+
+  for (const location of locations) {
+    const inDefault = location.channels.some((channel) => channel.id === defaultChannelId);
+
+    if (!inDefault || location.channels.some((channel) => channel.id === eurChannelId)) {
+      continue;
+    }
+
+    await channelService.assignToChannels(ctx, StockLocation, location.id, [eurChannelId]);
+  }
 }
 
 async function seedEurShippingMethod(
