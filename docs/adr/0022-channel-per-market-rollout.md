@@ -35,8 +35,11 @@ Stated by the owner (2026-12-03):
    - **brand and domain:** `bellacot.eu` with its own logo, picked **by
      domain** (the owner's plan); both domains serve the same site. Owned
      and attached 2026-12-04 (zone in the same Cloudflare account, the
-     Worker's custom domain, www redirect, the prod CORS origins — the
-     logo-by-domain feature is still unbuilt);
+     Worker's custom domain, the prod CORS origins — the logo-by-domain
+     feature is still unbuilt). **No www anywhere**: no www record or
+     redirect on the new zone; www origins are likewise not in the CORS
+     allowlist (the `www.babasarok.net` Caddy redirect predates this and
+     only catches stray wildcard-DNS visitors);
    - **deferred:** site content (product names and slugs, pages, contact
      details) — a known leak, its own later work;
    - **staying for now:** third-party touchpoints — Barion's merchant name,
