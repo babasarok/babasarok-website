@@ -493,7 +493,10 @@ Everything below needs a human; automated checks cover the rest. Each item names
 - [x] IP Geolocation on both Cloudflare zones (owner, 2026-12-04).
 - [ ] A deployed probe of `request.cf.country` on both domains (go-live:
       `curl https://bellacot.eu/storefront.json` from the SK-egress VPS
-      returns `{"storefront":"eur",…}` once the prod tokens are in).
+      returns `{"storefront":"eur",…}` once the prod tokens are in — only
+      after DNS fully serves the zone through Cloudflare, verified by a
+      `cf-ray` response header; a stale record or resolver cache can
+      otherwise answer from the pre-cutover host).
 - [x] The shop API's CORS preflight accepts the `vendure-token` header
       (2026-12-04; the new domain's origins added to prod's
       `API_ALLOWED_ORIGINS` at the same time).
