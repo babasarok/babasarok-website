@@ -32,6 +32,7 @@ import {
 } from "./product-definition-create-store";
 
 import "../shared-markdown-editor/markdown-editor-extension";
+import "./product-definition-list";
 
 // The editor re-validates the definition client-side with the canonical zod
 // schema; its built-in messages are English, and the dashboard's UI language

@@ -44,17 +44,16 @@ export const StoredProductFieldSchema = z.discriminatedUnion("kind", [
   StoredEmbroideryFieldSchema,
 ]);
 
-const StoredProductDefinitionShapeSchema = z.strictObject({
-  id: ProductDefinitionSchema.shape.id,
-  revision: ProductDefinitionSchema.shape.revision,
-  basePrice: StorefrontMoneySchema,
-  pricing: ProductPricingSchema,
-  fields: z.array(StoredProductFieldSchema),
-  forbiddenMaterialCombinations: ProductDefinitionSchema.shape.forbiddenMaterialCombinations,
-});
-
 export type StoredProductField = z.output<typeof StoredProductFieldSchema>;
 export type StoredProductDefinition = z.output<typeof StoredProductDefinitionShapeSchema>;
+
+/** The stored field with plain (unbranded) strings — what text inputs and
+ * freshly built editor state carry, as `ProductDefinitionInput` is for the
+ * flat shape. */
+export type StoredFieldInput = z.input<typeof StoredProductFieldSchema>;
+
+/** The stored definition in its input shape — the editor's state type. */
+export type StoredDefinitionInput = z.input<typeof StoredProductDefinitionShapeSchema>;
 
 function storedMoney(amount: number): StorefrontMoney {
   return { hu: amount };
@@ -97,6 +96,17 @@ export function storeProductDefinition(definition: ProductDefinition): StoredPro
   };
 }
 
+/** The stored shape alone (every amount carries at least the HU storefront) —
+ * the editor state's schema; the union below also accepts the flat shape for
+ * write compatibility. */
+export const StoredProductDefinitionShapeSchema = z.strictObject({
+  id: ProductDefinitionSchema.shape.id,
+  revision: ProductDefinitionSchema.shape.revision,
+  basePrice: StorefrontMoneySchema,
+  pricing: ProductPricingSchema,
+  fields: z.array(StoredProductFieldSchema),
+  forbiddenMaterialCombinations: ProductDefinitionSchema.shape.forbiddenMaterialCombinations,
+});
 export const StoredProductDefinitionInputSchema = z.union([
   ProductDefinitionSchema,
   StoredProductDefinitionShapeSchema,

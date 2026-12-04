@@ -10,7 +10,8 @@
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { Badge, Button, Input, NativeSelect } from "@vendure/dashboard";
 import { Switch } from "@/vdb/components/ui/switch.js";
-import { DEFAULT_TEXT_LANGUAGE } from "../../shared/product-definition/index";
+import { STOREFRONTS, type StorefrontCode } from "../../shared/storefront";
+import { DEFAULT_TEXT_LANGUAGE, type StorefrontMoney } from "../../shared/product-definition/index";
 import {
   EMBROIDERY_PRICINGS,
   EMBROIDERY_PRICING_LABELS,
@@ -27,6 +28,7 @@ import {
   textValue,
   withColorCountMode,
   withCustomValue,
+  withEurPrice,
   withText,
   withVisibility,
   withLengthSourcePattern,
@@ -44,15 +46,41 @@ import {
 
 /** Numeric text input: types freely (Hungarian comma decimals accepted), and
  * commits on blur — an empty or unparseable value reverts to the previous one. */
-export function NumberInput({
+export function NumberInput(props: {
+  value: number;
+  onChange: (value: number) => void;
+  className?: string;
+  currencyCode?: string;
+  disabled?: boolean;
+}): ReactElement {
+  return (
+    <OptionalNumberInput
+      value={props.value}
+      onChange={(value) => {
+        // A defined value parses to a defined value (empty reverts to it), so
+        // the guard only satisfies the optional slot's type.
+        if (value !== undefined) {
+          props.onChange(value);
+        }
+      }}
+      className={props.className}
+      currencyCode={props.currencyCode}
+      disabled={props.disabled}
+    />
+  );
+}
+
+/** The same input over an optional amount: an absent value renders as an
+ * empty input and stays absent when blurred empty. */
+export function OptionalNumberInput({
   value,
   onChange,
   className,
   currencyCode,
   disabled,
 }: {
-  value: number;
-  onChange: (value: number) => void;
+  value: number | undefined;
+  onChange: (value: number | undefined) => void;
   className?: string;
   currencyCode?: string;
   disabled?: boolean;
@@ -90,6 +118,49 @@ export function NumberInput({
         const parsed = parseDefinitionMoneyInput(text, value, currencyCode);
         setText(formatDefinitionMoneyInput(parsed, currencyCode));
         onChange(parsed);
+      }}
+    />
+  );
+}
+
+/** The per-storefront price input (ADR 0022 M10): edits the selected
+ * storefront's slot of one money value — the required HU amount, or the
+ * optional EUR one whose absence renders as an empty input. The EUR currency
+ * comes from the storefront record, the HU one from the editor's channel. */
+export function StorefrontMoneyInput({
+  storefront,
+  money,
+  currencyCode,
+  className,
+  onChange,
+}: {
+  storefront: StorefrontCode;
+  money: StorefrontMoney;
+  currencyCode: string | undefined;
+  className?: string;
+  onChange: (money: StorefrontMoney) => void;
+}): ReactElement {
+  if (storefront === "eur") {
+    return (
+      <OptionalNumberInput
+        className={className}
+        currencyCode={STOREFRONTS.eur.currencyCode}
+        value={money.eur}
+        onChange={(eur) => {
+          onChange(withEurPrice(money, eur));
+        }}
+      />
+    );
+  }
+
+  return (
+    <NumberInput
+      className={className}
+      currencyCode={currencyCode}
+      disabled={currencyCode === undefined}
+      value={money.hu}
+      onChange={(hu) => {
+        onChange({ ...money, hu });
       }}
     />
   );
@@ -259,6 +330,7 @@ function DetailsToggle({
 function ChoiceSettings({
   field,
   language,
+  storefront,
   currencyCode,
   currencyLabel,
   revealDetails,
@@ -271,6 +343,7 @@ function ChoiceSettings({
 }: {
   field: ChoiceFieldInput;
   language: string;
+  storefront: StorefrontCode;
   currencyCode: string | undefined;
   currencyLabel: string | undefined;
   revealDetails: boolean;
@@ -327,11 +400,11 @@ function ChoiceSettings({
               {revealDetails && !isSource && (
                 <label className="flex flex-col gap-1 text-sm">
                   <CurrencyLabel label="Ár" currencyLabel={currencyLabel} />
-                  <NumberInput
-                    className="w-28"
-                    value={option.price}
+                  <StorefrontMoneyInput
+                    storefront={storefront}
+                    money={option.price}
                     currencyCode={currencyCode}
-                    disabled={currencyCode === undefined}
+                    className="w-28"
                     onChange={(price) => {
                       updateOptions(
                         field.options.map((candidate, at) =>
@@ -400,7 +473,7 @@ function ChoiceSettings({
           type="button"
           variant="outline"
           onClick={() => {
-            updateOptions([...field.options, { id: "", label: { hu: "" }, price: 0 }]);
+            updateOptions([...field.options, { id: "", label: { hu: "" }, price: { hu: 0 } }]);
           }}
         >
           + Opció hozzáadása
@@ -495,11 +568,13 @@ function CustomValueInputs({
 
 function ToggleSettings({
   field,
+  storefront,
   currencyCode,
   currencyLabel,
   onFieldChange,
 }: {
   field: ToggleFieldInput;
+  storefront: StorefrontCode;
   currencyCode: string | undefined;
   currencyLabel: string | undefined;
   onFieldChange: (field: FieldInput) => void;
@@ -507,11 +582,11 @@ function ToggleSettings({
   return (
     <label className="flex flex-col gap-1 text-sm">
       <CurrencyLabel label="Ár bekapcsolt állapotban" currencyLabel={currencyLabel} />
-      <NumberInput
-        className="w-32"
-        value={field.price}
+      <StorefrontMoneyInput
+        storefront={storefront}
+        money={field.price}
         currencyCode={currencyCode}
-        disabled={currencyCode === undefined}
+        className="w-32"
         onChange={(price) => {
           onFieldChange({ ...field, price });
         }}
@@ -523,6 +598,7 @@ function ToggleSettings({
 function MaterialSettings({
   field,
   language,
+  storefront,
   currencyCode,
   currencyLabel,
   materialOptions,
@@ -533,6 +609,7 @@ function MaterialSettings({
 }: {
   field: MaterialFieldInput;
   language: string;
+  storefront: StorefrontCode;
   currencyCode: string | undefined;
   currencyLabel: string | undefined;
   materialOptions: Array<{ slug: string; label: string }>;
@@ -638,11 +715,11 @@ function MaterialSettings({
           {revealDetails && (
             <label className="flex flex-col gap-1 text-sm">
               <CurrencyLabel label="Felár" currencyLabel={currencyLabel} />
-              <NumberInput
-                className="w-28"
-                value={entry.price}
+              <StorefrontMoneyInput
+                storefront={storefront}
+                money={entry.price}
                 currencyCode={currencyCode}
-                disabled={currencyCode === undefined}
+                className="w-28"
                 onChange={(price) => {
                   onFieldChange({
                     ...field,
@@ -682,7 +759,10 @@ function MaterialSettings({
           type="button"
           variant="outline"
           onClick={() => {
-            onFieldChange({ ...field, options: [...field.options, { materialId: "", price: 0 }] });
+            onFieldChange({
+              ...field,
+              options: [...field.options, { materialId: "", price: { hu: 0 } }],
+            });
           }}
         >
           + Anyag hozzáadása
@@ -695,6 +775,7 @@ function MaterialSettings({
 function InputSettings({
   field,
   language,
+  storefront,
   currencyCode,
   currencyLabel,
   isSource,
@@ -703,6 +784,7 @@ function InputSettings({
 }: {
   field: InputFieldInput;
   language: string;
+  storefront: StorefrontCode;
   currencyCode: string | undefined;
   currencyLabel: string | undefined;
   isSource: boolean;
@@ -715,11 +797,11 @@ function InputSettings({
         {!isSource && (
           <label className="flex flex-col gap-1 text-sm">
             <CurrencyLabel label="Ár" currencyLabel={currencyLabel} />
-            <NumberInput
-              className="w-28"
-              value={field.price}
+            <StorefrontMoneyInput
+              storefront={storefront}
+              money={field.price}
               currencyCode={currencyCode}
-              disabled={currencyCode === undefined}
+              className="w-28"
               onChange={(price) => {
                 onFieldChange({ ...field, price });
               }}
@@ -860,12 +942,14 @@ function SuggestionGrid({
 function EmbroiderySettings({
   field,
   language,
+  storefront,
   currencyCode,
   currencyLabel,
   onFieldChange,
 }: {
   field: EmbroideryFieldInput;
   language: string;
+  storefront: StorefrontCode;
   currencyCode: string | undefined;
   currencyLabel: string | undefined;
   onFieldChange: (field: FieldInput) => void;
@@ -890,12 +974,15 @@ function EmbroiderySettings({
                   ? field.pricing.pricePerWord
                   : field.pricing.price;
 
+              // The pricing kinds price different units (a per-word rate vs a
+              // flat fee), so the switch carries the HU amount only — the same
+              // rule the server's EUR preservation applies to this switch.
               onFieldChange({
                 ...field,
                 pricing:
                   kind === "per-word"
-                    ? { kind: "per-word", pricePerWord: amount }
-                    : { kind: "flat", price: amount },
+                    ? { kind: "per-word", pricePerWord: { hu: amount.hu } }
+                    : { kind: "flat", price: { hu: amount.hu } },
               });
             }}
           >
@@ -911,11 +998,11 @@ function EmbroiderySettings({
             label={field.pricing.kind === "per-word" ? "Ár szavanként" : "Ár"}
             currencyLabel={currencyLabel}
           />
-          <NumberInput
+          <StorefrontMoneyInput
+            storefront={storefront}
             className="w-28"
             currencyCode={currencyCode}
-            disabled={currencyCode === undefined}
-            value={
+            money={
               field.pricing.kind === "per-word" ? field.pricing.pricePerWord : field.pricing.price
             }
             onChange={(value) => {
@@ -1161,6 +1248,7 @@ export interface FieldEditorProps {
   count: number;
   materialOptions: Array<{ slug: string; label: string }>;
   language: string;
+  storefront: StorefrontCode;
   currencyCode: string | undefined;
   currencyLabel: string | undefined;
   setField: (key: string, field: FieldInput) => void;
@@ -1186,6 +1274,7 @@ export function FieldEditor({
   count,
   materialOptions,
   language,
+  storefront,
   currencyCode,
   currencyLabel,
   setField,
@@ -1237,7 +1326,7 @@ export function FieldEditor({
         <span className="text-sm">{name}</span>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
           {isSource && <Badge variant="warning">méteráras forrás</Badge>}
-          {summaryChips(field, currencyCode).map((chip) => (
+          {summaryChips(field, storefront, currencyCode).map((chip) => (
             <Badge key={chip}>{chip}</Badge>
           ))}
         </div>
@@ -1372,6 +1461,7 @@ export function FieldEditor({
                 <ChoiceSettings
                   field={field}
                   language={language}
+                  storefront={storefront}
                   currencyCode={currencyCode}
                   currencyLabel={currencyLabel}
                   revealDetails={revealDetails}
@@ -1387,6 +1477,7 @@ export function FieldEditor({
                 <MaterialSettings
                   field={field}
                   language={language}
+                  storefront={storefront}
                   currencyCode={currencyCode}
                   currencyLabel={currencyLabel}
                   materialOptions={materialOptions}
@@ -1402,6 +1493,7 @@ export function FieldEditor({
             <FieldSection title="Beállítások">
               <ToggleSettings
                 field={field}
+                storefront={storefront}
                 currencyCode={currencyCode}
                 currencyLabel={currencyLabel}
                 onFieldChange={updateField}
@@ -1413,6 +1505,7 @@ export function FieldEditor({
               <InputSettings
                 field={field}
                 language={language}
+                storefront={storefront}
                 currencyCode={currencyCode}
                 currencyLabel={currencyLabel}
                 isSource={isSource}
@@ -1426,6 +1519,7 @@ export function FieldEditor({
               <EmbroiderySettings
                 field={field}
                 language={language}
+                storefront={storefront}
                 currencyCode={currencyCode}
                 currencyLabel={currencyLabel}
                 onFieldChange={updateField}
