@@ -1,4 +1,5 @@
 import { canonicalJson } from "../../shared/product-definition/index";
+import { formatMoney } from "../../shared/currency";
 import type {
   MaterialDefinitionInput,
   ProductDefinitionInput,
@@ -36,6 +37,7 @@ const MAX_DETAILS = 20;
 type Labels = Record<string, string>;
 type ValueFormatter = (value: unknown) => string | null;
 type ItemFormatter = (item: Record<string, unknown>) => string;
+type MoneyFormatter = (value: unknown) => string | null;
 
 interface EngineConfig {
   labels: Labels;
@@ -172,41 +174,8 @@ function isStorefrontCode(value: string): value is StorefrontCode {
 }
 
 function storefrontMoney(value: number, storefront: StorefrontCode): string {
-  const currency = STOREFRONTS[storefront].currencyCode;
-
-  if (storefront === "hu") {
-    return `${value} Ft`;
-  }
-
-  const formatter = new Intl.NumberFormat("hu-HU", { style: "currency", currency });
-  const digits = formatter.resolvedOptions().maximumFractionDigits;
-
-  if (digits === undefined) {
-    throw new Error("Intl did not resolve currency fraction digits.");
-  }
-
-  return formatter.format(value / 10 ** digits);
+  return formatMoney(value, STOREFRONTS[storefront].currencyCode, "hu-HU");
 }
-
-const money: ValueFormatter = (value) => {
-  if (typeof value === "number") {
-    return `${value} Ft`;
-  }
-
-  if (!isRecord(value)) {
-    return genericFormat(value);
-  }
-
-  const formatted = Object.entries(value).flatMap(([code, amount]) => {
-    if (!isStorefrontCode(code) || typeof amount !== "number") {
-      return [];
-    }
-
-    return [storefrontMoney(amount, code)];
-  });
-
-  return formatted.length > 0 ? formatted.join(" / ") : genericFormat(value);
-};
 
 const assetRef: ValueFormatter = (value) =>
   isRecord(value) && typeof value.assetId === "string"
@@ -216,7 +185,7 @@ const assetRef: ValueFormatter = (value) =>
 const assetId: ValueFormatter = (value) =>
   typeof value === "number" ? `kép #${value}` : genericFormat(value);
 
-function formatPricing(value: unknown): string | null {
+function formatPricing(value: unknown, money: MoneyFormatter): string | null {
   if (!isRecord(value)) {
     return genericFormat(value);
   }
@@ -295,11 +264,11 @@ function colorItem(item: Record<string, unknown>): string {
   return `„${label}” (${String(item.id)})`;
 }
 
-function materialOptionItem(item: Record<string, unknown>): string {
+function materialOptionItem(item: Record<string, unknown>, money: MoneyFormatter): string {
   return `${String(item.materialId)}: ${money(item.price)}`;
 }
 
-function choiceOptionItem(item: Record<string, unknown>): string {
+function choiceOptionItem(item: Record<string, unknown>, money: MoneyFormatter): string {
   const label = isRecord(item.label) && typeof item.label.hu === "string" ? item.label.hu : "";
 
   return `${label} (${String(item.id)}): ${money(item.price)}`;
@@ -313,31 +282,53 @@ function translationItem(item: Record<string, unknown>): string {
   return `${String(item.languageCode)}: ${String(item.name)}`;
 }
 
-const DEFINITION_ENGINE: EngineConfig = {
-  labels: DEFINITION_LABELS,
-  formats: {
-    basePrice: money,
-    price: money,
-    pricePerWord: money,
-    pricing: formatPricing,
-    visibility: formatVisibility,
-    colorCount: formatColorCount,
-    appearance: formatAppearance,
-    forbiddenMaterialCombinations: formatCombinations,
-  },
-  itemFormats: {
-    fields: fieldItem,
-    "material.options": materialOptionItem,
-    "choice.options": choiceOptionItem,
-    suggestions: suggestionItem,
-  },
-  arrayKeys: {
-    fields: ["id"],
-    options: ["materialId", "id"],
-    suggestions: [],
-    forbiddenMaterialCombinations: [],
-  },
-};
+function definitionEngine(currencyCode: string): EngineConfig {
+  const money: MoneyFormatter = (value) => {
+    if (isStorefrontMoney(value)) {
+      const formatted = Object.entries(value).flatMap(([code, amount]) => {
+        if (!isStorefrontCode(code)) {
+          return [];
+        }
+
+        return [storefrontMoney(amount, code)];
+      });
+
+      return formatted.join(" / ");
+    }
+
+    if (typeof value !== "number") {
+      return genericFormat(value);
+    }
+
+    return formatMoney(value, currencyCode, "hu-HU");
+  };
+
+  return {
+    labels: DEFINITION_LABELS,
+    formats: {
+      basePrice: money,
+      price: money,
+      pricePerWord: money,
+      pricing: (value) => formatPricing(value, money),
+      visibility: formatVisibility,
+      colorCount: formatColorCount,
+      appearance: formatAppearance,
+      forbiddenMaterialCombinations: formatCombinations,
+    },
+    itemFormats: {
+      fields: fieldItem,
+      "material.options": (item) => materialOptionItem(item, money),
+      "choice.options": (item) => choiceOptionItem(item, money),
+      suggestions: suggestionItem,
+    },
+    arrayKeys: {
+      fields: ["id"],
+      options: ["materialId", "id"],
+      suggestions: [],
+      forbiddenMaterialCombinations: [],
+    },
+  };
+}
 
 const MATERIAL_ENGINE: EngineConfig = {
   labels: MATERIAL_LABELS,
@@ -477,8 +468,8 @@ function diffNode(
 
   const valueFormatter = resolveEntry(config.formats, parents);
 
-  if (valueFormatter === money && isStorefrontMoney(before) && isStorefrontMoney(after)) {
-    return [detail(path === "" ? (parents.at(-1) ?? "") : path, money, before, after)];
+  if (valueFormatter !== undefined && isStorefrontMoney(before) && isStorefrontMoney(after)) {
+    return [detail(path === "" ? (parents.at(-1) ?? "") : path, valueFormatter, before, after)];
   }
 
   if (Array.isArray(before) && Array.isArray(after)) {
@@ -602,9 +593,10 @@ export function capDetails(details: AuditDetail[]): AuditDetail[] {
 
 export function definitionDetails(
   before: ProductDefinitionInput | StoredProductDefinition,
-  after: ProductDefinitionInput | StoredProductDefinition
+  after: ProductDefinitionInput | StoredProductDefinition,
+  currencyCode = "HUF"
 ): AuditDetail[] {
-  return capDetails(diffNode(DEFINITION_ENGINE, [], "", before, after));
+  return capDetails(diffNode(definitionEngine(currencyCode), [], "", before, after));
 }
 
 export function materialDetails(

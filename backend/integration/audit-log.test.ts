@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { materialField, seedCatalog, type Catalog } from "./fixtures";
 import { run, startServer, type IntegrationServer } from "./harness";
+import { formatMoney } from "../src/shared/currency";
 
 const AUDIT_MATRIX = {
   id: "int-audit",
@@ -265,14 +266,26 @@ describe("the audit log over the admin write path", () => {
 
     const updated = await waitForAuditRow("product-definition", "updated");
 
-    expect(updated.details).toEqual([{ field: "Alapár", from: "1000 Ft", to: "3000 Ft" }]);
+    expect(updated.details).toEqual([
+      {
+        field: "Alapár",
+        from: formatMoney(1000, "HUF", "hu-HU"),
+        to: formatMoney(3000, "HUF", "hu-HU"),
+      },
+    ]);
 
     await waitForSync();
 
     const synced = await waitForAuditRow("product-definition", "synced");
 
     expect(synced.summary).toBe("Audit mátrix");
-    expect(synced.details).toEqual([{ field: "Ár", from: "1000 Ft", to: "3000 Ft" }]);
+    expect(synced.details).toEqual([
+      {
+        field: "Ár",
+        from: formatMoney(1000, "HUF", "hu-HU"),
+        to: formatMoney(3000, "HUF", "hu-HU"),
+      },
+    ]);
   });
 
   it("records a stock-form rename with the name diff as its details", async () => {
