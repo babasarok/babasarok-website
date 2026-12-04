@@ -107,7 +107,29 @@ describe("The switch to bank transfer's currency rule", () => {
   });
 });
 
+describe("The bank-transfer payment choice at placement", () => {
+  it("refuses a EUR order before placement when the API choice is bank transfer", async () => {
+    const shopper = await eurOrderShopper("bank-transfer");
+    const result = await transitionTo(shopper, "ArrangingPayment");
+
+    expect(result).toEqual({
+      refusal: "Bank transfer settles HUF orders only — the EUR storefront pays by Barion.",
+    });
+  });
+
+  it("still places a HUF order whose payment choice is bank transfer", async () => {
+    const shopper = await hufOrderShopper("bank-transfer");
+    const result = await transitionTo(shopper, "ArrangingPayment");
+
+    expect(result).toMatchObject({ order: { state: "ArrangingPayment" } });
+  });
+});
+
 async function placedEurOrder(): Promise<{ shopper: Shopper; order: Order }> {
+  return placed(await eurOrderShopper());
+}
+
+async function eurOrderShopper(paymentChoice?: "barion" | "bank-transfer"): Promise<Shopper> {
   const shopper = newShopper(server);
 
   shopper.client.setChannelToken(EUR_CHANNEL_TOKEN);
@@ -115,20 +137,32 @@ async function placedEurOrder(): Promise<{ shopper: Shopper; order: Order }> {
   await setCustomer(shopper);
   await setSkAddress(shopper);
   await chooseShipping(shopper, "gls-sk-home");
-  await setOrderNotes(shopper, { message: "", termsAccepted: true });
+  await setOrderNotes(shopper, {
+    message: "",
+    termsAccepted: true,
+    ...(paymentChoice === undefined ? {} : { paymentChoice }),
+  });
 
-  return placed(shopper);
+  return shopper;
 }
 
 async function placedHufOrder(): Promise<{ shopper: Shopper; order: Order }> {
+  return placed(await hufOrderShopper());
+}
+
+async function hufOrderShopper(paymentChoice?: "barion" | "bank-transfer"): Promise<Shopper> {
   const shopper = newShopper(server);
 
   await addLine(shopper, { sku: eurSku, quantity: 1 });
   await setCustomer(shopper);
   await chooseShipping(shopper, "szemelyes");
-  await setOrderNotes(shopper, { message: "", termsAccepted: true });
+  await setOrderNotes(shopper, {
+    message: "",
+    termsAccepted: true,
+    ...(paymentChoice === undefined ? {} : { paymentChoice }),
+  });
 
-  return placed(shopper);
+  return shopper;
 }
 
 async function placed(shopper: Shopper): Promise<{ shopper: Shopper; order: Order }> {

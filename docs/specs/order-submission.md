@@ -239,6 +239,13 @@ on the confirmation page) is likewise unavailable to it:
   issue #135). On a deferred variant the option's note names the deposit
   as the díjbekérő's amount.
 
+The server refuses `paymentChoice: "bank-transfer"` at the
+`AddingItems → ArrangingPayment` transition when the order's currency cannot
+settle by bank transfer. In the EUR storefront, this refusal is
+`Bank transfer settles HUF orders only — the EUR storefront pays by Barion.`
+It runs before placement and before the díjbekérő demand event, so hiding the
+choice in the site is not the only enforcement.
+
 The payment choice applies to the delivery variant's arrangement ([ADR
 0021](../adr/0021-barion-payment-integration.md) §1, the
 [order-lifecycle spec](order-lifecycle.md)): a full-prepay variant charges
@@ -286,6 +293,11 @@ success panel does not appear).
   - WHEN the buyer picks átutalás and submits
   - THEN the order is placed, the basket is cleared, and the success panel
     names the díjbekérő email and shows the transfer details (below)
+- **Scenario: Bank transfer choice on an unsupported currency**
+  - WHEN the shop API submits `paymentChoice: "bank-transfer"` for an order
+    whose currency bank transfer cannot settle
+  - THEN placement is refused with `Bank transfer settles HUF orders only —
+the EUR storefront pays by Barion.` and no díjbekérő demand fires
 
 ### Payment confirmation page
 

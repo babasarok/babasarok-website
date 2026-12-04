@@ -57,7 +57,11 @@ import { BarionAlertEvent } from "./barion-alert-event";
 import { BarionPayment } from "./barion-payment.entity";
 import { paymentLinkTokenMatches } from "./payment-link";
 import { eurChannelTokenFromEnvironment } from "../../env";
-import { bankTransferAvailable, STOREFRONTS } from "../../shared/storefront";
+import {
+  BANK_TRANSFER_UNAVAILABLE_MESSAGE,
+  bankTransferAvailable,
+  STOREFRONTS,
+} from "../../shared/storefront";
 import { withSetupSeedLock } from "../setup/seed-lock";
 import {
   BARION_CLIENT,
@@ -377,9 +381,7 @@ export class BarionService implements OnApplicationBootstrap {
     // session-authorized and emailed-link paths both run through here; the
     // site hides the option for a EUR order through the same shared rule.
     if (!bankTransferAvailable(order.currencyCode)) {
-      throw new UserInputError(
-        "Bank transfer settles HUF orders only — the EUR storefront pays by Barion."
-      );
+      throw new UserInputError(BANK_TRANSFER_UNAVAILABLE_MESSAGE);
     }
 
     const latest = await this.latestIntentRow(ctx, order.id);

@@ -1,6 +1,7 @@
 import { EntityHydrator } from "@vendure/core";
 import type { Injector, OrderProcess, OrderTransitionData } from "@vendure/core";
 import { encodeRefusal } from "../../shared/refusal";
+import { BANK_TRANSFER_UNAVAILABLE_MESSAGE, bankTransferAvailable } from "../../shared/storefront";
 import { checkoutRefusal } from "./checkout-readiness";
 
 /** Refuses to place an order that lacks contact, delivery or the accepted terms. */
@@ -40,6 +41,17 @@ export class CheckoutReadinessProcess implements OrderProcess<string> {
       },
     });
 
-    return refusal === undefined ? undefined : encodeRefusal(refusal);
+    if (refusal !== undefined) {
+      return encodeRefusal(refusal);
+    }
+
+    if (
+      order.customFields.paymentChoice === "bank-transfer" &&
+      !bankTransferAvailable(order.currencyCode)
+    ) {
+      return BANK_TRANSFER_UNAVAILABLE_MESSAGE;
+    }
+
+    return undefined;
   }
 }
