@@ -4,6 +4,7 @@ import {
   MaterialDefinitionSchema,
   ProductDefinitionSchema,
   ProductFieldSchema,
+  storeProductDefinition,
   type MaterialDefinition,
   type ProductDefinition,
 } from "../../shared/product-definition/index";
@@ -48,6 +49,21 @@ describe("definitionDetails", () => {
     expect(definitionDetails(base, revised, "EUR")).toEqual([
       { field: "Alapár", from: "10,00 EUR", to: "19,99 EUR" },
     ]);
+  });
+
+  it("formats changed stored prices in each storefront currency", () => {
+    const before = storeProductDefinition(base);
+    const after = { ...before, basePrice: { ...before.basePrice, eur: 1299 } };
+    const change = definitionDetails(before, after).at(0);
+
+    if (change === undefined) {
+      throw new Error("Expected a base price audit detail");
+    }
+
+    expect(change.field).toBe("Alapár");
+    expect(change.from).toContain("Ft");
+    expect(change.to).toContain("Ft");
+    expect(change.to).toContain("EUR");
   });
 
   it("reports a pricing kind switch through the pricing formatter", () => {

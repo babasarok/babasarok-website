@@ -19,7 +19,8 @@ import type {
   LocalizedText,
   MaterialDefinition,
   MaterialDefinitionInput,
-  ProductDefinition as CanonicalProductDefinition,
+  ProductDefinition as FlatProductDefinition,
+  StoredProductDefinition,
 } from "../../shared/product-definition/index";
 import { nativeProductNames } from "../product/native-names";
 import { ProductDefinition } from "../product/product.entity";
@@ -56,7 +57,9 @@ class MaterialInUseError extends I18nError {
 
 /** The material slugs a product definition references: material-field options
  * and forbidden combinations. */
-export function materialReferenceSlugs(definition: CanonicalProductDefinition): Set<string> {
+export function materialReferenceSlugs(
+  definition: FlatProductDefinition | StoredProductDefinition
+): Set<string> {
   const slugs = new Set<string>();
 
   for (const field of definition.fields) {
@@ -80,7 +83,7 @@ export function materialReferenceSlugs(definition: CanonicalProductDefinition): 
  * or null when nothing references it. Products are named by their native name. */
 export function materialInUseError(
   slug: string,
-  definitions: Array<{ name: string; definition: CanonicalProductDefinition }>
+  definitions: Array<{ name: string; definition: FlatProductDefinition | StoredProductDefinition }>
 ): MaterialInUseError | null {
   const labels = definitions
     .filter(({ definition }) => materialReferenceSlugs(definition).has(slug))

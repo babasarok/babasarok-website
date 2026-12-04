@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { formatMoney } from "../../shared/currency";
-import { ProductDefinitionSchema } from "../../shared/product-definition/index";
-import { plannedVariant, variantDrift } from "./single-variant";
+import {
+  ProductDefinitionSchema,
+  StoredProductDefinitionSchema,
+} from "../../shared/product-definition/index";
+import { plannedVariant, storefrontSyncPlan, variantDrift } from "./single-variant";
 
 const definition = ProductDefinitionSchema.parse({
   id: "parna",
@@ -77,5 +80,53 @@ describe("variantDrift", () => {
 
     expect(drift.at(0)?.from).toBe("19,99 EUR");
     expect(drift.at(0)?.to).toBe("90,00 EUR");
+  });
+});
+
+describe("storefrontSyncPlan", () => {
+  it("assigns a fully priced EUR definition at its authored minor-unit base price", () => {
+    const stored = StoredProductDefinitionSchema.parse({
+      id: "parna",
+      basePrice: { hu: 9000, eur: 650 },
+      pricing: { kind: "unit" },
+      fields: [],
+      forbiddenMaterialCombinations: [],
+    });
+
+    expect(storefrontSyncPlan(stored, "eur", true)).toEqual({
+      kind: "assign-and-price",
+      channelCode: "eur",
+      price: 650,
+    });
+  });
+
+  it("removes and warns for an incomplete EUR storefront definition", () => {
+    const stored = StoredProductDefinitionSchema.parse({
+      id: "parna",
+      basePrice: { hu: 9000 },
+      pricing: { kind: "unit" },
+      fields: [],
+      forbiddenMaterialCombinations: [],
+    });
+
+    expect(storefrontSyncPlan(stored, "eur", true)).toEqual({
+      kind: "remove-and-warn",
+      channelCode: "eur",
+    });
+  });
+
+  it("keeps the existing HU base-price plan unchanged", () => {
+    const stored = StoredProductDefinitionSchema.parse({
+      id: "parna",
+      basePrice: { hu: 9000, eur: 650 },
+      pricing: { kind: "unit" },
+      fields: [],
+      forbiddenMaterialCombinations: [],
+    });
+
+    expect(storefrontSyncPlan(stored, "hu", true)).toEqual({
+      kind: "write-hu-price",
+      price: 9000,
+    });
   });
 });

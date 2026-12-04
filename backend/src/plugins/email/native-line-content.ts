@@ -1,4 +1,7 @@
-import { selectionDetails } from "../../shared/product-definition/index";
+import {
+  selectionDetails,
+  StoredProductDefinitionSchema,
+} from "../../shared/product-definition/index";
 import type { TransactionalConnection } from "@vendure/core";
 import type { Order, RequestContext } from "@vendure/core";
 import { In } from "typeorm";
@@ -8,6 +11,7 @@ import { ProductDefinition as ProductDefinitionEntity } from "../product/product
 import { selectionLabels, selectionsOf } from "../product/line-labels";
 import { loadVariantOptionDetails } from "./variant-option-details";
 import type { NativeLineContent } from "./order-email-view";
+import { definitionForRequestContext } from "../storefront/storefront-context";
 
 /**
  * Each order line's title and visible configuration from its `selections`
@@ -36,7 +40,11 @@ export async function loadNativeLineContent(
 
   return order.lines.map((line, index) => {
     const productId = Number(line.productVariant.productId);
-    const definition = definitions.get(productId);
+    const stored = definitions.get(productId);
+    const definition =
+      stored === undefined
+        ? undefined
+        : definitionForRequestContext(StoredProductDefinitionSchema.parse(stored), ctx);
     const title = names.get(productId) ?? line.productVariant.name;
     const productionDays = resolveProductionDays(
       line.productVariant.product.customFields.productionDays,
@@ -44,10 +52,10 @@ export async function loadNativeLineContent(
       defaults
     );
 
-    if (definition === undefined) {
+    if (definition === undefined || definition === null) {
       return {
         title,
-        stocked: true,
+        stocked: stored === undefined,
         productionDays,
         details: optionDetails.get(String(line.productVariant.id)) ?? [],
       };

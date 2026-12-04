@@ -1,8 +1,10 @@
 import { Injectable, OnApplicationBootstrap } from "@nestjs/common";
 import {
+  Channel,
   ChannelService,
   DefaultSlugStrategy,
   EventBus,
+  idsAreEqual,
   LanguageCode,
   Logger,
   Product,
@@ -14,6 +16,7 @@ import {
   RequestContextService,
   TransactionalConnection,
   UserInputError,
+  User,
 } from "@vendure/core";
 import type { InspectableJobQueueStrategy, Job, JobQueue } from "@vendure/core";
 import type {
@@ -29,11 +32,13 @@ import {
   ProcessContext,
 } from "@vendure/core";
 import { In, IsNull } from "typeorm";
-import type {
-  LocalizedText,
-  ProductDefinition as CanonicalProductDefinition,
+import type { LocalizedText, StoredProductDefinition } from "../../shared/product-definition/index";
+import {
+  definitionForStorefront,
+  LabelSchema,
+  StoredProductDefinitionSchema,
 } from "../../shared/product-definition/index";
-import { LabelSchema } from "../../shared/product-definition/index";
+import { STOREFRONTS } from "../../shared/storefront";
 // The node-only entry: productRevision needs node:crypto, which must not reach
 // the dashboard's browser bundle through the main barrel.
 import { productRevision } from "../../shared/product-definition/node";
@@ -45,13 +50,14 @@ import { definitionDetails, truncate, type AuditDetail } from "../audit/details"
 import { sortDefinitions } from "./definition-sort";
 import { deletedNativeProductId, updatedNativeProductId } from "./product-event";
 import { SyncJobDataSchema, updateInputCarriesName, type SyncJobData } from "./sync-job";
-import { validateProductDefinition } from "./product-definition";
+import { validateStoredProductDefinition } from "./product-definition";
 import { ProductDefinition } from "./product.entity";
 import { memoPerRequest } from "./request-memo";
 import { definitionsToRequeue } from "./sync-recovery";
 import { huName, nativeProductNames, nativeProductTexts, textOf } from "./native-names";
 import {
   plannedVariant,
+  storefrontSyncPlan,
   variantDrift,
   type VariantDrift,
   type VariantState,
@@ -206,6 +212,11 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
     const rows = await this.connection
       .getRepository(ctx, ProductDefinition)
       .find({ order: { productId: "ASC" } });
+
+    for (const row of rows) {
+      row.definition = StoredProductDefinitionSchema.parse(row.definition);
+    }
+
     await this.withNativeLabels(ctx, rows);
     const sorted = sortDefinitions(rows, options?.sort);
     const skip = Math.max(options?.skip ?? 0, 0);
@@ -226,6 +237,7 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
       return null;
     }
 
+    row.definition = StoredProductDefinitionSchema.parse(row.definition);
     await this.withNativeLabels(ctx, [row]);
 
     return row;
@@ -282,14 +294,20 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
       throw new UserInputError(`Nincs termék ezzel az azonosítóval: ${productId}`);
     }
 
-    const preliminary = await this.validated(input, ctx);
+    const existingDefinition = StoredProductDefinitionSchema.parse(existing.definition);
+    const preliminary = await this.validated(input, ctx, existingDefinition);
 
     if (preliminary.id !== productId) {
       throw new UserInputError("A termékazonosító nem módosítható.");
     }
 
     const row = await this.connection.withTransaction(ctx, async (txCtx) => {
-      const definition = await this.validatedUnderMaterialLocks(input, txCtx, preliminary);
+      const definition = await this.validatedUnderMaterialLocks(
+        input,
+        txCtx,
+        preliminary,
+        existingDefinition
+      );
       const txRepo = this.connection.getRepository(txCtx, ProductDefinition);
       await txRepo.update({ productId }, { definition, syncState: "pending", syncError: null });
 
@@ -305,7 +323,7 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
     });
 
     const details = definitionDetails(
-      existing.definition,
+      existingDefinition,
       row.definition,
       ctx.channel.defaultCurrencyCode
     );
@@ -371,6 +389,7 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
       return null;
     }
 
+    row.definition = StoredProductDefinitionSchema.parse(row.definition);
     await this.withNativeLabels(ctx, [row]);
 
     return row;
@@ -379,14 +398,16 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
   /** Every stored definition by native product id, loaded once per request
    * so a product list does not query per product. */
   definitionsByNativeProduct = memoPerRequest(
-    async (ctx: RequestContext): Promise<ReadonlyMap<number, CanonicalProductDefinition>> => {
+    async (ctx: RequestContext): Promise<ReadonlyMap<number, StoredProductDefinition>> => {
       const rows = await this.connection.getRepository(ctx, ProductDefinition).find({
         select: { nativeProductId: true, definition: true },
       });
 
       return new Map(
         rows.flatMap((row) =>
-          row.nativeProductId === null ? [] : [[row.nativeProductId, row.definition] as const]
+          row.nativeProductId === null
+            ? []
+            : [[row.nativeProductId, StoredProductDefinitionSchema.parse(row.definition)] as const]
         )
       );
     }
@@ -421,7 +442,9 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
         continue;
       }
 
-      const planned = plannedVariant(row.definition, names.get(row.nativeProductId) ?? { hu: "" });
+      const definition = StoredProductDefinitionSchema.parse(row.definition);
+      const huDefinition = definitionForStorefront(definition, "hu");
+      const planned = plannedVariant(huDefinition, names.get(row.nativeProductId) ?? { hu: "" });
 
       analysis.set(
         row.productId,
@@ -536,12 +559,13 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
       return;
     }
 
+    row.definition = StoredProductDefinitionSchema.parse(row.definition);
+
     try {
       let drift: VariantDrift[] = [];
+      let nativeProductId = row.nativeProductId;
 
       await this.connection.withTransaction(ctx, async (txCtx) => {
-        let nativeProductId = row.nativeProductId;
-
         if (nativeProductId === null) {
           // Recovery path for a definition that lost its native product: no
           // stored name exists, so the id seeds the name too — rename it on
@@ -557,10 +581,15 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
         }
 
         drift = await this.sync(txCtx, nativeProductId, row.definition);
-        await this.connection
-          .getRepository(txCtx, ProductDefinition)
-          .update({ productId }, { syncState: "synced", syncError: null });
       });
+
+      if (nativeProductId === null) {
+        throw new Error(`A(z) "${productId}" definícióhoz nem jött létre natív termék.`);
+      }
+
+      row.nativeProductId = nativeProductId;
+      await this.syncEurStorefront(ctx, nativeProductId, row.definition);
+      await repo.update({ productId }, { syncState: "synced", syncError: null });
 
       const summary = await this.syncSummary(ctx, row);
 
@@ -625,11 +654,26 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
     );
   }
 
-  /** Job handlers run outside any request; the sync needs the default channel. */
   private async jobContext(): Promise<RequestContext> {
     const defaultChannel = await this.channelService.getDefaultChannel();
+    const identifier = this.configService.authOptions.superadminCredentials.identifier;
 
-    return this.requestContextService.create({ apiType: "admin", channelOrToken: defaultChannel });
+    const superAdmin = await this.connection.rawConnection.getRepository(User).findOne({
+      where: { identifier },
+      relations: { roles: { channels: true } },
+    });
+
+    if (superAdmin === null) {
+      throw new Error(`Vendure's SuperAdmin account could not be found: ${identifier}`);
+    }
+
+    const ctx = await this.requestContextService.create({
+      apiType: "admin",
+      channelOrToken: defaultChannel,
+      user: superAdmin,
+    });
+
+    return ctx;
   }
 
   /** Creates the native Vendure Product the definition generates. The slug is
@@ -665,7 +709,7 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
   private async sync(
     ctx: RequestContext,
     nativeProductId: number,
-    definition: CanonicalProductDefinition
+    storedDefinition: StoredProductDefinition
   ): Promise<VariantDrift[]> {
     const product = await this.connection.getRepository(ctx, Product).findOne({
       where: { id: nativeProductId, deletedAt: IsNull() },
@@ -682,6 +726,7 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
       throw new Error(`A natív terméknek nincs magyar nyelvű neve: ${nativeProductId}`);
     }
 
+    const definition = definitionForStorefront(storedDefinition, "hu");
     const planned = plannedVariant(definition, textOf(product.translations, ""));
     const variants = await this.connection.getRepository(ctx, ProductVariant).find({
       where: { productId: nativeProductId, deletedAt: IsNull() },
@@ -750,6 +795,127 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
     return drift;
   }
 
+  private async syncEurStorefront(
+    ctx: RequestContext,
+    nativeProductId: number,
+    definition: StoredProductDefinition
+  ): Promise<void> {
+    const eurChannel = await this.connection.getRepository(ctx, Channel).findOne({
+      where: { code: STOREFRONTS.eur.channel.code },
+      relations: { defaultShippingZone: true, defaultTaxZone: true },
+    });
+
+    if (eurChannel === null) {
+      return;
+    }
+
+    const plan = storefrontSyncPlan(definition, "eur", true);
+    const product = await this.connection.getRepository(ctx, Product).findOne({
+      where: { id: nativeProductId, deletedAt: IsNull() },
+      relations: {
+        channels: true,
+        variants: { channels: true, productVariantPrices: true },
+      },
+    });
+
+    if (product === null) {
+      throw new Error(`A szinkronizált natív termék eltűnt: ${nativeProductId}`);
+    }
+
+    if (plan.kind === "remove-and-warn") {
+      Logger.warn(
+        `A(z) "${definition.id}" definícióból hiányzik egy vagy több EUR-ár; a termék nem marad az EUR csatornán.`,
+        SYNC_QUEUE_NAME
+      );
+
+      const assigned = product.channels.some((channel) => idsAreEqual(channel.id, eurChannel.id));
+      const hasEurPrice = product.variants.some((variant) =>
+        variant.productVariantPrices.some((price) => idsAreEqual(price.channelId, eurChannel.id))
+      );
+
+      if (!assigned && !hasEurPrice) {
+        return;
+      }
+
+      await this.connection.withTransaction(ctx, async (txCtx) => {
+        await this.productService.removeProductsFromChannel(txCtx, {
+          productIds: [nativeProductId],
+          channelId: eurChannel.id,
+        });
+      });
+      return;
+    }
+
+    if (plan.kind === "skip") {
+      return;
+    }
+
+    const variant = product.variants.at(0);
+
+    if (variant === undefined) {
+      throw new Error(`A(z) "${definition.id}" terméknek nincs élő változata.`);
+    }
+
+    const productAssigned = product.channels.some((channel) =>
+      idsAreEqual(channel.id, eurChannel.id)
+    );
+    const variantAssigned = variant.channels.some((channel) =>
+      idsAreEqual(channel.id, eurChannel.id)
+    );
+
+    await this.connection.withTransaction(ctx, async (txCtx) => {
+      if (productAssigned && variantAssigned) {
+        const eurCtx = txCtx.copy(eurChannel);
+        await this.updateEurVariantPrice(eurCtx, variant.id, eurChannel, plan.price);
+        return;
+      }
+
+      if (productAssigned) {
+        await this.variantService.assignProductVariantsToChannel(txCtx, {
+          productVariantIds: [variant.id],
+          channelId: eurChannel.id,
+          priceFactor: 0,
+        });
+      } else {
+        await this.productService.assignProductsToChannel(txCtx, {
+          productIds: [nativeProductId],
+          channelId: eurChannel.id,
+          priceFactor: 0,
+        });
+      }
+
+      const eurCtx = txCtx.copy(eurChannel);
+      await this.updateEurVariantPrice(eurCtx, variant.id, eurChannel, plan.price);
+    });
+  }
+
+  private async updateEurVariantPrice(
+    ctx: RequestContext,
+    variantId: ProductVariant["id"],
+    channel: Channel,
+    price: number
+  ): Promise<void> {
+    const variant = await this.connection.getRepository(ctx, ProductVariant).findOne({
+      where: { id: variantId, deletedAt: IsNull() },
+      relations: { productVariantPrices: true },
+    });
+
+    if (variant === null) {
+      throw new Error(`EUR csatornán nem található a változat: ${String(variantId)}`);
+    }
+
+    const currentPrice = variant.productVariantPrices.find(
+      (row) =>
+        idsAreEqual(row.channelId, channel.id) && row.currencyCode === channel.defaultCurrencyCode
+    );
+
+    if (currentPrice?.price === price) {
+      return;
+    }
+
+    await this.variantService.update(ctx, [{ id: variantId, price }]);
+  }
+
   /** The live variants of the native products, keyed by product id. */
   private async liveVariants(
     ctx: RequestContext,
@@ -815,22 +981,25 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
   private async validatedUnderMaterialLocks(
     input: unknown,
     txCtx: RequestContext,
-    preliminary: CanonicalProductDefinition
-  ): Promise<CanonicalProductDefinition> {
+    preliminary: StoredProductDefinition,
+    existing?: StoredProductDefinition
+  ): Promise<StoredProductDefinition> {
     await lockMaterials(this.connection, txCtx, materialReferenceSlugs(preliminary), "shared");
 
-    return this.validated(input, txCtx);
+    return this.validated(input, txCtx, existing);
   }
 
   private async validated(
     input: unknown,
-    ctx: RequestContext
-  ): Promise<CanonicalProductDefinition> {
+    ctx: RequestContext,
+    existing?: StoredProductDefinition
+  ): Promise<StoredProductDefinition> {
     const materials = await this.connection.getRepository(ctx, Material).find();
-    const result = validateProductDefinition(
+    const result = validateStoredProductDefinition(
       input,
       new Set(materials.map((material) => material.slug)),
-      ctx.channel.defaultCurrencyCode
+      ctx.channel.defaultCurrencyCode,
+      existing
     );
 
     if (!result.success) {

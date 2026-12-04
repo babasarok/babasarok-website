@@ -725,11 +725,15 @@ export async function setBasePrice(
   productId: ProductId,
   basePrice: number
 ): Promise<void> {
-  await updateDefinition(server, productId, (definition) => ({ ...definition, basePrice }));
+  await updateDefinition(server, productId, (definition) => ({
+    ...definition,
+    basePrice: { ...definition.basePrice, hu: basePrice },
+  }));
 }
 
 const DefinitionSchema = z
   .object({
+    basePrice: z.object({ hu: z.number(), eur: z.number().optional() }),
     fields: z.array(
       z
         .object({

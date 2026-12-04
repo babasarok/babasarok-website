@@ -33,7 +33,9 @@ import type { PageContextValue } from "@vendure/dashboard";
 import type { LanguageCode } from "@vendure/common/lib/generated-types";
 import { z } from "zod";
 import {
+  definitionForStorefront,
   ProductDefinitionSchema,
+  StoredProductDefinitionSchema,
   type ProductDefinitionInput,
 } from "../../shared/product-definition/index";
 import { graphql } from "@/gql";
@@ -364,7 +366,8 @@ export function ConfiguratorEditor({
           return;
         }
 
-        const parsed = ProductDefinitionSchema.parse(result.productDefinition.definition);
+        const stored = StoredProductDefinitionSchema.parse(result.productDefinition.definition);
+        const parsed = definitionForStorefront(stored, "hu");
         setDefinition(parsed);
         setRows(parsed.fields.map((field) => ({ key: rowKey(), field })));
         setSavedFields(parsed.fields);

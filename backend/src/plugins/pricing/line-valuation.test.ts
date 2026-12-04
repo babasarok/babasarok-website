@@ -1,7 +1,10 @@
 import { DEFAULT_CHANNEL_CODE } from "@vendure/common/lib/shared-constants";
 import { Channel, LanguageCode, ProductVariant, RequestContext } from "@vendure/core";
 import { describe, expect, it } from "vitest";
-import { ProductDefinitionSchema } from "../../shared/product-definition/index";
+import {
+  ProductDefinitionSchema,
+  storeProductDefinition,
+} from "../../shared/product-definition/index";
 import { ProductDefinition } from "../product/product.entity";
 import { valueVariantLine, type LineValuationDeps } from "./line-valuation";
 
@@ -39,7 +42,8 @@ function contextForChannel(code: string): RequestContext {
 const ctx = contextForChannel(DEFAULT_CHANNEL_CODE);
 
 const deps: LineValuationDeps = {
-  findDefinition: async () => new ProductDefinition({ definition, productId: "parna" }),
+  findDefinition: async () =>
+    new ProductDefinition({ definition: storeProductDefinition(definition), productId: "parna" }),
   productName: async () => "Párna",
 };
 

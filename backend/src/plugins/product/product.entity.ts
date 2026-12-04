@@ -1,6 +1,6 @@
 import { DeepPartial, VendureEntity } from "@vendure/core";
 import { Column, Entity } from "typeorm";
-import type { ProductDefinition as CanonicalProductDefinition } from "../../shared/product-definition/index";
+import type { StoredProductDefinition } from "../../shared/product-definition/index";
 
 @Entity()
 export class ProductDefinition extends VendureEntity {
@@ -15,7 +15,7 @@ export class ProductDefinition extends VendureEntity {
 
   /** The write-time-validated canonical definition. */
   @Column({ type: "jsonb" })
-  definition!: CanonicalProductDefinition;
+  definition!: StoredProductDefinition;
 
   /** The native Vendure Product the sync generated for this definition. */
   @Column({ type: "integer", nullable: true })

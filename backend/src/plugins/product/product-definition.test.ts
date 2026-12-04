@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { formatMoney } from "../../shared/currency";
 import type { ProductDefinitionInput } from "../../shared/product-definition/index";
+import { StoredProductDefinitionSchema } from "../../shared/product-definition/index";
 import {
   validateProductDefinition,
+  validateStoredProductDefinition,
   type ProductDefinitionValidationResult,
 } from "./product-definition";
 
@@ -306,5 +308,50 @@ describe("validateProductDefinition", () => {
     );
 
     expect(result.success).toBe(true);
+  });
+});
+
+describe("validateStoredProductDefinition", () => {
+  it("allows partial EUR prices while retaining a valid HU definition", () => {
+    const result = validateStoredProductDefinition(
+      {
+        id: "teszt-termek",
+        basePrice: { hu: 1000, eur: 1299 },
+        pricing: { kind: "unit" },
+        fields: [
+          {
+            kind: "choice",
+            id: "meret",
+            label: { hu: "Méret" },
+            presentation: "select",
+            visibility: { kind: "always" },
+            options: [{ id: "small", label: { hu: "Kicsi" }, price: { hu: 100 } }],
+          },
+        ],
+        forbiddenMaterialCombinations: [],
+      },
+      MATERIALS
+    );
+
+    expect(result.success).toBe(true);
+  });
+
+  it("applies the 0-price rule independently to a complete EUR definition", () => {
+    const result = validateStoredProductDefinition(
+      StoredProductDefinitionSchema.parse({
+        id: "teszt-termek",
+        basePrice: { hu: 1000, eur: 0 },
+        pricing: { kind: "unit" },
+        fields: [],
+        forbiddenMaterialCombinations: [],
+      }),
+      MATERIALS
+    );
+
+    if (result.success) {
+      throw new Error("A zero-priced complete EUR definition must be rejected");
+    }
+
+    expect(result.errors.some((error) => error.includes("EUR"))).toBe(true);
   });
 });
