@@ -15,6 +15,7 @@ import { productionDefaults, resolveProductionDays } from "./production-days";
 import { shopThreadColorTypes } from "./thread-color.resolver";
 import { ProductDefinitionService } from "./product-definition.service";
 import { definitionForRequestContext } from "../storefront/storefront-context";
+import { definitionForStorefront } from "../../shared/product-definition/storefront";
 
 /** Mirrors the dashboard's PaginatedListDataTable contract (spike-proven). */
 interface ProductDefinitionListOptionsInput {
@@ -54,11 +55,13 @@ function toGraph(
   stale: boolean,
   driftDetails: ProductDefinitionDriftGraph[] = []
 ): ProductDefinitionGraph {
+  const huDefinition = definitionForStorefront(row.definition, "hu");
+
   return {
     id: row.id,
     productId: row.productId,
     label: row.label,
-    basePrice: row.definition.basePrice,
+    basePrice: huDefinition.basePrice,
     nativeProductId: row.nativeProductId,
     definition: row.definition,
     syncState: row.syncState,

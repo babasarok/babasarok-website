@@ -2,7 +2,9 @@ import { Injectable } from "@nestjs/common";
 import { OrderLine, Promotion, TransactionalConnection } from "@vendure/core";
 import type { Order, RequestContext } from "@vendure/core";
 import { In } from "typeorm";
+import { StoredProductDefinitionSchema } from "../../shared/product-definition/index";
 import { ProductDefinition } from "../product/product.entity";
+import { definitionForRequestContext } from "../storefront/storefront-context";
 import {
   activePromotions,
   amountFromArgs,
@@ -92,9 +94,25 @@ export class SetBasketService {
         selectionsRaw: line.customFields.selections,
       };
     });
-    const definitionRows = await this.connection.getRepository(ctx, ProductDefinition).find({
+    const storedDefinitions = await this.connection.getRepository(ctx, ProductDefinition).find({
       select: { nativeProductId: true, definition: true },
       where: { nativeProductId: In(relevantNativeProductIds(lines, sources)) },
+    });
+    const definitionRows = storedDefinitions.flatMap((row) => {
+      if (row.nativeProductId === null) {
+        return [];
+      }
+
+      const definition = definitionForRequestContext(
+        StoredProductDefinitionSchema.parse(row.definition),
+        ctx
+      );
+
+      if (definition === null) {
+        return [];
+      }
+
+      return [{ nativeProductId: row.nativeProductId, definition }];
     });
 
     return setBasketState({ sources, lines, definitionRows });

@@ -11,6 +11,7 @@ export {
   ProductFieldIdSchema,
   ProductIdSchema,
   ProductRevisionSchema,
+  StorefrontMoneySchema,
   TrimmedTextSchema,
   type CatalogRevision,
   type Money,
@@ -18,6 +19,7 @@ export {
   type ProductFieldId,
   type ProductId,
   type ProductRevision,
+  type StorefrontMoney,
 } from "./model";
 export {
   DEFAULT_TEXT_LANGUAGE,
@@ -96,8 +98,18 @@ export {
 } from "./product-group";
 export { ProductCatalogSchema, type ProductCatalog } from "./catalog";
 export {
+  StoredProductDefinitionInputSchema,
+  StoredProductDefinitionSchema,
+  StoredProductFieldSchema,
+  hasAnyStorefrontPrice,
+  preserveEurPricesFromHuEdit,
+  storeProductDefinition,
+  type StoredProductDefinition,
+  type StoredProductDefinitionInput,
+  type StoredProductField,
+} from "./stored";
+export {
   definitionForStorefront,
   type StorefrontCode,
   type StorefrontProductDefinition,
-  type StoredProductDefinition,
 } from "./storefront";

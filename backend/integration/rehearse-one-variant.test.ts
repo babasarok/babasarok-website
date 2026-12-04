@@ -24,7 +24,10 @@ import { defaultConfig, mergeConfig, NoopLogger, runMigrations } from "@vendure/
 import { createTestEnvironment } from "@vendure/testing";
 import { config as appConfig } from "../dist/vendure-config";
 import { computeLineUnitPrice, parseLineSelections } from "../dist/shared/pricing/index";
-import { ProductDefinitionSchema } from "../dist/shared/product-definition/index";
+import {
+  definitionForStorefront,
+  StoredProductDefinitionSchema,
+} from "../dist/shared/product-definition/index";
 import { run } from "./harness";
 
 const url = process.env.REHEARSAL_DATABASE_URL;
@@ -190,7 +193,10 @@ describe.skipIf(url === undefined || pool === undefined)("ADR 0016 rehearsal", (
         .parse(
           (await pool.query(`select "nativeProductId", definition from product_definition`)).rows
         )
-        .map((row) => [row.nativeProductId, ProductDefinitionSchema.parse(row.definition)])
+        .map((row) => [
+          row.nativeProductId,
+          definitionForStorefront(StoredProductDefinitionSchema.parse(row.definition), "hu"),
+        ])
     );
     const repriced = after.lines.flatMap((line) => {
       const definition = definitions.get(line.productId);

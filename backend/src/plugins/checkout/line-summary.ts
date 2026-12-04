@@ -1,4 +1,8 @@
-import { selectionDetails, type ProductDefinition } from "../../shared/product-definition/index";
+import {
+  selectionDetails,
+  StoredProductDefinitionSchema,
+} from "../../shared/product-definition/index";
+import { definitionForRequestContext } from "../storefront/storefront-context";
 import { Injectable, OnApplicationBootstrap } from "@nestjs/common";
 import {
   EventBus,
@@ -90,9 +94,18 @@ export class LineSummaryService implements OnApplicationBootstrap {
     const definitionRows = await this.connection
       .getRepository(ctx, ProductDefinitionEntity)
       .find({ where: { nativeProductId: In([Number(line.productVariant.productId)]) } });
-    const definition: ProductDefinition | undefined = definitionRows.at(0)?.definition;
+    const stored = definitionRows.at(0)?.definition;
 
-    if (!definition) {
+    if (stored === undefined) {
+      return;
+    }
+
+    const definition = definitionForRequestContext(
+      StoredProductDefinitionSchema.parse(stored),
+      ctx
+    );
+
+    if (definition === null) {
       return;
     }
 

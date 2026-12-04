@@ -1,5 +1,8 @@
 import { DEFAULT_CHANNEL_CODE } from "@vendure/common/lib/shared-constants";
-import { ProductDefinitionSchema } from "../../shared/product-definition/index";
+import {
+  ProductDefinitionSchema,
+  storeProductDefinition,
+} from "../../shared/product-definition/index";
 import {
   Channel,
   LanguageCode,
@@ -44,7 +47,10 @@ const variant = new ProductVariant({
   options: [],
 });
 
-const definitionRow = new ProductDefinition({ definition, productId: "parna" });
+const definitionRow = new ProductDefinition({
+  definition: storeProductDefinition(definition),
+  productId: "parna",
+});
 const lengthDefinition = ProductDefinitionSchema.parse({
   id: "parna-meter",
   basePrice: 9000,
@@ -61,7 +67,10 @@ const lengthDefinition = ProductDefinitionSchema.parse({
     },
   ],
 });
-const lengthRow = new ProductDefinition({ definition: lengthDefinition, productId: "parna-meter" });
+const lengthRow = new ProductDefinition({
+  definition: storeProductDefinition(lengthDefinition),
+  productId: "parna-meter",
+});
 
 describe("calculateUnitPrice", () => {
   it("passes the variant price through for a product without a definition", async () => {

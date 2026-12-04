@@ -1,5 +1,11 @@
 import { canonicalJson } from "../../shared/product-definition/index";
-import type { LocalizedText, ProductDefinition } from "../../shared/product-definition/index";
+import {
+  definitionForStorefront,
+  type LocalizedText,
+  type ProductDefinition,
+  type StoredProductDefinition,
+} from "../../shared/product-definition/index";
+import { STOREFRONTS, type StorefrontCode } from "../../shared/storefront";
 
 /** The one native variant a generated product carries (ADR 0016). */
 export interface VariantState {
@@ -14,6 +20,40 @@ export interface VariantDrift {
   /** The changed values, display-ready; null for the presence kinds. */
   from: string | null;
   to: string | null;
+}
+
+export type StorefrontSyncPlan =
+  | { kind: "write-hu-price"; price: number }
+  | { kind: "assign-and-price"; channelCode: string; price: number }
+  | { kind: "remove-and-warn"; channelCode: string }
+  | { kind: "skip" };
+
+export function storefrontSyncPlan(
+  definition: StoredProductDefinition,
+  storefront: StorefrontCode,
+  channelExists: boolean
+): StorefrontSyncPlan {
+  if (storefront === "hu") {
+    const huDefinition = definitionForStorefront(definition, "hu");
+
+    return { kind: "write-hu-price", price: huDefinition.basePrice };
+  }
+
+  if (!channelExists) {
+    return { kind: "skip" };
+  }
+
+  const eurDefinition = definitionForStorefront(definition, "eur");
+
+  if (eurDefinition === null) {
+    return { kind: "remove-and-warn", channelCode: STOREFRONTS.eur.channel.code };
+  }
+
+  return {
+    kind: "assign-and-price",
+    channelCode: STOREFRONTS.eur.channel.code,
+    price: eurDefinition.basePrice,
+  };
 }
 
 /**

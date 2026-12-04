@@ -1,5 +1,9 @@
 import { DEFAULT_CHANNEL_CODE } from "@vendure/common/lib/shared-constants";
-import { ProductDefinitionSchema } from "../../shared/product-definition/index";
+import {
+  definitionForStorefront,
+  ProductDefinitionSchema,
+  storeProductDefinition,
+} from "../../shared/product-definition/index";
 import {
   Channel,
   LanguageCode,
@@ -38,7 +42,8 @@ function depsFor(
     findDefinition: async () => row,
     productName: async () => "Párna",
     lineFacts: () => ({
-      generatedDefinition: async () => row?.definition,
+      generatedDefinition: async () =>
+        row === null ? undefined : definitionForStorefront(row.definition, "hu"),
       productName: async () => "Párna",
       materialColors: async () => new Map(),
       knownThreadColors: async () => new Set(),
@@ -71,7 +76,10 @@ function lineOf(
   });
 }
 
-const row = new ProductDefinition({ definition, productId: "parna" });
+const row = new ProductDefinition({
+  definition: storeProductDefinition(definition),
+  productId: "parna",
+});
 
 describe("lineInvalidReason", () => {
   it("is undefined for a line the definition still prices", async () => {

@@ -2,11 +2,19 @@ import {
   ProductDefinitionSchema,
   type ProductDefinition,
   type ProductField,
+  type StoredProductDefinition,
+  StoredProductDefinitionSchema,
+  definitionForStorefront,
+  preserveEurPricesFromHuEdit,
+  storeProductDefinition,
 } from "../../shared/product-definition/index";
 import { dependencyOrder, isVisible } from "../../shared/pricing/index";
 
 export type ProductDefinitionValidationResult =
   { success: true; definition: ProductDefinition } | { success: false; errors: string[] };
+
+export type StoredProductDefinitionValidationResult =
+  { success: true; definition: StoredProductDefinition } | { success: false; errors: string[] };
 
 /** Field kinds whose buyer-facing value is a plain string (a numeric source candidate). */
 const STRING_VALUED_FIELD_KINDS: ReadonlySet<ProductField["kind"]> = new Set(["input", "choice"]);
@@ -313,6 +321,70 @@ export function validateProductDefinition(
 
   if (errors.length > 0) {
     return { success: false, errors };
+  }
+
+  return { success: true, definition };
+}
+
+export function validateStoredProductDefinition(
+  input: unknown,
+  existingMaterialSlugs: ReadonlySet<string>,
+  existingDefinition?: StoredProductDefinition
+): StoredProductDefinitionValidationResult {
+  const flat = ProductDefinitionSchema.safeParse(input);
+
+  if (flat.success) {
+    const huResult = validateProductDefinition(flat.data, existingMaterialSlugs);
+
+    if (!huResult.success) {
+      return huResult;
+    }
+
+    let definition = storeProductDefinition(huResult.definition);
+
+    if (existingDefinition !== undefined) {
+      definition = preserveEurPricesFromHuEdit(existingDefinition, huResult.definition);
+    }
+
+    return validatePricedStorefronts(definition);
+  }
+
+  const parsedStored = StoredProductDefinitionSchema.safeParse(input);
+
+  if (!parsedStored.success) {
+    return {
+      success: false,
+      errors: parsedStored.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`),
+    };
+  }
+
+  const definition = parsedStored.data;
+  const huDefinition = definitionForStorefront(definition, "hu");
+  const huResult = validateProductDefinition(huDefinition, existingMaterialSlugs);
+
+  if (!huResult.success) {
+    return huResult;
+  }
+
+  return validatePricedStorefronts(definition);
+}
+
+function validatePricedStorefronts(
+  definition: StoredProductDefinition
+): StoredProductDefinitionValidationResult {
+  const eurDefinition = definitionForStorefront(definition, "eur");
+
+  if (eurDefinition !== null) {
+    const zeroPicks = zeroPricePicks(eurDefinition);
+
+    if (zeroPicks !== undefined) {
+      const combination = zeroPicks.length > 0 ? zeroPicks.join(", ") : "nincs opció";
+
+      return {
+        success: false,
+        errors: [`EUR: A termék 0 EUR-ért adható el: ${combination}.`],
+      };
+    }
   }
 
   return { success: true, definition };

@@ -2,7 +2,9 @@ import { canonicalJson } from "../../shared/product-definition/index";
 import type {
   MaterialDefinitionInput,
   ProductDefinitionInput,
+  StoredProductDefinition,
 } from "../../shared/product-definition/index";
+import { STOREFRONTS, type StorefrontCode } from "../../shared/storefront";
 
 /** One changed field: display-ready from/to values (null = added or removed). */
 export interface AuditDetail {
@@ -119,6 +121,16 @@ function isLocalizedText(value: unknown): value is Record<string, string> {
   return isRecord(value) && typeof value.hu === "string";
 }
 
+function isStorefrontMoney(value: unknown): value is Record<string, number> {
+  return (
+    isRecord(value) &&
+    typeof value.hu === "number" &&
+    Object.entries(value).every(([storefront, amount]) =>
+      isStorefrontCode(storefront) ? typeof amount === "number" : false
+    )
+  );
+}
+
 function formatLocalizedText(text: Record<string, string>): string {
   const languages = Object.keys(text);
 
@@ -155,8 +167,46 @@ function genericFormat(value: unknown): string | null {
   return truncate(canonicalJson(value));
 }
 
-const money: ValueFormatter = (value) =>
-  typeof value === "number" ? `${value} Ft` : genericFormat(value);
+function isStorefrontCode(value: string): value is StorefrontCode {
+  return Object.hasOwn(STOREFRONTS, value);
+}
+
+function storefrontMoney(value: number, storefront: StorefrontCode): string {
+  const currency = STOREFRONTS[storefront].currencyCode;
+
+  if (storefront === "hu") {
+    return `${value} Ft`;
+  }
+
+  const formatter = new Intl.NumberFormat("hu-HU", { style: "currency", currency });
+  const digits = formatter.resolvedOptions().maximumFractionDigits;
+
+  if (digits === undefined) {
+    throw new Error("Intl did not resolve currency fraction digits.");
+  }
+
+  return formatter.format(value / 10 ** digits);
+}
+
+const money: ValueFormatter = (value) => {
+  if (typeof value === "number") {
+    return `${value} Ft`;
+  }
+
+  if (!isRecord(value)) {
+    return genericFormat(value);
+  }
+
+  const formatted = Object.entries(value).flatMap(([code, amount]) => {
+    if (!isStorefrontCode(code) || typeof amount !== "number") {
+      return [];
+    }
+
+    return [storefrontMoney(amount, code)];
+  });
+
+  return formatted.length > 0 ? formatted.join(" / ") : genericFormat(value);
+};
 
 const assetRef: ValueFormatter = (value) =>
   isRecord(value) && typeof value.assetId === "string"
@@ -425,6 +475,12 @@ function diffNode(
     );
   }
 
+  const valueFormatter = resolveEntry(config.formats, parents);
+
+  if (valueFormatter === money && isStorefrontMoney(before) && isStorefrontMoney(after)) {
+    return [detail(path === "" ? (parents.at(-1) ?? "") : path, money, before, after)];
+  }
+
   if (Array.isArray(before) && Array.isArray(after)) {
     return diffArrays(config, parents, path, before, after);
   }
@@ -545,8 +601,8 @@ export function capDetails(details: AuditDetail[]): AuditDetail[] {
 }
 
 export function definitionDetails(
-  before: ProductDefinitionInput,
-  after: ProductDefinitionInput
+  before: ProductDefinitionInput | StoredProductDefinition,
+  after: ProductDefinitionInput | StoredProductDefinition
 ): AuditDetail[] {
   return capDetails(diffNode(DEFINITION_ENGINE, [], "", before, after));
 }

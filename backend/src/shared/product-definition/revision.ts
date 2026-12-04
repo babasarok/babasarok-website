@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { canonicalJson } from "./canonical-json";
 import { ProductRevisionSchema, type ProductRevision } from "./model";
 import type { ProductDefinition, ProductDefinitionInput } from "./product";
+import type { StoredProductDefinition } from "./stored";
 
 /**
  * The deterministic definition revision: a sha256 over the canonical
@@ -11,7 +12,7 @@ import type { ProductDefinition, ProductDefinitionInput } from "./product";
  * of carrying copies.
  */
 export function productRevision(
-  definition: ProductDefinitionInput | ProductDefinition
+  definition: ProductDefinitionInput | ProductDefinition | StoredProductDefinition
 ): ProductRevision {
   const { revision: _ignored, ...facts } = definition;
 
