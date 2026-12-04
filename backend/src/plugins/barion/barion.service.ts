@@ -57,7 +57,7 @@ import { BarionAlertEvent } from "./barion-alert-event";
 import { BarionPayment } from "./barion-payment.entity";
 import { paymentLinkTokenMatches } from "./payment-link";
 import { eurChannelTokenFromEnvironment } from "../../env";
-import { STOREFRONTS } from "../../shared/storefront";
+import { bankTransferAvailable, STOREFRONTS } from "../../shared/storefront";
 import { withSetupSeedLock } from "../setup/seed-lock";
 import {
   BARION_CLIENT,
@@ -370,6 +370,16 @@ export class BarionService implements OnApplicationBootstrap {
 
     if (!(await this.authorizedForOrder(ctx, order, linkToken))) {
       throw barionOrderState();
+    }
+
+    // ADR 0022's MVP scope (the order-submission spec): bank transfer settles
+    // HUF orders only — the EUR storefront is Barion prepay. The
+    // session-authorized and emailed-link paths both run through here; the
+    // site hides the option for a EUR order through the same shared rule.
+    if (!bankTransferAvailable(order.currencyCode)) {
+      throw new UserInputError(
+        "Bank transfer settles HUF orders only — the EUR storefront pays by Barion."
+      );
     }
 
     const latest = await this.latestIntentRow(ctx, order.id);
