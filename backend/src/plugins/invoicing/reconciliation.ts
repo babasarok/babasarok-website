@@ -23,9 +23,10 @@ export const IpnBodySchema = z.object({
 export type IpnNotification = z.output<typeof IpnBodySchema>;
 
 /**
- * Express's urlencoded body arrives as a string bag; the amounts ride as
- * decimal strings. An empty or unknown-shaped body parses to nothing — the
- * receiver logs and answers 200 (any non-200 drops the IPN permanently).
+ * Express's urlencoded body arrives as a string bag; amounts are accepted
+ * only as whole HUF units because the IPN carries no currency field. An empty
+ * or unknown-shaped body parses to nothing — the receiver logs and answers
+ * 200 (any non-200 drops the IPN permanently).
  */
 export function parseIpnBody(raw: unknown): IpnNotification | null {
   if (typeof raw !== "object" || raw === null) {
@@ -43,7 +44,7 @@ export function parseIpnBody(raw: unknown): IpnNotification | null {
       const amount = integerOf(value);
 
       if (amount === undefined) {
-        continue;
+        return null;
       }
 
       candidate[key] = amount;
@@ -60,6 +61,14 @@ export function parseIpnBody(raw: unknown): IpnNotification | null {
   const parsed = IpnBodySchema.safeParse(candidate);
 
   return parsed.success ? parsed.data : null;
+}
+
+export function ipnCurrencyRefusal(currencyCode: string): string | null {
+  if (currencyCode === "HUF") {
+    return null;
+  }
+
+  return `A Számlázz.hu IPN nem tartalmaz pénznemet, ezért ${currencyCode} rendelés pénzállapota nem egyeztethető IPN alapján.`;
 }
 
 function integerOf(value: string): number | undefined {

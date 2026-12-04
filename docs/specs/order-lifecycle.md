@@ -161,6 +161,22 @@ Számlázz.hu issue a bilingual Hungarian + English document). Orders placed
 before the record (null) are Hungarian. The storno request carries no
 language element — the voided document's language is inherent to it.
 
+Invoice line amounts stay in the order's stored minor units until XML
+serialization. HUF documents keep `penznem` = `Ft` and no exchange-rate
+fields; a foreign-currency document uses the order's ISO currency code and
+the Agent's automatic MNB rate (`arfolyamBank` without `arfolyam`). Each
+serialized amount uses that currency's decimal digits. A queried document's
+major-unit amounts are converted back to minor units only when its
+`devizanem` matches the order; a mismatch is rejected rather than converted.
+For rate-based lines, net is extracted from gross in minor units, unit net is
+rounded over the quantity, and VAT absorbs the remaining rounding so gross
+stays equal to the order line. Számlázz.hu documents error 260/263 as
+`afaErtek = nettoErtek × afakulcs / 100` but publishes no tolerance for a
+rounding difference; this remains a test-account question for both HUF and
+foreign-currency lines ([rounding](https://docs.szamlazz.hu/hu/agent/generating_invoice/settings_and_rules/rounding),
+[XML validation](https://docs.szamlazz.hu/hu/agent/generating_invoice/xml),
+[error codes](https://docs.szamlazz.hu/hu/agent/basics/error-handling)).
+
 - **Idempotency (two layers):** a (order code, kind) pair issues once — the
   job skips when an IssuedDocument row already exists, and the Agent's own
   `rendelesSzam` duplicate protection (errors 71/152, the one végszámla per
@@ -496,7 +512,7 @@ into the fulfillment path (`Shipped` after re-fulfillment).
 
 ## The Számlázz.hu IPN and the reconciliation sweep
 
-All bank-side money (prepaid transfers, COD deposits via transfer) reaches the
+HUF bank-side money (prepaid transfers, COD deposits via transfer) reaches the
 backend through the Számlázz.hu IPN — the COD remainder does not: GLS's
 delivery records it (the settle-on-delivery leg above)
 ([ADR 0021](../adr/0021-barion-payment-integration.md) §5,
@@ -504,6 +520,11 @@ docs/szamlazz-api.md §6.1). The receiver is the fast path; the sweep is the
 correctness mechanism — both act only on the **re-queried** document state
 (`action-szamla_agent_xml`, never on the pushed amounts) and both converge
 through the one `applyDocumentState` function.
+
+The IPN payload has no currency field, and its amount fields are accepted only
+as whole HUF units. A malformed or fractional amount is refused. An IPN
+resolving to a non-HUF order is flagged without querying or recording a
+payment; the EUR MVP has no bank-transfer method.
 
 ### The receiver
 
