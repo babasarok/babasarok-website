@@ -95,3 +95,9 @@ export {
   type RelatedItems,
 } from "./product-group";
 export { ProductCatalogSchema, type ProductCatalog } from "./catalog";
+export {
+  definitionForStorefront,
+  type StorefrontCode,
+  type StorefrontProductDefinition,
+  type StoredProductDefinition,
+} from "./storefront";

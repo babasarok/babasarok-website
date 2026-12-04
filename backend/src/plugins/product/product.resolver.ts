@@ -14,6 +14,7 @@ import { ProductDefinition } from "./product.entity";
 import { productionDefaults, resolveProductionDays } from "./production-days";
 import { shopThreadColorTypes } from "./thread-color.resolver";
 import { ProductDefinitionService } from "./product-definition.service";
+import { definitionForRequestContext } from "../storefront/storefront-context";
 
 /** Mirrors the dashboard's PaginatedListDataTable contract (spike-proven). */
 interface ProductDefinitionListOptionsInput {
@@ -180,8 +181,13 @@ export class ShopProductFieldResolver {
     @Parent() product: Product
   ): Promise<unknown> {
     const definitions = await this.productDefinitionService.definitionsByNativeProduct(ctx);
+    const stored = definitions.get(Number(product.id));
 
-    return definitions.get(Number(product.id)) ?? null;
+    if (stored === undefined) {
+      return null;
+    }
+
+    return definitionForRequestContext(stored, ctx);
   }
 
   @ResolveField(() => Number, { name: "productionTimeDays" })
