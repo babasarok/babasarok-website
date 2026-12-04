@@ -7,12 +7,22 @@ export const prerender = false;
 export const GET: APIRoute = ({ cache, request, cookies }) => {
   cache.set(false);
 
-  return Response.json(
-    resolveStorefrontResponse(
-      request.cf?.country,
-      cookies.get(STOREFRONT_OVERRIDE_COOKIE)?.value,
-      EUR_STOREFRONT_TOKEN
-    ),
-    { headers: { "Cache-Control": "private, no-store" } }
+  const selection = resolveStorefrontResponse(
+    request.cf?.country,
+    cookies.get(STOREFRONT_OVERRIDE_COOKIE)?.value,
+    EUR_STOREFRONT_TOKEN
   );
+
+  if (new URL(request.url).searchParams.has("debug-storefront")) {
+    return Response.json({
+      selection,
+      tokenConfigured:
+        EUR_STOREFRONT_TOKEN !== undefined && EUR_STOREFRONT_TOKEN.trim().length > 0,
+      tokenLength: EUR_STOREFRONT_TOKEN?.length ?? 0,
+    });
+  }
+
+  return Response.json(selection, {
+    headers: { "Cache-Control": "private, no-store" },
+  });
 };
