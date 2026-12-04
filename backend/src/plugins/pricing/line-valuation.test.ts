@@ -1,3 +1,4 @@
+import { DEFAULT_CHANNEL_CODE } from "@vendure/common/lib/shared-constants";
 import { Channel, LanguageCode, ProductVariant, RequestContext } from "@vendure/core";
 import { describe, expect, it } from "vitest";
 import { ProductDefinitionSchema } from "../../shared/product-definition/index";
@@ -25,13 +26,17 @@ const definition = ProductDefinitionSchema.parse({
   ],
 });
 
-const ctx = new RequestContext({
-  apiType: "shop",
-  isAuthorized: false,
-  authorizedAsOwnerOnly: false,
-  channel: new Channel(),
-  languageCode: LanguageCode.hu,
-});
+function contextForChannel(code: string): RequestContext {
+  return new RequestContext({
+    apiType: "shop",
+    isAuthorized: false,
+    authorizedAsOwnerOnly: false,
+    channel: new Channel({ code }),
+    languageCode: LanguageCode.hu,
+  });
+}
+
+const ctx = contextForChannel(DEFAULT_CHANNEL_CODE);
 
 const deps: LineValuationDeps = {
   findDefinition: async () => new ProductDefinition({ definition, productId: "parna" }),
@@ -49,5 +54,14 @@ describe("valueVariantLine", () => {
     expect(
       await valueVariantLine(deps, ctx, nagyVariant, { selections: JSON.stringify(selections) })
     ).toEqual({ kind: "priced", price });
+  });
+
+  it("refuses a configured line in a channel without storefront pricing", async () => {
+    expect(
+      await valueVariantLine(deps, contextForChannel("eur"), nagyVariant, { selections: "{}" })
+    ).toEqual({
+      kind: "invalid",
+      refusal: { code: "VARIANT_UNAVAILABLE", productName: "Párna" },
+    });
   });
 });
