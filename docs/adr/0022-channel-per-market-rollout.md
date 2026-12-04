@@ -424,3 +424,55 @@ Owner:
 Ops checks (no decision needed): IP Geolocation on both Cloudflare zones;
 the Barion wallet's EUR account; the shop API's CORS preflight with the
 `vendure-token` header.
+
+## Manual verification checklist (unverified in the slice PRs; a human must do these)
+
+Everything below needs a human; automated checks cover the rest. Each item names the PR that introduced it.
+
+### Storefront selection on the site (#149) — on a preview with `EUR_STOREFRONT_TOKEN` set
+
+- [ ] From an unknown/unavailable-geo request the Language and Region dialog opens by itself; prices stay absent until a storefront is chosen.
+- [ ] Choose **Magyarország (Ft)**: the page reloads with HU prices; add a product to the basket.
+- [ ] Open the dialog, choose **Europe (€)**: the EUR basket is separate from the HU one; switch back to Hungary — the HU basket is restored.
+- [ ] The choice survives a page reload and a new tab (override cookie, 1 year).
+
+### Dashboard money (#152)
+
+- [ ] In the HU channel: a variant price displays and enters as whole forints; save and reopen.
+- [ ] In the EUR channel: a variant price stored as 1999 displays as 19.99; entering 19.99 stores 1999; save and reopen.
+- [ ] A promotion's amount argument displays/enters per the channel currency; save and reopen.
+- [ ] HUF and EUR orders: totals, and the order-lifecycle block's deposit and refundable balance, format with the order's currency.
+- [ ] Product definition editor prices behave per the current display rule while the EUR channel is active (HU amounts stay whole forints).
+
+### EUR storefront provisioning (#153)
+
+- [ ] Set `EUR_CHANNEL_TOKEN` (backend) and boot: the EUR channel, SK country/zone/rate, Barion-only payment, and the SK home-delivery method exist; HU is unchanged.
+- [ ] Without the token set, boot logs that the EUR storefront stays unprovisioned and nothing changes.
+
+### Per-storefront stored prices (#156)
+
+- [ ] After the migration runs, edit a configurable product's HU prices in the dashboard and save: HU behavior unchanged, authored EUR prices preserved.
+- [ ] A fully EUR-priced definition becomes available in the EUR storefront at its authored EUR price; an incompletely priced one is not offered there.
+
+### Barion (#150) — sandbox, needs the wallet's EUR account
+
+- [ ] A EUR payment starts and completes at two decimals (e.g. €19.99; check the €0.10 minimum boundary and >2-decimal rejection if cheap to test).
+- [ ] A partial EUR refund refunds exactly the chosen amount; a **second** partial refund also succeeds (remaining-based allocation); the running total never exceeds what was paid.
+- [ ] A refund larger than the remaining amount is refused with the Hungarian owner-facing message.
+- [ ] HU (HUF) start/refund behavior unchanged.
+
+### Számlázz.hu (#151) — test account
+
+- [ ] An EUR AAM invoice with `arfolyamBank=MNB` and omitted `arfolyam` is accepted (and compared against `arfolyam=0.0`, settling the docs discrepancy).
+- [ ] The Agent accepts the cent-exact EUR lines (errors 259–264 stay silent).
+- [ ] An EUR correction (helyesbítő) issues correctly against an EUR invoice.
+- [ ] The document query returns `devizanem` and decimal amounts that parse into minor units.
+- [ ] One standard-rate (27%) invoice settles the VAT-tolerance question (open question 8 — affects HUF today too).
+
+### Environment / ops (spans the PRs)
+
+- [ ] IP Geolocation verified on both Cloudflare zones; a deployed probe of `request.cf.country` on both domains.
+- [ ] The shop API's CORS preflight accepts the `vendure-token` header.
+- [ ] GLS live contract includes export to Slovakia, at the owner's rate.
+- [ ] The SK tax treatment (AAM vs NAV cross-border SME) confirmed with the accountant before go-live.
+- [ ] Barion wallet has an EUR account; Számlázz.hu account settings allow EUR/MNB invoicing.

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   correlateIpn,
   coveredTotal,
+  ipnCurrencyRefusal,
   parseIpnBody,
   reconcileDocument,
   type IssuedDocumentSlice,
@@ -52,12 +53,22 @@ describe("parseIpnBody", () => {
     expect(parseIpnBody(form({ szlahu_szamlaszam: "" }))).toBeNull();
   });
 
-  it("drops a malformed amount field (the body amounts are pointers, never acted on)", () => {
+  it("refuses malformed and fractional amount fields instead of silently dropping them", () => {
     expect(
       parseIpnBody(
         form({ szlahu_szamlaszam: "BAB-2026-1", szlahu_kifizetettbrutto: "not-a-number" })
       )
-    ).toEqual({ szlahu_szamlaszam: "BAB-2026-1" });
+    ).toBeNull();
+    expect(
+      parseIpnBody(form({ szlahu_szamlaszam: "BAB-2026-1", szlahu_kifizetettbrutto: "60.25" }))
+    ).toBeNull();
+  });
+});
+
+describe("ipnCurrencyRefusal", () => {
+  it("only accepts HUF because the IPN carries no currency field", () => {
+    expect(ipnCurrencyRefusal("HUF")).toBeNull();
+    expect(ipnCurrencyRefusal("EUR")).toContain("nem tartalmaz pénznemet");
   });
 });
 

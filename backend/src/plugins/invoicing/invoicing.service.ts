@@ -581,6 +581,7 @@ export class InvoicingService implements OnApplicationBootstrap {
     const ratePercent = await this.standardRateForMode(ctx, mode);
     const request: InvoiceRequest = {
       kind: "helyesbito",
+      currencyCode: order.currencyCode,
       orderCode: order.code,
       prefix: this.config.prefix,
       fizmod,
@@ -670,6 +671,7 @@ export class InvoicingService implements OnApplicationBootstrap {
     const standardRate = await this.standardRateForMode(ctx, mode);
 
     const base = {
+      currencyCode: order.currencyCode,
       orderCode: order.code,
       prefix: this.config.prefix,
       buyer,
