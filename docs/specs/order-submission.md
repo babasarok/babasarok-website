@@ -214,7 +214,10 @@ ever setting them. The invoice buyer is therefore always
 
 The Fizetés step SHALL offer exactly two payment methods ([ADR
 0021](../adr/0021-barion-payment-integration.md) §2), for every delivery
-variant:
+variant, of an order bank transfer can settle — today the HUF orders: the
+EUR storefront is Barion prepay only (ADR 0022 MVP), so a EUR order's step
+offers Barion alone and the pending-order switch to bank transfer (below and
+on the confirmation page) is likewise unavailable to it:
 
 - **Online fizetés (Barion)** — after the order is placed, the site calls
   `createBarionPaymentIntent` and redirects the browser to the returned
@@ -308,7 +311,10 @@ díjbekérő arrives by email) with the transfer details,
 `createBarionPaymentIntent(orderCode, token)` again, with a redirect to the
 gateway on success — a switch-to-transfer button
 (`switchPendingOrderToBankTransfer(orderCode, token)`, then the Switched
-view) and a plain link back to `/checkout`. Both actions are authorized by
+view), offered only for an order bank transfer can settle, which the page
+reads from the polled status's currency (unknown until the first authorized
+poll answers; EUR orders never see it) — and a plain link back to
+`/checkout`. Both actions are authorized by
 the session (the session that placed the order — recorded on the order at
 placement, so a start the gateway refused can still be retried — this
 session's intent row, the order's registered buyer, or the session's

@@ -4,7 +4,7 @@
   import I18nGate from "@/components/ui/I18nGate.svelte";
   import type { i18n as I18n } from "i18next";
   import type { Locale } from "@/lib/i18n";
-  import { PAYMENT_METHODS, type PaymentMethodId } from "@/lib/basket/barion";
+  import { paymentMethodsFor, type PaymentMethodId } from "@/lib/basket/barion";
   import { FIELD } from "@/lib/basket/checkoutValues";
 
   interface Props {
@@ -14,6 +14,8 @@
     onBack: (() => void) | undefined;
     /** The pending order skips the review: the continue button pays directly. */
     payNow: boolean;
+    /** The order's currency decides the methods (ADR 0022: the EUR storefront is Barion prepay only). */
+    currencyCode: string;
     /**
      * The selected delivery variant's arrangement (ADR 0021 §1), formatted:
      * null for full prepay, the deposit (and the remainder) for a deferred one.
@@ -32,9 +34,12 @@
     onSelect,
     onContinue,
     payNow,
+    currencyCode,
     deposit,
     remainder,
   }: Props = $props();
+
+  const available = $derived(paymentMethodsFor(currencyCode));
 
   function onChange(event: Event): void {
     if (event.target instanceof HTMLInputElement && event.target.name === FIELD.paymentMethod) {
@@ -69,7 +74,7 @@
         role="radiogroup"
         aria-label={i18n.t("checkout.payment.label")}
       >
-        {#each PAYMENT_METHODS as option (option)}
+        {#each available as option (option)}
           <label
             class="flex cursor-pointer items-start gap-3 rounded-lg border px-4 py-3 text-sm transition-all {initial ===
             option

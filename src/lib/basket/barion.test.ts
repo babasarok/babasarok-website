@@ -1,14 +1,32 @@
 import { describe, expect, it } from "vitest";
 import {
+  bankTransferAvailable,
   barionRefusalKey,
   barionRetryErrorKey,
   confirmationArrival,
   confirmationView,
   parseConfirmationParams,
   paymentConfirmationUrl,
+  paymentMethodsFor,
   POLL_BUDGET_MS,
   POLL_INTERVAL_MS,
 } from "./barion";
+
+describe("paymentMethodsFor", () => {
+  it("offers both methods to a HUF order", () => {
+    expect(paymentMethodsFor("HUF")).toEqual(["barion", "bank-transfer"]);
+    expect(bankTransferAvailable("HUF")).toBe(true);
+  });
+
+  it("offers Barion only to a EUR order", () => {
+    expect(paymentMethodsFor("EUR")).toEqual(["barion"]);
+    expect(bankTransferAvailable("EUR")).toBe(false);
+  });
+
+  it("defaults a currency without bank transfer to Barion only", () => {
+    expect(paymentMethodsFor("CZK")).toEqual(["barion"]);
+  });
+});
 
 describe("parseConfirmationParams", () => {
   it("reads the gateway redirect's order and payment ids", () => {

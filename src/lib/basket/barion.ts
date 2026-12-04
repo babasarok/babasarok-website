@@ -12,6 +12,20 @@ export const PAYMENT_METHODS = ["barion", "bank-transfer"] as const;
 
 export type PaymentMethodId = (typeof PAYMENT_METHODS)[number];
 
+/**
+ * Which payment methods an order can choose from, by its currency (ADR 0022
+ * MVP): the EUR storefront is Barion prepay only — bank transfer stays the HU
+ * storefront's method, from the HU channel's account through the
+ * Számlázz.hu díjbekérő pipeline.
+ */
+export function bankTransferAvailable(currencyCode: string): boolean {
+  return currencyCode === "HUF";
+}
+
+export function paymentMethodsFor(currencyCode: string): readonly PaymentMethodId[] {
+  return bankTransferAvailable(currencyCode) ? PAYMENT_METHODS : ["barion"];
+}
+
 export const BarionIntentSchema = z.object({
   paymentId: z.string().min(1),
   gatewayUrl: z.url({ protocol: /^https$/ }),
@@ -25,6 +39,8 @@ export type BarionGateway = Pick<BarionIntent, "gatewayUrl">;
 export const BarionPaymentStatusSchema = z.object({
   paymentId: z.string().nullable(),
   status: z.enum(["Processing", "Succeeded", "Failed", "Expired", "Switched"]),
+  /** The placed order's currency once the caller may see the payment; null otherwise. */
+  currencyCode: z.string().nullable(),
 });
 
 export type BarionPaymentStatus = z.output<typeof BarionPaymentStatusSchema>;
