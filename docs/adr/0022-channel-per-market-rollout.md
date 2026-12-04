@@ -149,11 +149,24 @@ extension points, each written when first needed:
 1. **Two storefronts: HU (HUF) and EUR.** The HU storefront is the default
    channel; the EUR storefront is a new channel, internally a neutral
    market (not named after a country), with Slovakia its first country
-   with delivery. Storefronts are provisioned as generic data — code,
-   currency, delivery countries, zone, delivery seed — never SK-hardcoded.
-   If a country ever needs prices, promotions or a currency of its own, it
-   becomes its own storefront: a new channel plus a price copy; nothing in
-   the EUR storefront changes.
+   with delivery. **One channel per currency:** a country that shares the
+   EUR prices joins the EUR channel (its delivery countries, zone, delivery
+   seed), even when its VAT rate differs — the rate differences are
+   handled per order, not per storefront. Storefronts are provisioned as
+   generic data — code, currency, delivery countries, zone, delivery seed
+   — never SK-hardcoded. Only a country that needs **its own prices,
+   promotions or currency** becomes its own storefront: a new channel plus
+   a price copy; nothing in the EUR storefront changes. Because countries
+   with different rates share the channel, the EUR channel authors prices
+   **net** (`pricesIncludeTax: false`): one authored base price per
+   product, and each country's gross is derived as net × (1 + its rate).
+   (While the channel is on the AAM exemption the distinction is a no-op —
+   gross = net — which is why the flag is settled now, before any standard
+   rate could make the flip change buyer prices. When a standard rate
+   arrives, the standard-rate invoice path must derive from the stored net
+   and the order's tax lines instead of re-extracting from gross.)
+   The HU storefront keeps `pricesIncludeTax: true` (the owner authors the
+   gross forint price; single rate, single country).
 2. **Storefront prices live where each product kind prices from; no price
    sync.**
    - **Configurable products:** per-storefront amounts inside the canonical
