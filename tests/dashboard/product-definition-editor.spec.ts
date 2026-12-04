@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
   CREATE_DEFINITION,
   CreatedDefinition,
+  currencyInputLabel,
   DASHBOARD,
   DEFINITION_STATE,
   DefinitionState,
@@ -34,11 +35,11 @@ import {
  * Beállítások / Speciális sections, and a per-card "Részletek" switch flips
  * the option grids between name-only and fully detailed rows (it turns on by
  * itself for load-bearing fields and fields whose rows carry data). The
- * extension's labels are hardcoded Hungarian strings; the stock product form
- * around the block renders untranslated English ("Product name", "Slug"),
- * which is what keeps the two forms' labels apart. The fixture materials are
- * ensured through the admin API (helpers.ts) because the material specs
- * delete the seeded ones.
+ * extension's Hungarian labels append a currency suffix from the default
+ * channel and dashboard display locale; the stock product form around the
+ * block renders untranslated English ("Product name", "Slug"), which is
+ * what keeps the two forms' labels apart. The fixture materials are ensured
+ * through the admin API (helpers.ts) because the material specs delete them.
  */
 
 // One choice, one toggle, two material fields (the forbidden pair needs two
@@ -116,7 +117,7 @@ test("the configurator product lifecycle: create, edit every field kind, delete"
 
     await page.goto(`${DASHBOARD}/products/new`);
     await page.getByRole("switch", { name: "Konfigurátoros termék" }).click();
-    await expect(page.getByLabel("Alapár (Ft)")).toBeVisible();
+    await expect(page.getByLabel(currencyInputLabel("Alapár"))).toBeVisible();
   });
 
   await test.step("the literal 'new' slug is refused as the definition id", async () => {
@@ -144,7 +145,7 @@ test("the configurator product lifecycle: create, edit every field kind, delete"
   });
 
   await test.step("fill fields of every kind and create the product", async () => {
-    const alapar = page.getByLabel("Alapár (Ft)");
+    const alapar = page.getByLabel(currencyInputLabel("Alapár"));
     await alapar.fill("15000");
     await alapar.blur();
 
@@ -158,14 +159,14 @@ test("the configurator product lifecycle: create, edit every field kind, delete"
     // The option grid starts name-only; the Részletek switch reveals the
     // price column so the Piros surcharge can be entered.
     await valaszto.getByRole("switch", { name: "Részletek" }).click();
-    const pirosAr = valaszto.getByLabel("Ár (Ft)").nth(1);
+    const pirosAr = valaszto.getByLabel(currencyInputLabel("Ár")).nth(1);
     await pirosAr.fill("500");
     await pirosAr.blur();
 
     await page.getByRole("button", { name: "+ Kapcsoló mező" }).click();
     const kapcsolo = fieldCard(page, 1);
     await kapcsolo.getByLabel("Név").first().fill("Ajándék csomagolás");
-    const kapcsoloAr = kapcsolo.getByLabel("Ár bekapcsolt állapotban (Ft)");
+    const kapcsoloAr = kapcsolo.getByLabel(currencyInputLabel("Ár bekapcsolt állapotban"));
     await kapcsoloAr.fill("1000");
     await kapcsoloAr.blur();
 
@@ -177,7 +178,7 @@ test("the configurator product lifecycle: create, edit every field kind, delete"
     await kulso.getByRole("button", { name: "+ Anyag hozzáadása" }).click();
     await materialSelect(kulso, 1).selectOption("e2e-m2");
     await kulso.getByRole("switch", { name: "Részletek" }).click();
-    const felar = kulso.getByLabel("Felár (Ft)").nth(1);
+    const felar = kulso.getByLabel(currencyInputLabel("Felár")).nth(1);
     await felar.fill("250");
     await felar.blur();
 
@@ -196,7 +197,7 @@ test("the configurator product lifecycle: create, edit every field kind, delete"
     await page.getByRole("button", { name: "+ Hímzés mező" }).click();
     const himzes = fieldCard(page, 5);
     await himzes.getByLabel("Név").first().fill("Név hímzés");
-    const szoAr = himzes.getByLabel("Ár szavanként (Ft)");
+    const szoAr = himzes.getByLabel(currencyInputLabel("Ár szavanként"));
     await szoAr.fill("300");
     await szoAr.blur();
 
@@ -234,13 +235,13 @@ test("the configurator product lifecycle: create, edit every field kind, delete"
     const szin = fieldCard(page, 0);
     await expandCard(szin);
     await szin.getByLabel("Név").nth(1).fill("Zafír");
-    const pirosAr = szin.getByLabel("Ár (Ft)").nth(1);
+    const pirosAr = szin.getByLabel(currencyInputLabel("Ár")).nth(1);
     await pirosAr.fill("700");
     await pirosAr.blur();
 
     const kapcsolo = fieldCard(page, 1);
     await expandCard(kapcsolo);
-    const toggleAr = kapcsolo.getByLabel("Ár bekapcsolt állapotban (Ft)");
+    const toggleAr = kapcsolo.getByLabel(currencyInputLabel("Ár bekapcsolt állapotban"));
     await toggleAr.fill("1200");
     await toggleAr.blur();
 
@@ -274,7 +275,7 @@ test("the configurator product lifecycle: create, edit every field kind, delete"
     const szinAfter = fieldCard(page, 0);
     await expandCard(szinAfter);
     await expect(szinAfter.getByLabel("Név").nth(1)).toHaveValue("Zafír");
-    await expect(szinAfter.getByLabel("Ár (Ft)").nth(1)).toHaveValue("700");
+    await expect(szinAfter.getByLabel(currencyInputLabel("Ár")).nth(1)).toHaveValue("700");
     const meretAfter = fieldCard(page, 6);
     await expandCard(meretAfter);
     await expect(meretAfter.getByLabel("Név").first()).toHaveValue("Méret");
@@ -398,7 +399,7 @@ test("the Részletek switch reveals a choice grid's details and auto-reveals sav
     await expandCard(szin);
 
     await expect(szin.getByLabel("Érték", { exact: true })).toHaveCount(0);
-    await expect(szin.getByLabel("Ár (Ft)", { exact: true })).toHaveCount(0);
+    await expect(szin.getByLabel(currencyInputLabel("Ár"))).toHaveCount(0);
     // The field's own Súgó (Alapadatok) exists; the per-row ones do not yet.
     await expect(szin.getByLabel("Súgó")).toHaveCount(1);
     await expect(szin.getByLabel("Név")).toHaveCount(3);
@@ -409,13 +410,13 @@ test("the Részletek switch reveals a choice grid's details and auto-reveals sav
     await szin.getByRole("switch", { name: "Részletek" }).click();
 
     await expect(szin.getByLabel("Érték", { exact: true })).toHaveCount(2);
-    await expect(szin.getByLabel("Ár (Ft)", { exact: true })).toHaveCount(2);
+    await expect(szin.getByLabel(currencyInputLabel("Ár"))).toHaveCount(2);
     await expect(szin.getByLabel("Súgó")).toHaveCount(3);
   });
 
   await test.step("a saved non-zero price keeps the grid detailed after a reload", async () => {
     const szin = fieldCardById(page, "szin");
-    const pirosAr = szin.getByLabel("Ár (Ft)", { exact: true }).nth(1);
+    const pirosAr = szin.getByLabel(currencyInputLabel("Ár")).nth(1);
     await pirosAr.fill("500");
     await pirosAr.blur();
 
@@ -431,7 +432,7 @@ test("the Részletek switch reveals a choice grid's details and auto-reveals sav
 
     // No Részletek click on this page load: the saved price turned the
     // details on by itself, so the columns are already revealed.
-    await expect(reloaded.getByLabel("Ár (Ft)", { exact: true })).toHaveCount(2);
+    await expect(reloaded.getByLabel(currencyInputLabel("Ár"))).toHaveCount(2);
     await expect(reloaded.getByLabel("Érték", { exact: true })).toHaveCount(2);
   });
 });

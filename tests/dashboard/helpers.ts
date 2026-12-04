@@ -284,6 +284,10 @@ export function fieldCardById(page: Page, fieldId: string): Locator {
   return page.locator(`[data-testid="field-card"][data-field-id="${fieldId}"]`);
 }
 
+export function currencyInputLabel(label: string): RegExp {
+  return new RegExp(String.raw`^${label} \(.+\)$`);
+}
+
 /** Expands a collapsed field card via its header chevron; cards load
  * collapsed after every page load. */
 export async function expandCard(card: Locator): Promise<void> {

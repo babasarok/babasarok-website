@@ -1,3 +1,27 @@
+diff --git a/src/app/app-providers.tsx b/src/app/app-providers.tsx
+index a8e56cfbe11de77a4caa9c0b0151fa61c0acf0cc..fec826303e9ff9fb3efb6666f93db2306d5df8cc 100644
+--- a/src/app/app-providers.tsx
++++ b/src/app/app-providers.tsx
+@@ -34,15 +34,15 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
+                     <ThemeProvider defaultTheme="system">
+                         <AuthProvider>
+                             <ServerConfigProvider>
+-                                <FormatBridge>
+-                                    <ChannelProvider>
++                                <ChannelProvider>
++                                    <FormatBridge>
+                                         <AlertsProvider>
+                                             <CustomProviders location={'app'}>
+                                                 {children}
+                                             </CustomProviders>
+                                         </AlertsProvider>
+-                                    </ChannelProvider>
+-                                </FormatBridge>
++                                    </FormatBridge>
++                                </ChannelProvider>
+                             </ServerConfigProvider>
+                         </AuthProvider>
+                     </ThemeProvider>
 diff --git a/src/app/routes/_authenticated/_assets/assets_.$id.tsx b/src/app/routes/_authenticated/_assets/assets_.$id.tsx
 index b21dbc9100f0a16faf5420c7762a97bd8d90e3b7..46b259f431bc036f9862d3229369214c05363b72 100644
 --- a/src/app/routes/_authenticated/_assets/assets_.$id.tsx
@@ -91,6 +115,50 @@ index 52b8de65f7f4e2f3ec04c201871872bdef6fe959..c4ce7af76eb833f30a111e777cd30957
                                          <Alert variant="default">
                                              <AlertTitle>
                                                  <Trans>No payment or refund required</Trans>
+diff --git a/src/app/routes/_authenticated/_orders/components/refund-order-dialog.tsx b/src/app/routes/_authenticated/_orders/components/refund-order-dialog.tsx
+index bb67f75259161cfedf4e58a36d07e07046605105..48e3ded8b7e0e5f8a08ef547d1960862549823df 100644
+--- a/src/app/routes/_authenticated/_orders/components/refund-order-dialog.tsx
++++ b/src/app/routes/_authenticated/_orders/components/refund-order-dialog.tsx
+@@ -49,8 +49,8 @@ function RefundTargetRow({
+     target: RefundTarget;
+     currencyCode: string;
+     paymentOptions: Array<{ id: string; label: string; refundableAmount: number }>;
+-    toMajorUnits: (value: number) => number;
+-    toMinorUnits: (value: number) => number;
++    toMajorUnits: (value: number, currencyCode?: string) => number;
++    toMinorUnits: (value: number, currencyCode?: string) => number;
+     onAmountChange: (targetId: string, amount: number, selected?: boolean) => void;
+     onSelectedChange: (targetId: string, selected: boolean) => void;
+     onPaymentChange: (targetId: string, paymentId: string) => void;
+@@ -95,11 +95,11 @@ function RefundTargetRow({
+                         type="number"
+                         step="0.01"
+                         data-testid="refund-target-amount"
+-                        value={target.amountToRefund ? toMajorUnits(target.amountToRefund) : ''}
++                        value={target.amountToRefund ? toMajorUnits(target.amountToRefund, currencyCode) : ''}
+                         placeholder="0"
+-                        max={selectedPayment ? toMajorUnits(selectedPayment.refundableAmount) : undefined}
++                        max={selectedPayment ? toMajorUnits(selectedPayment.refundableAmount, currencyCode) : undefined}
+                         onChange={e => {
+-                            const amount = toMinorUnits(Number.parseFloat(e.target.value) || 0);
++                            const amount = toMinorUnits(Number.parseFloat(e.target.value) || 0, currencyCode);
+                             onAmountChange(target.id, amount, amount > 0);
+                         }}
+                         className="w-24"
+@@ -415,11 +415,11 @@ export const RefundOrderDialog = forwardRef<RefundOrderDialogRef, RefundOrderDia
+                                 <Input
+                                     type="number"
+                                     step="0.01"
+-                                    value={refund.refundTotal ? toMajorUnits(refund.refundTotal) : ''}
++                                    value={refund.refundTotal ? toMajorUnits(refund.refundTotal, order.currencyCode) : ''}
+                                     placeholder="0"
+                                     onChange={e =>
+                                         refund.onManualRefundTotalChange(
+-                                            toMinorUnits(Number.parseFloat(e.target.value) || 0),
++                                            toMinorUnits(Number.parseFloat(e.target.value) || 0, order.currencyCode),
+                                         )
+                                     }
+                                     disabled={!refund.manuallySetRefundTotal}
 diff --git a/src/app/routes/_authenticated/_orders/orders.tsx b/src/app/routes/_authenticated/_orders/orders.tsx
 index 86d2dc811beed8164ab15dc5193c3ee347a511d4..96b95dbd703b3108e7bbff969a4c15088c764c73 100644
 --- a/src/app/routes/_authenticated/_orders/orders.tsx
@@ -173,6 +241,144 @@ index 6097c803d50e44318412d99b237b3e8bd6bd7f51..a63aad1fe17900570804ac2ef375bd12
 +#: src/lib/components/data-table/data-table.tsx
 +msgid "Descending"
 +msgstr "Csökkenő"
+diff --git a/src/lib/components/data-input/money-input-utils.spec.ts b/src/lib/components/data-input/money-input-utils.spec.ts
+index a4ed94a24b81e9c0cc38928ad81063a82aa7ee4a..f035a075f9176ca4f5ae60c8881fbeb0e7cfb9d2 100644
+--- a/src/lib/components/data-input/money-input-utils.spec.ts
++++ b/src/lib/components/data-input/money-input-utils.spec.ts
+@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
+ 
+ import { formatMoneyInputValue, getMoneyInputStep } from './money-input-utils.js';
+ 
+-// #5447: MoneyInput must display and round-trip at moneyStrategyPrecision decimals
++// MoneyInput must display and round-trip at currency precision decimals
+ describe('MoneyInput precision helpers', () => {
+     it('formats minor units with 2 decimals at precision 2', () => {
+         expect(formatMoneyInputValue(1299, 2)).toBe('12.99');
+diff --git a/src/lib/components/data-input/money-input-utils.ts b/src/lib/components/data-input/money-input-utils.ts
+index 1c66345bb9d3df0f6c69afc8946b10d5d052befd..c0c07c28bc0133dbd02491c9e9cde86f25b03c0a 100644
+--- a/src/lib/components/data-input/money-input-utils.ts
++++ b/src/lib/components/data-input/money-input-utils.ts
+@@ -1,6 +1,6 @@
+ /**
+  * Formats a minor-units money value as a major-units string with exactly
+- * `precision` decimal places, matching the server's `moneyStrategyPrecision`.
++ * `precision` decimal places.
+  */
+ export function formatMoneyInputValue(minorUnits: number, precision: number): string {
+     return (minorUnits / Math.pow(10, precision)).toFixed(precision);
+diff --git a/src/lib/components/data-input/money-input.spec.tsx b/src/lib/components/data-input/money-input.spec.tsx
+index d553d6481f28cce176f23301aba2c915b8966af8..256ee3d919c0031292096ace3c756bfe1ad40759 100644
+--- a/src/lib/components/data-input/money-input.spec.tsx
++++ b/src/lib/components/data-input/money-input.spec.tsx
+@@ -6,17 +6,14 @@ import { MoneyInput } from './money-input.js';
+ 
+ (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+ 
+-// The precision the reporter had configured. Every hook which needs it reads it from the
+-// server config, so mocking that one seam covers both the display and the minor-unit
+-// conversion.
+-const MONEY_STRATEGY_PRECISION = 3;
++const MONEY_STRATEGY_PRECISION = 0;
+ 
+ vi.mock('@/vdb/hooks/use-server-config.js', () => ({
+     useServerConfig: () => ({ moneyStrategyPrecision: MONEY_STRATEGY_PRECISION }),
+ }));
+ 
+ vi.mock('@/vdb/hooks/use-channel.js', () => ({
+-    useChannel: () => ({ activeChannel: { defaultCurrencyCode: 'USD' } }),
++    useChannel: () => ({ activeChannel: { defaultCurrencyCode: 'BHD' } }),
+ }));
+ 
+ vi.mock('@/vdb/hooks/use-display-locale.js', () => ({
+@@ -56,9 +53,7 @@ afterEach(() => {
+     }
+ });
+ 
+-// #5447 — MoneyInput hardcoded 2 decimals and a 0.01 step, so at moneyStrategyPrecision 3
+-// a stored 275 displayed as 0.28 and a focus/blur with no typing wrote 280 back.
+-describe('MoneyInput at moneyStrategyPrecision 3', () => {
++describe('MoneyInput at a three-digit currency precision', () => {
+     it('displays 275 minor units as 0.275', async () => {
+         const { input, unmount } = await renderMoneyInput(275);
+         expect(input.value).toBe('0.275');
+diff --git a/src/lib/components/data-input/money-input.tsx b/src/lib/components/data-input/money-input.tsx
+index d1b8a8da69957e01544719684466bf9b452e725d..28a7c1d8a6a07edee322ae2e1a99e740616f2b5a 100644
+--- a/src/lib/components/data-input/money-input.tsx
++++ b/src/lib/components/data-input/money-input.tsx
+@@ -8,6 +8,7 @@ import { isFieldDisabled } from '@/vdb/framework/form-engine/utils.js';
+ import { useChannel } from '@/vdb/hooks/use-channel.js';
+ import { useDisplayLocale } from '@/vdb/hooks/use-display-locale.js';
+ import { useServerConfig } from '@/vdb/hooks/use-server-config.js';
++import { getCurrencyStoragePrecision } from '@/vdb/utils/money-utils.js';
+ 
+ export interface MoneyInputProps extends DashboardFormComponentProps {
+     currency?: string;
+@@ -28,17 +29,21 @@ export function MoneyInput(props: Readonly<MoneyInputProps>) {
+     const readOnly = isFieldDisabled(props.disabled, props.fieldDef);
+     const { bcp47Tag } = useDisplayLocale();
+     const { toMinorUnits } = useLocalFormat();
+-    const precision = useServerConfig()?.moneyStrategyPrecision ?? 2;
+-    const step = getMoneyInputStep(precision);
+-    const [displayValue, setDisplayValue] = useState(formatMoneyInputValue(value, precision));
++    const fallbackStoragePrecision = useServerConfig()?.moneyStrategyPrecision ?? 2;
++    const storagePrecision = getCurrencyStoragePrecision(
++        activeCurrency,
++        fallbackStoragePrecision,
++    );
++    const step = getMoneyInputStep(storagePrecision);
++    const [displayValue, setDisplayValue] = useState(formatMoneyInputValue(value, storagePrecision));
+     const isFocused = useRef(false);
+ 
+     // Update display value when prop value changes externally (but not while the user is typing)
+     useEffect(() => {
+         if (!isFocused.current) {
+-            setDisplayValue(formatMoneyInputValue(value, precision));
++            setDisplayValue(formatMoneyInputValue(value, storagePrecision));
+         }
+-    }, [value, precision]);
++    }, [value, storagePrecision]);
+ 
+     // Determine if the currency symbol should be a prefix based on locale
+     const shouldPrefix = useMemo(() => {
+@@ -94,7 +99,7 @@ export function MoneyInput(props: Readonly<MoneyInputProps>) {
+                 setDisplayValue(inputValue);
+                 const parsed = parseFloat(inputValue);
+                 if (!isNaN(parsed)) {
+-                    onChange(toMinorUnits(parsed));
++                    onChange(toMinorUnits(parsed, activeCurrency));
+                 }
+             }}
+             onKeyDown={e => {
+@@ -103,9 +108,9 @@ export function MoneyInput(props: Readonly<MoneyInputProps>) {
+                     const currentValue = parseFloat(displayValue) || 0;
+                     const newValue = currentValue + (e.key === 'ArrowUp' ? step : -step);
+                     if (newValue >= 0) {
+-                        const newMinorUnits = toMinorUnits(newValue);
++                        const newMinorUnits = toMinorUnits(newValue, activeCurrency);
+                         onChange(newMinorUnits);
+-                        setDisplayValue(formatMoneyInputValue(newMinorUnits, precision));
++                        setDisplayValue(formatMoneyInputValue(newMinorUnits, storagePrecision));
+                     }
+                 }
+             }}
+@@ -114,14 +119,14 @@ export function MoneyInput(props: Readonly<MoneyInputProps>) {
+                 const inputValue = displayValue;
+                 if (inputValue === '') {
+                     onChange(0);
+-                    setDisplayValue(formatMoneyInputValue(0, precision));
++                    setDisplayValue(formatMoneyInputValue(0, storagePrecision));
+                     return;
+                 }
+                 const newValue = parseFloat(inputValue);
+                 if (!isNaN(newValue)) {
+-                    const newMinorUnits = toMinorUnits(newValue);
++                    const newMinorUnits = toMinorUnits(newValue, activeCurrency);
+                     onChange(newMinorUnits);
+-                    setDisplayValue(formatMoneyInputValue(newMinorUnits, precision));
++                    setDisplayValue(formatMoneyInputValue(newMinorUnits, storagePrecision));
+                 }
+             }}
+             step={step}
 diff --git a/src/lib/components/data-table/data-table.tsx b/src/lib/components/data-table/data-table.tsx
 index 1f3e2529d9248a2f9c76348160022da6c2c4bd0e..426a2d1a3eb9defe75374c9ea5fd77a97f2487ee 100644
 --- a/src/lib/components/data-table/data-table.tsx
@@ -336,6 +542,19 @@ index 3f488bf7676389f4232de1ce5735a1e6815b339f..671781e753ec2d310e2ad5cde0b13da8
                  enableColumnFilter,
                  enableSorting: fieldInfo.isScalar && fieldInfo.type !== 'Boolean' && enableSorting,
                  // Filtering is done on the server side, but we set this to 'equalsString' because
+diff --git a/src/lib/components/shared/configurable-operation-arg-summary.tsx b/src/lib/components/shared/configurable-operation-arg-summary.tsx
+index 61591ee1bb8d275f4762a3bc4de3c5e406f0526e..66ef1b652e8965277da017aab76b570644855048 100644
+--- a/src/lib/components/shared/configurable-operation-arg-summary.tsx
++++ b/src/lib/components/shared/configurable-operation-arg-summary.tsx
+@@ -113,7 +113,7 @@ function CurrencySummary({ value }: Readonly<DashboardFormComponentSummaryProps>
+         <>
+             {currencyCode
+                 ? formatCurrency(Number(value), currencyCode)
+-                : formatNumber(toMajorUnits(Number(value)))}
++                : formatNumber(toMajorUnits(Number(value), currencyCode))}
+         </>
+     );
+ }
 diff --git a/src/lib/components/shared/paginated-list-data-table.tsx b/src/lib/components/shared/paginated-list-data-table.tsx
 index 59d9c5c52f7b5b56863eb6aa5477ec963d1cfa48..ff66823e9a4c4d507c2080947bf47a71007c5d1b 100644
 --- a/src/lib/components/shared/paginated-list-data-table.tsx
@@ -353,6 +572,19 @@ index 59d9c5c52f7b5b56863eb6aa5477ec963d1cfa48..ff66823e9a4c4d507c2080947bf47a71
      };
  };
  
+diff --git a/src/lib/framework/dashboard-widget/metrics-widget/index.tsx b/src/lib/framework/dashboard-widget/metrics-widget/index.tsx
+index a6032e122baa573d665674221c1a569e2717493a..2e372a0ab09f641b0c6eb957eae9fef3ba4c1c2f 100644
+--- a/src/lib/framework/dashboard-widget/metrics-widget/index.tsx
++++ b/src/lib/framework/dashboard-widget/metrics-widget/index.tsx
+@@ -111,7 +111,7 @@ export function MetricsWidget() {
+                             return value;
+                         }
+ 
+-                        return formatCurrency(value, activeChannel?.defaultCurrencyCode ?? 'USD', 0);
++                        return formatCurrency(value, activeChannel?.defaultCurrencyCode ?? 'USD');
+                     }}
+                     chartData={chartData.values}
+                     dataLabel={dataTypeLabel}
 diff --git a/src/lib/framework/layout-engine/page-layout.tsx b/src/lib/framework/layout-engine/page-layout.tsx
 index 9b734d06d10c37078f6416316dd736e1025b4ee7..be0cb99b8acbc67a9fac47945d4497a4d5695ccb 100644
 --- a/src/lib/framework/layout-engine/page-layout.tsx
@@ -375,3 +607,179 @@ index 9b734d06d10c37078f6416316dd736e1025b4ee7..be0cb99b8acbc67a9fac47945d4497a4
      }
  
      // When the page provides its own actions, the primary slot is taken (e.g. Update/Save),
+diff --git a/src/lib/hooks/use-local-format.ts b/src/lib/hooks/use-local-format.ts
+index c9734ec029885a5dd8200af4c6c27a885d0dd154..594f97f3c943d586eb1fe84ce9a61d8c2b46efe7 100644
+--- a/src/lib/hooks/use-local-format.ts
++++ b/src/lib/hooks/use-local-format.ts
+@@ -1,7 +1,9 @@
+-import { useCallback, useMemo } from 'react';
++import { useCallback } from 'react';
+ 
++import { useChannel } from './use-channel.js';
+ import { useDisplayLocale } from './use-display-locale.js';
+ import { useServerConfig } from './use-server-config.js';
++import { getCurrencyStoragePrecision } from '@/vdb/utils/money-utils.js';
+ 
+ /**
+  * @description
+@@ -25,35 +27,49 @@ import { useServerConfig } from './use-server-config.js';
+  * @docsWeight 0
+  */
+ export function useLocalFormat() {
+-    const { moneyStrategyPrecision } = useServerConfig() ?? { moneyStrategyPrecision: 2 };
+-    const precisionFactor = useMemo(() => Math.pow(10, moneyStrategyPrecision), [moneyStrategyPrecision]);
++    const fallbackStoragePrecision = useServerConfig()?.moneyStrategyPrecision ?? 2;
++    const { activeChannel } = useChannel();
++    const defaultCurrencyCode = activeChannel?.defaultCurrencyCode;
+     const { bcp47Tag } = useDisplayLocale();
+     const locale = bcp47Tag;
+ 
+     const toMajorUnits = useCallback(
+-        (value: number): number => {
+-            return value / precisionFactor;
++        (value: number, currencyCode?: string): number => {
++            const storagePrecision = getCurrencyStoragePrecision(
++                currencyCode ?? defaultCurrencyCode,
++                fallbackStoragePrecision,
++            );
++            return value / Math.pow(10, storagePrecision);
+         },
+-        [precisionFactor],
++        [defaultCurrencyCode, fallbackStoragePrecision],
+     );
+ 
+     const toMinorUnits = useCallback(
+-        (value: number): number => {
+-            return Math.round(value * precisionFactor);
++        (value: number, currencyCode?: string): number => {
++            const storagePrecision = getCurrencyStoragePrecision(
++                currencyCode ?? defaultCurrencyCode,
++                fallbackStoragePrecision,
++            );
++            return Math.round(value * Math.pow(10, storagePrecision));
+         },
+-        [precisionFactor],
++        [defaultCurrencyCode, fallbackStoragePrecision],
+     );
+ 
+     const formatCurrency = useCallback(
+-        (value: number, currency: string, precision?: number) => {
+-            return new Intl.NumberFormat(locale, {
++        (value: number, currency: string, displayFractionDigits?: number) => {
++            const options: Intl.NumberFormatOptions = {
+                 style: 'currency',
+                 currency,
+-                minimumFractionDigits: precision ?? moneyStrategyPrecision,
+-                maximumFractionDigits: precision ?? moneyStrategyPrecision,
+-            }).format(toMajorUnits(value));
++            };
++            if (displayFractionDigits !== undefined) {
++                options.minimumFractionDigits = displayFractionDigits;
++                options.maximumFractionDigits = displayFractionDigits;
++            }
++            return new Intl.NumberFormat(locale, options).format(
++                toMajorUnits(value, currency),
++            );
+         },
+-        [locale, moneyStrategyPrecision, toMajorUnits],
++        [locale, toMajorUnits],
+     );
+ 
+     const formatNumber = useCallback(
+diff --git a/src/lib/providers/format-bridge.tsx b/src/lib/providers/format-bridge.tsx
+index 2efaf308ba4d517aa7fa83118cad8096b671baa1..add396e9abfba9442b1c908bbc593b519008945d 100644
+--- a/src/lib/providers/format-bridge.tsx
++++ b/src/lib/providers/format-bridge.tsx
+@@ -1,25 +1,18 @@
+ import { useDisplayLocale } from '@/vdb/hooks/use-display-locale.js';
+-import { useServerConfig } from '@/vdb/hooks/use-server-config.js';
++import { useChannel } from '@/vdb/hooks/use-channel.js';
+ import { FormatProvider } from '@vendure-io/ui/components/molecules/format-provider';
+ import React from 'react';
+ 
+ /**
+  * @description
+- * Bridges the host-owned formatting settings into the `@vendure-io/ui`
+- * `FormatProvider` context, so the v2 `Money` / `DateTime` molecules format
+- * identically to the dashboard's own `useLocalFormat` hook. This is a
+- * one-directional bridge (host → v2 context): `useLocalFormat` remains the
+- * host formatting API, and this provider mirrors the same reactive sources
+- * (display language/region and `moneyStrategyPrecision`) into the molecules.
+- *
+- * Currency is intentionally left unset here — it is domain data supplied per
+- * call site (from the order/variant being rendered), never a global default.
++ * Bridges the display locale and active channel currency into the
++ * `@vendure-io/ui` formatting context.
+  */
+ export function FormatBridge({ children }: { children: React.ReactNode }) {
+     const { bcp47Tag } = useDisplayLocale();
+-    const { moneyStrategyPrecision } = useServerConfig() ?? { moneyStrategyPrecision: 2 };
++    const { activeChannel } = useChannel();
+     return (
+-        <FormatProvider locale={bcp47Tag} currencyPrecision={moneyStrategyPrecision}>
++        <FormatProvider locale={bcp47Tag} currency={activeChannel?.defaultCurrencyCode}>
+             {children}
+         </FormatProvider>
+     );
+diff --git a/src/lib/utils/money-utils.spec.ts b/src/lib/utils/money-utils.spec.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..f740c3b3ba889cef5f18e14603aa812e56568bfe
+--- /dev/null
++++ b/src/lib/utils/money-utils.spec.ts
+@@ -0,0 +1,33 @@
++import { describe, expect, it } from 'vitest';
++
++import { getCurrencyStoragePrecision } from './money-utils.js';
++
++describe('currency storage precision', () => {
++    it('uses zero storage digits for HUF', () => {
++        expect(getCurrencyStoragePrecision('HUF', 2)).toBe(0);
++    });
++
++    it('uses two storage digits for EUR', () => {
++        expect(getCurrencyStoragePrecision('EUR', 0)).toBe(2);
++    });
++
++    it('uses zero storage digits for JPY', () => {
++        expect(getCurrencyStoragePrecision('JPY', 2)).toBe(0);
++    });
++
++    it('round-trips EUR cents through major units', () => {
++        const storagePrecision = getCurrencyStoragePrecision('EUR', 0);
++        const majorUnits = 1999 / 10 ** storagePrecision;
++
++        expect(majorUnits).toBe(19.99);
++        expect(Math.round(majorUnits * 10 ** storagePrecision)).toBe(1999);
++    });
++
++    it('round-trips whole HUF amounts through major units', () => {
++        const storagePrecision = getCurrencyStoragePrecision('HUF', 2);
++        const majorUnits = 15000 / 10 ** storagePrecision;
++
++        expect(majorUnits).toBe(15000);
++        expect(Math.round(majorUnits * 10 ** storagePrecision)).toBe(15000);
++    });
++});
+diff --git a/src/lib/utils/money-utils.ts b/src/lib/utils/money-utils.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..e9e6ac793da24cca74ec5948ee4ff438768c742f
+--- /dev/null
++++ b/src/lib/utils/money-utils.ts
+@@ -0,0 +1,17 @@
++export function getCurrencyStoragePrecision(
++    currencyCode: string | undefined,
++    fallbackStoragePrecision: number,
++): number {
++    if (!currencyCode) {
++        return fallbackStoragePrecision;
++    }
++
++    if (currencyCode === 'HUF') {
++        return 0;
++    }
++
++    return new Intl.NumberFormat('en', {
++        style: 'currency',
++        currency: currencyCode,
++    }).resolvedOptions().maximumFractionDigits ?? fallbackStoragePrecision;
++}
