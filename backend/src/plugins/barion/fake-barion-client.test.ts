@@ -70,6 +70,7 @@ describe("FakeBarionClient", () => {
       client.refundPayment({
         paymentId: started.paymentId,
         totalMinorUnits: 26_500,
+        previouslyRefundedMinorUnits: 0,
         currencyCode: "HUF",
       })
     ).rejects.toMatchObject({
@@ -80,11 +81,17 @@ describe("FakeBarionClient", () => {
     await client.refundPayment({
       paymentId: started.paymentId,
       totalMinorUnits: 26_500,
+      previouslyRefundedMinorUnits: 0,
       currencyCode: "HUF",
     });
 
     expect(client.refundRequests).toEqual([
-      { paymentId: started.paymentId, totalMinorUnits: 26_500, currencyCode: "HUF" },
+      {
+        paymentId: started.paymentId,
+        totalMinorUnits: 26_500,
+        previouslyRefundedMinorUnits: 0,
+        currencyCode: "HUF",
+      },
     ]);
   });
 

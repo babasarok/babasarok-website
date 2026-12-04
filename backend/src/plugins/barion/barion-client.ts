@@ -65,7 +65,23 @@ export interface BarionPaymentState {
 export interface BarionRefundRequest {
   paymentId: string;
   totalMinorUnits: number;
+  previouslyRefundedMinorUnits: number;
   currencyCode: string;
+}
+
+export interface BarionRefundResult {
+  refundedMinorUnits: number;
+}
+
+export class BarionRefundAmountExceedsRemainingError extends Error {
+  readonly name = "BarionRefundAmountExceedsRemainingError";
+
+  constructor(
+    readonly requestedMinorUnits: number,
+    readonly remainingMinorUnits: number
+  ) {
+    super("The Barion refund amount exceeds the remaining refundable amount.");
+  }
 }
 
 export type BarionOperation = "startPayment" | "getPaymentState" | "refundPayment";
@@ -138,5 +154,5 @@ function barionErrorMessage(operation: BarionError["operation"], failure: Barion
 export interface BarionClient {
   startPayment(request: BarionStartPaymentRequest): Promise<BarionStartResult>;
   getPaymentState(paymentId: string): Promise<BarionPaymentState>;
-  refundPayment(request: BarionRefundRequest): Promise<void>;
+  refundPayment(request: BarionRefundRequest): Promise<BarionRefundResult>;
 }

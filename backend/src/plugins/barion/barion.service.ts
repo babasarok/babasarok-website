@@ -24,13 +24,19 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import { paymentArrangement } from "../../shared/arrangement";
 import { formatMoney } from "../../shared/currency";
+import { barionRefundLimitMessage, barionRemainingRefundMinorUnits } from "./barion-refund";
 import { bankTransferDemand } from "../../bank-transfer-handler";
 import { OrderDemandChosenEvent } from "../invoicing/order-demand-chosen-event";
 import { loadTransferInstructions } from "../bank-transfer/load-transfer-instructions";
 import { OrderSwitchedToTransferEvent } from "../bank-transfer/order-switched-to-transfer-event";
 import type { TransferInstructions } from "../bank-transfer/transfer-instructions";
 import { encodeRefusal } from "../../shared/refusal";
-import { BarionError, type BarionClient, type BarionPaymentState } from "./barion-client";
+import {
+  BarionError,
+  BarionRefundAmountExceedsRemainingError,
+  type BarionClient,
+  type BarionPaymentState,
+} from "./barion-client";
 import {
   barionCallbackUrl,
   barionOriginFromRequest,
@@ -224,6 +230,70 @@ export class BarionService implements OnApplicationBootstrap {
     );
 
     return { paymentId: started.paymentId, gatewayUrl: started.gatewayUrl };
+  }
+
+  async refundPayment(
+    ctx: RequestContext,
+    paymentId: string,
+    totalMinorUnits: number
+  ): Promise<void> {
+    await this.connection.withTransaction(ctx, async (txCtx) => {
+      const repository = this.connection.getRepository(txCtx, BarionPayment);
+      const row = await repository
+        .createQueryBuilder("barionPayment")
+        .setLock("pessimistic_write")
+        .where("barionPayment.paymentId = :paymentId", { paymentId })
+        .getOne();
+
+      if (row === null) {
+        throw new UserInputError("A Barion-fizetés visszatérítési adatai nem találhatók.");
+      }
+
+      const previouslyRefundedMinorUnits = z
+        .number()
+        .int()
+        .nonnegative()
+        .parse(row.refundedMinorUnits);
+      const remainingMinorUnits = barionRemainingRefundMinorUnits(
+        row.amount,
+        previouslyRefundedMinorUnits
+      );
+
+      if (totalMinorUnits > remainingMinorUnits) {
+        throw new UserInputError(
+          barionRefundLimitMessage(totalMinorUnits, remainingMinorUnits, row.currencyCode)
+        );
+      }
+
+      let refundedMinorUnits: number;
+
+      try {
+        const result = await this.client.refundPayment({
+          paymentId,
+          totalMinorUnits,
+          previouslyRefundedMinorUnits,
+          currencyCode: row.currencyCode,
+        });
+        refundedMinorUnits = z.number().int().positive().parse(result.refundedMinorUnits);
+      } catch (error) {
+        if (error instanceof BarionRefundAmountExceedsRemainingError) {
+          throw new UserInputError(
+            barionRefundLimitMessage(
+              error.requestedMinorUnits,
+              error.remainingMinorUnits,
+              row.currencyCode
+            )
+          );
+        }
+
+        throw error;
+      }
+
+      await repository.update(
+        { id: row.id },
+        { refundedMinorUnits: previouslyRefundedMinorUnits + refundedMinorUnits }
+      );
+    });
   }
 
   /**

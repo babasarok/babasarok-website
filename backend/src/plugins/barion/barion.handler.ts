@@ -1,16 +1,12 @@
 import { LanguageCode, PaymentMethodHandler } from "@vendure/core";
 import type { DemandInstrument } from "../../shared/demand";
-import type { BarionClient } from "./barion-client";
-import {
-  BARION_CLIENT,
-  BARION_PAYMENT_METHOD_CODE,
-  BarionPaymentMetadataSchema,
-} from "./barion-shared";
+import { BarionService } from "./barion.service";
+import { BARION_PAYMENT_METHOD_CODE, BarionPaymentMetadataSchema } from "./barion-shared";
 
 /** The gateway is the demand: no díjbekérő on any Barion branch. */
 export const barionDemand: DemandInstrument = { kind: "gateway" };
 
-let client: BarionClient | undefined;
+let barionService: BarionService | undefined;
 
 /**
  * Records the settled Barion payment on the order. Only the callback path may
@@ -28,7 +24,7 @@ export const barionHandler = new PaymentMethodHandler({
   ],
   args: {},
   init(injector) {
-    client = injector.get<BarionClient>(BARION_CLIENT);
+    barionService = injector.get(BarionService);
   },
   createPayment: (ctx, _order, _amount, _args, metadata) => {
     if (ctx.apiType !== "admin" && ctx.apiType !== "custom") {
@@ -49,16 +45,12 @@ export const barionHandler = new PaymentMethodHandler({
     };
   },
   settlePayment: () => ({ success: true }),
-  createRefund: async (_ctx, _input, amount, order, payment) => {
-    if (!client) {
-      throw new Error("A Barion kliens nem áll rendelkezésre (a handler nem inicializált).");
+  createRefund: async (ctx, _input, amount, _order, payment) => {
+    if (!barionService) {
+      throw new Error("A Barion szolgáltatás nem áll rendelkezésre (a handler nem inicializált).");
     }
 
-    await client.refundPayment({
-      paymentId: payment.transactionId,
-      totalMinorUnits: Math.min(amount, payment.amount),
-      currencyCode: order.currencyCode,
-    });
+    await barionService.refundPayment(ctx, payment.transactionId, Math.min(amount, payment.amount));
 
     return { state: "Settled" };
   },
