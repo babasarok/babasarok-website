@@ -1,6 +1,7 @@
 import { Inject, Injectable, OnApplicationBootstrap } from "@nestjs/common";
 import {
   ChannelService,
+  Channel,
   EventBus,
   isGraphQlErrorResult,
   JobQueueService,
@@ -55,6 +56,9 @@ import {
 import { BarionAlertEvent } from "./barion-alert-event";
 import { BarionPayment } from "./barion-payment.entity";
 import { paymentLinkTokenMatches } from "./payment-link";
+import { eurChannelTokenFromEnvironment } from "../../env";
+import { STOREFRONTS } from "../../shared/storefront";
+import { withSetupSeedLock } from "../setup/seed-lock";
 import {
   BARION_CLIENT,
   BARION_PAYMENT_METHOD_CODE,
@@ -122,6 +126,7 @@ export class BarionService implements OnApplicationBootstrap {
     });
 
     await this.seedPaymentMethod();
+    await this.assignPaymentMethodToEurChannel();
   }
 
   /**
@@ -875,6 +880,39 @@ export class BarionService implements OnApplicationBootstrap {
       await runner.query("select pg_advisory_unlock($1)", [SEED_LOCK_KEY]);
       await runner.release();
     }
+  }
+
+  private async assignPaymentMethodToEurChannel(): Promise<void> {
+    if (eurChannelTokenFromEnvironment() === undefined) {
+      return;
+    }
+
+    await withSetupSeedLock(this.connection, async () => {
+      const ctx = await this.requestContextService.create({ apiType: "admin" });
+      const channel = await this.connection.getRepository(ctx, Channel).findOne({
+        where: { code: STOREFRONTS.eur.channel.code },
+      });
+
+      if (channel === null) {
+        return;
+      }
+
+      const paymentMethod = await this.connection.getRepository(ctx, PaymentMethod).findOne({
+        where: { code: BARION_PAYMENT_METHOD_CODE },
+        relations: { channels: true },
+      });
+
+      if (
+        paymentMethod === null ||
+        paymentMethod.channels.some((assigned) => assigned.id === channel.id)
+      ) {
+        return;
+      }
+
+      await this.channelService.assignToChannels(ctx, PaymentMethod, paymentMethod.id, [
+        channel.id,
+      ]);
+    });
   }
 }
 

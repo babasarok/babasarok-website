@@ -18,7 +18,11 @@ describe("storefrontForRequestContext", () => {
     expect(storefrontForRequestContext(contextForChannel(DEFAULT_CHANNEL_CODE))).toBe("hu");
   });
 
-  it("does not map another channel to HU", () => {
-    expect(storefrontForRequestContext(contextForChannel("eur"))).toBeNull();
+  it("maps the EUR channel to EUR", () => {
+    expect(storefrontForRequestContext(contextForChannel("eur"))).toBe("eur");
+  });
+
+  it("does not map an unknown channel", () => {
+    expect(storefrontForRequestContext(contextForChannel("other"))).toBeNull();
   });
 });

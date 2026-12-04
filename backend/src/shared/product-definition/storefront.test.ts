@@ -13,4 +13,11 @@ describe("definitionForStorefront", () => {
     expect(projected).toEqual(stored);
     expect(canonicalJson(projected)).toBe(canonicalJson(stored));
   });
+
+  it.each([
+    ["unit pricing", unitProduct],
+    ["length pricing", lengthProduct],
+  ])("does not project EUR prices for %s", (_name, stored) => {
+    expect(definitionForStorefront(stored, "eur")).toBeNull();
+  });
 });

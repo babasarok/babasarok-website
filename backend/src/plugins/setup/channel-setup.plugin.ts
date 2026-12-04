@@ -13,7 +13,6 @@ import {
   RequestContextService,
   ShippingMethodService,
   TaxCategoryService,
-  TaxRate,
   TaxRateService,
   TransactionalConnection,
   VendurePlugin,
@@ -23,8 +22,8 @@ import {
 import { env } from "../../env";
 import { seedDelivery } from "./delivery-seed";
 import type { ID } from "@vendure/common/lib/shared-types";
-import { standardTaxCategoryId } from "../tax/standard-vat-rate";
-import { standardVatRateForCountry } from "../tax/vat-mode";
+import { seedEurStorefront } from "./eur-storefront-seed";
+import { seedStandardTaxRateForZone } from "./standard-tax-rate-seed";
 
 // Vendure refuses price calculations without channel default tax/shipping
 // zones, and ships with none configured. Give the default channel an HU zone
@@ -64,59 +63,25 @@ export class ChannelSetupPlugin implements OnApplicationBootstrap {
 
     await this.ensureForint(ctx, channel);
     await this.ensureZones(ctx, channel);
-    await this.ensureTaxRates(ctx);
+    await seedStandardTaxRateForZone(
+      ctx,
+      this.connection,
+      this.taxCategoryService,
+      this.taxRateService,
+      env.shopCountryCode,
+      ZONE_NAME
+    );
     await seedDelivery(this.connection, this.shippingMethodService, this.promotionService, ctx);
-  }
-
-  private async ensureTaxRates(ctx: RequestContext): Promise<void> {
-    const standardRate = standardVatRateForCountry(env.shopCountryCode);
-    const taxRateName = `${env.shopCountryCode} ÁFA ${standardRate}%`;
-
-    // The zone is this plugin's own creation (ensureZones ran just before);
-    // reading it by name sidesteps the channel relation's load state.
-    const zone = await this.connection
-      .getRepository(ctx, Zone)
-      .findOne({ where: { name: ZONE_NAME } });
-
-    if (zone === null) {
-      Logger.warn(`No defaultTaxZone — not seeding ${taxRateName} TaxRate`, "ChannelSetupPlugin");
-      return;
-    }
-
-    const zoneId = zone.id;
-    const categoryId = await standardTaxCategoryId(ctx, this.connection, this.taxCategoryService);
-
-    const existing = await this.connection
-      .getRepository(ctx, TaxRate)
-      .findOne({ where: { zoneId, categoryId } });
-
-    if (existing !== null && existing.value === standardRate && existing.enabled) {
-      return;
-    }
-
-    if (existing !== null) {
-      // The plugin owns this rate; a stale value (e.g. from an earlier run
-      // seeded at the wrong convention) is repaired, not left standing.
-      Logger.warn(
-        `${taxRateName} TaxRate is ${String(existing.value)} — repairing to ${String(standardRate)}`,
-        "ChannelSetupPlugin"
-      );
-      await this.taxRateService.update(ctx, {
-        id: existing.id,
-        value: standardRate,
-        enabled: true,
-      });
-      return;
-    }
-
-    await this.taxRateService.create(ctx, {
-      enabled: true,
-      name: taxRateName,
-      value: standardRate,
-      categoryId,
-      zoneId,
+    await seedEurStorefront(ctx, channel, {
+      connection: this.connection,
+      channelService: this.channelService,
+      countryService: this.countryService,
+      requestContextService: this.requestContextService,
+      shippingMethodService: this.shippingMethodService,
+      taxCategoryService: this.taxCategoryService,
+      taxRateService: this.taxRateService,
+      zoneService: this.zoneService,
     });
-    Logger.info(`${taxRateName} TaxRate seeded (zone ${String(zoneId)})`, "ChannelSetupPlugin");
   }
 
   private async ensureZones(ctx: RequestContext, channel: Channel): Promise<void> {

@@ -65,7 +65,9 @@ async function recreateDatabase(databaseUrl: string): Promise<void> {
   }
 }
 
-export async function startServer(): Promise<IntegrationServer> {
+export async function startServer(
+  options: { eurChannelToken?: string } = {}
+): Promise<IntegrationServer> {
   if (env.email.kind !== "file") {
     throw new Error("The integration suite must use the file email transport.");
   }
@@ -75,8 +77,24 @@ export async function startServer(): Promise<IntegrationServer> {
 
   const { server, adminClient } = createTestEnvironment(config);
 
-  await server.bootstrap();
-  await adminClient.asSuperAdmin();
+  const previousEurChannelToken = process.env.EUR_CHANNEL_TOKEN;
+
+  if (options.eurChannelToken === undefined) {
+    Reflect.deleteProperty(process.env, "EUR_CHANNEL_TOKEN");
+  } else {
+    process.env.EUR_CHANNEL_TOKEN = options.eurChannelToken;
+  }
+
+  try {
+    await server.bootstrap();
+    await adminClient.asSuperAdmin();
+  } finally {
+    if (previousEurChannelToken === undefined) {
+      Reflect.deleteProperty(process.env, "EUR_CHANNEL_TOKEN");
+    } else {
+      process.env.EUR_CHANNEL_TOKEN = previousEurChannelToken;
+    }
+  }
 
   return {
     admin: adminClient,
