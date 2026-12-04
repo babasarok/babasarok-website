@@ -5,6 +5,7 @@
  * share these.
  */
 import type { ID } from "@vendure/core";
+import { toMajorUnits } from "../../shared/currency";
 import type {
   BarionAddress,
   BarionGatewayStatus,
@@ -127,17 +128,6 @@ export function barionSettlePlan(
   return { kind: "record", order, deposit: role === "deposit" };
 }
 
-/**
- * Barion amounts are major-unit decimals (HUF: zero decimal digits); Vendure
- * stores integers whose interpretation is defined by the money strategy's
- * precision (whole forints at precision 0). Precision-aware, never
- * HUF-hardcoded: at precision 2 (a future EUR channel) the stored cents
- * divide by 100.
- */
-export function toBarionAmount(minorUnits: number, precision: number): number {
-  return Number((minorUnits / 10 ** precision).toFixed(precision));
-}
-
 export interface BarionOrderSnapshot {
   code: string;
   currencyCode: string;
@@ -220,7 +210,6 @@ export function depositItemName(orderCode: string, languageCode: string): string
 export function barionDepositStartRequest(
   order: BarionOrderSnapshot,
   deposit: number,
-  precision: number,
   options: {
     orderCode: string;
     attempt: number;
@@ -229,7 +218,7 @@ export function barionDepositStartRequest(
     callbackUrl: string;
   }
 ): BarionStartPaymentRequest {
-  const total = toBarionAmount(deposit, precision);
+  const total = toMajorUnits(deposit, order.currencyCode);
 
   return {
     orderCode: options.orderCode,
@@ -274,7 +263,6 @@ function itemName(name: string, languageCode: string): string {
  */
 export function barionStartRequest(
   order: BarionOrderSnapshot,
-  precision: number,
   options: {
     orderCode: string;
     attempt: number;
@@ -284,20 +272,24 @@ export function barionStartRequest(
   }
 ): BarionStartPaymentRequest {
   const items: BarionItem[] = order.lines.map((line) => {
-    const total = toBarionAmount(line.proratedLinePriceWithTax, precision);
+    const total = toMajorUnits(line.proratedLinePriceWithTax, order.currencyCode);
+    const unitPriceMinor =
+      line.quantity > 0
+        ? Math.round(line.proratedLinePriceWithTax / line.quantity)
+        : line.proratedLinePriceWithTax;
 
     return {
       name: itemName(line.name, order.languageCode),
       description: lineItemDescription(line.description, order.code, order.languageCode),
       quantity: line.quantity,
       unit: itemUnit(order.languageCode),
-      unitPrice: line.quantity > 0 ? roundTo(total / line.quantity, precision) : total,
+      unitPrice: toMajorUnits(unitPriceMinor, order.currencyCode),
       total,
     };
   });
 
   if (order.shippingWithTax > 0) {
-    const shipping = toBarionAmount(order.shippingWithTax, precision);
+    const shipping = toMajorUnits(order.shippingWithTax, order.currencyCode);
 
     items.push({
       ...shippingItem(order.languageCode),
@@ -313,7 +305,7 @@ export function barionStartRequest(
     attempt: options.attempt,
     currencyCode: order.currencyCode,
     locale: barionLocale(order.languageCode),
-    total: toBarionAmount(order.totalWithTax, precision),
+    total: toMajorUnits(order.totalWithTax, order.currencyCode),
     payeeEmail: options.payeeEmail,
     redirectUrl: options.redirectUrl,
     callbackUrl: options.callbackUrl,
@@ -376,10 +368,4 @@ export function barionPhoneNumber(raw: string): string | undefined {
   }
 
   return digits || undefined;
-}
-
-function roundTo(value: number, precision: number): number {
-  const factor = 10 ** precision;
-
-  return Math.round(value * factor) / factor;
 }
