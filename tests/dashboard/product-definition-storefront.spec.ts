@@ -152,10 +152,13 @@ async function openFixtureEditor(page: Page, nativeProductId: number): Promise<v
 test("the storefront toggle edits EUR prices and leaves the HU ones untouched", async ({
   page,
 }) => {
+  await test.step("login and create the fixture", async () => {
+    await login(page, "/products");
+  });
+
   const nativeProductId = await createFixture(page, NO_EUR_FIXTURE);
 
-  await test.step("login and open the fixture's configurator block", async () => {
-    await login(page, "/products");
+  await test.step("open the fixture's configurator block", async () => {
     await openFixtureEditor(page, nativeProductId);
   });
 
@@ -175,8 +178,11 @@ test("the storefront toggle edits EUR prices and leaves the HU ones untouched", 
 
     const szin = fieldCardById(page, "szin");
     await expandCard(szin);
-    await szin.getByRole("switch", { name: "Részletek" }).click();
-    await expect(szin.getByLabel(currencyInputLabel("Ár"))).toHaveValue("");
+    // The option rows carry HU prices, so the grid's details are already
+    // revealed and the price inputs show without a Részletek click.
+    await expect(szin.getByLabel(currencyInputLabel("Ár"))).toHaveCount(2);
+    await expect(szin.getByLabel(currencyInputLabel("Ár")).nth(0)).toHaveValue("");
+    await expect(szin.getByLabel(currencyInputLabel("Ár")).nth(1)).toHaveValue("");
   });
 
   await test.step("typing EUR amounts stores cents", async () => {
@@ -236,10 +242,14 @@ test("the storefront toggle edits EUR prices and leaves the HU ones untouched", 
 });
 
 test("the EUR-prices-missing warning clears when the pricing completes", async ({ page }) => {
+  await test.step("login and create the fixture", async () => {
+    await login(page, "/products");
+  });
+
   const nativeProductId = await createFixture(page, PARTLY_EUR_FIXTURE);
 
-  await test.step("login and open the definitions list", async () => {
-    await login(page, "/product-definitions");
+  await test.step("open the definitions list", async () => {
+    await page.goto("/dashboard/product-definitions");
     await expect(page.getByText("Termékdefiníciók").first()).toBeVisible();
   });
 
@@ -257,8 +267,8 @@ test("the EUR-prices-missing warning clears when the pricing completes", async (
 
     const szin = fieldCardById(page, "szin");
     await expandCard(szin);
-    await szin.getByRole("switch", { name: "Részletek" }).click();
-
+    // The option rows carry prices, so the grid's details are already
+    // revealed.
     const pirosAr = szin.getByLabel(currencyInputLabel("Ár")).nth(1);
     await expect(pirosAr).toHaveValue("");
     await pirosAr.fill("3");
