@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { STOREFRONTS } from "./storefront";
+import { isStorefrontCode, STOREFRONTS } from "./storefront";
 
 describe("storefront records", () => {
   it("keeps the HU storefront on the default HUF channel with HU delivery", () => {
@@ -7,6 +7,7 @@ describe("storefront records", () => {
       channel: { type: "default" },
       currencyCode: "HUF",
       deliveryCountries: ["HU"],
+      name: "HU",
     });
   });
 
@@ -16,6 +17,13 @@ describe("storefront records", () => {
       currencyCode: "EUR",
       deliveryCountries: ["SK"],
       availableLanguageCodes: ["en", "hu"],
+      name: "EUR",
     });
+  });
+
+  it("recognizes the record's codes and rejects other strings", () => {
+    expect(isStorefrontCode("eur")).toBe(true);
+    expect(isStorefrontCode("hu")).toBe(true);
+    expect(isStorefrontCode("sk")).toBe(false);
   });
 });

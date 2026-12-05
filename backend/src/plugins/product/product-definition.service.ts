@@ -16,7 +16,6 @@ import {
   RequestContextService,
   TransactionalConnection,
   UserInputError,
-  User,
 } from "@vendure/core";
 import type { InspectableJobQueueStrategy, Job, JobQueue } from "@vendure/core";
 import type {
@@ -43,6 +42,7 @@ import { STOREFRONTS } from "../../shared/storefront";
 // the dashboard's browser bundle through the main barrel.
 import { productRevision } from "../../shared/product-definition/node";
 import { materialReferenceSlugs, toLanguageCode } from "../material/material.service";
+import { superadminContext } from "./system-context";
 import { Material } from "../material/material.entity";
 import { lockMaterials } from "../material/material-lock";
 import { AuditEntryEvent, auditActor } from "../audit/audit.event";
@@ -655,25 +655,12 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
   }
 
   private async jobContext(): Promise<RequestContext> {
-    const defaultChannel = await this.channelService.getDefaultChannel();
-    const identifier = this.configService.authOptions.superadminCredentials.identifier;
-
-    const superAdmin = await this.connection.rawConnection.getRepository(User).findOne({
-      where: { identifier },
-      relations: { roles: { channels: true } },
+    return superadminContext({
+      connection: this.connection,
+      channelService: this.channelService,
+      requestContextService: this.requestContextService,
+      configService: this.configService,
     });
-
-    if (superAdmin === null) {
-      throw new Error(`Vendure's SuperAdmin account could not be found: ${identifier}`);
-    }
-
-    const ctx = await this.requestContextService.create({
-      apiType: "admin",
-      channelOrToken: defaultChannel,
-      user: superAdmin,
-    });
-
-    return ctx;
   }
 
   /** Creates the native Vendure Product the definition generates. The slug is

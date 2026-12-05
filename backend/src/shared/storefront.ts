@@ -3,12 +3,14 @@ export const STOREFRONTS = {
     channel: { type: "default" },
     currencyCode: "HUF",
     deliveryCountries: ["HU"],
+    name: "HU",
   },
   eur: {
     channel: { type: "named", code: "eur" },
     currencyCode: "EUR",
     deliveryCountries: ["SK"],
     availableLanguageCodes: ["en", "hu"],
+    name: "EUR",
   },
 } as const;
 
@@ -18,3 +20,7 @@ export type StorefrontCurrencyCode = (typeof STOREFRONTS)[StorefrontCode]["curre
 
 export type StorefrontCountryCode =
   (typeof STOREFRONTS)[StorefrontCode]["deliveryCountries"][number];
+
+export function isStorefrontCode(value: string): value is StorefrontCode {
+  return Object.hasOwn(STOREFRONTS, value);
+}
