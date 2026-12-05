@@ -23,6 +23,7 @@
     setMembers: SetMembers;
     highlightedLines: readonly string[];
     initialMessage: string;
+    paymentChoice?: "barion" | "bank-transfer" | undefined;
     contactRows: DetailRow[];
     shippingRows: DetailRow[];
     billingRows: DetailRow[];
@@ -52,6 +53,7 @@
     setMembers,
     highlightedLines,
     initialMessage,
+    paymentChoice,
     contactRows,
     shippingRows,
     billingRows,
@@ -86,6 +88,12 @@
   const problemReportHref = $derived(
     // eslint-disable-next-line site-language/no-hungarian-text -- the prefilled problem report goes to the Hungarian-speaking owner, not the buyer
     `mailto:${supportEmail ?? ""}?subject=Babasarok rendelési probléma&body=Kérlek, írd le a problémát, ha lehet screenshot-tal együtt.&cc=attilagreguss@protonmail.com`
+  );
+
+  // Barion orders leave for the gateway right after the submit; the other
+  // payment paths wait for the owner's contact.
+  const nextStepsKey = $derived(
+    paymentChoice === "barion" ? "checkout.nextStepsBarion" : "checkout.nextSteps"
   );
 
   const sections: { step: ReviewedStep; rows: DetailRow[] }[] = $derived([
@@ -184,7 +192,7 @@
 
       <p class="flex items-start gap-1.5 text-sm text-brown-600">
         <Icon icon="mdi:email-check-outline" class="mt-0.5 shrink-0" />
-        {i18n.t("checkout.nextSteps")}
+        {i18n.t(nextStepsKey)}
       </p>
 
       {#if error || submitFailure}

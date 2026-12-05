@@ -745,6 +745,7 @@
                           {setMembers}
                           {highlightedLines}
                           initialMessage={initial.message}
+                          paymentChoice={paymentMethod}
                           contactRows={stepRows("contact", saved, order, t)}
                           shippingRows={stepRows("shipping", saved, order, t)}
                           billingRows={stepRows("billing", saved, order, t)}

@@ -181,6 +181,8 @@ const translation = {
     messageLabel: "Message or custom request (optional)",
     nextSteps:
       "Once you submit the order, we confirm it by email and will soon contact you about the payment and delivery details.",
+    nextStepsBarion:
+      "Once you submit the order, we confirm it by email and take you straight to the Barion payment page.",
     detail: {
       name: "Name",
       email: "Email",

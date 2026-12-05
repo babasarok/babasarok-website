@@ -175,6 +175,8 @@ const translation = {
     messageLabel: "Üzenet, egyedi kérés (opcionális)",
     nextSteps:
       "A rendelés elküldése után e-mailben visszaigazoljuk, és hamarosan felvesszük veled a kapcsolatot a fizetés és az átvétel részleteivel.",
+    nextStepsBarion:
+      "A rendelés elküldése után e-mailben visszaigazoljuk, és egyből átviszünk a Barion fizetési oldalára.",
     detail: {
       name: "Név",
       email: "E-mail",
