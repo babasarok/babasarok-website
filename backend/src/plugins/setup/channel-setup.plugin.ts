@@ -24,7 +24,7 @@ import { env } from "../../env";
 import { seedDelivery } from "./delivery-seed";
 import type { ID } from "@vendure/common/lib/shared-types";
 import { standardTaxCategoryId } from "../tax/standard-vat-rate";
-import { standardVatRateForCountry } from "../tax/vat-mode";
+import { channelVatMode, effectiveVatRateFor, vatRateAction, vatRateName } from "../tax/vat-mode";
 
 // Vendure refuses price calculations without channel default tax/shipping
 // zones, and ships with none configured. Give the default channel an HU zone
@@ -56,21 +56,24 @@ export class ChannelSetupPlugin implements OnApplicationBootstrap {
     // totals stay equal to the stored prices. Must happen before real orders
     // carry native totals: OrderLine snapshots listPriceIncludesTax at
     // add-to-order, so flipping later would mix semantics across lines. The
-    // country TaxRate (ensureTaxRates) applies only under the channel's
-    // `standard` VAT mode — the shop is alanyi adómentes (plugins/tax).
+    // zone's TaxRate (ensureTaxRates) holds the channel's effective VAT rate:
+    // 0 while the shop is alanyi adómentes, the country standard under
+    // `standard` — the VatModeRatePlugin keeps it in step afterwards
+    // (plugins/tax).
     if (!channel.pricesIncludeTax) {
       await this.channelService.update(ctx, { id: channel.id, pricesIncludeTax: true });
     }
 
     await this.ensureForint(ctx, channel);
     await this.ensureZones(ctx, channel);
-    await this.ensureTaxRates(ctx);
+    await this.ensureTaxRates(ctx, channel);
     await seedDelivery(this.connection, this.shippingMethodService, this.promotionService, ctx);
   }
 
-  private async ensureTaxRates(ctx: RequestContext): Promise<void> {
-    const standardRate = standardVatRateForCountry(env.shopCountryCode);
-    const taxRateName = `${env.shopCountryCode} ÁFA ${standardRate}%`;
+  private async ensureTaxRates(ctx: RequestContext, channel: Channel): Promise<void> {
+    const countryCode = env.shopCountryCode;
+    const value = effectiveVatRateFor(channelVatMode(channel), countryCode);
+    const name = vatRateName(countryCode, value);
 
     // The zone is this plugin's own creation (ensureZones ran just before);
     // reading it by name sidesteps the channel relation's load state.
@@ -79,7 +82,7 @@ export class ChannelSetupPlugin implements OnApplicationBootstrap {
       .findOne({ where: { name: ZONE_NAME } });
 
     if (zone === null) {
-      Logger.warn(`No defaultTaxZone — not seeding ${taxRateName} TaxRate`, "ChannelSetupPlugin");
+      Logger.warn(`No defaultTaxZone — not seeding ${name} TaxRate`, "ChannelSetupPlugin");
       return;
     }
 
@@ -89,34 +92,36 @@ export class ChannelSetupPlugin implements OnApplicationBootstrap {
     const existing = await this.connection
       .getRepository(ctx, TaxRate)
       .findOne({ where: { zoneId, categoryId } });
+    const action = vatRateAction(existing, { value, name });
 
-    if (existing !== null && existing.value === standardRate && existing.enabled) {
+    if (action.kind === "none") {
       return;
     }
 
-    if (existing !== null) {
-      // The plugin owns this rate; a stale value (e.g. from an earlier run
-      // seeded at the wrong convention) is repaired, not left standing.
-      Logger.warn(
-        `${taxRateName} TaxRate is ${String(existing.value)} — repairing to ${String(standardRate)}`,
-        "ChannelSetupPlugin"
-      );
-      await this.taxRateService.update(ctx, {
-        id: existing.id,
-        value: standardRate,
+    if (existing === null) {
+      await this.taxRateService.create(ctx, {
         enabled: true,
+        name: action.name,
+        value: action.value,
+        categoryId,
+        zoneId,
       });
+      Logger.info(`${name} TaxRate seeded (zone ${String(zoneId)})`, "ChannelSetupPlugin");
       return;
     }
 
-    await this.taxRateService.create(ctx, {
+    // The plugin owns this rate; a stale value (e.g. from an earlier run
+    // seeded at the wrong convention) is repaired, not left standing.
+    Logger.warn(
+      `${existing.name} TaxRate is ${String(existing.value)} — repairing to ${String(value)}`,
+      "ChannelSetupPlugin"
+    );
+    await this.taxRateService.update(ctx, {
+      id: existing.id,
+      value: action.value,
+      name: action.name,
       enabled: true,
-      name: taxRateName,
-      value: standardRate,
-      categoryId,
-      zoneId,
     });
-    Logger.info(`${taxRateName} TaxRate seeded (zone ${String(zoneId)})`, "ChannelSetupPlugin");
   }
 
   private async ensureZones(ctx: RequestContext, channel: Channel): Promise<void> {

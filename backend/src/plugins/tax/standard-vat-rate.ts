@@ -1,11 +1,11 @@
-import { ProductVariant, TaxCategory } from "@vendure/core";
-import type {
-  RequestContext,
-  TaxCategoryService,
-  TaxRateService,
-  TransactionalConnection,
-} from "@vendure/core";
+import { ProductVariant, TaxCategory, Zone } from "@vendure/core";
+import type { RequestContext, TaxCategoryService, TransactionalConnection } from "@vendure/core";
 import type { ID } from "@vendure/common/lib/shared-types";
+import {
+  configuredZoneCountry,
+  STANDARD_VAT_RATE_BY_COUNTRY,
+  standardVatRateForCountry,
+} from "./vat-mode";
 
 const STANDARD_TAX_CATEGORY = "Standard Tax";
 
@@ -49,22 +49,33 @@ export async function standardTaxCategoryId(
 
 export async function standardVatRateForChannelDefaultZone(
   ctx: RequestContext,
-  connection: TransactionalConnection,
-  taxRateService: TaxRateService
+  connection: TransactionalConnection
 ): Promise<number> {
-  const categoryId = await findStandardTaxCategoryId(ctx, connection);
-
-  if (categoryId === undefined) {
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- the zone relation is typed non-null but sits unset on a broken database, which this error reports
+  if (!ctx.channel.defaultTaxZone) {
     throw new Error(
-      "Standard tax category is missing; ChannelSetupPlugin must create it before VAT lookup"
+      "The channel has no default tax zone; ChannelSetupPlugin must wire it before VAT lookup"
     );
   }
 
-  const taxRate = await taxRateService.getApplicableTaxRate(
-    ctx,
-    ctx.channel.defaultTaxZone,
-    categoryId
+  const zoneId = ctx.channel.defaultTaxZone.id;
+  const loaded = await connection.getRepository(ctx, Zone).findOne({
+    where: { id: zoneId },
+    relations: { members: true },
+  });
+
+  if (loaded === null) {
+    throw new Error(`The channel's default tax zone ${String(zoneId)} is missing`);
+  }
+
+  const country = configuredZoneCountry(
+    loaded.members.map((member) => member.code),
+    STANDARD_VAT_RATE_BY_COUNTRY
   );
 
-  return taxRate.value;
+  if (country === undefined) {
+    throw new Error(`The zone ${loaded.name} has no single configured VAT country`);
+  }
+
+  return standardVatRateForCountry(country);
 }
