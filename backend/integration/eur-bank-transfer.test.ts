@@ -1,13 +1,15 @@
 /**
- * Seam: the pending-order switch's currency rule against Vendure's
- * per-channel orders (ADR 0022's MVP scope, the order-submission spec). The
- * switch to bank transfer — session-authorized or through the emailed link's
- * token — is refused for a EUR order, because bank transfer settles HUF
- * orders only (the EUR storefront is Barion prepay), while a HUF order still
- * switches with the EUR storefront provisioned beside it.
+ * Seam: the bank-transfer availability rule against Vendure's per-channel
+ * orders (ADR 0022 decision 10). Which storefronts offer bank transfer is
+ * the channel's payment-method assignment; the transfer pipeline's currency
+ * capability (HUF only until Számlázz.hu reads cents) rides the method's
+ * eligibility checker. The switch to bank transfer — session-authorized or
+ * through the emailed link's token — follows the order's own channel, and a
+ * mis-assigned method stays ineligible through the checker.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
+import { ChannelService, PaymentMethod, RequestContextService } from "@vendure/core";
 import { paymentLinkToken } from "../src/plugins/barion/payment-link";
 import { run, startServer, type IntegrationServer } from "./harness";
 import { startIntent } from "./barion-flow";
@@ -23,6 +25,8 @@ import {
 } from "./shop";
 
 const EUR_CHANNEL_TOKEN = "m14-eur-switch-int-token";
+
+const ELIGIBLE = `query { eligiblePaymentMethods { code isEligible } }`;
 
 const SWITCH = `mutation($orderCode: String!) { switchPendingOrderToBankTransfer(orderCode: $orderCode) }`;
 const LINK_SWITCH = `mutation($orderCode: String!, $token: String) {
@@ -122,6 +126,96 @@ describe("The bank-transfer payment choice at placement", () => {
     const result = await transitionTo(shopper, "ArrangingPayment");
 
     expect(result).toMatchObject({ order: { state: "ArrangingPayment" } });
+  });
+});
+
+describe("The payment menu's methods (ADR 0022 decision 10)", () => {
+  const MethodsSchema = z.object({
+    eligiblePaymentMethods: z.array(z.object({ code: z.string(), isEligible: z.boolean() })),
+  });
+
+  async function shopperIn(token?: string): Promise<Shopper> {
+    const shopper = newShopper(server);
+
+    if (token !== undefined) {
+      shopper.client.setChannelToken(token);
+    }
+
+    // The shop API's eligiblePaymentMethods resolves the session's active
+    // order, so the quoting session holds one.
+    await addLine(shopper, { sku: eurSku, quantity: 1 });
+
+    return shopper;
+  }
+
+  it("offers the EUR channel's assignment: Barion only", async () => {
+    const shopper = await shopperIn(EUR_CHANNEL_TOKEN);
+    const result = await run(shopper.client, ELIGIBLE, {}, MethodsSchema);
+
+    expect(result.eligiblePaymentMethods).toEqual([{ code: "barion", isEligible: true }]);
+  });
+
+  it("offers the default channel's assignment: both methods", async () => {
+    const shopper = await shopperIn();
+    const result = await run(shopper.client, ELIGIBLE, {}, MethodsSchema);
+
+    expect(result.eligiblePaymentMethods).toHaveLength(2);
+    expect(result.eligiblePaymentMethods).toContainEqual({
+      code: "barion",
+      isEligible: true,
+    });
+    expect(result.eligiblePaymentMethods).toContainEqual({
+      code: "bank-transfer",
+      isEligible: true,
+    });
+  });
+
+  it("marks bank transfer ineligible on a mis-assigned non-HUF channel, and the switch still refuses", async () => {
+    const assigned = await run(
+      server.admin,
+      `query { paymentMethods { items { id code } } channels { items { id code } } }`,
+      {},
+      z.object({
+        paymentMethods: z.object({
+          items: z.array(z.object({ id: z.string(), code: z.string() })),
+        }),
+        channels: z.object({ items: z.array(z.object({ id: z.string(), code: z.string() })) }),
+      })
+    );
+    const method = assigned.paymentMethods.items.find((item) => item.code === "bank-transfer");
+    const channel = assigned.channels.items.find((item) => item.code === "eur");
+    const ctx = await server.app.get(RequestContextService).create({ apiType: "admin" });
+
+    expect(method).toBeDefined();
+    expect(channel).toBeDefined();
+
+    if (method === undefined || channel === undefined) {
+      return;
+    }
+
+    await server.app
+      .get(ChannelService)
+      .assignToChannels(ctx, PaymentMethod, method.id, [channel.id]);
+
+    const quotingShopper = await shopperIn(EUR_CHANNEL_TOKEN);
+    const quoted = await run(quotingShopper.client, ELIGIBLE, {}, MethodsSchema);
+    expect(quoted.eligiblePaymentMethods).toContainEqual({
+      code: "bank-transfer",
+      isEligible: false,
+    });
+
+    const placed = await placedEurOrder();
+    await startIntent(placed.shopper, placed.order.code);
+
+    const refused = await run(
+      placed.shopper.client,
+      SWITCH,
+      { orderCode: placed.order.code },
+      z.unknown()
+    ).catch((e: unknown) => e);
+
+    expect(refused).toBeInstanceOf(Error);
+    expect((refused as Error).message).toContain("Bank transfer settles HUF orders only");
   });
 });
 

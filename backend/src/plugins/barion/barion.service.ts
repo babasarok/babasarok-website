@@ -57,11 +57,11 @@ import { BarionAlertEvent } from "./barion-alert-event";
 import { BarionPayment } from "./barion-payment.entity";
 import { paymentLinkTokenMatches } from "./payment-link";
 import { eurChannelTokenFromEnvironment } from "../../env";
+import { STOREFRONTS } from "../../shared/storefront";
 import {
   BANK_TRANSFER_UNAVAILABLE_MESSAGE,
-  bankTransferAvailable,
-  STOREFRONTS,
-} from "../../shared/storefront";
+  bankTransferAllowed,
+} from "../../bank-transfer-handler";
 import { withSetupSeedLock } from "../setup/seed-lock";
 import {
   BARION_CLIENT,
@@ -365,6 +365,10 @@ export class BarionService implements OnApplicationBootstrap {
         payments: true,
         customer: { user: true },
         shippingLines: { shippingMethod: true },
+        // The guard reads the order's own channels: the emailed link's
+        // holder can act from another storefront's session (ADR 0022
+        // decision 10).
+        channels: true,
       },
     });
 
@@ -376,11 +380,11 @@ export class BarionService implements OnApplicationBootstrap {
       throw barionOrderState();
     }
 
-    // ADR 0022's MVP scope (the order-submission spec): bank transfer settles
-    // HUF orders only — the EUR storefront is Barion prepay. The
-    // session-authorized and emailed-link paths both run through here; the
-    // site hides the option for a EUR order through the same shared rule.
-    if (!bankTransferAvailable(order.currencyCode)) {
+    // The method must be assigned to the order's own channel (the owner's
+    // dashboard decision) and the transfer pipeline must be able to settle
+    // the currency — one rule for the placement guard and this switch
+    // (bank-transfer-handler).
+    if (!(await bankTransferAllowed(this.connection, ctx, order))) {
       throw new UserInputError(BANK_TRANSFER_UNAVAILABLE_MESSAGE);
     }
 
@@ -533,14 +537,19 @@ export class BarionService implements OnApplicationBootstrap {
     ctx: RequestContext,
     orderCode: string,
     linkToken?: string | null
-  ): Promise<{ paymentId: string | null; status: BarionStatus; currencyCode: string | null }> {
+  ): Promise<{
+    paymentId: string | null;
+    status: BarionStatus;
+    currencyCode: string | null;
+    bankTransfer: boolean | null;
+  }> {
     const order = await this.connection.getRepository(ctx, Order).findOne({
       where: { code: orderCode },
-      relations: { customer: { user: true }, payments: true },
+      relations: { customer: { user: true }, payments: true, channels: true },
     });
 
     if (!order) {
-      return { paymentId: null, status: "Processing", currencyCode: null };
+      return { paymentId: null, status: "Processing", currencyCode: null, bankTransfer: null };
     }
 
     const row = await this.connection
@@ -550,10 +559,15 @@ export class BarionService implements OnApplicationBootstrap {
     const linked = paymentLinkTokenMatches(this.linkSecret, order.code, linkToken);
 
     if (!row || !(linked || accessible(ctx, order, row))) {
-      return { paymentId: null, status: "Processing", currencyCode: null };
+      return { paymentId: null, status: "Processing", currencyCode: null, bankTransfer: null };
     }
 
-    return { paymentId: row.paymentId, status: row.status, currencyCode: order.currencyCode };
+    return {
+      paymentId: row.paymentId,
+      status: row.status,
+      currencyCode: order.currencyCode,
+      bankTransfer: await bankTransferAllowed(this.connection, ctx, order),
+    };
   }
 
   /**

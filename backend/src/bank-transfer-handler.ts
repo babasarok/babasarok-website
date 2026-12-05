@@ -1,8 +1,34 @@
-import { LanguageCode, PaymentMethodEligibilityChecker, PaymentMethodHandler } from "@vendure/core";
+import {
+  idsAreEqual,
+  LanguageCode,
+  PaymentMethod,
+  PaymentMethodEligibilityChecker,
+  PaymentMethodHandler,
+  type Order,
+  type RequestContext,
+  type TransactionalConnection,
+} from "@vendure/core";
 import type { DemandInstrument } from "./shared/demand";
 
+export const BANK_TRANSFER_PAYMENT_METHOD_CODE = "bank-transfer";
+
+/**
+ * What the transfer pipeline can settle — capability, not storefront policy
+ * (ADR 0022 decision 10). The Számlázz.hu pipeline and its IPN receiver read
+ * whole forints, so until they read cents, only HUF orders can settle by
+ * transfer. The eligibility checker marks the method ineligible elsewhere
+ * and the placement/switch guards reuse it; the channel assignment (the
+ * owner's dashboard decision) decides who is offered it at all.
+ */
+export function bankTransferCapability(currencyCode: string): boolean {
+  return currencyCode === "HUF";
+}
+
+export const BANK_TRANSFER_UNAVAILABLE_MESSAGE =
+  "Bank transfer settles HUF orders only — the EUR storefront pays by Barion.";
+
 export const bankTransferHandler = new PaymentMethodHandler({
-  code: "bank-transfer",
+  code: BANK_TRANSFER_PAYMENT_METHOD_CODE,
   description: [
     {
       languageCode: LanguageCode.hu,
@@ -21,12 +47,41 @@ export const bankTransferChecker = new PaymentMethodEligibilityChecker({
     {
       languageCode: LanguageCode.hu,
       value:
-        "A vevő a fizetés lépésben választhatja az átutalást, ezért minden rendelésre jogosult",
+        "Az átutalás a Számlázz.hu-folyamat miatt egyelőre csak forint rendelést tud rendezni — másvalutás rendelésre nem jogosult, függetlenül a csatorna-hozzárendeléstől",
     },
   ],
   args: {},
-  check: () => true,
+  check: (_ctx, order) => bankTransferCapability(order.currencyCode),
 });
+
+/**
+ * Whether the buyer may pay the order by bank transfer: the order's own
+ * channel must have the method assigned (the owner's dashboard decision) and
+ * the order's currency must be one the transfer pipeline can settle. The
+ * emailed payment link's holder can act from another storefront's session,
+ * so the order's channels are the source, never the request's.
+ */
+export async function bankTransferAllowed(
+  connection: TransactionalConnection,
+  ctx: RequestContext,
+  order: Pick<Order, "currencyCode" | "channels">
+): Promise<boolean> {
+  if (!bankTransferCapability(order.currencyCode)) {
+    return false;
+  }
+
+  const method = await connection.getRepository(ctx, PaymentMethod).findOne({
+    where: { code: BANK_TRANSFER_PAYMENT_METHOD_CODE },
+    relations: { channels: true },
+  });
+
+  return (
+    method !== null &&
+    method.channels.some((assigned) =>
+      order.channels.some((channel) => idsAreEqual(assigned.id, channel.id))
+    )
+  );
+}
 
 /**
  * The option's demand instrument (ADR 0021 §6): bank transfer cannot demand

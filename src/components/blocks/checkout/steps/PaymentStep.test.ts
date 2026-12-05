@@ -1,16 +1,17 @@
 // @vitest-environment jsdom
 /**
- * Seam: the payment step's offered methods vs. the order's currency — the EUR
- * storefront is Barion prepay only (ADR 0022 MVP), the HU one also takes bank
- * transfer.
+ * Seam: the payment step's menu vs. the order's eligible payment methods —
+ * the API's quotes (the channel's assignment plus the method's checker,
+ * ADR 0022 decision 10) become the offered options; the site adds no rule.
  */
 import { cleanup, render, screen } from "@testing-library/svelte";
 import { afterEach, describe, expect, it } from "vitest";
 import PaymentStep from "./PaymentStep.svelte";
+import type { PaymentMethodId } from "@/lib/basket/barion";
 
 afterEach(cleanup);
 
-function renderStep(currencyCode: string): void {
+function renderStep(available: readonly PaymentMethodId[]): void {
   render(PaymentStep, {
     props: {
       locale: "hu",
@@ -18,7 +19,7 @@ function renderStep(currencyCode: string): void {
       pending: false,
       onBack: undefined,
       payNow: false,
-      currencyCode,
+      available,
       deposit: null,
       remainder: null,
       onSelect: () => {},
@@ -27,16 +28,16 @@ function renderStep(currencyCode: string): void {
   });
 }
 
-describe("PaymentStep methods per currency", () => {
-  it("offers Barion and bank transfer to a HUF order", async () => {
-    renderStep("HUF");
+describe("PaymentStep's menu follows the eligible methods", () => {
+  it("offers both methods when the order is eligible for both", async () => {
+    renderStep(["barion", "bank-transfer"]);
 
     expect(await screen.findByTestId("payment-barion")).not.toBeNull();
     expect(screen.getByTestId("payment-bank-transfer")).not.toBeNull();
   });
 
-  it("offers Barion only to a EUR order", async () => {
-    renderStep("EUR");
+  it("offers Barion only when the assignment offers Barion only", async () => {
+    renderStep(["barion"]);
 
     expect(await screen.findByTestId("payment-barion")).not.toBeNull();
     expect(screen.queryByTestId("payment-bank-transfer")).toBeNull();

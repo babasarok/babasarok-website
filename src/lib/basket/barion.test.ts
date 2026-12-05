@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  bankTransferAvailable,
   barionRefusalKey,
   barionRetryErrorKey,
   confirmationArrival,
@@ -10,21 +9,29 @@ import {
   paymentMethodsFor,
   POLL_BUDGET_MS,
   POLL_INTERVAL_MS,
+  type PaymentMethodQuote,
 } from "./barion";
 
 describe("paymentMethodsFor", () => {
-  it("offers both methods to a HUF order", () => {
-    expect(paymentMethodsFor("HUF")).toEqual(["barion", "bank-transfer"]);
-    expect(bankTransferAvailable("HUF")).toBe(true);
+  const quote = (code: string, isEligible = true): PaymentMethodQuote => ({ code, isEligible });
+
+  it("offers the eligible methods in the menu's order, whatever the API's", () => {
+    expect(paymentMethodsFor([quote("bank-transfer"), quote("barion")])).toEqual([
+      "barion",
+      "bank-transfer",
+    ]);
   });
 
-  it("offers Barion only to a EUR order", () => {
-    expect(paymentMethodsFor("EUR")).toEqual(["barion"]);
-    expect(bankTransferAvailable("EUR")).toBe(false);
+  it("drops an ineligible method — the owner can attach a checker the buyer fails", () => {
+    expect(paymentMethodsFor([quote("barion"), quote("bank-transfer", false)])).toEqual(["barion"]);
   });
 
-  it("defaults a currency without bank transfer to Barion only", () => {
-    expect(paymentMethodsFor("CZK")).toEqual(["barion"]);
+  it("drops a method the site cannot handle", () => {
+    expect(paymentMethodsFor([quote("barion"), quote("stripe")])).toEqual(["barion"]);
+  });
+
+  it("leaves the menu empty when the channel assigns nothing the site handles", () => {
+    expect(paymentMethodsFor([quote("stripe", false)])).toEqual([]);
   });
 });
 

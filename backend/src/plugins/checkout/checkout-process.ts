@@ -1,15 +1,20 @@
-import { EntityHydrator } from "@vendure/core";
+import { EntityHydrator, TransactionalConnection } from "@vendure/core";
 import type { Injector, OrderProcess, OrderTransitionData } from "@vendure/core";
 import { encodeRefusal } from "../../shared/refusal";
-import { BANK_TRANSFER_UNAVAILABLE_MESSAGE, bankTransferAvailable } from "../../shared/storefront";
+import {
+  BANK_TRANSFER_UNAVAILABLE_MESSAGE,
+  bankTransferAllowed,
+} from "../../bank-transfer-handler";
 import { checkoutRefusal } from "./checkout-readiness";
 
 /** Refuses to place an order that lacks contact, delivery or the accepted terms. */
 export class CheckoutReadinessProcess implements OrderProcess<string> {
   private entityHydrator!: EntityHydrator;
+  private connection!: TransactionalConnection;
 
   init(injector: Injector): void {
     this.entityHydrator = injector.get(EntityHydrator);
+    this.connection = injector.get(TransactionalConnection);
   }
 
   async onTransitionStart(
@@ -22,7 +27,16 @@ export class CheckoutReadinessProcess implements OrderProcess<string> {
     }
 
     await this.entityHydrator.hydrate(ctx, order, {
-      relations: ["lines", "customer", "shippingLines", "shippingLines.shippingMethod"],
+      relations: [
+        "lines",
+        "customer",
+        "shippingLines",
+        "shippingLines.shippingMethod",
+        // The bank-transfer guard reads the order's own channels: the
+        // owner's assignment decides who is offered the method (ADR 0022
+        // decision 10).
+        "channels",
+      ],
     });
 
     const shippingMethod = order.shippingLines.at(0)?.shippingMethod;
@@ -47,7 +61,7 @@ export class CheckoutReadinessProcess implements OrderProcess<string> {
 
     if (
       order.customFields.paymentChoice === "bank-transfer" &&
-      !bankTransferAvailable(order.currencyCode)
+      !(await bankTransferAllowed(this.connection, ctx, order))
     ) {
       return BANK_TRANSFER_UNAVAILABLE_MESSAGE;
     }

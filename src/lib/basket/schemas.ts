@@ -92,6 +92,15 @@ export const ShippingQuoteSchema = z.object({
 
 export type ShippingQuote = z.output<typeof ShippingQuoteSchema>;
 
+/** The order's payment-method quote, as far as the payment menu cares. */
+export const PaymentMethodQuoteSchema = z.object({
+  code: z.string(),
+  isEligible: z.boolean(),
+  eligibilityMessage: z.string().nullish(),
+});
+
+export type PaymentMethodQuote = z.output<typeof PaymentMethodQuoteSchema>;
+
 /** Methods with this flag need a delivery address at checkout. */
 export function requiresAddress(method: ShippingQuote | undefined): boolean {
   return method?.customFields?.requiresAddress === true;

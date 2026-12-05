@@ -6,9 +6,11 @@ import { barionRefusalKey, BarionIntentSchema, BarionPaymentStatusSchema } from 
 import { SET_LINE_FIELDS, SET_ORDER_FIELDS } from "./setDiscounts";
 import {
   OrderSchema,
+  PaymentMethodQuoteSchema,
   ShippingQuoteSchema,
   ProductVariantIdsSchema,
   type Order,
+  type PaymentMethodQuote,
   type ShippingQuote,
 } from "./schemas";
 import type { BarionGateway, BarionIntent, BarionPaymentStatus } from "./barion";
@@ -83,6 +85,8 @@ export interface BasketApi {
   /** The id of the product's one variant, or undefined when it is not orderable. */
   configuratorVariantId(slug: string): Promise<Result<string | undefined>>;
   eligibleShippingMethods(): Promise<Result<ShippingQuote[]>>;
+  /** The active order's payment methods and their eligibility (ADR 0022 decision 10). */
+  eligiblePaymentMethods(): Promise<Result<PaymentMethodQuote[]>>;
   setCustomer(input: CustomerInput): Promise<Result<Order>>;
   setShippingAddress(input: AddressInput): Promise<Result<Order>>;
   setBillingAddress(input: AddressInput): Promise<Result<Order>>;
@@ -115,6 +119,8 @@ export interface BasketApi {
   ): Promise<Result<TransferInstructions | null>>;
   /** The caller's unpaid Barion order: placed, not settled, still theirs to pay. */
   barionPendingOrder(): Promise<Result<Order | null>>;
+  /** The pending order's payment methods, for the payment step's menu. */
+  barionPendingPaymentMethods(): Promise<Result<PaymentMethodQuote[]>>;
 }
 
 const ORDER_FIELDS = `
@@ -415,6 +421,24 @@ export function createBasketApi(deps: BasketApiDeps): BasketApi {
 
       return result.ok ? { ok: true, value: result.value.eligibleShippingMethods } : result;
     },
+    async eligiblePaymentMethods() {
+      const result = await request(
+        `query EligiblePayment { eligiblePaymentMethods { code isEligible eligibilityMessage } }`,
+        {},
+        z.object({ eligiblePaymentMethods: z.array(PaymentMethodQuoteSchema) })
+      );
+
+      return result.ok ? { ok: true, value: result.value.eligiblePaymentMethods } : result;
+    },
+    async barionPendingPaymentMethods() {
+      const result = await request(
+        `query BarionPendingPaymentMethods { barionPendingPaymentMethods { code isEligible eligibilityMessage } }`,
+        {},
+        z.object({ barionPendingPaymentMethods: z.array(PaymentMethodQuoteSchema) })
+      );
+
+      return result.ok ? { ok: true, value: result.value.barionPendingPaymentMethods } : result;
+    },
     setCustomer: (input) =>
       orderMutation("setCustomerForOrder", "($input: CreateCustomerInput!)", "(input: $input)", {
         input,
@@ -474,7 +498,7 @@ export function createBasketApi(deps: BasketApiDeps): BasketApi {
     },
     async barionPaymentStatus(orderCode, token) {
       const result = await request(
-        `query BarionPaymentStatus($orderCode: String!, $token: String) { barionPaymentStatus(orderCode: $orderCode, token: $token) { paymentId status currencyCode } }`,
+        `query BarionPaymentStatus($orderCode: String!, $token: String) { barionPaymentStatus(orderCode: $orderCode, token: $token) { paymentId status currencyCode bankTransfer } }`,
         { orderCode, token: token ?? null },
         z.object({ barionPaymentStatus: BarionPaymentStatusSchema.nullable() })
       );

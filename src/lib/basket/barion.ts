@@ -1,11 +1,11 @@
 /**
  * The Barion site-side contract (ADR 0021 §2, §5): the payment intent the
  * checkout opens, the status the confirmation page polls, and the coded
- * refusals the shop API answers with. The payment menu offers both methods
- * for every variant; a deferred variant's Barion payment charges the deposit.
+ * refusals the shop API answers with. The payment menu is the order's
+ * eligible payment methods (ADR 0022 decision 10); a deferred variant's
+ * Barion payment charges the deposit.
  */
 
-import { bankTransferAvailable } from "@babasarok/storefront";
 import { z } from "zod";
 import { localizedPath, type Locale } from "@/lib/i18n";
 
@@ -13,16 +13,22 @@ export const PAYMENT_METHODS = ["barion", "bank-transfer"] as const;
 
 export type PaymentMethodId = (typeof PAYMENT_METHODS)[number];
 
-// Which payment methods an order can choose from, by its currency (ADR 0022
-// MVP): the EUR storefront is Barion prepay only — bank transfer stays the HU
-// storefront's method, from the HU channel's account through the
-// Számlázz.hu díjbekérő pipeline. The rule is the shared storefront record's
-// (single source: the server's switch guard refuses a EUR order through the
-// same predicate).
-export { bankTransferAvailable };
+/** The shop API's payment-method quote, as far as the menu cares. */
+export interface PaymentMethodQuote {
+  code: string;
+  isEligible: boolean;
+}
 
-export function paymentMethodsFor(currencyCode: string): readonly PaymentMethodId[] {
-  return bankTransferAvailable(currencyCode) ? PAYMENT_METHODS : ["barion"];
+/**
+ * The menu from the order's eligible payment methods: what the channel's
+ * assignment offers, in the menu's stable order, limited to the methods the
+ * site can handle. Availability is data; the server's guards still enforce
+ * it.
+ */
+export function paymentMethodsFor(quotes: readonly PaymentMethodQuote[]): PaymentMethodId[] {
+  const eligible = new Set(quotes.filter((quote) => quote.isEligible).map((quote) => quote.code));
+
+  return PAYMENT_METHODS.filter((method) => eligible.has(method));
 }
 
 export const BarionIntentSchema = z.object({
@@ -40,6 +46,12 @@ export const BarionPaymentStatusSchema = z.object({
   status: z.enum(["Processing", "Succeeded", "Failed", "Expired", "Switched"]),
   /** The placed order's currency once the caller may see the payment; null otherwise. */
   currencyCode: z.string().nullable(),
+  /**
+   * Whether the buyer may pay the order by transfer (the order channel's
+   * assignment plus the transfer pipeline's capability, ADR 0022 decision
+   * 10); null while the caller may not see the payment.
+   */
+  bankTransfer: z.boolean().nullable(),
 });
 
 export type BarionPaymentStatus = z.output<typeof BarionPaymentStatusSchema>;

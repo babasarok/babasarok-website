@@ -1,5 +1,6 @@
 import {
   Channel,
+  CurrencyCode,
   LanguageCode,
   Order,
   Payment,
@@ -7,7 +8,11 @@ import {
   RequestContext,
 } from "@vendure/core";
 import { describe, expect, it } from "vitest";
-import { bankTransferChecker, bankTransferHandler } from "./bank-transfer-handler";
+import {
+  bankTransferCapability,
+  bankTransferChecker,
+  bankTransferHandler,
+} from "./bank-transfer-handler";
 
 const ctx = new RequestContext({
   apiType: "shop",
@@ -37,7 +42,21 @@ describe("bankTransferHandler", () => {
 });
 
 describe("bankTransferChecker", () => {
-  it("is eligible for every order, so the shop checkout can offer the method", async () => {
-    await expect(bankTransferChecker.check(ctx, order, [], method)).resolves.toBe(true);
+  it("is eligible for a HUF order — the transfer pipeline settles forints", async () => {
+    const huf = new Order({ currencyCode: CurrencyCode.HUF });
+
+    await expect(bankTransferChecker.check(ctx, huf, [], method)).resolves.toBe(true);
+  });
+
+  it("is ineligible for a EUR order, whatever the channel's assignment", async () => {
+    const eur = new Order({ currencyCode: CurrencyCode.EUR });
+
+    await expect(bankTransferChecker.check(ctx, eur, [], method)).resolves.toBe(false);
+  });
+
+  it("offers no capability beyond the transfer pipeline's currencies", () => {
+    expect(bankTransferCapability("HUF")).toBe(true);
+    expect(bankTransferCapability("EUR")).toBe(false);
+    expect(bankTransferCapability("CZK")).toBe(false);
   });
 });

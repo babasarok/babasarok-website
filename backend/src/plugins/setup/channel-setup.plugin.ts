@@ -6,6 +6,7 @@ import {
   CountryService,
   CurrencyCode,
   Logger,
+  PaymentMethodService,
   PluginCommonModule,
   ProductVariantPrice,
   PromotionService,
@@ -23,6 +24,7 @@ import { env } from "../../env";
 import { seedDelivery } from "./delivery-seed";
 import type { ID } from "@vendure/common/lib/shared-types";
 import { seedEurStorefront } from "./eur-storefront-seed";
+import { seedBankTransferPaymentMethod } from "./payment-method-seed";
 import { seedStandardTaxRateForZone } from "./standard-tax-rate-seed";
 
 // Vendure refuses price calculations without channel default tax/shipping
@@ -41,7 +43,8 @@ export class ChannelSetupPlugin implements OnApplicationBootstrap {
     private zoneService: ZoneService,
     private requestContextService: RequestContextService,
     private shippingMethodService: ShippingMethodService,
-    private promotionService: PromotionService
+    private promotionService: PromotionService,
+    private paymentMethodService: PaymentMethodService
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
@@ -72,6 +75,7 @@ export class ChannelSetupPlugin implements OnApplicationBootstrap {
       ZONE_NAME
     );
     await seedDelivery(this.connection, this.shippingMethodService, this.promotionService, ctx);
+    await seedBankTransferPaymentMethod(this.connection, this.paymentMethodService, ctx);
     await seedEurStorefront(ctx, channel, {
       connection: this.connection,
       channelService: this.channelService,

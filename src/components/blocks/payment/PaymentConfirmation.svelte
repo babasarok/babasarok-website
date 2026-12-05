@@ -6,7 +6,6 @@
   import { localizedPath, type Locale } from "@/lib/i18n";
   import { basket } from "@/lib/basket/basket.svelte";
   import {
-    bankTransferAvailable,
     barionRetryErrorKey,
     confirmationArrival,
     confirmationView,
@@ -32,8 +31,8 @@
 
   let params = $state<ParsedParams>("pending");
   let status = $state<string>();
-  /** The polled order's currency; null while no authorized answer has arrived. */
-  let orderCurrency = $state<string | null>(null);
+  /** Whether the buyer may pay by transfer; null while no authorized answer has arrived. */
+  let bankTransfer = $state<boolean | null>(null);
   let elapsed = $state(0);
   let retrying = $state(false);
   let retryError = $state<BarionRefusalKey>();
@@ -127,7 +126,7 @@
         // was ever started (e.g. the wizard redirected here after a refused
         // intent) — the declined view is the honest rendering.
         status = result.value.paymentId === null ? "Failed" : result.value.status;
-        orderCurrency = result.value.currencyCode;
+        bankTransfer = result.value.bankTransfer;
 
         // The basket is only cleared once the payment is confirmed — the
         // order is truly on our end exactly here.
@@ -214,7 +213,7 @@
           >
             {i18n.t("payment.tryAgain")}
           </button>
-          {#if orderCurrency !== null && bankTransferAvailable(orderCurrency)}
+          {#if bankTransfer === true}
             <button
               type="button"
               onclick={switchToTransfer}
