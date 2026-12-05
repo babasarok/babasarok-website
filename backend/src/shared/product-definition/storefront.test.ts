@@ -5,6 +5,7 @@ import type { ProductDefinition } from "./product";
 import type { StoredProductDefinition } from "./stored";
 import { lengthProduct, unitProduct } from "../pricing/line-price-fixtures";
 import {
+  countMissingStorefrontPrices,
   definitionForStorefront,
   hasMissingStorefrontPrices,
   missingStorefrontPrices,
@@ -190,7 +191,7 @@ describe("missingStorefrontPrices", () => {
     const stored = StoredProductDefinitionSchema.parse(lengthProduct);
     const material = stored.fields.find((field) => field.kind === "material");
 
-    if (material === undefined || material.kind !== "material") {
+    if (material === undefined) {
       throw new Error("The length fixture has no material field.");
     }
 
@@ -201,5 +202,33 @@ describe("missingStorefrontPrices", () => {
       fieldId: material.id,
       optionIds: material.options.map((option) => option.materialId),
     });
+  });
+});
+
+describe("countMissingStorefrontPrices", () => {
+  it("counts the base price and every missing option and field-level amount", () => {
+    const missing = missingStorefrontPrices(
+      StoredProductDefinitionSchema.parse(unitProduct),
+      "eur"
+    );
+
+    if (missing === null) {
+      throw new Error("An unpriced definition must report its missing amounts.");
+    }
+
+    expect(countMissingStorefrontPrices(missing)).toBe(11);
+  });
+
+  it("counts a field-level miss once and the base price separately", () => {
+    const complete = fullyPriceEur(StoredProductDefinitionSchema.parse(unitProduct));
+    const stored = withoutExtraEurPrice(complete);
+    const missing = missingStorefrontPrices({ ...stored, basePrice: { hu: 1000 } }, "eur");
+
+    if (missing === null) {
+      throw new Error("A partly priced definition must report its missing amounts.");
+    }
+
+    expect(missing.fields).toEqual([{ fieldId: "extra", optionIds: [] }]);
+    expect(countMissingStorefrontPrices(missing)).toBe(2);
   });
 });

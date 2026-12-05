@@ -74,7 +74,9 @@ export function NumberInput(props: {
 }
 
 /** The same input over an optional amount: an absent value renders as an
- * empty input and stays absent when blurred empty. */
+ * empty input and stays absent when blurred empty. With `missing` the empty
+ * input is a problem: it renders with the warning border and a hiányzik
+ * hint, and both clear the moment the text holds an amount (0 included). */
 export function OptionalNumberInput({
   value,
   onChange,
@@ -82,6 +84,7 @@ export function OptionalNumberInput({
   currencyCode,
   disabled,
   counterpart,
+  missing,
 }: {
   value: number | undefined;
   onChange: (value: number | undefined) => void;
@@ -89,9 +92,12 @@ export function OptionalNumberInput({
   currencyCode?: string;
   disabled?: boolean;
   counterpart?: (text: string) => ReactNode;
+  missing?: boolean;
 }): ReactElement {
   const previousCurrencyCode = useRef(currencyCode);
   const [text, setText] = useState(formatDefinitionMoneyInput(value, currencyCode));
+  const marked =
+    missing === true && parseDefinitionMoneyInput(text, value, currencyCode) === undefined;
 
   useEffect(() => {
     const currencyChanged = previousCurrencyCode.current !== currencyCode;
@@ -114,7 +120,7 @@ export function OptionalNumberInput({
       <Input
         type="text"
         inputMode="decimal"
-        className={className}
+        className={marked ? withWarningBorder(className) : className}
         disabled={disabled}
         value={text}
         onChange={(e) => {
@@ -126,14 +132,21 @@ export function OptionalNumberInput({
           onChange(parsed);
         }}
       />
+      {marked && <span className="text-warning text-xs">hiányzik</span>}
       {counterpart?.(text)}
     </>
   );
 }
 
+function withWarningBorder(className: string | undefined): string {
+  return [className, "border-warning"].filter((entry) => entry !== undefined).join(" ");
+}
+
 /** The per-storefront price input (ADR 0022 M10): edits the selected
  * storefront's slot of one money value — the required HU amount, or the
- * optional EUR one whose absence renders as an empty input. The EUR currency
+ * optional EUR one whose absence renders as an empty input. With
+ * `markMissingEur` the definition is partly EUR-priced, so an empty EUR
+ * input is marked (OptionalNumberInput's missing state). The EUR currency
  * comes from the storefront record, the HU one from the editor's channel.
  * Under the input a muted line shows the typed amount's other VAT side
  * (VatCounterpart), hidden while the editor's currency is not the
@@ -143,12 +156,14 @@ export function StorefrontMoneyInput({
   money,
   currencyCode,
   className,
+  markMissingEur,
   onChange,
 }: {
   storefront: StorefrontCode;
   money: StorefrontMoney;
   currencyCode: string | undefined;
   className?: string;
+  markMissingEur?: boolean;
   onChange: (money: StorefrontMoney) => void;
 }): ReactElement {
   const percent = useStorefrontVatPercent(storefront);
@@ -159,6 +174,7 @@ export function StorefrontMoneyInput({
         className={className}
         currencyCode={STOREFRONTS.eur.currencyCode}
         value={money.eur}
+        missing={markMissingEur === true}
         counterpart={(text) => (
           <VatCounterpart storefront={storefront} percent={percent} text={text} />
         )}
@@ -360,6 +376,7 @@ function ChoiceSettings({
   isNumericSource,
   sourceErrors,
   baselineOptions,
+  markMissingEur,
   onFieldChange,
 }: {
   field: ChoiceFieldInput;
@@ -373,6 +390,7 @@ function ChoiceSettings({
   isNumericSource: boolean;
   sourceErrors: string[];
   baselineOptions: ChoiceOptionInput[] | undefined;
+  markMissingEur: boolean;
   onFieldChange: (field: FieldInput) => void;
 }): ReactElement {
   function updateOptions(options: ChoiceOptionInput[]): void {
@@ -426,6 +444,7 @@ function ChoiceSettings({
                     money={option.price}
                     currencyCode={currencyCode}
                     className="w-28"
+                    markMissingEur={markMissingEur}
                     onChange={(price) => {
                       updateOptions(
                         field.options.map((candidate, at) =>
@@ -592,12 +611,14 @@ function ToggleSettings({
   storefront,
   currencyCode,
   currencyLabel,
+  markMissingEur,
   onFieldChange,
 }: {
   field: ToggleFieldInput;
   storefront: StorefrontCode;
   currencyCode: string | undefined;
   currencyLabel: string | undefined;
+  markMissingEur: boolean;
   onFieldChange: (field: FieldInput) => void;
 }): ReactElement {
   return (
@@ -608,6 +629,7 @@ function ToggleSettings({
         money={field.price}
         currencyCode={currencyCode}
         className="w-32"
+        markMissingEur={markMissingEur}
         onChange={(price) => {
           onFieldChange({ ...field, price });
         }}
@@ -626,6 +648,7 @@ function MaterialSettings({
   fields,
   colorCountErrors,
   revealDetails,
+  markMissingEur,
   onFieldChange,
 }: {
   field: MaterialFieldInput;
@@ -637,6 +660,7 @@ function MaterialSettings({
   fields: FieldInput[] | undefined;
   colorCountErrors: string[];
   revealDetails: boolean;
+  markMissingEur: boolean;
   onFieldChange: (field: FieldInput) => void;
 }): ReactElement {
   const colorCountCandidates = (fields ?? []).filter(
@@ -741,6 +765,7 @@ function MaterialSettings({
                 money={entry.price}
                 currencyCode={currencyCode}
                 className="w-28"
+                markMissingEur={markMissingEur}
                 onChange={(price) => {
                   onFieldChange({
                     ...field,
@@ -801,6 +826,7 @@ function InputSettings({
   currencyLabel,
   isSource,
   isNumericSource,
+  markMissingEur,
   onFieldChange,
 }: {
   field: InputFieldInput;
@@ -810,6 +836,7 @@ function InputSettings({
   currencyLabel: string | undefined;
   isSource: boolean;
   isNumericSource: boolean;
+  markMissingEur: boolean;
   onFieldChange: (field: FieldInput) => void;
 }): ReactElement {
   return (
@@ -823,6 +850,7 @@ function InputSettings({
               money={field.price}
               currencyCode={currencyCode}
               className="w-28"
+              markMissingEur={markMissingEur}
               onChange={(price) => {
                 onFieldChange({ ...field, price });
               }}
@@ -966,6 +994,7 @@ function EmbroiderySettings({
   storefront,
   currencyCode,
   currencyLabel,
+  markMissingEur,
   onFieldChange,
 }: {
   field: EmbroideryFieldInput;
@@ -973,6 +1002,7 @@ function EmbroiderySettings({
   storefront: StorefrontCode;
   currencyCode: string | undefined;
   currencyLabel: string | undefined;
+  markMissingEur: boolean;
   onFieldChange: (field: FieldInput) => void;
 }): ReactElement {
   return (
@@ -1023,6 +1053,7 @@ function EmbroiderySettings({
             storefront={storefront}
             className="w-28"
             currencyCode={currencyCode}
+            markMissingEur={markMissingEur}
             money={
               field.pricing.kind === "per-word" ? field.pricing.pricePerWord : field.pricing.price
             }
@@ -1272,6 +1303,7 @@ export interface FieldEditorProps {
   storefront: StorefrontCode;
   currencyCode: string | undefined;
   currencyLabel: string | undefined;
+  markMissingEur: boolean;
   setField: (key: string, field: FieldInput) => void;
   changeFieldKind: (key: string, kind: FieldKind) => void;
   removeField: (key: string) => void;
@@ -1298,6 +1330,7 @@ export function FieldEditor({
   storefront,
   currencyCode,
   currencyLabel,
+  markMissingEur,
   setField,
   changeFieldKind,
   removeField,
@@ -1491,6 +1524,7 @@ export function FieldEditor({
                   isNumericSource={isNumericSource}
                   sourceErrors={sourceValueErrors}
                   baselineOptions={baselineOptions}
+                  markMissingEur={markMissingEur}
                   onFieldChange={updateField}
                 />
               )}
@@ -1505,6 +1539,7 @@ export function FieldEditor({
                   fields={fields}
                   colorCountErrors={colorCountErrors}
                   revealDetails={revealDetails}
+                  markMissingEur={markMissingEur}
                   onFieldChange={updateField}
                 />
               )}
@@ -1517,6 +1552,7 @@ export function FieldEditor({
                 storefront={storefront}
                 currencyCode={currencyCode}
                 currencyLabel={currencyLabel}
+                markMissingEur={markMissingEur}
                 onFieldChange={updateField}
               />
             </FieldSection>
@@ -1531,6 +1567,7 @@ export function FieldEditor({
                 currencyLabel={currencyLabel}
                 isSource={isSource}
                 isNumericSource={isNumericSource}
+                markMissingEur={markMissingEur}
                 onFieldChange={updateField}
               />
             </FieldSection>
@@ -1543,6 +1580,7 @@ export function FieldEditor({
                 storefront={storefront}
                 currencyCode={currencyCode}
                 currencyLabel={currencyLabel}
+                markMissingEur={markMissingEur}
                 onFieldChange={updateField}
               />
             </FieldSection>
