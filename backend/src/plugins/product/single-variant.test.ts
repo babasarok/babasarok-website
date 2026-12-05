@@ -84,7 +84,7 @@ describe("variantDrift", () => {
 });
 
 describe("storefrontSyncPlan", () => {
-  it("assigns a fully priced EUR definition at its authored minor-unit base price", () => {
+  it("writes the EUR price of a fully priced definition at its authored minor-unit base price", () => {
     const stored = StoredProductDefinitionSchema.parse({
       id: "parna",
       basePrice: { hu: 9000, eur: 650 },
@@ -94,13 +94,13 @@ describe("storefrontSyncPlan", () => {
     });
 
     expect(storefrontSyncPlan(stored, "eur", true)).toEqual({
-      kind: "assign-and-price",
+      kind: "write-eur-price",
       channelCode: "eur",
       price: 650,
     });
   });
 
-  it("removes and warns for an incomplete EUR storefront definition", () => {
+  it("skips an incomplete EUR storefront definition without removing or warning", () => {
     const stored = StoredProductDefinitionSchema.parse({
       id: "parna",
       basePrice: { hu: 9000 },
@@ -109,10 +109,19 @@ describe("storefrontSyncPlan", () => {
       forbiddenMaterialCombinations: [],
     });
 
-    expect(storefrontSyncPlan(stored, "eur", true)).toEqual({
-      kind: "remove-and-warn",
-      channelCode: "eur",
+    expect(storefrontSyncPlan(stored, "eur", true)).toEqual({ kind: "skip" });
+  });
+
+  it("skips a named storefront whose channel is not provisioned", () => {
+    const stored = StoredProductDefinitionSchema.parse({
+      id: "parna",
+      basePrice: { hu: 9000, eur: 650 },
+      pricing: { kind: "unit" },
+      fields: [],
+      forbiddenMaterialCombinations: [],
     });
+
+    expect(storefrontSyncPlan(stored, "eur", false)).toEqual({ kind: "skip" });
   });
 
   it("keeps the existing HU base-price plan unchanged", () => {

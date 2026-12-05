@@ -17,13 +17,22 @@ import {
   readyMadeStorefrontSdl,
 } from "./ready-made-storefront.resolver";
 import { ReadyMadeStorefrontService } from "./ready-made-storefront.service";
+import {
+  ProductDefinitionStorefrontResolver,
+  productDefinitionStorefrontSdl,
+} from "./product-definition-storefront.resolver";
 
 @VendurePlugin({
   imports: [PluginCommonModule],
   entities: [ProductDefinition],
   adminApiExtensions: {
-    schema: productDefinitionSchema(readyMadeStorefrontSdl),
-    resolvers: [ProductDefinitionResolver, ProductFieldResolver, ReadyMadeStorefrontResolver],
+    schema: productDefinitionSchema(`${readyMadeStorefrontSdl}\n${productDefinitionStorefrontSdl}`),
+    resolvers: [
+      ProductDefinitionResolver,
+      ProductFieldResolver,
+      ReadyMadeStorefrontResolver,
+      ProductDefinitionStorefrontResolver,
+    ],
   },
   shopApiExtensions: {
     schema: shopProductSchema,

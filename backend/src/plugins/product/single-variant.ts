@@ -25,10 +25,16 @@ export interface VariantDrift {
 
 export type StorefrontSyncPlan =
   | { kind: "write-hu-price"; price: number }
-  | { kind: "assign-and-price"; channelCode: string; price: number }
-  | { kind: "remove-and-warn"; channelCode: string }
+  | { kind: "write-eur-price"; channelCode: string; price: number }
   | { kind: "skip" };
 
+/**
+ * What a sync would change. The HU storefront is every product's home: its
+ * price row is always written. A named storefront's membership is the owner's
+ * card act (ADR 0022 decision 9, revised) — the sync's only remaining duty
+ * there is the price write, and only for a definition whose storefront pricing
+ * is complete; anything else is skipped, never assigned and never removed.
+ */
 export function storefrontSyncPlan(
   definition: StoredProductDefinition,
   storefront: StorefrontCode,
@@ -47,11 +53,11 @@ export function storefrontSyncPlan(
   const eurDefinition = definitionForStorefront(definition, "eur");
 
   if (eurDefinition === null) {
-    return { kind: "remove-and-warn", channelCode: STOREFRONTS.eur.channel.code };
+    return { kind: "skip" };
   }
 
   return {
-    kind: "assign-and-price",
+    kind: "write-eur-price",
     channelCode: STOREFRONTS.eur.channel.code,
     price: eurDefinition.basePrice,
   };

@@ -142,7 +142,7 @@ export class ReadyMadeStorefrontService implements OnApplicationBootstrap {
 
     if (generated !== null) {
       throw new UserInputError(
-        "A konfigurátoros terméket a definíció szinkronja helyezi el az áruházakban. Az árait a definíció szerkesztőjében add meg."
+        "A konfigurátoros termék áruház-tagságát a termék oldalán, az áruház kártyáján kezelheted; az árait a definíció szerkesztőjében add meg."
       );
     }
 
@@ -278,10 +278,11 @@ export class ReadyMadeStorefrontService implements OnApplicationBootstrap {
     });
   }
 
-  private async storefrontChannel(
-    ctx: RequestContext,
-    code: StorefrontCode
-  ): Promise<Channel | null> {
+  /** The named storefront's channel with its zones on the entity — the copied
+   * request context's channel decides the active tax zone of the
+   * storefront-side price writes. Null for the default storefront and for a
+   * channel that is not provisioned. */
+  async storefrontChannel(ctx: RequestContext, code: StorefrontCode): Promise<Channel | null> {
     const channelCode = namedStorefrontChannelCode(code);
 
     if (channelCode === null) {

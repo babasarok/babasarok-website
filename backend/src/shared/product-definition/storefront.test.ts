@@ -8,6 +8,7 @@ import {
   countMissingStorefrontPrices,
   definitionForStorefront,
   hasMissingStorefrontPrices,
+  missingStorefrontPriceItems,
   missingStorefrontPrices,
 } from "./storefront";
 
@@ -73,6 +74,33 @@ function withoutExtraEurPrice(definition: StoredProductDefinition): StoredProduc
     const { eur: _eur, ...price } = field.price;
 
     return { ...field, price };
+  });
+
+  return { ...definition, fields };
+}
+
+function withoutChoiceOptionEur(
+  definition: StoredProductDefinition,
+  fieldId: string,
+  optionId: string
+): StoredProductDefinition {
+  const fields: StoredProductDefinition["fields"] = definition.fields.map((field) => {
+    if (field.kind !== "choice" || field.id !== fieldId) {
+      return field;
+    }
+
+    return {
+      ...field,
+      options: field.options.map((option) => {
+        if (option.id !== optionId) {
+          return option;
+        }
+
+        const { eur: _eur, ...price } = option.price;
+
+        return { ...option, price };
+      }),
+    };
   });
 
   return { ...definition, fields };
@@ -230,5 +258,65 @@ describe("countMissingStorefrontPrices", () => {
 
     expect(missing.fields).toEqual([{ fieldId: "extra", optionIds: [] }]);
     expect(countMissingStorefrontPrices(missing)).toBe(2);
+  });
+});
+
+describe("missingStorefrontPriceItems", () => {
+  it("names the base price alone when only it is missing", () => {
+    const complete = fullyPriceEur(StoredProductDefinitionSchema.parse(unitProduct));
+    const { eur: _eur, ...basePrice } = complete.basePrice;
+    const stored = { ...complete, basePrice };
+    const missing = missingStorefrontPrices(stored, "eur");
+
+    if (missing === null) {
+      throw new Error("The definition must be missing its base price.");
+    }
+
+    expect(missingStorefrontPriceItems(stored, missing)).toEqual(["alapár"]);
+  });
+
+  it("names a field by its hu label when the field's own price is missing", () => {
+    const complete = fullyPriceEur(StoredProductDefinitionSchema.parse(unitProduct));
+    const stored = withoutExtraEurPrice(complete);
+    const missing = missingStorefrontPrices(stored, "eur");
+
+    if (missing === null) {
+      throw new Error("The definition must be missing a field price.");
+    }
+
+    expect(missingStorefrontPriceItems(stored, missing)).toEqual(["Extra"]);
+  });
+
+  it("names a choice field with its missing option ids", () => {
+    const complete = fullyPriceEur(StoredProductDefinitionSchema.parse(unitProduct));
+    const stored = withoutChoiceOptionEur(complete, "szin", "piros");
+    const missing = missingStorefrontPrices(stored, "eur");
+
+    if (missing === null) {
+      throw new Error("The definition must be missing an option price.");
+    }
+
+    expect(missingStorefrontPriceItems(stored, missing)).toEqual(["Szín (piros)"]);
+  });
+
+  it("names a material field's options by their material ids", () => {
+    const stored = StoredProductDefinitionSchema.parse(lengthProduct);
+    const material = stored.fields.find((field) => field.kind === "material");
+
+    if (material === undefined) {
+      throw new Error("The length fixture has no material field.");
+    }
+
+    const missing = missingStorefrontPrices(stored, "eur");
+
+    if (missing === null) {
+      throw new Error("The unpriced definition must miss amounts.");
+    }
+
+    const materialIds = material.options.map((option) => option.materialId);
+
+    expect(missingStorefrontPriceItems(stored, missing)).toContain(
+      `Anyag (${materialIds.join(", ")})`
+    );
   });
 });
