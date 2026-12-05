@@ -4,7 +4,11 @@ import { StoredProductDefinitionSchema } from "./stored";
 import type { ProductDefinition } from "./product";
 import type { StoredProductDefinition } from "./stored";
 import { lengthProduct, unitProduct } from "../pricing/line-price-fixtures";
-import { definitionForStorefront, hasMissingStorefrontPrices } from "./storefront";
+import {
+  definitionForStorefront,
+  hasMissingStorefrontPrices,
+  missingStorefrontPrices,
+} from "./storefront";
 
 function fullyPriceEur(definition: StoredProductDefinition): StoredProductDefinition {
   const fields: StoredProductDefinition["fields"] = definition.fields.map((field) => {
@@ -151,5 +155,51 @@ describe("hasMissingStorefrontPrices", () => {
     const unpriced = StoredProductDefinitionSchema.parse(unitProduct);
 
     expect(hasMissingStorefrontPrices(unpriced, "eur")).toBe(false);
+  });
+});
+
+describe("missingStorefrontPrices", () => {
+  it("is null for a fully EUR-priced definition", () => {
+    const complete = fullyPriceEur(StoredProductDefinitionSchema.parse(unitProduct));
+
+    expect(missingStorefrontPrices(complete, "eur")).toBeNull();
+  });
+
+  it("reports the base price alone", () => {
+    const complete = fullyPriceEur(StoredProductDefinitionSchema.parse(unitProduct));
+    const { eur: _eur, ...basePrice } = complete.basePrice;
+    const stored = { ...complete, basePrice };
+
+    expect(missingStorefrontPrices(stored, "eur")).toEqual({
+      basePrice: true,
+      fields: [],
+    });
+  });
+
+  it("reports a field's own price as an entry without option ids", () => {
+    const complete = fullyPriceEur(StoredProductDefinitionSchema.parse(unitProduct));
+    const stored = withoutExtraEurPrice(complete);
+
+    expect(missingStorefrontPrices(stored, "eur")).toEqual({
+      basePrice: false,
+      fields: [{ fieldId: "extra", optionIds: [] }],
+    });
+  });
+
+  it("reports the missing material options by their material ids", () => {
+    const stored = StoredProductDefinitionSchema.parse(lengthProduct);
+    const material = stored.fields.find((field) => field.kind === "material");
+
+    if (material === undefined || material.kind !== "material") {
+      throw new Error("The length fixture has no material field.");
+    }
+
+    const missing = missingStorefrontPrices(stored, "eur");
+    const entry = missing?.fields.find((field) => field.fieldId === material.id);
+
+    expect(entry).toEqual({
+      fieldId: material.id,
+      optionIds: material.options.map((option) => option.materialId),
+    });
   });
 });

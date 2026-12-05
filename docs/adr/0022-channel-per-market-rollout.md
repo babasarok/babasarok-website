@@ -1,7 +1,9 @@
 # ADR 0022 — Storefront per channel: the multi-market rollout architecture
 
 Status: proposed (2026-11-29; revised 2026-12-03 after the pricing and
-money audits and the owner's storefront requirements)
+money audits and the owner's storefront requirements; revised 2026-12-05
+when storefront assignment became an explicit owner act for configurator
+products too — decision 9)
 
 Part of epic 9 (expand to Slovakia). The owner's earlier decisions are
 recorded in [ADR 0021 §9](0021-barion-payment-integration.md) (2026-11-22)
@@ -270,6 +272,16 @@ extension points, each written when first needed:
    the variant page's channels card still offer the factor — carry-over goes
    through the card or the definition editor, never generic assignment.
 
+   *Revised 2026-12-05 (M17, owner direction): configurator products get the
+   same explicit assignment. The sync no longer assigns on EUR-price
+   completeness and never removes; assignment and removal are the owner's
+   card actions. The capability stays code: the card's assign action is
+   disabled until every EUR amount of the definition exists, the storefront
+   mutation re-checks it server-side, and a definition update that would
+   leave an assigned product's EUR pricing incomplete is refused, naming the
+   missing amounts. The sync's remaining EUR duty is the price write: while
+   assigned, each definition save updates the variant's EUR price row.*
+
 ## Verified mechanics (ground truth)
 
 - `ProductVariantPrice` is `(variant, channelId, currencyCode)`.
@@ -410,6 +422,7 @@ Slices; each lands on its own. Status as of 2026-12-03.
 | M12 | **Site storefront selection**: `/storefront.json`, the memoized storefront client, `vendure-token` in both request builders, catalog keyed by storefront + locale, a basket session per storefront, the manual switch                                                                                 | M8         | PR #149          |
 | M13 | **Site EUR checkout**: configurator prices in the storefront's currency (the `Ft` literals in the configurator components), Slovakia in the address form, Barion only on the payment step (the step hardcodes Barion and bank transfer — `PaymentStep.svelte`), no pending-order bank-transfer switch | M12        | PR #157          |
 | M14 | **Seam tests**: backend integration — the same configuration in HU and EUR, an unpriced product refused in EUR, the guard; checkout E2E in both storefronts via the manual switch                                                                                                                     | M8–M13     | planned          |
+| M17 | **Explicit configurator storefront assignment** (decision 9 revision): the storefront card assigns and unassigns configurator products, gated on full EUR pricing (client hint + server check); the sync only writes the EUR price while assigned; the definition update refuses while assigned-incomplete, naming the missing amounts; the editor marks every missing EUR input | M9, M10, M11 | planned       |
 | M15 | **Go-live**: Barion EUR wallet + sandbox run, Számlázz.hu test-account run, GLS contract, deployed geo probe on both domains, prices and promotions entered, preview rehearsal on a production copy, then enable selection                                                                            | all        | owner + ops      |
 
 M4, M8 and M12's endpoint can start in parallel; M5–M7 follow M4.

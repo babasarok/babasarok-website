@@ -105,6 +105,71 @@ export function definitionForStorefront(
   return { ...stored, basePrice, fields };
 }
 
+/** The EUR amounts a definition lacks. `fields` lists one entry per field
+ * with anything missing; `optionIds` holds the choice option ids (material
+ * options contribute their materialId), empty when the field's own price or
+ * pricing rate is the missing one. Null means fully priced. */
+export interface MissingStorefrontPrices {
+  basePrice: boolean;
+  fields: Array<{ fieldId: string; optionIds: string[] }>;
+}
+
+export function missingStorefrontPrices(
+  stored: StoredProductDefinition,
+  storefront: "eur"
+): MissingStorefrontPrices | null {
+  const missing: MissingStorefrontPrices = { basePrice: false, fields: [] };
+
+  const push = (fieldId: string, optionIds: string[]): void => {
+    if (optionIds.length > 0) {
+      missing.fields.push({ fieldId, optionIds });
+    }
+  };
+
+  if (stored.basePrice[storefront] === undefined) {
+    missing.basePrice = true;
+  }
+
+  for (const field of stored.fields) {
+    if (field.kind === "choice") {
+      push(
+        field.id,
+        field.options
+          .filter((option) => option.price[storefront] === undefined)
+          .map((option) => option.id)
+      );
+      continue;
+    }
+
+    if (field.kind === "material") {
+      push(
+        field.id,
+        field.options
+          .filter((option) => option.price[storefront] === undefined)
+          .map((option) => option.materialId)
+      );
+      continue;
+    }
+
+    const price =
+      field.kind === "input" || field.kind === "toggle"
+        ? field.price
+        : field.pricing.kind === "flat"
+          ? field.pricing.price
+          : field.pricing.pricePerWord;
+
+    if (price[storefront] === undefined) {
+      missing.fields.push({ fieldId: field.id, optionIds: [] });
+    }
+  }
+
+  if (!missing.basePrice && missing.fields.length === 0) {
+    return null;
+  }
+
+  return missing;
+}
+
 /**
  * The ADR 0023 decision 3 warning state ("EUR prices missing"): some amounts
  * carry the storefront while the definition is not fully priced for it — the

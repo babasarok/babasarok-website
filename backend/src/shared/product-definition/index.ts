@@ -114,6 +114,8 @@ export {
 export {
   definitionForStorefront,
   hasMissingStorefrontPrices,
+  missingStorefrontPrices,
+  type MissingStorefrontPrices,
   type StorefrontCode,
   type StorefrontProductDefinition,
 } from "./storefront";
