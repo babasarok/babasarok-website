@@ -1,24 +1,23 @@
 export type DeployStack = "prod" | "preview";
 
-const GLS_HU_LIVE_KEYS = ["MYGLS_HU_ACCOUNT_ID", "MYGLS_HU_EMAIL", "MYGLS_HU_PASSWORD"] as const;
+const GLS_COUNTRIES = ["HU", "SK"] as const;
 
-const GLS_SK_LIVE_KEYS = ["MYGLS_SK_ACCOUNT_ID", "MYGLS_SK_EMAIL", "MYGLS_SK_PASSWORD"] as const;
+/** One GLS account's variable names, derived the way `gls-config.ts` reads them. */
+function glsAccountKeys(prefix: string, country: string): string[] {
+  return [
+    `${prefix}_${country}_ACCOUNT_ID`,
+    `${prefix}_${country}_EMAIL`,
+    `${prefix}_${country}_PASSWORD`,
+  ];
+}
 
-const GLS_LIVE_KEYS = [...GLS_HU_LIVE_KEYS, ...GLS_SK_LIVE_KEYS] as const;
+const GLS_HU_LIVE_KEYS = glsAccountKeys("MYGLS", "HU");
 
-const GLS_HU_TEST_KEYS = [
-  "TEST_MYGLS_HU_ACCOUNT_ID",
-  "TEST_MYGLS_HU_EMAIL",
-  "TEST_MYGLS_HU_PASSWORD",
-] as const;
+const GLS_LIVE_KEYS = GLS_COUNTRIES.flatMap((country) => glsAccountKeys("MYGLS", country));
 
-const GLS_SK_TEST_KEYS = [
-  "TEST_MYGLS_SK_ACCOUNT_ID",
-  "TEST_MYGLS_SK_EMAIL",
-  "TEST_MYGLS_SK_PASSWORD",
-] as const;
-
-const GLS_TEST_KEYS = [...GLS_HU_TEST_KEYS, ...GLS_SK_TEST_KEYS] as const;
+const GLS_TEST_KEYS = GLS_COUNTRIES.flatMap((country) =>
+  glsAccountKeys("TEST_MYGLS", country)
+);
 
 const BARION_LIVE_KEYS = ["BARION_POS_KEY", "BARION_PAYEE_EMAIL"] as const;
 
@@ -70,7 +69,7 @@ export function withoutRuntimeKeys(
 const REQUIRED_KEYS = {
   prod: GLS_HU_LIVE_KEYS,
   preview: [],
-} as const satisfies Record<DeployStack, readonly string[]>;
+} satisfies Record<DeployStack, readonly string[]>;
 
 /** The frontend Worker's runtime variables carried from the Cloudflare build environment. */
 const FRONTEND_CARRIED_KEYS = ["EUR_STOREFRONT_TOKEN"] as const;

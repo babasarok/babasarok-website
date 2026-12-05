@@ -1,9 +1,9 @@
 import { Inject, Injectable, type InjectionToken } from "@nestjs/common";
 import {
-  Channel,
   EventBus,
   Fulfillment,
   FulfillmentService,
+  GlobalSettingsService,
   isGraphQlErrorResult,
   Logger,
   Order,
@@ -63,6 +63,7 @@ export class GlsService {
     private readonly eventBus: EventBus,
     private readonly fulfillmentService: FulfillmentService,
     private readonly orderService: OrderService,
+    private readonly globalSettingsService: GlobalSettingsService,
     @Inject(GLS_CLIENTS) private readonly clients: Partial<Record<MyGlsCountry, GlsClient>>,
     @Inject(GLS_MODE) private readonly mode: GlsConfig["mode"]
   ) {}
@@ -91,11 +92,9 @@ export class GlsService {
       throw new Error(`Nincs rendelés ezzel az azonosítóval: ${orders[0].id}`);
     }
 
-    const channel = await this.connection
-      .getRepository(ctx, Channel)
-      .findOne({ where: { id: ctx.channelId } });
+    const settings = await this.globalSettingsService.getSettings(ctx);
 
-    const sender = glsSenderAddress(channel?.customFields.glsSender);
+    const sender = glsSenderAddress(settings.customFields.glsSender);
 
     if (!sender.ok) {
       throw new Error(sender.reason);

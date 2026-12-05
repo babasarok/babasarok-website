@@ -25,7 +25,8 @@ content printed on the label. The delivery address is the order's shipping
 address — the house number rides `streetLine2` and is split into GLS's
 numeric house number and the rest ("12/A" → 12 + "/A") — and the recipient's
 phone (the address's, else the customer's) and email go to GLS as the
-delivery contact. The sender is the channel's **GLS feladó** setting.
+delivery contact. The sender is the global settings' **GLS feladó** setting
+— one pickup address for every channel.
 
 The handler SHALL refuse, with a Hungarian reason shown as the fulfillment
 error and nothing created at GLS, when:
@@ -44,8 +45,8 @@ error and nothing created at GLS, when:
 - the fulfillment does not cover every line in full;
 - the shipping address lacks the name, street, city, postal code or country
   (the reason names the missing parts);
-- the channel's GLS sender is incomplete (the reason names the missing parts
-  and where to fill them in).
+- the global settings' GLS sender is incomplete (the reason names the
+  missing parts and where to fill them in).
 
 Label creation SHALL never be retried automatically. When GLS does not
 answer, the reason warns that the parcel may still exist and to check MyGLS
@@ -70,6 +71,20 @@ answer, the reason warns that the parcel may still exist and to check MyGLS
   - WHEN the owner fulfills only some of an order's items with the `gls`
     handler
   - THEN the fulfillment is refused and no parcel is created
+- **Scenario: Slovak order**
+  - WHEN a `gls-sk-home` order with a Slovak delivery address is fulfilled
+  - THEN the parcel is created under the Slovak account, collects no cash,
+    and the fulfillment carries the parcel number as its tracking code
+- **Scenario: Slovak order with a foreign address**
+  - WHEN a `gls-sk-home` order whose delivery address is outside Slovakia
+    is fulfilled
+  - THEN the fulfillment is refused with the address's country named and
+    nothing is created at GLS
+- **Scenario: Slovak order without a configured account**
+  - WHEN a `gls-sk-home` order is fulfilled while the SK account's
+    variables are absent from the environment
+  - THEN the fulfillment is refused with that reason and nothing is created
+    at GLS
 
 ### Label file
 

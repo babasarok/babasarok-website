@@ -104,7 +104,7 @@ export function glsLabelRequest(
   if (country === "SK" && delivery.address.countryCode !== "SK") {
     return {
       ok: false,
-      reason: `A(z) ${order.code} rendelés szlovák GLS-szállítása (${GLS_SK_PREPAID_METHOD_CODE}) csak szlovák címre készíthető címkét — a szállítási cím országa ${delivery.address.countryCode}.`,
+      reason: `A(z) ${order.code} rendelés szlovák GLS-szállítása (${method}) csak szlovák címre készíthető címkét — a szállítási cím országa ${delivery.address.countryCode}.`,
     };
   }
 

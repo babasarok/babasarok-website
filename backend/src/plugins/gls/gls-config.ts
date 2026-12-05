@@ -46,7 +46,7 @@ export function glsConfigFromEnv(source: EnvSource, isProduction: boolean): GlsC
 
     if (!accounts.HU) {
       throw new Error(
-        `Production needs the live GLS account: set ${accountKeys(LIVE_KEY_PREFIX, "HU").join(", ")} in the stack's .env (see docs/adr/0020-gls-labels-via-mygls-api.md)`
+        `Production needs the live GLS account: set ${accountKeys(LIVE_KEY_PREFIX, "HU").all.join(", ")} in the stack's .env (see docs/adr/0020-gls-labels-via-mygls-api.md)`
       );
     }
 
@@ -99,12 +99,20 @@ function readAccounts(source: EnvSource, prefix: string): GlsAccounts {
   return accounts;
 }
 
-function accountKeys(prefix: string, country: MyGlsCountry): string[] {
-  return [
-    `${prefix}_${country}_ACCOUNT_ID`,
-    `${prefix}_${country}_EMAIL`,
-    `${prefix}_${country}_PASSWORD`,
-  ];
+interface AccountKeys {
+  accountId: string;
+  email: string;
+  password: string;
+  /** Every key of the account, for the boot-error messages. */
+  all: string[];
+}
+
+function accountKeys(prefix: string, country: MyGlsCountry): AccountKeys {
+  const accountId = `${prefix}_${country}_ACCOUNT_ID`;
+  const email = `${prefix}_${country}_EMAIL`;
+  const password = `${prefix}_${country}_PASSWORD`;
+
+  return { accountId, email, password, all: [accountId, email, password] };
 }
 
 function readCredentials(
@@ -114,9 +122,9 @@ function readCredentials(
 ): MyGlsCredentials | undefined {
   const keys = accountKeys(prefix, country);
   const raw = {
-    accountId: source[keys[0]],
-    email: source[keys[1]],
-    password: source[keys[2]],
+    accountId: source[keys.accountId],
+    email: source[keys.email],
+    password: source[keys.password],
   };
 
   const present = Object.values(raw).filter((value) => value !== undefined && value !== "");
@@ -133,7 +141,7 @@ function readCredentials(
       .join("; ");
 
     throw new Error(
-      `Incomplete GLS account in the environment (${problems}) — set all of ${keys.join(", ")} or none`
+      `Incomplete GLS account in the environment (${problems}) — set all of ${keys.all.join(", ")} or none`
     );
   }
 
@@ -144,17 +152,9 @@ function readCredentials(
   };
 }
 
-function keyName(keys: string[], field: PropertyKey | undefined): string {
-  if (field === "accountId") {
-    return keys[0];
-  }
-
-  if (field === "email") {
-    return keys[1];
-  }
-
-  if (field === "password") {
-    return keys[2];
+function keyName(keys: AccountKeys, field: PropertyKey | undefined): string {
+  if (field === "accountId" || field === "email" || field === "password") {
+    return keys[field];
   }
 
   return String(field);

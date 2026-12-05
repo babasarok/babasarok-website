@@ -180,18 +180,22 @@ export async function setSender(
   server: IntegrationServer,
   sender: typeof GLS_SENDER
 ): Promise<void> {
-  const { activeChannel } = await run(
-    server.admin,
-    `query { activeChannel { id } }`,
-    {},
-    z.object({ activeChannel: z.object({ id: z.string() }) })
-  );
-
   await run(
     server.admin,
-    `mutation($input: UpdateChannelInput!) { updateChannel(input: $input) { __typename } }`,
-    { input: { id: activeChannel.id, customFields: { glsSender: sender } } },
-    z.unknown()
+    `mutation($input: UpdateGlobalSettingsInput!) {
+      updateGlobalSettings(input: $input) {
+        __typename
+        ... on GlobalSettings { id }
+        ... on ErrorResult { errorCode }
+      }
+    }`,
+    { input: { customFields: { glsSender: sender } } },
+    z.object({
+      updateGlobalSettings: z.union([
+        z.object({ __typename: z.literal("GlobalSettings"), id: z.string() }),
+        z.object({ __typename: z.string(), errorCode: z.string() }),
+      ]),
+    })
   );
 }
 

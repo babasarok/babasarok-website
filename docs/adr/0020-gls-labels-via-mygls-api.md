@@ -62,7 +62,10 @@ and `phoneNumber`) — no site changes are needed for the label work.
    comes from Vendure settings, so the owner can edit it (owner decision
    2026-11-19): the channel's **GLS feladó** custom field, next to the
    channel's other owner settings (order-email sender, owner mailbox) —
-   per channel, so per market. Decided against a DB
+   per channel, so per market. _Amended 2026-12-05 (owner direction: the
+   shop always ships from the same address): the GLS feladó moved to the
+   global settings — one pickup address for every channel; the migration
+   copies any value already entered into a channel._ Decided against a DB
    entity for the accounts: handler registration and the
    handler-arg dropdowns are boot-time static, so runtime-addable accounts
    would buy nothing; adding an account is a config entry + deploy. The
@@ -149,6 +152,11 @@ selection:
   that account's client, polling grouped per country. The status language
   rides the parcel's country (`LanguageIsoCode` accepts HU and SK per the
   API doc).
+- **The GLS sender (pickup address) moves to the global settings** (owner
+  direction 2026-12-05: the shop always ships from the same address): one
+  **GLS feladó** entry serves every channel, edited on the dashboard's
+  global settings page next to the email settings; the migration copies any
+  channel value already entered and drops the per-channel field.
 - The label format stays one deployment-wide setting (`GLS_LABEL_FORMAT`).
 
 ## Verified facts (2026-11-13, 2026-11-19)
