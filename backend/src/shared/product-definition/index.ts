@@ -100,16 +100,20 @@ export { ProductCatalogSchema, type ProductCatalog } from "./catalog";
 export {
   StoredProductDefinitionInputSchema,
   StoredProductDefinitionSchema,
+  StoredProductDefinitionShapeSchema,
   StoredProductFieldSchema,
   hasAnyStorefrontPrice,
   preserveEurPricesFromHuEdit,
   storeProductDefinition,
+  type StoredDefinitionInput,
+  type StoredFieldInput,
   type StoredProductDefinition,
   type StoredProductDefinitionInput,
   type StoredProductField,
 } from "./stored";
 export {
   definitionForStorefront,
+  hasMissingStorefrontPrices,
   type StorefrontCode,
   type StorefrontProductDefinition,
 } from "./storefront";

@@ -56,8 +56,8 @@ describe("priceBreakdown — field combinations", () => {
       })
     );
     expect(on.options).toContainEqual({ label: "t", price: 700 });
-    // A switched-off toggle still yields its (0 Ft) part; the breakdown lists
-    // it, the price display filters 0-Ft parts out.
+    // A switched-off toggle still yields its zero part; the breakdown lists
+    // it, the price display filters zero-priced parts out.
     expect(off.options).toEqual([{ label: "t", price: 0 }]);
   });
 

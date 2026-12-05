@@ -474,7 +474,7 @@ export function createBasketApi(deps: BasketApiDeps): BasketApi {
     },
     async barionPaymentStatus(orderCode, token) {
       const result = await request(
-        `query BarionPaymentStatus($orderCode: String!, $token: String) { barionPaymentStatus(orderCode: $orderCode, token: $token) { paymentId status } }`,
+        `query BarionPaymentStatus($orderCode: String!, $token: String) { barionPaymentStatus(orderCode: $orderCode, token: $token) { paymentId status currencyCode } }`,
         { orderCode, token: token ?? null },
         z.object({ barionPaymentStatus: BarionPaymentStatusSchema.nullable() })
       );

@@ -152,7 +152,11 @@ describe("Barion full-prepay", () => {
 
     const status = await statusFor(shopper, order.code);
 
-    expect(status).toEqual({ paymentId: intent.paymentId, status: "Processing" });
+    expect(status).toEqual({
+      paymentId: intent.paymentId,
+      status: "Processing",
+      currencyCode: "HUF",
+    });
   });
 
   it("records the payment on a Succeeded callback and settles the order", async () => {
@@ -198,6 +202,7 @@ describe("Barion full-prepay", () => {
     expect(await statusFor(shopper, order.code)).toEqual({
       paymentId: intent.paymentId,
       status: "Succeeded",
+      currencyCode: "HUF",
     });
   });
 
@@ -246,7 +251,11 @@ describe("Barion full-prepay", () => {
 
     const foreign = newShopper(server);
 
-    expect(await statusFor(foreign, order.code)).toEqual({ paymentId: null, status: "Processing" });
+    expect(await statusFor(foreign, order.code)).toEqual({
+      paymentId: null,
+      status: "Processing",
+      currencyCode: null,
+    });
   });
 
   it("answers an unknown callback id with 200 and no job", async () => {
@@ -419,7 +428,11 @@ describe("Barion full-prepay", () => {
 
     const status = await statusFor(shopper, order.code);
 
-    expect(status).toEqual({ paymentId: intent.paymentId, status: "Processing" });
+    expect(status).toEqual({
+      paymentId: intent.paymentId,
+      status: "Processing",
+      currencyCode: "HUF",
+    });
   });
 
   it("records the deposit payment and moves the order to DepositPaid", async () => {
@@ -536,7 +549,7 @@ const LINK_INTENT = `mutation($orderCode: String!, $token: String) {
 }`;
 
 const LINK_STATUS = `query($code: String!, $token: String) {
-  barionPaymentStatus(orderCode: $code, token: $token) { paymentId status }
+  barionPaymentStatus(orderCode: $code, token: $token) { paymentId status currencyCode }
 }`;
 
 const LINK_SWITCH = `mutation($orderCode: String!, $token: String) {
@@ -548,7 +561,11 @@ const LinkIntentSchema = z.object({
 });
 
 const LinkStatusSchema = z.object({
-  barionPaymentStatus: z.object({ paymentId: z.string().nullable(), status: z.string() }),
+  barionPaymentStatus: z.object({
+    paymentId: z.string().nullable(),
+    status: z.string(),
+    currencyCode: z.string().nullable(),
+  }),
 });
 
 function linkToken(orderCode: string): string {
@@ -583,7 +600,11 @@ describe("The emailed payment link", () => {
       LinkStatusSchema
     );
 
-    expect(status.barionPaymentStatus).toEqual({ paymentId: intent.paymentId, status: "Expired" });
+    expect(status.barionPaymentStatus).toEqual({
+      paymentId: intent.paymentId,
+      status: "Expired",
+      currencyCode: "HUF",
+    });
 
     const retried = await run(
       device.client,
@@ -636,7 +657,11 @@ describe("The emailed payment link", () => {
       LinkStatusSchema
     );
 
-    expect(status.barionPaymentStatus).toEqual({ paymentId: null, status: "Processing" });
+    expect(status.barionPaymentStatus).toEqual({
+      paymentId: null,
+      status: "Processing",
+      currencyCode: null,
+    });
 
     for (const mutation of [LINK_INTENT, LINK_SWITCH]) {
       const refused = await run(

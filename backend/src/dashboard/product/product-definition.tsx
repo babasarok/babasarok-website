@@ -33,6 +33,7 @@ import {
 } from "./product-definition-create-store";
 
 import "../shared-markdown-editor/markdown-editor-extension";
+import "./product-definition-list";
 import { definitionIdOf, entityIdOf } from "./page-context";
 
 // The editor re-validates the definition client-side with the canonical zod

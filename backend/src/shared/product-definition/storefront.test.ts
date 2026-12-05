@@ -4,7 +4,7 @@ import { StoredProductDefinitionSchema } from "./stored";
 import type { ProductDefinition } from "./product";
 import type { StoredProductDefinition } from "./stored";
 import { lengthProduct, unitProduct } from "../pricing/line-price-fixtures";
-import { definitionForStorefront } from "./storefront";
+import { definitionForStorefront, hasMissingStorefrontPrices } from "./storefront";
 
 function fullyPriceEur(definition: StoredProductDefinition): StoredProductDefinition {
   const fields: StoredProductDefinition["fields"] = definition.fields.map((field) => {
@@ -130,5 +130,26 @@ describe("definitionForStorefront", () => {
     const stored = withoutExtraEurPrice(complete);
 
     expect(definitionForStorefront(stored, "eur")).toBeNull();
+  });
+});
+
+describe("hasMissingStorefrontPrices", () => {
+  it("warns when some but not every amount carries a EUR price", () => {
+    const complete = fullyPriceEur(StoredProductDefinitionSchema.parse(unitProduct));
+    const partly = withoutExtraEurPrice(complete);
+
+    expect(hasMissingStorefrontPrices(partly, "eur")).toBe(true);
+  });
+
+  it("is silent for a fully EUR-priced definition", () => {
+    const complete = fullyPriceEur(StoredProductDefinitionSchema.parse(unitProduct));
+
+    expect(hasMissingStorefrontPrices(complete, "eur")).toBe(false);
+  });
+
+  it("is silent when no amount carries a EUR price", () => {
+    const unpriced = StoredProductDefinitionSchema.parse(unitProduct);
+
+    expect(hasMissingStorefrontPrices(unpriced, "eur")).toBe(false);
   });
 });

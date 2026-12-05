@@ -122,6 +122,7 @@
           value={initial.country}
         >
           <option value="HU">{i18n.t("checkout.countryHU")}</option>
+          <option value="SK">{i18n.t("checkout.countrySK")}</option>
         </select>
       </div>
     </div>

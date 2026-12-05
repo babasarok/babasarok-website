@@ -1,3 +1,4 @@
+import { hasAnyStorefrontPrice } from "./stored";
 import type { StorefrontCode } from "../storefront";
 import type { StorefrontMoney } from "./model";
 import type { ProductDefinition, ProductField } from "./product";
@@ -102,4 +103,20 @@ export function definitionForStorefront(
   }
 
   return { ...stored, basePrice, fields };
+}
+
+/**
+ * The ADR 0023 decision 3 warning state ("EUR prices missing"): some amounts
+ * carry the storefront while the definition is not fully priced for it — the
+ * product is not sold there, and the dashboard warns. A definition with no
+ * storefront amounts at all is simply not offered there and stays silent.
+ */
+export function hasMissingStorefrontPrices(
+  stored: StoredProductDefinition,
+  storefront: "eur"
+): boolean {
+  return (
+    hasAnyStorefrontPrice(stored, storefront) &&
+    definitionForStorefront(stored, storefront) === null
+  );
 }

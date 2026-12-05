@@ -716,6 +716,7 @@
                           onSelect={(payment) => (paymentMethod = payment)}
                           onContinue={(data) => void onContinue("payment", data)}
                           payNow={pending}
+                          currencyCode={order.currencyCode}
                           deposit={disclosure?.deposit ?? null}
                           remainder={disclosure?.remainder ?? null}
                         />

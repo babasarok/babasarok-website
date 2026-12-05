@@ -32,8 +32,15 @@ Stated by the owner (2026-12-03):
    the simpler build.
 5. **Nothing points Slovak visitors to a Hungarian site or company**, scoped
    for now to:
-   - **brand and domain:** `babacot.eu` with its own logo, picked **by
-     domain** (the owner's plan); both domains serve the same site;
+   - **brand and domain:** `bellacot.eu` with its own logo, picked **by
+     domain** (the owner's plan); both domains serve the same site. Owned
+     and attached 2026-12-04 (zone in the same Cloudflare account, the
+     Worker's custom domain, the prod CORS origins — the logo-by-domain
+     feature is deferred by the owner (2026-12-05); the domain serves the
+     Hungarian brand until it ships). **No www anywhere**: no www record or
+     redirect on the new zone; www origins are likewise not in the CORS
+     allowlist (the `www.babasarok.net` Caddy redirect predates this and
+     only catches stray wildcard-DNS visitors);
    - **deferred:** site content (product names and slugs, pages, contact
      details) — a known leak, its own later work;
    - **staying for now:** third-party touchpoints — Barion's merchant name,
@@ -381,13 +388,13 @@ Slices; each lands on its own. Status as of 2026-12-03.
 | M6  | **Barion EUR**: per-currency conversion at Start; convert refunds before allocation                                                                                                                                                                                                                   | M4         | PR #150          |
 | M7  | **Számlázz.hu EUR**: `penznem`/`arfolyamBank` from the order, exact-cent line arithmetic, EUR corrections, decimal document-query parsing with `devizanem`                                                                                                                                            | M4         | PR #151          |
 | M8  | **EUR storefront provisioning (dark)** (S1): storefront record, SK zone and country, channel (EUR, `aam`), SK rate-map entry, Barion as its only payment method, SK home-delivery method (EUR fee, deposit 0) behind a "destination country is in [SK]" eligibility checker                           | M1         | PR #153          |
-| M9  | **Per-storefront stored prices** (S2.2): stored schema, migration, completeness, per-storefront 0 rule, the sync's EUR channel membership and variant row                                                                                                                                             | M3, M8     | planned          |
-| M10 | **Editor toggle** (S2.3, MVP form): a HU/EUR switch edits the selected storefront's amounts; "EUR prices missing" warnings                                                                                                                                                                            | M5, M9     | planned          |
+| M9  | **Per-storefront stored prices** (S2.2): stored schema, migration, completeness, per-storefront 0 rule, the sync's EUR channel membership and variant row                                                                                                                                             | M3, M8     | merged (PR #156) |
+| M10 | **Editor toggle** (S2.3, MVP form): a HU/EUR switch edits the selected storefront's amounts; "EUR prices missing" warnings                                                                                                                                                                            | M5, M9     | PR #158          |
 | M11 | **"Add to storefront" dialog** (S2.4): required per-variant EUR prices, one server call assigning and pricing in a transaction                                                                                                                                                                        | M2, M5, M8 | PR #159          |
 | M12 | **Site storefront selection**: `/storefront.json`, the memoized storefront client, `vendure-token` in both request builders, catalog keyed by storefront + locale, a basket session per storefront, the manual switch                                                                                 | M8         | PR #149          |
-| M13 | **Site EUR checkout**: configurator prices in the storefront's currency (the `Ft` literals in the configurator components), Slovakia in the address form, Barion only on the payment step (the step hardcodes Barion and bank transfer — `PaymentStep.svelte`), no pending-order bank-transfer switch | M12        | planned          |
+| M13 | **Site EUR checkout**: configurator prices in the storefront's currency (the `Ft` literals in the configurator components), Slovakia in the address form, Barion only on the payment step (the step hardcodes Barion and bank transfer — `PaymentStep.svelte`), no pending-order bank-transfer switch | M12        | PR #157          |
 | M14 | **Seam tests**: backend integration — the same configuration in HU and EUR, an unpriced product refused in EUR, the guard; checkout E2E in both storefronts via the manual switch                                                                                                                     | M8–M13     | planned          |
-| M15 | **Go-live**: Barion EUR wallet + sandbox run, Számlázz.hu test-account run, GLS contract, IP Geolocation on both zones + deployed probe, prices and promotions entered, preview rehearsal on a production copy, then enable selection                                                                 | all        | owner + ops      |
+| M15 | **Go-live**: Barion EUR wallet + sandbox run, Számlázz.hu test-account run, GLS contract, deployed geo probe on both domains, prices and promotions entered, preview rehearsal on a production copy, then enable selection                                                                            | all        | owner + ops      |
 
 M4, M8 and M12's endpoint can start in parallel; M5–M7 follow M4.
 
@@ -434,13 +441,23 @@ Owner:
    Only relevant once a channel leaves the exemption; one test-account
    invoice at 27% settles it.
 
-Ops checks (no decision needed): IP Geolocation on both Cloudflare zones;
-the Barion wallet's EUR account; the shop API's CORS preflight with the
-`vendure-token` header.
+Ops checks (no decision needed): ~~IP Geolocation on both Cloudflare
+zones~~ (on; verified by the owner 2026-12-04 — belt-and-braces: the
+Worker's `request.cf.country` comes from the runtime, and the preview
+resolved geography without any zone toggle); ~~the shop API's CORS
+preflight with the `vendure-token` header~~ (verified 2026-12-04 for
+`bellacot.eu` too); the Barion wallet's EUR account.
 
 ## Manual verification checklist (unverified in the slice PRs; a human must do these)
 
 Everything below needs a human; automated checks cover the rest. Each item names the PR that introduced it.
+
+### Site EUR checkout (M13, #157) — on a preview with `EUR_STOREFRONT_TOKEN` set
+
+- [ ] Europe (€) storefront: a configurator product's option surcharges, the breakdown rows and the total show the authored EUR prices formatted in euros (cents); a length-priced product's per-meter row too.
+- [ ] Europe (€) storefront: the Szállítás step offers Slovakia in the Ország dropdown; choosing it brings up the SK home-delivery method, and the Fizetés step offers Barion only (no Átutalás) — also when returning to a pending Barion order's checkout.
+- [ ] Europe (€) storefront: a Barion payment that fails lands on the confirmation page without a switch-to-bank-transfer button (the emailed link on another device too).
+- [ ] Hungary (Ft): every amount unchanged — whole forints with " Ft"; both payment methods offered; the switch-to-transfer still offered on the confirmation page (same device and via the emailed link).
 
 ### Storefront selection on the site (#149) — on a preview with `EUR_STOREFRONT_TOKEN` set
 
@@ -484,8 +501,16 @@ Everything below needs a human; automated checks cover the rest. Each item names
 
 ### Environment / ops (spans the PRs)
 
-- [ ] IP Geolocation verified on both Cloudflare zones; a deployed probe of `request.cf.country` on both domains.
-- [ ] The shop API's CORS preflight accepts the `vendure-token` header.
+- [x] IP Geolocation on both Cloudflare zones (owner, 2026-12-04).
+- [ ] A deployed probe of `request.cf.country` on both domains (go-live:
+      `curl https://bellacot.eu/storefront.json` from the SK-egress VPS
+      returns `{"storefront":"eur",…}` once the prod tokens are in — only
+      after DNS fully serves the zone through Cloudflare, verified by a
+      `cf-ray` response header; a stale record or resolver cache can
+      otherwise answer from the pre-cutover host).
+- [x] The shop API's CORS preflight accepts the `vendure-token` header
+      (2026-12-04; the new domain's origins added to prod's
+      `API_ALLOWED_ORIGINS` at the same time).
 - [ ] GLS live contract includes export to Slovakia, at the owner's rate.
 - [ ] The SK tax treatment (AAM vs NAV cross-border SME) confirmed with the accountant before go-live.
 - [ ] Ordering: the backend's `EUR_CHANNEL_TOKEN` is set and the channel
