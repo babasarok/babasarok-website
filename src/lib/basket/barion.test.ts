@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { PaymentMethodQuote } from "./schemas";
 import {
   barionRefusalKey,
   barionRetryErrorKey,
@@ -9,7 +10,6 @@ import {
   paymentMethodsFor,
   POLL_BUDGET_MS,
   POLL_INTERVAL_MS,
-  type PaymentMethodQuote,
 } from "./barion";
 
 describe("paymentMethodsFor", () => {
