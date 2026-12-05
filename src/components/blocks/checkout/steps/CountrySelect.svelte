@@ -4,7 +4,7 @@
   import type { i18n as I18n } from "i18next";
   import type { Locale } from "@/lib/i18n";
   import { FIELD } from "@/lib/basket/checkoutValues";
-  import { DELIVERY_COUNTRIES, type StorefrontState } from "@/lib/storefront/policy";
+  import { deliveryCountries, type StorefrontState } from "@/lib/storefront/policy";
   import { storefrontState } from "@/lib/storefront/client";
 
   interface Props {
@@ -20,13 +20,7 @@
 
   onMount(() => storefrontState.subscribe((value) => (storefront = value)));
 
-  const ALL_COUNTRIES = ["HU", "SK"] as const;
-
-  const countries = $derived(
-    storefront.status === "ready"
-      ? DELIVERY_COUNTRIES[storefront.selection.storefront]
-      : [...ALL_COUNTRIES]
-  );
+  const countries = $derived(deliveryCountries(storefront));
 
   const country = $derived(countries.includes(initial) ? initial : countries[0]);
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import Icon from "@iconify/svelte";
   import Button from "@/components/ui/ActionButton.svelte";
   import AddressFields from "./AddressFields.svelte";
@@ -7,11 +8,13 @@
   import I18nGate from "@/components/ui/I18nGate.svelte";
   import type { i18n as I18n } from "i18next";
   import type { Locale } from "@/lib/i18n";
-  import type { AddressValues } from "@/lib/basket/checkoutValues";
+  import { FIELD, type AddressValues } from "@/lib/basket/checkoutValues";
   import { formatMoney } from "@/lib/basket/money";
   import { selectedMethod, type FieldCheck } from "@/lib/basket/readiness";
   import { requiresAddress, type ShippingQuote } from "@/lib/basket/schemas";
   import { translateMessage } from "@/lib/i18next-client";
+  import { deliveryCountry, type StorefrontState } from "@/lib/storefront/policy";
+  import { storefrontState } from "@/lib/storefront/client";
 
   interface Props {
     locale: Locale;
@@ -50,14 +53,39 @@
 
   const method = $derived(selectedMethod(methods, selectedId));
   const addressError = $derived(error !== undefined && error.field !== "method");
-  // No eligible method at all (the EUR storefront's delivery is the only one,
-  // and it is address-gated): the buyer needs the address form to unlock the
-  // methods — without it the step dead-ends on an empty radio list.
-  const showAddress = $derived(
-    requiresAddress(method) ||
-      addressError ||
-      (methodsLoaded && method === undefined && methods.length === 0)
-  );
+  // The address form belongs to the chosen method: it opens when the method
+  // needs one, not before — the storefront's own country is saved on arrival,
+  // which is what makes the delivery methods eligible in the first place.
+  const showAddress = $derived(requiresAddress(method) || addressError);
+
+  let storefront = $state<StorefrontState>(storefrontState.get());
+  let countrySaved = $state(false);
+
+  onMount(() => storefrontState.subscribe((value) => (storefront = value)));
+
+  // The delivery methods' eligibility starts at the destination country, and
+  // the storefront already knows it — saving it on arrival surfaces the
+  // methods without asking the buyer for an address first.
+  $effect(() => {
+    const country = deliveryCountry(storefront);
+
+    if (
+      country === undefined ||
+      countrySaved ||
+      country === initial.country ||
+      !methodsLoaded ||
+      methods.length > 0
+    ) {
+      return;
+    }
+
+    countrySaved = true;
+
+    const data = new FormData();
+
+    data.set(FIELD.country, country);
+    onSave(data);
+  });
 
   let picked = $derived(selectedId);
 

@@ -103,7 +103,7 @@ test("the manual region switch moves the checkout from HUF to the Europe storefr
     await expectTotal(page, /20[.,]00\s?(EUR|€)/);
   });
 
-  await test.step("the shipping step: Slovakia in the Ország select, the address-gated method", async () => {
+  await test.step("the shipping step: Slovakia in the Ország select, the method eligible at once", async () => {
     await fillContact(page);
 
     const shipping = step(page, "shipping");
@@ -112,12 +112,13 @@ test("the manual region switch moves the checkout from HUF to the Europe storefr
     await expect(country.locator("option[value='SK']")).toHaveText("Szlovákia");
     await expect(country.locator("option[value='HU']")).toHaveCount(0);
 
-    // The wrong-country check: with the default Hungarian address the EUR
-    // storefront offers no delivery at all — the method is address-gated.
-    await expect(shipping.getByRole("radio", { name: /GLS home delivery/ })).toHaveCount(0);
+    // The step saves the storefront's country on arrival, which is what
+    // makes the destination-country-gated method eligible — no address
+    // needed to see it, the address fields open once it is chosen.
+    await expect(shipping.getByRole("radio", { name: /GLS home delivery/ })).toBeVisible();
 
-    await fillSlovakAddress(page);
     await chooseDelivery(page, /GLS home delivery/);
+    await fillSlovakAddress(page);
     await continueFromShipping(page);
   });
 

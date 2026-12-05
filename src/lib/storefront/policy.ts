@@ -34,6 +34,22 @@ export const DELIVERY_COUNTRIES: Record<StorefrontCode, readonly string[]> = {
   eur: ["SK"],
 };
 
+export function deliveryCountries(state: StorefrontState): readonly string[] {
+  if (state.status !== "ready") {
+    return [...DELIVERY_COUNTRIES.hu, ...DELIVERY_COUNTRIES.eur];
+  }
+
+  return DELIVERY_COUNTRIES[state.selection.storefront];
+}
+
+export function deliveryCountry(state: StorefrontState): string | undefined {
+  if (state.status !== "ready") {
+    return undefined;
+  }
+
+  return DELIVERY_COUNTRIES[state.selection.storefront][0];
+}
+
 const CountryCodeSchema = z.string().regex(/^[A-Z]{2}$/);
 
 function selectionFor(
