@@ -79,6 +79,56 @@ export function vatPercentFor(mode: VatMode, standardRatePercent: number): numbe
   return standardRatePercent;
 }
 
+/** The rate a zone's Standard TaxRate row holds under `mode` (plugins/tax). */
+export function effectiveVatRateFor(mode: VatMode, countryCode: string): number {
+  return vatPercentFor(mode, standardVatRateForCountry(countryCode));
+}
+
+/** The rate row's name, kept in step with the value it holds. */
+export function vatRateName(countryCode: string, ratePercent: number): string {
+  return `${countryCode} ÁFA ${ratePercent}%`;
+}
+
+/** The one country of a zone that has a standard rate, or none when the zone maps to several. */
+export function configuredZoneCountry(
+  memberCodes: string[],
+  standardVatRates: Record<string, number>
+): string | undefined {
+  const configured = [
+    ...new Set(memberCodes.filter((code) => Object.hasOwn(standardVatRates, code))),
+  ];
+
+  return configured.length === 1 ? configured[0] : undefined;
+}
+
+/** The state of a zone's Standard TaxRate row a repair decision reads. */
+export interface VatRateRowState {
+  value: number;
+  enabled: boolean;
+  name: string;
+}
+
+/** The row always stays enabled: under AAM it holds 0, so no state disables it. */
+export type VatRateAction =
+  | { kind: "none" }
+  | { kind: "update"; value: number; name: string }
+  | { kind: "create"; value: number; name: string };
+
+export function vatRateAction(
+  existing: VatRateRowState | null,
+  desired: { value: number; name: string }
+): VatRateAction {
+  if (existing === null) {
+    return { kind: "create", value: desired.value, name: desired.name };
+  }
+
+  if (existing.enabled && existing.value === desired.value && existing.name === desired.name) {
+    return { kind: "none" };
+  }
+
+  return { kind: "update", value: desired.value, name: desired.name };
+}
+
 /**
  * An invoice line's VAT under `mode`. Under `standard` an order line's own
  * tax lines carry the rate; callers supply the standard rate for a line

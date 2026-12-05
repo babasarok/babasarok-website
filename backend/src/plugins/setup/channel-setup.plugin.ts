@@ -24,6 +24,7 @@ import { seedDelivery } from "./delivery-seed";
 import type { ID } from "@vendure/common/lib/shared-types";
 import { seedEurStorefront } from "./eur-storefront-seed";
 import { seedStandardTaxRateForZone } from "./standard-tax-rate-seed";
+import { channelVatMode } from "../tax/vat-mode";
 
 // Vendure refuses price calculations without channel default tax/shipping
 // zones, and ships with none configured. Give the default channel an HU zone
@@ -55,8 +56,10 @@ export class ChannelSetupPlugin implements OnApplicationBootstrap {
     // totals stay equal to the stored prices. Must happen before real orders
     // carry native totals: OrderLine snapshots listPriceIncludesTax at
     // add-to-order, so flipping later would mix semantics across lines. The
-    // country TaxRate (ensureTaxRates) applies only under the channel's
-    // `standard` VAT mode — the shop is alanyi adómentes (plugins/tax).
+    // zone's TaxRate (ensureTaxRates) holds the channel's effective VAT rate:
+    // 0 while the shop is alanyi adómentes, the country standard under
+    // `standard` — the VatModeRatePlugin keeps it in step afterwards
+    // (plugins/tax).
     if (!channel.pricesIncludeTax) {
       await this.channelService.update(ctx, { id: channel.id, pricesIncludeTax: true });
     }
@@ -69,7 +72,8 @@ export class ChannelSetupPlugin implements OnApplicationBootstrap {
       this.taxCategoryService,
       this.taxRateService,
       env.shopCountryCode,
-      ZONE_NAME
+      ZONE_NAME,
+      channelVatMode(channel)
     );
     await seedDelivery(this.connection, this.shippingMethodService, this.promotionService, ctx);
     await seedEurStorefront(ctx, channel, {

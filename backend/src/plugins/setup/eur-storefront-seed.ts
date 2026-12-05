@@ -25,6 +25,7 @@ import { eurChannelTokenFromEnvironment } from "../../env";
 import { STOREFRONTS } from "../../shared/storefront";
 import { BARION_PAYMENT_METHOD_CODE } from "../barion/barion-shared";
 import { GLS_HANDLER_CODE } from "../gls/gls-label-request";
+import { channelVatMode } from "../tax/vat-mode";
 import { seedStandardTaxRateForZone } from "./standard-tax-rate-seed";
 import { seedShippingMethod } from "./delivery-seed";
 import { DESTINATION_COUNTRY_SHIPPING_CHECKER_CODE } from "./destination-country-shipping-checker";
@@ -77,15 +78,6 @@ export async function seedEurStorefront(
       country.id
     );
 
-    await seedStandardTaxRateForZone(
-      defaultCtx,
-      services.connection,
-      services.taxCategoryService,
-      services.taxRateService,
-      "SK",
-      EUR_ZONE_NAME
-    );
-
     const channel = await ensureEurChannel(
       defaultCtx,
       defaultChannel,
@@ -93,6 +85,16 @@ export async function seedEurStorefront(
       services.connection,
       services.channelService,
       channelToken
+    );
+
+    await seedStandardTaxRateForZone(
+      defaultCtx,
+      services.connection,
+      services.taxCategoryService,
+      services.taxRateService,
+      "SK",
+      EUR_ZONE_NAME,
+      channelVatMode(channel)
     );
     const eurCtx = await services.requestContextService.create({
       apiType: "admin",
@@ -240,8 +242,7 @@ async function ensureEurChannel(
     sameValues(existing.availableCurrencyCodes, [CurrencyCode.EUR]) &&
     existing.defaultTaxZone.id === zone.id &&
     existing.defaultShippingZone.id === zone.id &&
-    existing.sellerId === defaultChannel.sellerId &&
-    existing.customFields.vatMode === "aam"
+    existing.sellerId === defaultChannel.sellerId
   ) {
     return existing;
   }
@@ -257,7 +258,6 @@ async function ensureEurChannel(
     defaultTaxZoneId: zone.id,
     defaultShippingZoneId: zone.id,
     sellerId: defaultChannel.sellerId,
-    customFields: { vatMode: "aam" },
   });
 
   if ("errorCode" in updated) {

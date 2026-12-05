@@ -1,20 +1,10 @@
-import {
-  LanguageCode,
-  ShippingCalculator,
-  TaxRateService,
-  TransactionalConnection,
-} from "@vendure/core";
+import { LanguageCode, ShippingCalculator, TransactionalConnection } from "@vendure/core";
 import { orderVatMode, vatPercentFor } from "./vat-mode";
 import { standardVatRateForChannelDefaultZone } from "./standard-vat-rate";
 
 export const VAT_MODE_SHIPPING_CALCULATOR_CODE = "vat-mode-shipping-calculator";
 
-let taxRateServices:
-  | {
-      connection: TransactionalConnection;
-      taxRateService: TaxRateService;
-    }
-  | undefined;
+let connection: TransactionalConnection | undefined;
 
 /**
  * A flat, VAT-inclusive shipping rate whose VAT follows the order's VAT mode.
@@ -37,10 +27,7 @@ export const vatModeShippingCalculator = new ShippingCalculator({
     },
   },
   init(injector) {
-    taxRateServices = {
-      connection: injector.get(TransactionalConnection),
-      taxRateService: injector.get(TaxRateService),
-    };
+    connection = injector.get(TransactionalConnection);
   },
   calculate: async (ctx, order, args) => {
     const mode = orderVatMode(order, ctx.channel);
@@ -53,15 +40,11 @@ export const vatModeShippingCalculator = new ShippingCalculator({
       };
     }
 
-    if (taxRateServices === undefined) {
+    if (connection === undefined) {
       throw new Error("VAT mode shipping calculator was not initialized");
     }
 
-    const standardRate = await standardVatRateForChannelDefaultZone(
-      ctx,
-      taxRateServices.connection,
-      taxRateServices.taxRateService
-    );
+    const standardRate = await standardVatRateForChannelDefaultZone(ctx, connection);
 
     return {
       price: args.rate,

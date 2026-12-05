@@ -37,6 +37,7 @@ import { BANK_ACCOUNT_FIELDS } from "./plugins/bank-transfer/bank-account";
 import { transferDetailsHandler } from "./plugins/bank-transfer/transfer-details-email";
 import { vatModeShippingCalculator } from "./plugins/tax/vat-mode-shipping-calculator";
 import { VatModeTaxLineCalculationStrategy } from "./plugins/tax/vat-mode-tax-line-strategy";
+import { VatModeRatePlugin } from "./plugins/tax/vat-mode-rate.plugin";
 import { GlsPlugin } from "./plugins/gls/gls.plugin";
 import { glsProblemHandler, glsShippedHandler } from "./plugins/gls/gls-emails";
 import { glsStatusPollTask } from "./plugins/gls/gls-poll-task";
@@ -280,6 +281,12 @@ export const config: VendureConfig = {
     InvoicingPlugin,
     OrderLifecyclePlugin,
     ChannelSetupPlugin,
+    // Booted after ChannelSetupPlugin so the channel events of its own boot
+    // seeding (zones, pricesIncludeTax) never reach the VAT-mode listener:
+    // ensureTaxRates is the only boot-time writer of the rate row, and the
+    // listener is the only runtime one — two creators would race and could
+    // seed duplicate rows for the same zone.
+    VatModeRatePlugin,
     // Owns the material/product imagery (ADR 0009): uploads and previews are
     // stored on local disk (a docker volume in deploys) and served at /assets.
     AssetServerPlugin.init({
