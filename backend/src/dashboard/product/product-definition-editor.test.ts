@@ -25,6 +25,7 @@ import {
   newDefinition,
   newField,
   parseDefinitionMoneyInput,
+  parseMoneyInput,
   pricingMode,
   sanitize,
   slugifyLabel,
@@ -1069,6 +1070,16 @@ describe("definition money inputs", () => {
     expect(parseDefinitionMoneyInput("", 1234, "EUR")).toBe(1234);
     expect(parseDefinitionMoneyInput("nem szám", 1234, "EUR")).toBe(1234);
     expect(formatDefinitionMoneyInput(1234, "EUR")).toBe("12.34");
+  });
+
+  test("parseMoneyInput reads a typed amount or reports it unfilled", () => {
+    expect(parseMoneyInput("3500", "HUF")).toBe(3500);
+    expect(parseMoneyInput(" 12,34 ", "EUR")).toBe(1234);
+    expect(parseMoneyInput("12.34", "EUR")).toBe(1234);
+    expect(parseMoneyInput("", "HUF")).toBe(null);
+    expect(parseMoneyInput("nem szám", "HUF")).toBe(null);
+    expect(parseMoneyInput("-5", "HUF")).toBe(null);
+    expect(parseMoneyInput("Infinity", "HUF")).toBe(null);
   });
 
   test("withEurPrice writes and removes the EUR slot", () => {

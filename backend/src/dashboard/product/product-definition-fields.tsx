@@ -12,6 +12,7 @@ import { Badge, Button, Input, NativeSelect } from "@vendure/dashboard";
 import { Switch } from "@/vdb/components/ui/switch.js";
 import { STOREFRONTS, type StorefrontCode } from "../../shared/storefront";
 import { DEFAULT_TEXT_LANGUAGE, type StorefrontMoney } from "../../shared/product-definition/index";
+import { useStorefrontVatPercent, VatCounterpart } from "./vat-counterpart";
 import {
   EMBROIDERY_PRICINGS,
   EMBROIDERY_PRICING_LABELS,
@@ -52,6 +53,7 @@ export function NumberInput(props: {
   className?: string;
   currencyCode?: string;
   disabled?: boolean;
+  counterpart?: (text: string) => ReactNode;
 }): ReactElement {
   return (
     <OptionalNumberInput
@@ -66,6 +68,7 @@ export function NumberInput(props: {
       className={props.className}
       currencyCode={props.currencyCode}
       disabled={props.disabled}
+      counterpart={props.counterpart}
     />
   );
 }
@@ -78,12 +81,14 @@ export function OptionalNumberInput({
   className,
   currencyCode,
   disabled,
+  counterpart,
 }: {
   value: number | undefined;
   onChange: (value: number | undefined) => void;
   className?: string;
   currencyCode?: string;
   disabled?: boolean;
+  counterpart?: (text: string) => ReactNode;
 }): ReactElement {
   const previousCurrencyCode = useRef(currencyCode);
   const [text, setText] = useState(formatDefinitionMoneyInput(value, currencyCode));
@@ -105,28 +110,34 @@ export function OptionalNumberInput({
   }, [value, currencyCode]);
 
   return (
-    <Input
-      type="text"
-      inputMode="decimal"
-      className={className}
-      disabled={disabled}
-      value={text}
-      onChange={(e) => {
-        setText(e.target.value);
-      }}
-      onBlur={() => {
-        const parsed = parseDefinitionMoneyInput(text, value, currencyCode);
-        setText(formatDefinitionMoneyInput(parsed, currencyCode));
-        onChange(parsed);
-      }}
-    />
+    <>
+      <Input
+        type="text"
+        inputMode="decimal"
+        className={className}
+        disabled={disabled}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+        }}
+        onBlur={() => {
+          const parsed = parseDefinitionMoneyInput(text, value, currencyCode);
+          setText(formatDefinitionMoneyInput(parsed, currencyCode));
+          onChange(parsed);
+        }}
+      />
+      {counterpart?.(text)}
+    </>
   );
 }
 
 /** The per-storefront price input (ADR 0022 M10): edits the selected
  * storefront's slot of one money value — the required HU amount, or the
  * optional EUR one whose absence renders as an empty input. The EUR currency
- * comes from the storefront record, the HU one from the editor's channel. */
+ * comes from the storefront record, the HU one from the editor's channel.
+ * Under the input a muted line shows the typed amount's other VAT side
+ * (VatCounterpart), hidden while the editor's currency is not the
+ * storefront's own. */
 export function StorefrontMoneyInput({
   storefront,
   money,
@@ -140,12 +151,17 @@ export function StorefrontMoneyInput({
   className?: string;
   onChange: (money: StorefrontMoney) => void;
 }): ReactElement {
+  const percent = useStorefrontVatPercent(storefront);
+
   if (storefront === "eur") {
     return (
       <OptionalNumberInput
         className={className}
         currencyCode={STOREFRONTS.eur.currencyCode}
         value={money.eur}
+        counterpart={(text) => (
+          <VatCounterpart storefront={storefront} percent={percent} text={text} />
+        )}
         onChange={(eur) => {
           onChange(withEurPrice(money, eur));
         }}
@@ -159,6 +175,11 @@ export function StorefrontMoneyInput({
       currencyCode={currencyCode}
       disabled={currencyCode === undefined}
       value={money.hu}
+      counterpart={
+        currencyCode === STOREFRONTS.hu.currencyCode
+          ? (text) => <VatCounterpart storefront={storefront} percent={percent} text={text} />
+          : undefined
+      }
       onChange={(hu) => {
         onChange({ ...money, hu });
       }}

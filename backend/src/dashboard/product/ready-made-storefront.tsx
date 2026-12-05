@@ -28,13 +28,14 @@ import {
   toast,
 } from "@vendure/dashboard";
 import type { PageContextValue } from "@vendure/dashboard";
-import { formatMoney, toMinorUnits } from "../../shared/currency";
+import { formatMoney } from "../../shared/currency";
 import { STOREFRONTS, isStorefrontCode, type StorefrontCode } from "../../shared/storefront";
 import { graphql } from "@/gql";
 import { useLocalFormat } from "@/vdb/hooks/use-local-format.js";
 import { ErrorNotice } from "../shared";
 import { entityIdOf } from "./page-context";
-import { formatDefinitionMoneyInput } from "./product-definition-editor";
+import { formatDefinitionMoneyInput, parseMoneyInput } from "./product-definition-editor";
+import { useStorefrontVatPercent, VatCounterpart } from "./vat-counterpart";
 
 const storefrontMembershipsQuery = graphql(`
   query ReadyMadeStorefrontMemberships($productId: ID!) {
@@ -236,25 +237,6 @@ function StorefrontRow({
   );
 }
 
-/** The storefront currency's minor units a typed price is, or null while the
- * field is empty or not a non-negative number — the row then counts as not
- * filled and the save stays disabled. */
-function parsePriceInput(raw: string, currencyCode: string): number | null {
-  const normalized = raw.trim().replace(",", ".");
-
-  if (normalized === "") {
-    return null;
-  }
-
-  const major = Number(normalized);
-
-  if (!Number.isFinite(major) || major < 0) {
-    return null;
-  }
-
-  return toMinorUnits(major, currencyCode);
-}
-
 function AddToStorefrontDialog({
   productId,
   membership,
@@ -267,6 +249,10 @@ function AddToStorefrontDialog({
   onSaved: (next: StorefrontMembership) => void;
 }): ReactElement {
   const { formatCurrencyName } = useLocalFormat();
+  const storefrontCode = isStorefrontCode(membership.storefrontCode)
+    ? membership.storefrontCode
+    : null;
+  const percent = useStorefrontVatPercent(storefrontCode);
   const [texts, setTexts] = useState<Record<string, string>>(() =>
     Object.fromEntries(missingVariants(membership).map((variant) => [variant.variantId, ""]))
   );
@@ -282,7 +268,7 @@ function AddToStorefrontDialog({
   const currencyLabel = formatCurrencyName(storefront.currencyCode, "symbol");
   const typed = missingVariants(membership).map((variant) => ({
     variantId: variant.variantId,
-    price: parsePriceInput(texts[variant.variantId] ?? "", storefront.currencyCode),
+    price: parseMoneyInput(texts[variant.variantId] ?? "", storefront.currencyCode),
   }));
   const complete = typed.every((entry) => entry.price !== null);
 
@@ -357,13 +343,22 @@ function AddToStorefrontDialog({
               ) : (
                 <label className="flex items-center gap-2 text-sm">
                   <span>Ár ({currencyLabel})</span>
-                  <PriceInput
-                    text={texts[variant.variantId] ?? ""}
-                    currencyCode={storefront.currencyCode}
-                    onText={(text) => {
-                      setTexts((current) => ({ ...current, [variant.variantId]: text }));
-                    }}
-                  />
+                  <span className="flex flex-col items-end">
+                    <PriceInput
+                      text={texts[variant.variantId] ?? ""}
+                      currencyCode={storefront.currencyCode}
+                      counterpart={
+                        <VatCounterpart
+                          storefront={storefront.code}
+                          percent={percent}
+                          text={texts[variant.variantId] ?? ""}
+                        />
+                      }
+                      onText={(text) => {
+                        setTexts((current) => ({ ...current, [variant.variantId]: text }));
+                      }}
+                    />
+                  </span>
                 </label>
               )}
             </div>
@@ -384,33 +379,39 @@ function AddToStorefrontDialog({
 }
 
 /** The M5 currency input pattern: free typing with Hungarian comma decimals,
- * committed on blur — a valid value re-renders in the currency's digits. */
+ * committed on blur — a valid value re-renders in the currency's digits, with
+ * the typed amount's other VAT side underneath (VatCounterpart). */
 function PriceInput({
   text,
   currencyCode,
+  counterpart,
   onText,
 }: {
   text: string;
   currencyCode: string;
+  counterpart: ReactElement | null;
   onText: (text: string) => void;
 }): ReactElement {
   return (
-    <Input
-      type="text"
-      inputMode="decimal"
-      className="w-28 text-right"
-      value={text}
-      placeholder="0,00"
-      onChange={(e) => {
-        onText(e.target.value);
-      }}
-      onBlur={() => {
-        const minor = parsePriceInput(text, currencyCode);
+    <>
+      <Input
+        type="text"
+        inputMode="decimal"
+        className="w-28 text-right"
+        value={text}
+        placeholder="0,00"
+        onChange={(e) => {
+          onText(e.target.value);
+        }}
+        onBlur={() => {
+          const minor = parseMoneyInput(text, currencyCode);
 
-        if (minor !== null) {
-          onText(formatDefinitionMoneyInput(minor, currencyCode));
-        }
-      }}
-    />
+          if (minor !== null) {
+            onText(formatDefinitionMoneyInput(minor, currencyCode));
+          }
+        }}
+      />
+      {counterpart}
+    </>
   );
 }

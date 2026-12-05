@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { currencyDigits, formatMoney, toMajorUnits, toMinorUnits } from "./currency";
+import {
+  currencyDigits,
+  formatMoney,
+  toMajorUnits,
+  toMinorUnits,
+  withVatAt,
+  withoutVat,
+} from "./currency";
 
 describe("currencyDigits", () => {
   it("pins HUF to whole forints and follows ISO 4217 for other currencies", () => {
@@ -34,5 +41,25 @@ describe("formatMoney", () => {
       }).format(15_000)
     );
     expect(formatMoney(1500, "JPY", "ja-JP")).toBe("￥1,500");
+  });
+});
+
+describe("VAT counterpart conversion", () => {
+  it("adds VAT half-up on the exact decimal fraction", () => {
+    expect(withVatAt(3500, 27)).toBe(4445);
+    expect(withVatAt(1500, 23)).toBe(1845);
+    expect(withVatAt(50, 15)).toBe(58);
+    expect(withVatAt(1000, 5.5)).toBe(1055);
+  });
+
+  it("removes VAT half-up on the exact decimal fraction", () => {
+    expect(withoutVat(4445, 27)).toBe(3500);
+    expect(withoutVat(4446, 27)).toBe(3501);
+    expect(withoutVat(2756, 27)).toBe(2170);
+  });
+
+  it("leaves the amount unchanged under AAM (0%)", () => {
+    expect(withVatAt(3500, 0)).toBe(3500);
+    expect(withoutVat(4445, 0)).toBe(4445);
   });
 });
