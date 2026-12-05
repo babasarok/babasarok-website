@@ -1,6 +1,3 @@
-import { z } from "zod";
-import { localizedPath, type Locale } from "@/lib/i18n";
-
 /**
  * The Barion site-side contract (ADR 0021 §2, §5): the payment intent the
  * checkout opens, the status the confirmation page polls, and the coded
@@ -8,19 +5,21 @@ import { localizedPath, type Locale } from "@/lib/i18n";
  * for every variant; a deferred variant's Barion payment charges the deposit.
  */
 
+import { bankTransferAvailable } from "@babasarok/storefront";
+import { z } from "zod";
+import { localizedPath, type Locale } from "@/lib/i18n";
+
 export const PAYMENT_METHODS = ["barion", "bank-transfer"] as const;
 
 export type PaymentMethodId = (typeof PAYMENT_METHODS)[number];
 
-/**
- * Which payment methods an order can choose from, by its currency (ADR 0022
- * MVP): the EUR storefront is Barion prepay only — bank transfer stays the HU
- * storefront's method, from the HU channel's account through the
- * Számlázz.hu díjbekérő pipeline.
- */
-export function bankTransferAvailable(currencyCode: string): boolean {
-  return currencyCode === "HUF";
-}
+// Which payment methods an order can choose from, by its currency (ADR 0022
+// MVP): the EUR storefront is Barion prepay only — bank transfer stays the HU
+// storefront's method, from the HU channel's account through the
+// Számlázz.hu díjbekérő pipeline. The rule is the shared storefront record's
+// (single source: the server's switch guard refuses a EUR order through the
+// same predicate).
+export { bankTransferAvailable };
 
 export function paymentMethodsFor(currencyCode: string): readonly PaymentMethodId[] {
   return bankTransferAvailable(currencyCode) ? PAYMENT_METHODS : ["barion"];

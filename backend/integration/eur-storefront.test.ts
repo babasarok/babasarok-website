@@ -50,6 +50,7 @@ describe("EUR storefront provisioning", () => {
         defaultTaxZone: true,
         promotions: true,
         shippingMethods: true,
+        stockLocations: true,
       },
     });
     const eurChannel = await connection.getRepository(adminCtx, Channel).findOne({
@@ -60,6 +61,7 @@ describe("EUR storefront provisioning", () => {
         paymentMethods: true,
         promotions: true,
         shippingMethods: true,
+        stockLocations: true,
       },
     });
 
@@ -92,6 +94,12 @@ describe("EUR storefront provisioning", () => {
     expect(eurChannel.paymentMethods.map((method) => method.code)).toEqual(["barion"]);
     expect(eurChannel.shippingMethods.map((method) => method.code)).toEqual(["gls-sk-home"]);
     expect(eurChannel.promotions).toHaveLength(0);
+    // Stock is shared across storefronts (ADR 0022 decision 7): the EUR
+    // channel holds the default channel's stock locations, so a tracked
+    // variant's saleable stock is the same figure in both.
+    expect(eurChannel.stockLocations.map((location) => location.id).toSorted()).toEqual(
+      huChannel.stockLocations.map((location) => location.id).toSorted()
+    );
 
     const channelVatMode = await run(
       server.admin,

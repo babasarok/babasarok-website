@@ -507,3 +507,35 @@ export async function expectNoDeliveryChosen(page: Page): Promise<void> {
     shipping.getByRole("radio", { name: /GLS házhozszállítás utánvéttel/, includeHidden: true })
   ).not.toBeChecked();
 }
+
+/** The header's Language and Region dialog: the manual storefront switch. */
+export async function chooseRegion(page: Page, region: RegExp): Promise<void> {
+  await page.getByRole("button", { name: "Nyelv és régió" }).click();
+  await page.getByRole("button", { name: region }).click();
+  await page.keyboard.press("Escape");
+}
+
+/**
+ * The Europe storefront's address-gated delivery: with no eligible method the
+ * address form is already open; the SK address unlocks "GLS home delivery".
+ */
+export async function fillSlovakAddress(page: Page): Promise<void> {
+  const shipping = step(page, "shipping");
+  const saved = shopMutation(page, "setOrderShippingAddress");
+
+  await shipping.getByLabel(/^Ország/).selectOption({ label: "Szlovákia" });
+  await shipping.getByLabel(/^Utca/).fill("Hlavná");
+  await shipping.getByLabel(/^Házszám/).fill("1");
+  await shipping.getByLabel(/^Irányítószám/).fill("81101");
+  await shipping.getByLabel(/^Város/).fill("Bratislava");
+  await saved;
+}
+
+export async function continueFromBilling(page: Page): Promise<void> {
+  // The same-as-shipping toggle is on, so no billing save happens — the step
+  // continues to the Fizetés step.
+  await step(page, "billing")
+    .getByRole("button", { name: /Tovább a fizetéshez/ })
+    .click();
+  await expect(page).toHaveURL(/#payment$/);
+}
