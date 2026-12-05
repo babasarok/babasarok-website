@@ -285,7 +285,10 @@ export function fieldCardById(page: Page, fieldId: string): Locator {
 }
 
 export function currencyInputLabel(label: string): RegExp {
-  return new RegExp(String.raw`^${label} \(.+\)$`);
+  // The label's text may continue with the VAT counterpart hint under the
+  // input (the storefront price fields' Nettó/Bruttó line), so the match
+  // anchors only the prefix.
+  return new RegExp(String.raw`^${label} \(`);
 }
 
 /** Expands a collapsed field card via its header chevron; cards load

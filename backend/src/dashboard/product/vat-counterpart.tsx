@@ -122,8 +122,12 @@ export function VatCounterpart({
   const counterpart = authored === "gross" ? withoutVat(minor, percent) : withVatAt(minor, percent);
   const label = authored === "gross" ? "Nettó" : "Bruttó";
 
+  if (counterpart === 0) {
+    return null;
+  }
+
   return (
-    <span className="text-muted-foreground text-xs">
+    <span aria-hidden className="text-muted-foreground text-xs">
       {`${label} (${vatPercentFormat.format(percent)}% ÁFA): ${formatMoney(counterpart, currencyCode, "hu-HU")}`}
     </span>
   );
