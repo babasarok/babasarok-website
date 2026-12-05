@@ -304,6 +304,24 @@ extension points, each written when first needed:
     refusal and the switch-to-transfer guard: the MVP outcome (the EUR
     storefront shows Barion only) becomes an assignment fact, not a code
     rule.
+11. **The order emails' sender follows the order's domain, not its
+    channel** (the owner's direction, 2026-12-05). The site serves both
+    domains (decision 5's brand rule), the storefront follows the visitor,
+    and the buyer's language is a third independent dimension — so the
+    channel (and anything derived from it) is the wrong seam for the
+    From address. The browser's `Origin` header rides every shop-API call
+    for free; the placement transition records it (www-stripped hostname)
+    as the order's `originDomain`, and the email settings become global:
+    the dashboard's global settings hold one sender entry per domain (a
+    list of full From headers; the entry whose address's domain matches
+    the order's origin wins, entries outside the deployment's
+    `API_ALLOWED_ORIGINS` hostnames never match) plus the one global owner
+    inbox that replaced the per-channel notification address. The env
+    senders stay the fallback while the dashboard fields are unset. The
+    per-channel email fields are dropped (the migration copies any value
+    already entered into the global list). Bellacot's sender needs its
+    Cloudflare Email Routing verification before the first bellacot.eu
+    order mails.
 
 ## Verified mechanics (ground truth)
 
@@ -557,6 +575,9 @@ Everything below needs a human; automated checks cover the rest. Each item names
 ### Environment / ops (spans the PRs)
 
 - [x] IP Geolocation on both Cloudflare zones (owner, 2026-12-04).
+- [ ] bellacot.eu's sender verified in Cloudflare Email Routing before the
+      first bellacot.eu order mails (the email From is picked per the
+      order's origin domain; an unverified domain's sender fails to send).
 - [ ] A deployed probe of `request.cf.country` on both domains (go-live:
       `curl https://bellacot.eu/storefront.json` from the SK-egress VPS
       returns `{"storefront":"eur",…}` once the prod tokens are in — only

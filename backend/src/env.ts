@@ -115,6 +115,21 @@ function toCorsOrigin(origin: string): string | RegExp {
   return new RegExp(`^${escaped}$`);
 }
 
+// The site domains the deployments serve: the CORS origins' hostnames
+// without their www. prefix (the site is no-www — the www origins exist
+// only as stray-visitor redirects).
+function toSiteDomain(origin: string): string | null {
+  try {
+    return new URL(origin).hostname.replace(/^www\./, "").toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+function siteDomains(origins: string[]): string[] {
+  return [...new Set(origins.map(toSiteDomain).filter((domain) => domain !== null))];
+}
+
 export interface SmtpConfig {
   host: string;
   port: number;
@@ -199,6 +214,7 @@ export const env = {
   databaseUrl: value.DATABASE_URL,
   tokenSecret: value.TOKEN_SECRET,
   allowedOrigins: parseCsv(value.API_ALLOWED_ORIGINS)?.map(toCorsOrigin),
+  allowedDomains: siteDomains(parseCsv(value.API_ALLOWED_ORIGINS) ?? []),
   email: emailConfig(),
   shopOwnerEmail: value.SHOP_OWNER_EMAIL,
   orderEmailFrom: value.ORDER_EMAIL_FROM,

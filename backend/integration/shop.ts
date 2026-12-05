@@ -16,7 +16,7 @@ const ORDER_FIELDS = `
   shippingAddress { company streetLine1 streetLine2 postalCode city countryCode }
   billingAddress { company streetLine1 streetLine2 postalCode city countryCode }
   shippingLines { priceWithTax shippingMethod { code } }
-  customFields { message termsAccepted taxNumber languageCode }
+  customFields { message termsAccepted taxNumber languageCode originDomain }
   setDiscounts { groupId title amount lines { orderLineId units } }
   lines {
     id quantity unitPriceWithTax linePriceWithTax
@@ -87,6 +87,7 @@ export const OrderSchema = z.object({
     termsAccepted: z.boolean().nullable(),
     taxNumber: z.string().nullable(),
     languageCode: z.string().nullable(),
+    originDomain: z.string().nullable(),
   }),
   setDiscounts: z.array(
     z.object({

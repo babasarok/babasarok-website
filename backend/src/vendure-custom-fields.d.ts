@@ -3,8 +3,6 @@
 // Locale-typed custom fields live on the *Translation interfaces.
 declare module "@vendure/core/dist/entity/custom-entity-fields" {
   interface CustomChannelFields {
-    orderEmailFrom: string | null;
-    shopOwnerEmail: string | null;
     configuratorProductionDays: number | null;
     readyMadeProductionDays: number | null;
     glsSender: Partial<
@@ -20,12 +18,18 @@ declare module "@vendure/core/dist/entity/custom-entity-fields" {
     transferSwift: string | null;
   }
 
+  interface CustomGlobalSettingsFields {
+    orderEmailFroms: string[] | null;
+    shopOwnerEmail: string | null;
+  }
+
   interface CustomOrderFields {
     termsAccepted: boolean | null;
     taxNumber: string | null;
     fulfillmentStartedAt: Date | null;
     paymentChoice: string | null;
     languageCode: string | null;
+    originDomain: string | null;
     placementSessionId: string | null;
     vatMode: string | null;
   }

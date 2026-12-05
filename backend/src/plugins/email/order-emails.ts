@@ -1,6 +1,7 @@
 import {
   EntityHydrator,
   type Injector,
+  GlobalSettings,
   LanguageCode,
   Order,
   OrderStateTransitionEvent,
@@ -8,7 +9,6 @@ import {
   RequestContextService,
   TransactionalConnection,
 } from "@vendure/core";
-import { Channel } from "@vendure/core/dist/entity/channel/channel.entity";
 import {
   EmailEventListener,
   type EmailEventHandler,
@@ -16,6 +16,10 @@ import {
 } from "@vendure/email-plugin";
 import { env } from "../../env";
 import { messages } from "../../shared/messages";
+import {
+  orderEmailFromFor,
+  type OrderEmailSettings,
+} from "./email-settings";
 import { loadNativeLineContent } from "./native-line-content";
 import {
   depositView,
@@ -28,22 +32,43 @@ import { paymentLinkToken, paymentLinkUrl } from "../barion/payment-link";
 import { loadTransferInstructions } from "../bank-transfer/load-transfer-instructions";
 import { transferEmailView, type TransferEmailView } from "../bank-transfer/transfer-email-view";
 
-// Channel-level email config, editable in the dashboard's channel settings;
-// fall back to the env values while unset.
-export async function loadChannelEmails(
+// Global email settings (the dashboard's global settings screen) — the
+// sender follows the order's origin domain, not its channel; the env values
+// stand in while the dashboard fields are unset.
+export async function orderEmailSettings(
   connection: TransactionalConnection,
-  ctx: RequestContext
-): Promise<{ orderEmailFrom: string; ownerEmail: string }> {
-  const channel = await connection
-    .getRepository(ctx, Channel)
-    // No `select`: TypeORM ignores an embedded selected as `true`
-    // (selects none of its columns), which silently emptied customFields.
-    .findOne({ where: { id: ctx.channelId } });
+  ctx: RequestContext,
+  originDomain: string | null
+): Promise<OrderEmailSettings> {
+  const settings = await connection.getRepository(ctx, GlobalSettings).findOne({});
+
+  if (settings === null) {
+    throw new Error("No global settings row for the email settings");
+  }
 
   return {
-    orderEmailFrom: channel?.customFields.orderEmailFrom ?? env.orderEmailFrom,
-    ownerEmail: channel?.customFields.shopOwnerEmail ?? env.shopOwnerEmail,
+    orderEmailFrom: orderEmailFromFor(
+      originDomain,
+      settings.customFields.orderEmailFroms ?? [],
+      env.allowedDomains,
+      env.orderEmailFrom
+    ),
+    ownerEmail: settings.customFields.shopOwnerEmail ?? env.shopOwnerEmail,
   };
+}
+
+export async function orderOriginDomain(
+  connection: TransactionalConnection,
+  ctx: RequestContext,
+  orderId: string | number
+): Promise<string | null> {
+  const order = await connection.getRepository(ctx, Order).findOne({ where: { id: orderId } });
+
+  if (order === null) {
+    throw new Error(`No order ${orderId} for the email settings`);
+  }
+
+  return order.customFields.originDomain ?? null;
 }
 
 // Deep link to the order itself; ADMIN_URL is per-stack (previews get
@@ -154,7 +179,7 @@ function onNativeOrderPlaced(
             : undefined,
         transfer:
           instructions === null ? undefined : transferEmailView(instructions, money, languageCode),
-        ...(await loadChannelEmails(connection, ctx)),
+        ...(await orderEmailSettings(connection, ctx, order.customFields.originDomain ?? null)),
       };
     })
     .setTemplateVars((event) => ({

@@ -137,7 +137,18 @@ describe("placing an order with the native sequence", () => {
       termsAccepted: true,
       taxNumber: null,
       languageCode: "hu",
+      originDomain: null,
     });
+  });
+
+  it("records the domain the order was placed on", async () => {
+    const shopper = newShopper(server, "hu");
+
+    shopper.client.setHeader("Origin", "https://bellacot.eu");
+
+    const order = await placeNativeOrderAs(shopper, 0, "gls-elore-utalas").then((r) => r.order);
+
+    expect(order.customFields.originDomain).toBe("bellacot.eu");
   });
 
   it("stores the billing address and the tax number of a business buyer", async () => {

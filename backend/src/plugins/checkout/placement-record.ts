@@ -1,6 +1,7 @@
 import type { OrderProcess, OrderTransitionData } from "@vendure/core";
 import { messageLanguage } from "../../shared/messages";
 import { channelVatMode } from "../tax/vat-mode";
+import { currentOriginDomain } from "./storefront-origin";
 
 /**
  * Records who placed the order, in which language and under which VAT mode,
@@ -13,6 +14,9 @@ import { channelVatMode } from "../tax/vat-mode";
  *   site sends it on every shop-API call) — the invoicing jobs and the
  *   buyer's GLS shipped email read it. Orders placed before the field (null)
  *   read as Hungarian (`orderLanguage`).
+ * - `originDomain`: the site domain the browser's `Origin` header carries on
+ *   the shop-API calls — the order emails' sender follows it, not the
+ *   channel.
  * - `placementSessionId`: the placing shop session keeps the right to retry
  *   the Barion payment or switch to transfer after Vendure evicts the
  *   session's active-order pointer, even when the gateway refused every
@@ -31,6 +35,7 @@ export class PlacementRecordProcess implements OrderProcess<string> {
     }
 
     order.customFields.languageCode = messageLanguage(ctx.languageCode);
+    order.customFields.originDomain = currentOriginDomain();
     order.customFields.placementSessionId =
       ctx.session === undefined ? null : String(ctx.session.id);
     order.customFields.vatMode = channelVatMode(ctx.channel);

@@ -1,7 +1,7 @@
 import { Order, TransactionalConnection } from "@vendure/core";
 import { EmailEventListener } from "@vendure/email-plugin";
 import { messages } from "../../shared/messages";
-import { loadChannelEmails } from "../email/order-emails";
+import { orderEmailSettings } from "../email/order-emails";
 import { loadTransferInstructions } from "./load-transfer-instructions";
 import { OrderSwitchedToTransferEvent } from "./order-switched-to-transfer-event";
 import { transferEmailView } from "./transfer-email-view";
@@ -31,7 +31,7 @@ export const transferDetailsHandler = new EmailEventListener("transfer-details")
       buyerEmail: order.customer?.emailAddress ?? "",
       subject: messages(languageCode).transferDetailsSubject(order.code),
       transfer: transferEmailView(instructions, { currencyCode: order.currencyCode }, languageCode),
-      ...(await loadChannelEmails(connection, event.ctx)),
+      ...(await orderEmailSettings(connection, event.ctx, order.customFields.originDomain ?? null)),
     };
   })
   .setRecipient((event) => event.data.buyerEmail)
