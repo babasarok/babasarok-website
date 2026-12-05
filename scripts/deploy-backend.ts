@@ -24,7 +24,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { z } from "zod";
 import { previewSlug } from "../src/lib/preview-slug";
-import { frontendVarFlags, runtimeEnvFragment } from "./deploy-runtime-env";
+import { channelToken, frontendVarFlags, runtimeEnvFragment } from "./deploy-runtime-env";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 
@@ -71,6 +71,17 @@ if (!runtimeEnv.ok) {
 const stack = slug || cfg.DEPLOY_STACK;
 const dir = `/srv/babasarok/${stack}`;
 const isPreview = cfg.DEPLOY_STACK === "preview";
+
+// The channel token rides to the remote script as a validated argv token
+// (below); an invalid value stops the deploy before anything ships. The
+// strict check runs before the frontend flags too, so a value the stack .env
+// cannot carry fails the whole deploy with one clear message.
+let eurChannelToken: string | undefined;
+try {
+  eurChannelToken = channelToken(process.env);
+} catch (error) {
+  die(error instanceof Error ? error.message : String(error));
+}
 
 function git(args: string[]): string {
   const r = spawnSync("git", args, { cwd: REPO_ROOT, encoding: "utf8" });
@@ -236,6 +247,7 @@ exec node "$DIR/repo/deploy/remote/deploy-stack.ts" "$@"
       `'${commitTs}'`,
       `'${tarfile}'`,
       `'${secretTmp}'`,
+      eurChannelToken === undefined ? "''" : `'${eurChannelToken}'`,
     ]),
     { input: bootstrap, stdio: ["pipe", "inherit", "inherit"] }
   );

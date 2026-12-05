@@ -87,6 +87,36 @@ export function frontendVarFlags(source: Readonly<Record<string, string | undefi
   return flags;
 }
 
+/**
+ * The EUR channel token carried from the build environment: one secret feeds
+ * both sides of the storefront — the site's `EUR_STOREFRONT_TOKEN` runtime
+ * binding (`frontendVarFlags`) and the backend stack's `EUR_CHANNEL_TOKEN`,
+ * which `deploy-stack.ts` writes into the stack's `.env` before the
+ * containers boot. The build variable keeps the site-side name; the ADR's
+ * backend-first ordering is structural: the ship script lands the backend
+ * before the frontend, from the same value. Absent from the build
+ * environment, nothing is written or bound — the EUR storefront stays dark
+ * (fail-closed). The `$` refusal covers the stack `.env`, where docker
+ * compose interpolates unquoted values.
+ */
+export function channelToken(
+  source: Readonly<Record<string, string | undefined>>
+): string | undefined {
+  const value = source.EUR_STOREFRONT_TOKEN;
+
+  if (value === undefined || value.trim() === "") {
+    return undefined;
+  }
+
+  if (/['\n\r:$]/.test(value)) {
+    throw new Error(
+      "EUR_STOREFRONT_TOKEN contains a character the deploy cannot carry (quote, newline, ':' or '$')"
+    );
+  }
+
+  return value;
+}
+
 export type RuntimeEnvFragment = { ok: true; text: string } | { ok: false; problems: string[] };
 
 /**

@@ -513,8 +513,12 @@ Everything below needs a human; automated checks cover the rest. Each item names
       `API_ALLOWED_ORIGINS` at the same time).
 - [ ] GLS live contract includes export to Slovakia, at the owner's rate.
 - [ ] The SK tax treatment (AAM vs NAV cross-border SME) confirmed with the accountant before go-live.
-- [ ] Ordering: the backend's `EUR_CHANNEL_TOKEN` is set and the channel
-      provisioned **before** the site's `EUR_STOREFRONT_TOKEN` — an unknown
-      channel token falls back to the default channel, so the site's token
-      alone would put EUR visitors into the HU storefront's data.
+- [x] Ordering: the backend's `EUR_CHANNEL_TOKEN` is set and the channel
+      provisioned **before** the site's `EUR_STOREFRONT_TOKEN`. Structural
+      since 2026-12-05: one build variable (`EUR_STOREFRONT_TOKEN`) is the
+      channel token for both sides — the ship script binds it to the Worker
+      and writes it into the stack's `.env` before the containers boot, in
+      the same deploy, backend first. Go-live is setting the Production
+      variable (a fresh token; the preview value is burned). A stack without
+      the variable stays dark (fail-closed).
 - [ ] Barion wallet has an EUR account; Számlázz.hu account settings allow EUR/MNB invoicing.
