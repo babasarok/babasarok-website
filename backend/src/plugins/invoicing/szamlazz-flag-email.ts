@@ -18,7 +18,7 @@ export const szamlazzFlagHandler = new EmailEventListener("szamlazz-flag")
       subject: messages(event.ctx.languageCode).szamlazzFlagSubject(event.orderCode),
       adminOrderUrl: `${env.adminUrl.replace(/\/$/, "")}/orders/${event.orderId}`,
       ...(await orderEmailSettings(
-        connection,
+        injector,
         event.ctx,
         await orderOriginDomain(connection, event.ctx, event.orderId)
       )),

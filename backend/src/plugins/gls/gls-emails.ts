@@ -37,7 +37,7 @@ export const glsShippedHandler = new EmailEventListener("gls-shipped")
       subject: messages(orderLanguage(order)).glsShippedSubject(order.code),
       parcelNumber: event.parcelNumber,
       products: emailProducts(order, await loadNativeLineContent(connection, event.ctx, order)),
-      ...(await orderEmailSettings(connection, event.ctx, order.customFields.originDomain ?? null)),
+      ...(await orderEmailSettings(injector, event.ctx, order.customFields.originDomain ?? null)),
     };
   })
   .setRecipient((event) => event.data.buyerEmail)
@@ -61,7 +61,7 @@ export const glsProblemHandler = new EmailEventListener("gls-parcel-problem")
       subject: messages(LanguageCode.hu).glsProblemSubject(event.orderCode),
       adminOrderUrl: `${env.adminUrl.replace(/\/$/, "")}/orders/${event.orderId}`,
       ...(await orderEmailSettings(
-        connection,
+        injector,
         event.ctx,
         await orderOriginDomain(connection, event.ctx, event.orderId)
       )),

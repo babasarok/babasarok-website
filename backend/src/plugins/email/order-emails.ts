@@ -1,7 +1,7 @@
 import {
   EntityHydrator,
+  GlobalSettingsService,
   type Injector,
-  GlobalSettings,
   LanguageCode,
   Order,
   OrderStateTransitionEvent,
@@ -33,15 +33,11 @@ import { transferEmailView, type TransferEmailView } from "../bank-transfer/tran
 // sender follows the order's origin domain, not its channel; the env values
 // stand in while the dashboard fields are unset.
 export async function orderEmailSettings(
-  connection: TransactionalConnection,
+  injector: Injector,
   ctx: RequestContext,
   originDomain: string | null
 ): Promise<OrderEmailSettings> {
-  const settings = await connection.getRepository(ctx, GlobalSettings).findOne({});
-
-  if (settings === null) {
-    throw new Error("No global settings row for the email settings");
-  }
+  const settings = await injector.get(GlobalSettingsService).getSettings(ctx);
 
   return {
     orderEmailFrom: orderEmailFromFor(
@@ -176,7 +172,7 @@ function onNativeOrderPlaced(
             : undefined,
         transfer:
           instructions === null ? undefined : transferEmailView(instructions, money, languageCode),
-        ...(await orderEmailSettings(connection, ctx, order.customFields.originDomain ?? null)),
+        ...(await orderEmailSettings(injector, ctx, order.customFields.originDomain ?? null)),
       };
     })
     .setTemplateVars((event) => ({

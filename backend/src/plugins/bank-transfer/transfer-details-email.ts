@@ -31,7 +31,7 @@ export const transferDetailsHandler = new EmailEventListener("transfer-details")
       buyerEmail: order.customer?.emailAddress ?? "",
       subject: messages(languageCode).transferDetailsSubject(order.code),
       transfer: transferEmailView(instructions, { currencyCode: order.currencyCode }, languageCode),
-      ...(await orderEmailSettings(connection, event.ctx, order.customFields.originDomain ?? null)),
+      ...(await orderEmailSettings(injector, event.ctx, order.customFields.originDomain ?? null)),
     };
   })
   .setRecipient((event) => event.data.buyerEmail)

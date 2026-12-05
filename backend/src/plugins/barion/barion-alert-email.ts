@@ -15,7 +15,7 @@ export const barionAlertHandler = new EmailEventListener("barion-alert")
       subject: messages(event.ctx.languageCode).barionAlertSubject(event.orderCode),
       adminOrderUrl: `${env.adminUrl.replace(/\/$/, "")}/orders/${event.orderId}`,
       ...(await orderEmailSettings(
-        connection,
+        injector,
         event.ctx,
         await orderOriginDomain(connection, event.ctx, event.orderId)
       )),
