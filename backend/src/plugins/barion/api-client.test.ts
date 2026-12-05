@@ -4,7 +4,10 @@ import { BarionError } from "./barion-client";
 
 const POS_KEY = "12345678-abcd-abcd-abcd-123456789012";
 
-function clientFor(responses: { status: number; body: unknown }[]): {
+function clientFor(
+  responses: { status: number; body: unknown }[],
+  stateQueryIntervalMs = 0
+): {
   client: ReturnType<typeof createBarionApiClient>;
   calls: RecordedCall[];
 } {
@@ -18,6 +21,7 @@ function clientFor(responses: { status: number; body: unknown }[]): {
       url: String(url),
       body: typeof init?.body === "string" ? init.body : "",
       headers,
+      at: Date.now(),
     });
 
     if (!response) {
@@ -31,7 +35,12 @@ function clientFor(responses: { status: number; body: unknown }[]): {
   }) as typeof fetch;
 
   return {
-    client: createBarionApiClient({ mode: "live", posKey: POS_KEY, fetch: doFetch }),
+    client: createBarionApiClient({
+      mode: "live",
+      posKey: POS_KEY,
+      fetch: doFetch,
+      stateQueryIntervalMs,
+    }),
     calls,
   };
 }
@@ -40,6 +49,7 @@ interface RecordedCall {
   url: string;
   body: string;
   headers: Record<string, string>;
+  at: number;
 }
 
 const START_REQUEST = {
@@ -167,6 +177,20 @@ describe("createBarionApiClient", () => {
 
     expect(error).toBeInstanceOf(BarionError);
     expect((error as BarionError).failure).toEqual({ kind: "rateLimited" });
+  });
+
+  it("paces two state queries of one payment at least the configured interval apart", async () => {
+    const { client, calls } = clientFor(
+      [
+        { status: 200, body: { Status: "Succeeded", Transactions: [] } },
+        { status: 200, body: { Status: "Succeeded", Transactions: [] } },
+      ],
+      120
+    );
+
+    await Promise.all([client.getPaymentState("guid-1"), client.getPaymentState("guid-1")]);
+
+    expect(calls[1].at - calls[0].at).toBeGreaterThanOrEqual(100);
   });
 
   // The v4 paymentstate shape as the test gateway returned it (2026-12-02):

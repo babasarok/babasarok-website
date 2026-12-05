@@ -150,7 +150,8 @@ function barionErrorMessage(operation: BarionError["operation"], failure: Barion
 /**
  * The gateway surface this slice uses: start an Immediate payment, query its
  * authoritative state (the callback is only a signal), refund a Succeeded
- * payment. Never poll: the 429 rule allows one query per payment per 5 s.
+ * payment. The client paces its state queries to Barion's 429 rule (one
+ * query per payment per 5 s) instead of failing on it.
  */
 export interface BarionClient {
   startPayment(request: BarionStartPaymentRequest): Promise<BarionStartResult>;

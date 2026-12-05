@@ -257,9 +257,13 @@ same function the callback job runs (`reconcilePayment`).
 
 - **Pacing:** at most 20 payments per run, one gateway re-query per payment
   per run, ~2 s between re-queries; the re-queries run strictly serialized.
-  Barion's 429 rule (one PaymentState query per paymentId per 5 s) is never
-  waited out in-run: a rate-limited or failed re-query is logged and dropped —
-  no retry loop; the next run re-queries the row.
+  Barion's 429 rule (one PaymentState query per paymentId per 5 s) is held by
+  the API client itself for the server-side callers (callback, refund,
+  gateway-status polling): its pacing queue serializes a payment's state
+  queries and waits the 5 s out. The sweep is worker-only and drops a
+  rate-limited or failed re-query instead of waiting (the next run re-queries
+  the row) — a cross-process 429 against the server's queries is possible and
+  stays non-fatal there.
 - **Worker-only:** the task is registered on the scheduler like the GLS poll
   (DefaultSchedulerStrategy), so exactly one process runs it even while the
   server and worker are both alive.

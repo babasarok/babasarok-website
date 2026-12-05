@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import {
   BarionError,
@@ -19,9 +20,12 @@ export interface BarionApiClientOptions {
   posKey: string;
   fetch?: typeof fetch;
   timeoutMs?: number;
+  /** Barion answers one PaymentState query per payment per 5 s with 429; 0 disables the pacing (tests). */
+  stateQueryIntervalMs?: number;
 }
 
 const DEFAULT_TIMEOUT_MS = 30_000;
+const DEFAULT_STATE_QUERY_INTERVAL_MS = 5_000;
 
 const ErrorInfoSchema = z.object({
   errorCode: z.string(),
@@ -79,6 +83,33 @@ export function createBarionApiClient(options: BarionApiClientOptions): BarionCl
   const baseUrl = barionApiBase(options.mode);
   const doFetch = options.fetch ?? fetch;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const stateQueryIntervalMs = options.stateQueryIntervalMs ?? DEFAULT_STATE_QUERY_INTERVAL_MS;
+  const stateQueries = new Map<string, { lastAt: number; chain: Promise<unknown> }>();
+
+  function pacedStateQuery<R>(paymentId: string, query: () => Promise<R>): Promise<R> {
+    const trail = stateQueries.get(paymentId) ?? { lastAt: 0, chain: Promise.resolve() };
+    const next = trail.chain.then(async () => {
+      const wait = trail.lastAt + stateQueryIntervalMs - Date.now();
+
+      if (wait > 0) {
+        await sleep(wait);
+      }
+
+      const result = await query();
+
+      trail.lastAt = Date.now();
+
+      return result;
+    });
+
+    trail.chain = next.then(
+      () => undefined,
+      () => undefined
+    );
+    stateQueries.set(paymentId, trail);
+
+    return next;
+  }
 
   async function call<S extends z.ZodType>(
     operation: BarionError["operation"],
@@ -151,18 +182,20 @@ export function createBarionApiClient(options: BarionApiClientOptions): BarionCl
 
     async getPaymentState(paymentId: string): Promise<BarionPaymentState> {
       // v4 authenticates with a header, not a body POSKey; the path is the
-      // payment's GUID. At most one call per callback (the 429 rule).
-      const state = await call(
-        "getPaymentState",
-        `/v4/payment/${paymentId}/paymentstate`,
-        {
-          method: "GET",
-          headers: { "x-pos-key": options.posKey },
-        },
-        PaymentStateResponseSchema
-      );
+      // payment's GUID. The pacing queue holds Barion's 429 rule.
+      return pacedStateQuery(paymentId, async () => {
+        const state = await call(
+          "getPaymentState",
+          `/v4/payment/${paymentId}/paymentstate`,
+          {
+            method: "GET",
+            headers: { "x-pos-key": options.posKey },
+          },
+          PaymentStateResponseSchema
+        );
 
-      return { status: barionGatewayStatus(state.status), transactions: state.transactions };
+        return { status: barionGatewayStatus(state.status), transactions: state.transactions };
+      });
     },
 
     async refundPayment(request: BarionRefundRequest): Promise<BarionRefundResult> {
