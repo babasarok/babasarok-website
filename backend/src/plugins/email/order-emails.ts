@@ -16,10 +16,7 @@ import {
 } from "@vendure/email-plugin";
 import { env } from "../../env";
 import { messages } from "../../shared/messages";
-import {
-  orderEmailFromFor,
-  type OrderEmailSettings,
-} from "./email-settings";
+import { orderEmailFromFor, type OrderEmailSettings } from "./email-settings";
 import { loadNativeLineContent } from "./native-line-content";
 import {
   depositView,
