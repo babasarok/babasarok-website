@@ -91,7 +91,6 @@
   let error = $state<string | null>(null);
   let submitFailure = $state<SubmitFailure | null>(null);
   let methodPending = $state(false);
-  let methodResets = $state(0);
   let advancing = $state(false);
   let sending = $state(false);
   let busy = $state(false);
@@ -422,16 +421,17 @@
     }
   }
 
-  async function onMethod(shippingMethodId: string): Promise<void> {
+  async function onMethod(shippingMethodId: string): Promise<boolean> {
     methodPending = true;
 
     try {
       const taken = await saves.method(shippingMethodId);
 
       if (!taken) {
-        methodResets += 1;
         error = "errors.changeFailed";
       }
+
+      return taken;
     } finally {
       methodPending = false;
     }
@@ -705,11 +705,10 @@
                           {methodsLoaded}
                           selectedId={method?.id}
                           {methodPending}
-                          {methodResets}
                           pending={advancing}
                           currencyCode={order.currencyCode}
                           error={fieldError}
-                          onMethod={(id) => void onMethod(id)}
+                          {onMethod}
                           onSave={(data) => void saveShipping(data)}
                           onContinue={(data) => void onContinue("shipping", data)}
                           onBack={() => onBack("shipping")}
