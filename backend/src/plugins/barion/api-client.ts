@@ -25,7 +25,7 @@ export interface BarionApiClientOptions {
 }
 
 const DEFAULT_TIMEOUT_MS = 30_000;
-const DEFAULT_STATE_QUERY_INTERVAL_MS = 5_000;
+const DEFAULT_STATE_QUERY_INTERVAL_MS = 5000;
 
 const ErrorInfoSchema = z.object({
   errorCode: z.string(),
@@ -103,8 +103,8 @@ export function createBarionApiClient(options: BarionApiClientOptions): BarionCl
     });
 
     trail.chain = next.then(
-      () => undefined,
-      () => undefined
+      () => {},
+      () => {}
     );
     stateQueries.set(paymentId, trail);
 
