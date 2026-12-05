@@ -27,6 +27,13 @@ export type StorefrontState =
   | { status: "unavailable" }
   | { status: "ready"; selection: StorefrontSelection };
 
+/** The delivery countries each storefront's checkout offers — mirrors the
+ * backend's STOREFRONTS.deliveryCountries. */
+export const DELIVERY_COUNTRIES: Record<StorefrontCode, readonly string[]> = {
+  hu: ["HU"],
+  eur: ["SK"],
+};
+
 const CountryCodeSchema = z.string().regex(/^[A-Z]{2}$/);
 
 function selectionFor(

@@ -41,6 +41,13 @@ test("the manual region switch moves the checkout from HUF to the Europe storefr
     await expect(page.getByTestId("checkout-total").first()).not.toContainText("€");
   });
 
+  await test.step("HU: the shipping card's country select offers Hungary alone", async () => {
+    const country = step(page, "shipping").getByLabel(/^Ország/);
+
+    await expect(country.locator("option[value='HU']")).toHaveCount(1);
+    await expect(country.locator("option[value='SK']")).toHaveCount(0);
+  });
+
   await test.step("the dialog's region choice switches to Europe", async () => {
     await chooseRegion(page, /Európa \(€\)/);
   });
@@ -66,6 +73,7 @@ test("the manual region switch moves the checkout from HUF to the Europe storefr
     const country = shipping.getByLabel(/^Ország/);
 
     await expect(country.locator("option[value='SK']")).toHaveText("Szlovákia");
+    await expect(country.locator("option[value='HU']")).toHaveCount(0);
 
     // The wrong-country check: with the default Hungarian address the EUR
     // storefront offers no delivery at all — the method is address-gated.
