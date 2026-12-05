@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
   CREATE_DEFINITION,
   CreatedDefinition,
+  currencyInputLabel,
   DASHBOARD,
   DEFINITION_STATE,
   DefinitionState,
@@ -33,12 +34,15 @@ import {
  * collapsed after every load: the header chevron opens the Alapadatok /
  * Beállítások / Speciális sections, and a per-card "Részletek" switch flips
  * the option grids between name-only and fully detailed rows (it turns on by
- * itself for load-bearing fields and fields whose rows carry data). The
- * extension's labels are hardcoded Hungarian strings; the stock product form
- * around the block renders untranslated English ("Product name", "Slug"),
- * which is what keeps the two forms' labels apart. The fixture materials are
- * ensured through the admin API (helpers.ts) because the material specs
- * delete the seeded ones.
+ * itself for load-bearing fields and fields whose rows carry data). In the
+ * EUR view a partly EUR-priced definition marks every empty EUR input with a
+ * warning border and a "hiányzik" hint, and the editor badge counts the
+ * amounts the saved definition lacks. The
+ * extension's Hungarian labels append a currency suffix from the default
+ * channel and dashboard display locale; the stock product form around the
+ * block renders untranslated English ("Product name", "Slug"), which is
+ * what keeps the two forms' labels apart. The fixture materials are ensured
+ * through the admin API (helpers.ts) because the material specs delete them.
  */
 
 // One choice, one toggle, two material fields (the forbidden pair needs two
@@ -59,9 +63,13 @@ function materialSelect(card: Locator, index: number): Locator {
   return card.getByRole("combobox", { name: "Anyag", exact: true }).nth(index);
 }
 
+// Prices in the stored shape: a number is the HU-only shorthand, the object
+// form carries the optional EUR amount.
+type FixturePrice = number | { hu: number; eur?: number };
+
 interface FixtureDefinition {
   id: string;
-  basePrice: number;
+  basePrice: FixturePrice;
   pricing: { kind: "unit" } | { kind: "length"; sourceFieldId: string };
   fields: Array<
     | {
@@ -70,7 +78,14 @@ interface FixtureDefinition {
         label: { hu: string };
         presentation: "select" | "radio" | "color";
         visibility: { kind: "always" };
-        options: Array<{ id: string; label: { hu: string }; price: number }>;
+        options: Array<{ id: string; label: { hu: string }; price: FixturePrice }>;
+      }
+    | {
+        kind: "material";
+        id: string;
+        label: { hu: string };
+        colorCount: { kind: "fixed"; count: number };
+        options: Array<{ materialId: string; price: FixturePrice }>;
       }
     | {
         kind: "input";
@@ -78,7 +93,7 @@ interface FixtureDefinition {
         label: { hu: string };
         visibility: { kind: "always" };
         required: boolean;
-        price: number;
+        price: FixturePrice;
       }
   >;
   forbiddenMaterialCombinations: Array<string[]>;
@@ -116,7 +131,7 @@ test("the configurator product lifecycle: create, edit every field kind, delete"
 
     await page.goto(`${DASHBOARD}/products/new`);
     await page.getByRole("switch", { name: "Konfigurátoros termék" }).click();
-    await expect(page.getByLabel("Alapár (Ft)")).toBeVisible();
+    await expect(page.getByLabel(currencyInputLabel("Alapár"))).toBeVisible();
   });
 
   await test.step("the literal 'new' slug is refused as the definition id", async () => {
@@ -144,7 +159,7 @@ test("the configurator product lifecycle: create, edit every field kind, delete"
   });
 
   await test.step("fill fields of every kind and create the product", async () => {
-    const alapar = page.getByLabel("Alapár (Ft)");
+    const alapar = page.getByLabel(currencyInputLabel("Alapár"));
     await alapar.fill("15000");
     await alapar.blur();
 
@@ -158,14 +173,14 @@ test("the configurator product lifecycle: create, edit every field kind, delete"
     // The option grid starts name-only; the Részletek switch reveals the
     // price column so the Piros surcharge can be entered.
     await valaszto.getByRole("switch", { name: "Részletek" }).click();
-    const pirosAr = valaszto.getByLabel("Ár (Ft)").nth(1);
+    const pirosAr = valaszto.getByLabel(currencyInputLabel("Ár")).nth(1);
     await pirosAr.fill("500");
     await pirosAr.blur();
 
     await page.getByRole("button", { name: "+ Kapcsoló mező" }).click();
     const kapcsolo = fieldCard(page, 1);
     await kapcsolo.getByLabel("Név").first().fill("Ajándék csomagolás");
-    const kapcsoloAr = kapcsolo.getByLabel("Ár bekapcsolt állapotban (Ft)");
+    const kapcsoloAr = kapcsolo.getByLabel(currencyInputLabel("Ár bekapcsolt állapotban"));
     await kapcsoloAr.fill("1000");
     await kapcsoloAr.blur();
 
@@ -177,7 +192,7 @@ test("the configurator product lifecycle: create, edit every field kind, delete"
     await kulso.getByRole("button", { name: "+ Anyag hozzáadása" }).click();
     await materialSelect(kulso, 1).selectOption("e2e-m2");
     await kulso.getByRole("switch", { name: "Részletek" }).click();
-    const felar = kulso.getByLabel("Felár (Ft)").nth(1);
+    const felar = kulso.getByLabel(currencyInputLabel("Felár")).nth(1);
     await felar.fill("250");
     await felar.blur();
 
@@ -196,7 +211,7 @@ test("the configurator product lifecycle: create, edit every field kind, delete"
     await page.getByRole("button", { name: "+ Hímzés mező" }).click();
     const himzes = fieldCard(page, 5);
     await himzes.getByLabel("Név").first().fill("Név hímzés");
-    const szoAr = himzes.getByLabel("Ár szavanként (Ft)");
+    const szoAr = himzes.getByLabel(currencyInputLabel("Ár szavanként"));
     await szoAr.fill("300");
     await szoAr.blur();
 
@@ -234,13 +249,13 @@ test("the configurator product lifecycle: create, edit every field kind, delete"
     const szin = fieldCard(page, 0);
     await expandCard(szin);
     await szin.getByLabel("Név").nth(1).fill("Zafír");
-    const pirosAr = szin.getByLabel("Ár (Ft)").nth(1);
+    const pirosAr = szin.getByLabel(currencyInputLabel("Ár")).nth(1);
     await pirosAr.fill("700");
     await pirosAr.blur();
 
     const kapcsolo = fieldCard(page, 1);
     await expandCard(kapcsolo);
-    const toggleAr = kapcsolo.getByLabel("Ár bekapcsolt állapotban (Ft)");
+    const toggleAr = kapcsolo.getByLabel(currencyInputLabel("Ár bekapcsolt állapotban"));
     await toggleAr.fill("1200");
     await toggleAr.blur();
 
@@ -274,7 +289,7 @@ test("the configurator product lifecycle: create, edit every field kind, delete"
     const szinAfter = fieldCard(page, 0);
     await expandCard(szinAfter);
     await expect(szinAfter.getByLabel("Név").nth(1)).toHaveValue("Zafír");
-    await expect(szinAfter.getByLabel("Ár (Ft)").nth(1)).toHaveValue("700");
+    await expect(szinAfter.getByLabel(currencyInputLabel("Ár")).nth(1)).toHaveValue("700");
     const meretAfter = fieldCard(page, 6);
     await expandCard(meretAfter);
     await expect(meretAfter.getByLabel("Név").first()).toHaveValue("Méret");
@@ -398,7 +413,7 @@ test("the Részletek switch reveals a choice grid's details and auto-reveals sav
     await expandCard(szin);
 
     await expect(szin.getByLabel("Érték", { exact: true })).toHaveCount(0);
-    await expect(szin.getByLabel("Ár (Ft)", { exact: true })).toHaveCount(0);
+    await expect(szin.getByLabel(currencyInputLabel("Ár"))).toHaveCount(0);
     // The field's own Súgó (Alapadatok) exists; the per-row ones do not yet.
     await expect(szin.getByLabel("Súgó")).toHaveCount(1);
     await expect(szin.getByLabel("Név")).toHaveCount(3);
@@ -409,13 +424,13 @@ test("the Részletek switch reveals a choice grid's details and auto-reveals sav
     await szin.getByRole("switch", { name: "Részletek" }).click();
 
     await expect(szin.getByLabel("Érték", { exact: true })).toHaveCount(2);
-    await expect(szin.getByLabel("Ár (Ft)", { exact: true })).toHaveCount(2);
+    await expect(szin.getByLabel(currencyInputLabel("Ár"))).toHaveCount(2);
     await expect(szin.getByLabel("Súgó")).toHaveCount(3);
   });
 
   await test.step("a saved non-zero price keeps the grid detailed after a reload", async () => {
     const szin = fieldCardById(page, "szin");
-    const pirosAr = szin.getByLabel("Ár (Ft)", { exact: true }).nth(1);
+    const pirosAr = szin.getByLabel(currencyInputLabel("Ár")).nth(1);
     await pirosAr.fill("500");
     await pirosAr.blur();
 
@@ -431,7 +446,7 @@ test("the Részletek switch reveals a choice grid's details and auto-reveals sav
 
     // No Részletek click on this page load: the saved price turned the
     // details on by itself, so the columns are already revealed.
-    await expect(reloaded.getByLabel("Ár (Ft)", { exact: true })).toHaveCount(2);
+    await expect(reloaded.getByLabel(currencyInputLabel("Ár"))).toHaveCount(2);
     await expect(reloaded.getByLabel("Érték", { exact: true })).toHaveCount(2);
   });
 });
@@ -547,5 +562,132 @@ test("the Mezők expand-all toggle opens and closes every field card", async ({ 
 
     await expect(fieldCardById(page, "meret").getByText("Speciális")).toBeVisible();
     await expect(szin.getByText("Speciális")).toBeVisible();
+  });
+});
+
+// Partly EUR-priced: the base price and one option of each field carry EUR,
+// one option of each does not — the editor must point at exactly those.
+const PARTLY_EUR_FIXTURE: FixtureDefinition = {
+  id: "e2e-e1",
+  basePrice: { hu: 15_000, eur: 4000 },
+  pricing: { kind: "unit" },
+  fields: [
+    {
+      kind: "choice",
+      id: "szin",
+      label: { hu: "Szín" },
+      presentation: "select",
+      visibility: { kind: "always" },
+      options: [
+        { id: "kek", label: { hu: "Kék" }, price: { hu: 0, eur: 0 } },
+        { id: "piros", label: { hu: "Piros" }, price: { hu: 500 } },
+      ],
+    },
+    {
+      kind: "material",
+      id: "anyag",
+      label: { hu: "Anyag" },
+      colorCount: { kind: "fixed", count: 1 },
+      options: [
+        { materialId: "e2e-m1", price: { hu: 0 } },
+        { materialId: "e2e-m2", price: { hu: 250, eur: 100 } },
+      ],
+    },
+  ],
+  forbiddenMaterialCombinations: [],
+};
+
+test("the EUR view marks the amounts a partly priced definition lacks", async ({ page }) => {
+  await test.step("login and open the fixture's configurator block", async () => {
+    await login(page, "/products");
+    await ensureMaterials(page, E2E_MATERIALS);
+    await openFixture(page, PARTLY_EUR_FIXTURE, "E2E E1");
+  });
+
+  await test.step("the saved-state badge counts the missing EUR amounts", async () => {
+    await expect(page.getByTestId("eur-prices-missing")).toHaveText("Hiányoznak az EUR árak (2)");
+  });
+
+  await test.step("the EUR view marks the unpriced options' empty inputs", async () => {
+    await page.getByLabel("Árak szerkesztése").selectOption({ label: "Euró (€)" });
+
+    const szin = fieldCardById(page, "szin");
+    await expandCard(szin);
+
+    // The saved EUR price keeps the grid detailed; the priced option's input
+    // stays plain, the unpriced one carries the warning mark.
+    const kekEur = szin.getByLabel(currencyInputLabel("Ár")).nth(0);
+    const pirosEur = szin.getByLabel(currencyInputLabel("Ár")).nth(1);
+    await expect(kekEur).not.toHaveClass(/border-warning/);
+    await expect(pirosEur).toHaveClass(/border-warning/);
+    await expect(szin.getByText("hiányzik")).toHaveCount(1);
+
+    const anyag = fieldCardById(page, "anyag");
+    await expandCard(anyag);
+
+    const gyapjúFelar = anyag.getByLabel(currencyInputLabel("Felár")).nth(0);
+    const lenFelar = anyag.getByLabel(currencyInputLabel("Felár")).nth(1);
+    await expect(gyapjúFelar).toHaveClass(/border-warning/);
+    await expect(gyapjúFelar).toHaveValue("");
+    await expect(lenFelar).not.toHaveClass(/border-warning/);
+    await expect(anyag.getByText("hiányzik")).toHaveCount(1);
+  });
+
+  await test.step("entering 0 clears the mark", async () => {
+    const anyag = fieldCardById(page, "anyag");
+    const gyapjúFelar = anyag.getByLabel(currencyInputLabel("Felár")).nth(0);
+
+    await gyapjúFelar.fill("0");
+    await expect(anyag.getByText("hiányzik")).toHaveCount(0);
+    await expect(gyapjúFelar).not.toHaveClass(/border-warning/);
+
+    await gyapjúFelar.blur();
+    await expect(gyapjúFelar).toHaveValue("0.00");
+  });
+
+  await test.step("saving re-counts the badge from the saved state", async () => {
+    const update = waitForMutation(page, "mutation UpdateProductDefinition");
+    await page.getByRole("button", { name: "Frissítés", exact: true }).click();
+    await update;
+
+    await expect(page.getByTestId("eur-prices-missing")).toHaveText("Hiányoznak az EUR árak (1)");
+  });
+});
+
+test("a definition without EUR prices starts unmarked until one is entered", async ({ page }) => {
+  const fixture: FixtureDefinition = { ...CHOICE_FIXTURE, id: "e2e-e2" };
+
+  await test.step("login and open the fixture's configurator block", async () => {
+    await login(page, "/products");
+    await openFixture(page, fixture, "E2E E2");
+  });
+
+  await test.step("the EUR view starts unmarked and without the badge", async () => {
+    await expect(page.getByTestId("eur-prices-missing")).toHaveCount(0);
+
+    await page.getByLabel("Árak szerkesztése").selectOption({ label: "Euró (€)" });
+
+    const szin = fieldCardById(page, "szin");
+    await expandCard(szin);
+    await szin.getByRole("switch", { name: "Részletek" }).click();
+
+    await expect(szin.getByLabel(currencyInputLabel("Ár"))).toHaveCount(2);
+    await expect(szin.getByText("hiányzik")).toHaveCount(0);
+  });
+
+  await test.step("entering the first EUR amount marks the rest", async () => {
+    const szin = fieldCardById(page, "szin");
+    const kekEur = szin.getByLabel(currencyInputLabel("Ár")).nth(0);
+
+    await kekEur.fill("2");
+    await kekEur.blur();
+    await expect(kekEur).toHaveValue("2.00");
+
+    const pirosEur = szin.getByLabel(currencyInputLabel("Ár")).nth(1);
+    await expect(pirosEur).toHaveClass(/border-warning/);
+    await expect(szin.getByText("hiányzik")).toHaveCount(1);
+    await expect(page.getByLabel(currencyInputLabel("Alapár"))).toHaveClass(/border-warning/);
+
+    await expect(page.getByTestId("eur-prices-missing")).toHaveCount(0);
   });
 });

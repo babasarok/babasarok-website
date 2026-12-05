@@ -6,3 +6,7 @@ declare module "cloudflare:workers" {
     ASSETS: { fetch(request: Request): Promise<Response> };
   };
 }
+
+interface Request {
+  cf?: { country?: string };
+}

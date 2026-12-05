@@ -31,15 +31,23 @@ import {
 import { defineStateEntries } from "@vendure/dashboard";
 import type { PageContextValue } from "@vendure/dashboard";
 import type { LanguageCode } from "@vendure/common/lib/generated-types";
+import { z } from "zod";
 import {
-  ProductDefinitionSchema,
-  type ProductDefinitionInput,
+  countMissingStorefrontPrices,
+  hasAnyStorefrontPrice,
+  hasMissingStorefrontPrices,
+  missingStorefrontPrices,
+  StoredProductDefinitionSchema,
+  StoredProductDefinitionShapeSchema,
+  type StoredProductDefinition,
 } from "../../shared/product-definition/index";
+import { STOREFRONTS, type StorefrontCode } from "../../shared/storefront";
 import { graphql } from "@/gql";
+import { useLocalFormat } from "@/vdb/hooks/use-local-format.js";
 import { UnsavedChangesGuard } from "./unsaved-changes-guard";
 import { ErrorNotice, rowKey } from "../shared";
 import "./stock-image-sizes.css";
-import { FieldEditor, NumberInput } from "./product-definition-fields";
+import { FieldEditor, StorefrontMoneyInput } from "./product-definition-fields";
 import {
   publishConfiguratorSave,
   unpublishConfiguratorSave,
@@ -49,6 +57,7 @@ import {
   assignGeneratedIds,
   carryOver,
   colorCountValueErrors,
+  definitionCurrencyCode,
   hasEditableData,
   lengthSourceCandidates,
   lengthSourceValueErrors,
@@ -62,6 +71,7 @@ import {
   withPricingMode,
   FIELD_KINDS,
   FIELD_KIND_LABELS,
+  type DefinitionInput,
   type FieldInput,
   type FieldKind,
   type FieldRow,
@@ -94,6 +104,24 @@ const materialOptionsQuery = graphql(`
     }
   }
 `);
+
+const defaultChannelCurrencyQuery = graphql(`
+  query DefaultChannelCurrency {
+    channels {
+      items {
+        code
+        defaultCurrencyCode
+      }
+    }
+  }
+`);
+
+const channelCurrenciesSchema = z.array(
+  z.object({
+    code: z.string(),
+    defaultCurrencyCode: z.string(),
+  })
+);
 
 const createProductDefinitionMutation = graphql(`
   mutation CreateProductDefinition($definition: JSON!, $name: String!) {
@@ -137,6 +165,11 @@ interface SyncInfo {
   details: Array<{ kind: string; label: string }>;
 }
 
+type CurrencyState =
+  | { status: "loading" }
+  | { status: "ready"; currencyCode: string | undefined }
+  | { status: "error" };
+
 const syncStateDictionary = defineStateEntries({
   pending: { tone: "progress", defaultLabel: "Szinkronizálás…" },
   synced: { tone: "success", defaultLabel: "Szinkronizálva" },
@@ -163,7 +196,7 @@ function SyncBadge({ sync }: { sync: SyncInfo | null }): ReactElement {
 }
 
 function snapshotOf(
-  definition: ProductDefinitionInput,
+  definition: DefinitionInput,
   fields: FieldRow["field"][],
   banned: string[][]
 ): string {
@@ -174,15 +207,35 @@ function optionsCarryData(field: FieldInput): boolean {
   if (field.kind === "choice") {
     return (
       field.customValue !== undefined ||
-      field.options.some((option) => option.price !== 0 || option.tooltip !== undefined)
+      field.options.some(
+        (option) =>
+          option.price.hu !== 0 || option.price.eur !== undefined || option.tooltip !== undefined
+      )
     );
   }
 
   if (field.kind === "material") {
-    return field.options.some((option) => option.price !== 0);
+    return field.options.some((option) => option.price.hu !== 0 || option.price.eur !== undefined);
   }
 
   return false;
+}
+
+/** The number of EUR amounts the saved definition lacks, or null while the
+ * editor has nothing to warn about: nothing saved yet, no EUR amount at all
+ * (the product is simply not offered there), or the pricing complete. */
+function missingEurPriceCount(stored: StoredProductDefinition | null): number | null {
+  if (stored === null || !hasMissingStorefrontPrices(stored, "eur")) {
+    return null;
+  }
+
+  const missing = missingStorefrontPrices(stored, "eur");
+
+  if (missing === null) {
+    return null;
+  }
+
+  return countMissingStorefrontPrices(missing);
 }
 
 /** The stock form's translatable values for the dashboard's content language. */
@@ -255,11 +308,29 @@ export function ConfiguratorEditor({
 }): ReactElement {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { formatCurrencyName } = useLocalFormat();
   const creatingNew = mode === "create";
+  const [currencyState, setCurrencyState] = useState<CurrencyState>({ status: "loading" });
+  const [storefront, setStorefront] = useState<StorefrontCode>("hu");
+  // The HU currency is the default channel's (loaded; entry stays disabled
+  // until it arrives), the EUR one the storefront record's own.
+  const currencyCode =
+    storefront === "hu"
+      ? currencyState.status === "ready"
+        ? currencyState.currencyCode
+        : undefined
+      : STOREFRONTS.eur.currencyCode;
+  const currencyLabel =
+    currencyCode === undefined ? undefined : formatCurrencyName(currencyCode, "symbol");
+  const perLengthCurrencyLabel =
+    currencyLabel === undefined ? "egységárat" : `${currencyLabel}/m egységárat`;
 
-  const [definition, setDefinition] = useState<ProductDefinitionInput | null>(() =>
+  const [definition, setDefinition] = useState<DefinitionInput | null>(() =>
     creatingNew ? newDefinition("") : null
   );
+  /** The definition as last loaded or saved — the storefront warnings state
+   * the server holds, not the editor's unsaved state. */
+  const [savedStored, setSavedStored] = useState<StoredProductDefinition | null>(null);
   const language = useUserSettings().settings.contentLanguage;
   const [rows, setRows] = useState<FieldRow[]>([]);
   const [expandedKeys, setExpandedKeys] = useState<Set<string>>(new Set());
@@ -278,6 +349,34 @@ export function ConfiguratorEditor({
     label: string;
   } | null>(null);
   const pollRun = useRef(0);
+
+  useEffect(() => {
+    let active = true;
+
+    api
+      .query(defaultChannelCurrencyQuery, {})
+      .then((result) => {
+        if (!active) {
+          return;
+        }
+
+        const channels = channelCurrenciesSchema.parse(result.channels.items);
+
+        setCurrencyState({
+          status: "ready",
+          currencyCode: definitionCurrencyCode(channels),
+        });
+      })
+      .catch(() => {
+        if (active) {
+          setCurrencyState({ status: "error" });
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     api
@@ -303,16 +402,17 @@ export function ConfiguratorEditor({
           return;
         }
 
-        const parsed = ProductDefinitionSchema.parse(result.productDefinition.definition);
-        setDefinition(parsed);
-        setRows(parsed.fields.map((field) => ({ key: rowKey(), field })));
-        setSavedFields(parsed.fields);
-        setBanned(parsed.forbiddenMaterialCombinations.map((rule) => [...rule]));
+        const stored = StoredProductDefinitionSchema.parse(result.productDefinition.definition);
+        setDefinition(stored);
+        setRows(stored.fields.map((field) => ({ key: rowKey(), field })));
+        setSavedFields(stored.fields);
+        setSavedStored(stored);
+        setBanned(stored.forbiddenMaterialCombinations.map((rule) => [...rule]));
         setBaseline(
           snapshotOf(
-            parsed,
-            parsed.fields,
-            parsed.forbiddenMaterialCombinations.map((rule) => [...rule])
+            stored,
+            stored.fields,
+            stored.forbiddenMaterialCombinations.map((rule) => [...rule])
           )
         );
         setSync({
@@ -524,7 +624,7 @@ export function ConfiguratorEditor({
     adoptLengthSource(withPricingMode(definition, "length", sourceFieldId), sourceFieldId);
   }
 
-  function adoptLengthSource(base: ProductDefinitionInput, sourceFieldId: string): void {
+  function adoptLengthSource(base: DefinitionInput, sourceFieldId: string): void {
     const defaulted = applyLengthSourceDefaults(
       { ...base, fields: rows.map((row) => row.field) },
       sourceFieldId
@@ -686,9 +786,9 @@ export function ConfiguratorEditor({
     }
 
     // The canonical schema is the single validation authority; the server
-    // re-runs it (plus its own duplicate and price checks) and its errors
-    // render readably below.
-    const parsed = ProductDefinitionSchema.safeParse(payload);
+    // re-runs it (plus its own duplicate and per-storefront price checks) and
+    // its errors render readably below.
+    const parsed = StoredProductDefinitionShapeSchema.safeParse(payload);
 
     if (!parsed.success) {
       setErrors(parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`));
@@ -776,6 +876,7 @@ export function ConfiguratorEditor({
           current.map((row, index) => ({ ...row, field: validated.fields[index] }))
         );
         setSavedFields(validated.fields);
+        setSavedStored(validated);
         setBaseline(snapshotOf(definition, validated.fields, banned));
         setSaved(true);
         void pollSync(definitionId);
@@ -808,7 +909,9 @@ export function ConfiguratorEditor({
     return <></>;
   }
 
-  const live: ProductDefinitionInput = { ...definition, fields: liveFields };
+  const live: DefinitionInput = { ...definition, fields: liveFields };
+  const markMissingEur = hasAnyStorefrontPrice(live, "eur");
+  const missingEurBadgeCount = missingEurPriceCount(savedStored);
   const loadBearing = loadBearingFieldIds(live);
   const sourceValueErrors = lengthSourceValueErrors(live);
   const colorCountValueErrorList = colorCountValueErrors(live);
@@ -853,6 +956,11 @@ export function ConfiguratorEditor({
             </ConfirmationDialog>
           )}
           <SyncBadge sync={sync} />
+          {missingEurBadgeCount !== null && (
+            <Badge variant="warning" data-testid="eur-prices-missing">
+              Hiányoznak az EUR árak ({missingEurBadgeCount})
+            </Badge>
+          )}
         </div>
         {sync?.stale === true && sync.details.length > 0 && (
           <ul className="text-muted-foreground max-h-40 space-y-1 overflow-y-auto text-xs">
@@ -862,6 +970,12 @@ export function ConfiguratorEditor({
           </ul>
         )}
         {errors !== null && <ErrorNotice message={errors.join("\n")} />}
+        {storefront === "hu" && currencyState.status === "error" && (
+          <ErrorNotice message="A pénznem betöltése nem sikerült. Frissítsd az oldalt." />
+        )}
+        {storefront === "hu" && currencyState.status === "ready" && currencyCode === undefined && (
+          <ErrorNotice message="Az alapértelmezett csatorna pénzneme nem érhető el." />
+        )}
         {saved && (
           <Alert>
             <AlertTitle>Mentés sikeres — a szinkronizálás fut.</AlertTitle>
@@ -877,6 +991,23 @@ export function ConfiguratorEditor({
         )}
 
         <fieldset disabled={pending} className="flex flex-col gap-4">
+          <label className="flex flex-col gap-1 text-sm">
+            <span>Árak szerkesztése</span>
+            <NativeSelect
+              className="w-52"
+              data-testid="definition-storefront"
+              value={storefront}
+              onChange={(e) => {
+                setStorefront(e.target.value === "eur" ? "eur" : "hu");
+              }}
+            >
+              <option value="hu">Magyarország (Ft)</option>
+              <option value="eur">Euró (€)</option>
+            </NativeSelect>
+            <span className="text-muted-foreground text-xs">
+              A választott storefront árait szerkeszti az összes ármező; a többi adat közös.
+            </span>
+          </label>
           {!creatingNew && (
             <label className="flex flex-col gap-1 text-sm">
               <span>Azonosító</span>
@@ -884,10 +1015,13 @@ export function ConfiguratorEditor({
             </label>
           )}
           <label className="flex flex-col gap-1 text-sm">
-            <span>Alapár (Ft)</span>
-            <NumberInput
+            <span>{currencyLabel === undefined ? "Alapár" : `Alapár (${currencyLabel})`}</span>
+            <StorefrontMoneyInput
               className="w-full max-w-40"
-              value={definition.basePrice}
+              storefront={storefront}
+              money={definition.basePrice}
+              currencyCode={currencyCode}
+              markMissingEur={markMissingEur}
               onChange={(basePrice) => {
                 setDefinition({ ...definition, basePrice });
               }}
@@ -923,8 +1057,8 @@ export function ConfiguratorEditor({
                 ))}
               </NativeSelect>
               <span className="text-muted-foreground text-xs">
-                Az alapár és a mezőárak adják az Ft/m egységárat; a forrásmező saját árai figyelmen
-                kívül maradnak.
+                Az alapár és a mezőárak adják az {perLengthCurrencyLabel}; a forrásmező saját árai
+                figyelmen kívül maradnak.
               </span>
             </label>
           )}
@@ -973,6 +1107,10 @@ export function ConfiguratorEditor({
                 count={rows.length}
                 materialOptions={materialOptions}
                 language={language}
+                storefront={storefront}
+                currencyCode={currencyCode}
+                currencyLabel={currencyLabel}
+                markMissingEur={markMissingEur}
                 changeFieldKind={changeFieldKind}
                 removeField={removeField}
                 moveField={moveField}

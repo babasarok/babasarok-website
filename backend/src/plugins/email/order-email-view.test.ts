@@ -12,7 +12,7 @@ import {
   type EmailViewOrder,
 } from "./order-email-view";
 
-const money = { currencyCode: "HUF", precision: 0 };
+const money = { currencyCode: "HUF" };
 
 const delivery: EmailViewAddress = {
   fullName: "Kovács Béla",
@@ -77,6 +77,12 @@ const content = [
   },
 ];
 
+describe("formatMoney", () => {
+  it("keeps the existing Hungarian HUF output", () => {
+    expect(formatMoney(52_700, money, "hu")).toBe("52 700 Ft");
+  });
+});
+
 describe("orderEmailView", () => {
   it("builds products and total from the order's lines, not a client payload", () => {
     const view = orderEmailView(order(), content, money, "hu");
@@ -93,6 +99,18 @@ describe("orderEmailView", () => {
     expect(view.deliveryPrice).toBe(formatMoney(2500, money, "hu"));
     expect(view.deliveryAddress).toEqual(["Rózsa utca 12.", "3900 Szerencs"]);
     expect(view.billing).toEqual({ sameAsDelivery: true, lines: [], taxNumber: "" });
+  });
+
+  it("formats the order total in its currency's minor units", () => {
+    const eurMoney = { currencyCode: "EUR" };
+    const view = orderEmailView(
+      order({ currencyCode: "EUR", totalWithTax: 1999 }),
+      content,
+      eurMoney,
+      "en"
+    );
+
+    expect(view.total).toBe("€19.99");
   });
 
   it("leads the product list with the ready-made lines, renumbering the list", () => {

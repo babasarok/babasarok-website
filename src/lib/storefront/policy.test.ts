@@ -1,0 +1,54 @@
+import { describe, expect, it } from "vitest";
+import {
+  StorefrontOverrideCookieSchema,
+  StorefrontResponseSchema,
+  resolveStorefrontResponse,
+} from "./policy";
+
+describe("storefront policy", () => {
+  it("uses a valid override before the visitor country", () => {
+    expect(resolveStorefrontResponse("HU", "eur", "eur-channel-token")).toEqual({
+      storefront: "eur",
+      currency: "EUR",
+      token: "eur-channel-token",
+    });
+    expect(resolveStorefrontResponse("SK", "hu", "eur-channel-token")).toEqual({
+      storefront: "hu",
+      currency: "HUF",
+    });
+  });
+
+  it("selects Hungary and the EUR market from a valid country code", () => {
+    expect(resolveStorefrontResponse("HU", undefined, "eur-channel-token")).toEqual({
+      storefront: "hu",
+      currency: "HUF",
+    });
+    expect(resolveStorefrontResponse("SK", undefined, "eur-channel-token")).toEqual({
+      storefront: "eur",
+      currency: "EUR",
+      token: "eur-channel-token",
+    });
+  });
+
+  it.each([undefined, "", "XX", "T1", "USA"])(
+    "does not select a storefront for unknown country %s",
+    (country) => {
+      expect(resolveStorefrontResponse(country, undefined, "eur-channel-token")).toEqual({
+        storefront: null,
+      });
+    }
+  );
+
+  it("does not expose the EUR storefront without its channel token", () => {
+    expect(resolveStorefrontResponse("SK", "")).toEqual({ storefront: null });
+    expect(resolveStorefrontResponse("SK", "eur")).toEqual({ storefront: null });
+  });
+
+  it("validates endpoint responses and allow-listed override values", () => {
+    expect(StorefrontResponseSchema.safeParse({ storefront: "eur", currency: "EUR" }).success).toBe(
+      false
+    );
+    expect(StorefrontOverrideCookieSchema.safeParse("hu").success).toBe(true);
+    expect(StorefrontOverrideCookieSchema.safeParse("unknown").success).toBe(false);
+  });
+});

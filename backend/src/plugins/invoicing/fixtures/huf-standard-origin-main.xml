@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xmlszamla xmlns="http://www.szamlazz.hu/xmlszamla" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="xmlszamla.xsd">
+  <beallitasok>
+    <szamlaagentkulcs>kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk</szamlaagentkulcs>
+    <eszamla>false</eszamla>
+    <szamlaLetoltes>false</szamlaLetoltes>
+    <valaszVerzio>2</valaszVerzio>
+    <szamlaKulsoAzon>BR1001</szamlaKulsoAzon>
+  </beallitasok>
+  <fejlec>
+    <keltDatum>2026-12-03</keltDatum>
+    <teljesitesDatum>2026-12-03</teljesitesDatum>
+    <fizetesiHataridoDatum>2026-11-29</fizetesiHataridoDatum>
+    <fizmod>Bankkártya</fizmod>
+    <penznem>Ft</penznem>
+    <szamlaNyelve>hu</szamlaNyelve>
+    <rendelesSzam>BR1001</rendelesSzam>
+    <szamlaszamElotag>BAB</szamlaszamElotag>
+    <fizetve>true</fizetve>
+    <arresAfa>false</arresAfa>
+    <eusAfa>false</eusAfa>
+  </fejlec>
+  <elado>
+  </elado>
+  <vevo>
+    <nev>Teszt Vevő</nev>
+    <orszag>Magyarország</orszag>
+    <irsz>3950</irsz>
+    <telepules>Sárospatak</telepules>
+    <cim>Teszt utca 1.</cim>
+    <email>vevo@babasarok.test</email>
+    <sendEmail>true</sendEmail>
+  </vevo>
+  <tetelek>
+    <tetel>
+      <megnevezes>Szalag</megnevezes>
+      <mennyiseg>3</mennyiseg>
+      <mennyisegiEgyseg>db</mennyisegiEgyseg>
+      <nettoEgysegar>2625</nettoEgysegar>
+      <afakulcs>27</afakulcs>
+      <nettoErtek>7875</nettoErtek>
+      <afaErtek>2125</afaErtek>
+      <bruttoErtek>10000</bruttoErtek>
+    </tetel>
+  </tetelek>
+</xmlszamla>

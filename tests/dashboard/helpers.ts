@@ -284,6 +284,13 @@ export function fieldCardById(page: Page, fieldId: string): Locator {
   return page.locator(`[data-testid="field-card"][data-field-id="${fieldId}"]`);
 }
 
+export function currencyInputLabel(label: string): RegExp {
+  // The label's text may continue with the VAT counterpart hint under the
+  // input (the storefront price fields' Nettó/Bruttó line), so the match
+  // anchors only the prefix.
+  return new RegExp(String.raw`^${label} \(`);
+}
+
 /** Expands a collapsed field card via its header chevron; cards load
  * collapsed after every page load. */
 export async function expandCard(card: Locator): Promise<void> {

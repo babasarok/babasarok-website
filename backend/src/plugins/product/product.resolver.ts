@@ -14,6 +14,8 @@ import { ProductDefinition } from "./product.entity";
 import { productionDefaults, resolveProductionDays } from "./production-days";
 import { shopThreadColorTypes } from "./thread-color.resolver";
 import { ProductDefinitionService } from "./product-definition.service";
+import { definitionForRequestContext } from "../storefront/storefront-context";
+import { definitionForStorefront } from "../../shared/product-definition/storefront";
 
 /** Mirrors the dashboard's PaginatedListDataTable contract (spike-proven). */
 interface ProductDefinitionListOptionsInput {
@@ -53,11 +55,13 @@ function toGraph(
   stale: boolean,
   driftDetails: ProductDefinitionDriftGraph[] = []
 ): ProductDefinitionGraph {
+  const huDefinition = definitionForStorefront(row.definition, "hu");
+
   return {
     id: row.id,
     productId: row.productId,
     label: row.label,
-    basePrice: row.definition.basePrice,
+    basePrice: huDefinition.basePrice,
     nativeProductId: row.nativeProductId,
     definition: row.definition,
     syncState: row.syncState,
@@ -180,8 +184,13 @@ export class ShopProductFieldResolver {
     @Parent() product: Product
   ): Promise<unknown> {
     const definitions = await this.productDefinitionService.definitionsByNativeProduct(ctx);
+    const stored = definitions.get(Number(product.id));
 
-    return definitions.get(Number(product.id)) ?? null;
+    if (stored === undefined) {
+      return null;
+    }
+
+    return definitionForRequestContext(stored, ctx);
   }
 
   @ResolveField(() => Number, { name: "productionTimeDays" })
@@ -241,55 +250,59 @@ export const shopProductSchema = gql`
   ${shopThreadColorTypes}
 `;
 
-export const productDefinitionSchema = gql`
-  # The Node/PaginatedList implementations are what the dashboard's table
-  # machinery keys on (the admin-api schema plugin marks list types by the
-  # PaginatedList interface); without them the lists render without columns.
-  type ProductDefinitionDrift {
-    kind: String!
-    label: String!
-  }
+export function productDefinitionSchema(extraSdl: string): ReturnType<typeof gql> {
+  return gql`
+    # The Node/PaginatedList implementations are what the dashboard's table
+    # machinery keys on (the admin-api schema plugin marks list types by the
+    # PaginatedList interface); without them the lists render without columns.
+    type ProductDefinitionDrift {
+      kind: String!
+      label: String!
+    }
 
-  type ProductDefinition implements Node {
-    id: ID!
-    productId: String!
-    label: String!
-    basePrice: Int!
-    nativeProductId: Int
-    definition: JSON!
-    syncState: String!
-    syncError: String
-    stale: Boolean!
-    driftDetails: [ProductDefinitionDrift!]
-  }
+    type ProductDefinition implements Node {
+      id: ID!
+      productId: String!
+      label: String!
+      basePrice: Int!
+      nativeProductId: Int
+      definition: JSON!
+      syncState: String!
+      syncError: String
+      stale: Boolean!
+      driftDetails: [ProductDefinitionDrift!]
+    }
 
-  type ProductDefinitionList implements PaginatedList {
-    items: [ProductDefinition!]!
-    totalItems: Int!
-  }
+    type ProductDefinitionList implements PaginatedList {
+      items: [ProductDefinition!]!
+      totalItems: Int!
+    }
 
-  input ProductDefinitionListOptions {
-    # Non-null with defaults: the dashboard's PaginatedListDataTable contract
-    # types skip/take as plain numbers, so nullable fields fail its constraint.
-    skip: Int! = 0
-    take: Int! = 20
-    # The table always sends sort/filter keys; JSON keeps the input tolerant.
-    sort: JSON
-    filter: JSON
-  }
+    input ProductDefinitionListOptions {
+      # Non-null with defaults: the dashboard's PaginatedListDataTable contract
+      # types skip/take as plain numbers, so nullable fields fail its constraint.
+      skip: Int! = 0
+      take: Int! = 20
+      # The table always sends sort/filter keys; JSON keeps the input tolerant.
+      sort: JSON
+      filter: JSON
+    }
 
-  extend type Query {
-    productDefinition(productId: String!): ProductDefinition
-    productDefinitions(options: ProductDefinitionListOptions!): ProductDefinitionList!
-  }
+    extend type Query {
+      productDefinition(productId: String!): ProductDefinition
+      productDefinitions(options: ProductDefinitionListOptions!): ProductDefinitionList!
+    }
 
-  extend type Product {
-    productDefinition: ProductDefinition
-  }
+    extend type Product {
+      productDefinition: ProductDefinition
+    }
 
-  extend type Mutation {
-    createProductDefinition(definition: JSON!, name: String!): ProductDefinition!
-    updateProductDefinition(productId: String!, definition: JSON!): ProductDefinition!
-    deleteProductDefinition(productId: String!): Boolean!
-  }
-`;
+    extend type Mutation {
+      createProductDefinition(definition: JSON!, name: String!): ProductDefinition!
+      updateProductDefinition(productId: String!, definition: JSON!): ProductDefinition!
+      deleteProductDefinition(productId: String!): Boolean!
+    }
+
+    ${extraSdl}
+  `;
+}

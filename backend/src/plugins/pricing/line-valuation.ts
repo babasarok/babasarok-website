@@ -2,6 +2,7 @@ import type { ProductVariant, RequestContext } from "@vendure/core";
 import type { TransactionalConnection } from "@vendure/core";
 import { nativeProductNames } from "../product/native-names";
 import { ProductDefinition } from "../product/product.entity";
+import { definitionForRequestContext } from "../storefront/storefront-context";
 import {
   parseLineSelections,
   valueConfiguredLine,
@@ -46,9 +47,15 @@ export async function valueVariantLine(
   }
 
   const productName = (await deps.productName(ctx, productId)) || definitionRow.productId;
+  const definition = definitionForRequestContext(definitionRow.definition, ctx);
+
+  if (definition === null) {
+    return { kind: "invalid", refusal: { code: "VARIANT_UNAVAILABLE", productName } };
+  }
+
   const rawLengthCm = orderLineCustomFields.lengthCm;
   return valueConfiguredLine({
-    definition: definitionRow.definition,
+    definition,
     productName,
     selections: parseLineSelections(orderLineCustomFields.selections),
     lengthCm: typeof rawLengthCm === "number" ? rawLengthCm : null,

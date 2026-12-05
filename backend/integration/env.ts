@@ -13,6 +13,8 @@ for (const name of MAIL_VARIABLES) {
   Reflect.deleteProperty(process.env, name);
 }
 
+Reflect.deleteProperty(process.env, "EUR_CHANNEL_TOKEN");
+
 const file = new URL("../integration.env", import.meta.url);
 
 Object.assign(process.env, parseEnv(readFileSync(file, "utf8")));

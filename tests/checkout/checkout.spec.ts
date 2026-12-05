@@ -7,7 +7,7 @@
  * validity, set allocation) are proven by backend tests; this only proves the
  * wiring.
  */
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import {
   abandonBarionAtGateway,
   acceptTermsAndSubmit,
@@ -66,6 +66,7 @@ import {
   createProduct,
   createSet,
   raisePrice,
+  setHuStorefrontOverride,
   SET_TITLE,
   restoreLargeSize,
   withdrawLargeSize,
@@ -361,6 +362,7 @@ test("an abandoned Barion payment resumes from the emailed link on another devic
   }
 
   const device = await browser.newContext({ baseURL });
+  await setHuStorefrontOverride(device, baseURL);
   const phone = await device.newPage();
 
   try {

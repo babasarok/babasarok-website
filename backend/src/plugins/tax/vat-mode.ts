@@ -16,7 +16,8 @@ export type VatMode = z.output<typeof VatModeSchema>;
 
 export const STANDARD_VAT_RATE_BY_COUNTRY = {
   HU: 27,
-} satisfies Record<"HU", number>;
+  SK: 23,
+} satisfies Record<"HU" | "SK", number>;
 
 export type VatRateCountryCode = keyof typeof STANDARD_VAT_RATE_BY_COUNTRY;
 

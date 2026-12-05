@@ -1,0 +1,430 @@
+/**
+ * Seam: the owner's configurator storefront card actions (the assign/remove
+ * mutations) and the definition update block versus the sync's
+ * price-write-only duty and Vendure's channel membership and
+ * `ProductVariantPrice` rows (ADR 0022 decision 9, revised 2026-12-05):
+ * membership is the owner's act, the sync only rewrites the EUR price while
+ * assigned, and an assigned product's definition can never drift
+ * EUR-incomplete.
+ */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { z } from "zod";
+import {
+  Channel,
+  ChannelService,
+  ConfigService,
+  CurrencyCode,
+  idsAreEqual,
+  Product,
+  ProductService,
+  RequestContextService,
+  TransactionalConnection,
+} from "@vendure/core";
+import type { StoredProductDefinitionInput } from "../src/shared/product-definition/stored";
+import { STOREFRONTS } from "../src/shared/storefront";
+import { superadminContext } from "../src/plugins/product/system-context";
+import { run, startServer, type IntegrationServer } from "./harness";
+
+const COMPLETE_ID = "m17-configurator-assign";
+const INCOMPLETE_ID = "m17-configurator-incomplete";
+
+const MembershipGraph = z.object({
+  storefrontCode: z.string(),
+  productAssigned: z.boolean(),
+  variants: z.array(
+    z.object({
+      variantId: z.string(),
+      sku: z.string(),
+      assigned: z.boolean(),
+      price: z.number().nullable(),
+    })
+  ),
+});
+
+const AssignMutation = `
+  mutation($input: ConfiguratorStorefrontInput!) {
+    assignConfiguratorToStorefront(input: $input) {
+      storefrontCode
+      productAssigned
+      variants { variantId sku assigned price }
+    }
+  }
+`;
+
+const RemoveMutation = `
+  mutation($input: ConfiguratorStorefrontInput!) {
+    removeConfiguratorFromStorefront(input: $input) {
+      storefrontCode
+      productAssigned
+      variants { variantId sku assigned price }
+    }
+  }
+`;
+
+const DefinitionSyncSchema = z.object({
+  productDefinition: z.object({
+    nativeProductId: z.number().nullable(),
+    syncState: z.string(),
+    syncError: z.string().nullable(),
+  }),
+});
+
+const StoredPricesSchema = z.object({
+  productDefinition: z
+    .object({
+      definition: z.object({
+        basePrice: z.object({ hu: z.number(), eur: z.number().optional() }),
+      }),
+    })
+    .nullable(),
+});
+
+const DEFINITION_STATE = `query($productId: String!) {
+  productDefinition(productId: $productId) { nativeProductId syncState syncError }
+}`;
+
+const DEFINITION_PRICES = `query($productId: String!) {
+  productDefinition(productId: $productId) { definition }
+}`;
+
+const CREATE_DEFINITION = `mutation($definition: JSON!, $name: String!) {
+  createProductDefinition(definition: $definition, name: $name) { productId }
+}`;
+
+const UPDATE_DEFINITION = `mutation($productId: String!, $definition: JSON!) {
+  updateProductDefinition(productId: $productId, definition: $definition) { productId }
+}`;
+
+const RENAME_PRODUCT = `mutation($id: ID!, $name: String!) {
+  updateProduct(input: { id: $id, translations: [{ languageCode: hu, name: $name }] }) { id }
+}`;
+
+let server: IntegrationServer;
+let eurChannelId: number;
+let defaultChannelId: number;
+
+beforeAll(async () => {
+  server = await startServer({ eurChannelToken: "m17-configurator-int-token" });
+
+  const connection = server.app.get(TransactionalConnection);
+  const requestContextService = server.app.get(RequestContextService);
+  const adminCtx = await requestContextService.create({ apiType: "admin" });
+  const channels = await connection.getRepository(adminCtx, Channel).find();
+  const eurChannel = channels.find((channel) => channel.code === STOREFRONTS.eur.channel.code);
+  const defaultChannel = channels.find((channel) => channel.code === "__default_channel__");
+
+  if (eurChannel === undefined || defaultChannel === undefined) {
+    throw new Error("The EUR storefront must be provisioned for this test");
+  }
+
+  eurChannelId = Number(eurChannel.id);
+  defaultChannelId = Number(defaultChannel.id);
+});
+
+afterAll(async () => {
+  await server.stop();
+});
+
+describe("configurator storefront assignment", () => {
+  it("leaves the sync from assigning a fully priced definition", async () => {
+    await createDefinition(COMPLETE_ID, "M17 Konfigurátor", { hu: 9000, eur: 650 }, true);
+    const state = await waitForSync(COMPLETE_ID);
+    const product = await loadProduct(requireNativeId(state.nativeProductId));
+
+    expect(state.syncState).toBe("synced");
+    expect(inEurChannel(product)).toBe(false);
+    expect(eurPriceOf(product)).toBeNull();
+  });
+
+  it("assigns the fully priced product and writes the EUR price from the definition", async () => {
+    const nativeProductId = await nativeIdOf(COMPLETE_ID);
+    const result = await run(
+      server.admin,
+      AssignMutation,
+      { input: { productId: String(nativeProductId), storefrontCode: "eur" } },
+      z.object({ assignConfiguratorToStorefront: MembershipGraph })
+    );
+
+    expect(result.assignConfiguratorToStorefront).toMatchObject({
+      storefrontCode: "eur",
+      productAssigned: true,
+    });
+    expect(result.assignConfiguratorToStorefront.variants).toEqual([
+      expect.objectContaining({ assigned: true, price: 650 }),
+    ]);
+
+    const product = await loadProduct(nativeProductId);
+    const variant = product.variants.at(0);
+
+    expect(inEurChannel(product)).toBe(true);
+    expect(variant?.productVariantPrices).toContainEqual(
+      expect.objectContaining({
+        channelId: eurChannelId,
+        currencyCode: CurrencyCode.EUR,
+        price: 650,
+      })
+    );
+  });
+
+  it("refuses to assign a product that is already in the storefront", async () => {
+    const nativeProductId = await nativeIdOf(COMPLETE_ID);
+
+    await expect(
+      run(
+        server.admin,
+        AssignMutation,
+        { input: { productId: String(nativeProductId), storefrontCode: "eur" } },
+        z.unknown()
+      )
+    ).rejects.toThrow("már az EUR áruházban");
+  });
+
+  it("rewrites the EUR price when an assigned product's definition saves", async () => {
+    await updateDefinition(COMPLETE_ID, { hu: 11_000, eur: 750 }, true);
+    await waitForSync(COMPLETE_ID);
+
+    const product = await loadProduct(await nativeIdOf(COMPLETE_ID));
+
+    expect(eurPriceOf(product)).toBe(750);
+    expect(huPriceOf(product)).toBe(11_000);
+  });
+
+  it("refuses a definition update that would leave the assigned product EUR-incomplete", async () => {
+    await expect(updateDefinition(COMPLETE_ID, { hu: 12_000 }, false)).rejects.toThrow(
+      "alapár; Szín (kek, piros)"
+    );
+
+    const stored = await run(
+      server.admin,
+      DEFINITION_PRICES,
+      { productId: COMPLETE_ID },
+      StoredPricesSchema
+    );
+
+    expect(stored.productDefinition?.definition.basePrice.eur).toBe(750);
+
+    const product = await loadProduct(await nativeIdOf(COMPLETE_ID));
+
+    expect(inEurChannel(product)).toBe(true);
+  });
+
+  it("removes the product from the storefront and drops the EUR price row", async () => {
+    const nativeProductId = await nativeIdOf(COMPLETE_ID);
+    const result = await run(
+      server.admin,
+      RemoveMutation,
+      { input: { productId: String(nativeProductId), storefrontCode: "eur" } },
+      z.object({ removeConfiguratorFromStorefront: MembershipGraph })
+    );
+
+    expect(result.removeConfiguratorFromStorefront).toMatchObject({
+      storefrontCode: "eur",
+      productAssigned: false,
+    });
+
+    const product = await loadProduct(nativeProductId);
+
+    expect(inEurChannel(product)).toBe(false);
+    expect(eurPriceOf(product)).toBeNull();
+  });
+
+  it("saves incomplete pricing while unassigned and keeps the product out of the storefront", async () => {
+    await updateDefinition(COMPLETE_ID, { hu: 12_000 }, false);
+    const state = await waitForSync(COMPLETE_ID);
+    const product = await loadProduct(requireNativeId(state.nativeProductId));
+
+    expect(state.syncState).toBe("synced");
+    expect(inEurChannel(product)).toBe(false);
+    expect(eurPriceOf(product)).toBeNull();
+  });
+
+  it("refuses to assign a definition with missing EUR amounts, naming them", async () => {
+    await createDefinition(INCOMPLETE_ID, "M17 Hiányos", { hu: 9000 }, false);
+    await waitForSync(INCOMPLETE_ID);
+
+    const nativeProductId = await nativeIdOf(INCOMPLETE_ID);
+
+    await expect(
+      run(
+        server.admin,
+        AssignMutation,
+        { input: { productId: String(nativeProductId), storefrontCode: "eur" } },
+        z.unknown()
+      )
+    ).rejects.toThrow("alapár; Szín (kek, piros)");
+  });
+
+  it("leaves a hand-assigned product in the channel when its definition prices go missing behind the sync's back", async () => {
+    const nativeProductId = await nativeIdOf(COMPLETE_ID);
+    const productService = server.app.get(ProductService);
+    const adminCtx = await superadminContext({
+      connection: server.app.get(TransactionalConnection),
+      channelService: server.app.get(ChannelService),
+      requestContextService: server.app.get(RequestContextService),
+      configService: server.app.get(ConfigService),
+    });
+
+    await productService.assignProductsToChannel(adminCtx, {
+      productIds: [nativeProductId],
+      channelId: eurChannelId,
+    });
+
+    await run(
+      server.admin,
+      RENAME_PRODUCT,
+      { id: String(nativeProductId), name: "M17 Konfigurátor átnevezve" },
+      z.unknown()
+    );
+
+    // The rename-triggered sync never marks the definition pending, so there
+    // is no state to wait on: poll long enough for a sync that still removed
+    // storefront memberships to have run, asserting the product stays.
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      const product = await loadProduct(nativeProductId);
+
+      expect(inEurChannel(product)).toBe(true);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+  });
+});
+
+async function createDefinition(
+  productId: string,
+  name: string,
+  basePrice: { hu: number; eur?: number },
+  eurOptions: boolean
+): Promise<void> {
+  await run(
+    server.admin,
+    CREATE_DEFINITION,
+    { definition: definitionInput(productId, basePrice, eurOptions), name },
+    z.unknown()
+  );
+}
+
+async function updateDefinition(
+  productId: string,
+  basePrice: { hu: number; eur?: number },
+  eurOptions: boolean
+): Promise<unknown> {
+  return run(
+    server.admin,
+    UPDATE_DEFINITION,
+    { productId, definition: definitionInput(productId, basePrice, eurOptions) },
+    z.unknown()
+  );
+}
+
+function definitionInput(
+  id: string,
+  basePrice: { hu: number; eur?: number },
+  eurOptions: boolean
+): StoredProductDefinitionInput {
+  return {
+    id,
+    basePrice,
+    pricing: { kind: "unit" },
+    fields: [
+      {
+        kind: "choice",
+        id: "szin",
+        label: { hu: "Szín" },
+        presentation: "select",
+        visibility: { kind: "always" },
+        options: [
+          { id: "kek", label: { hu: "Kék" }, price: eurOptions ? { hu: 0, eur: 100 } : { hu: 0 } },
+          {
+            id: "piros",
+            label: { hu: "Piros" },
+            price: eurOptions ? { hu: 200, eur: 250 } : { hu: 200 },
+          },
+        ],
+      },
+    ],
+    forbiddenMaterialCombinations: [],
+  };
+}
+
+async function waitForSync(
+  productId: string
+): Promise<z.output<typeof DefinitionSyncSchema>["productDefinition"]> {
+  for (let attempt = 0; attempt < 120; attempt += 1) {
+    const { productDefinition } = await run(
+      server.admin,
+      DEFINITION_STATE,
+      { productId },
+      DefinitionSyncSchema
+    );
+
+    if (productDefinition.syncState === "failed") {
+      throw new Error(productDefinition.syncError ?? `Sync failed: ${productId}`);
+    }
+
+    if (productDefinition.syncState === "synced") {
+      return productDefinition;
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+
+  throw new Error(`The definition sync did not finish in time: ${productId}`);
+}
+
+async function nativeIdOf(productId: string): Promise<number> {
+  const state = await run(server.admin, DEFINITION_STATE, { productId }, DefinitionSyncSchema);
+
+  return requireNativeId(state.productDefinition.nativeProductId);
+}
+
+function requireNativeId(nativeProductId: number | null): number {
+  if (nativeProductId === null) {
+    throw new Error("The definition sync must create its native product");
+  }
+
+  return nativeProductId;
+}
+
+async function loadProduct(id: number): Promise<Product> {
+  const connection = server.app.get(TransactionalConnection);
+  const requestContextService = server.app.get(RequestContextService);
+  const adminCtx = await requestContextService.create({ apiType: "admin" });
+  const product = await connection.getRepository(adminCtx, Product).findOne({
+    where: { id },
+    relations: {
+      channels: true,
+      variants: { channels: true, productVariantPrices: true },
+    },
+  });
+
+  if (product === null) {
+    throw new Error(`Native product not found: ${id}`);
+  }
+
+  return product;
+}
+
+function inEurChannel(product: Product): boolean {
+  return product.channels.some((channel) => idsAreEqual(channel.id, eurChannelId));
+}
+
+function eurPriceOf(product: Product): number | null {
+  return (
+    product.variants
+      .at(0)
+      ?.productVariantPrices.find(
+        (price) =>
+          idsAreEqual(price.channelId, eurChannelId) && price.currencyCode === CurrencyCode.EUR
+      )?.price ?? null
+  );
+}
+
+function huPriceOf(product: Product): number | null {
+  return (
+    product.variants
+      .at(0)
+      ?.productVariantPrices.find(
+        (price) =>
+          idsAreEqual(price.channelId, defaultChannelId) && price.currencyCode === CurrencyCode.HUF
+      )?.price ?? null
+  );
+}

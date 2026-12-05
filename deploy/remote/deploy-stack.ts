@@ -31,16 +31,44 @@ import path from "node:path";
 
 const args = process.argv.slice(2);
 if (args.length < 7) {
-  throw new Error("usage: deploy-stack.ts <stack> <slug> <branch> <sha> <ts> <tar> <secret-tmp>");
+  throw new Error(
+    "usage: deploy-stack.ts <stack> <slug> <branch> <sha> <ts> <tar> <secret-tmp> [eur-channel-token]"
+  );
 }
 
-const [deployStack, stack, slug, branch, commitSha, commitTs, tarfile, secretTmp = ""] = args;
+const [
+  deployStack,
+  stack,
+  slug,
+  branch,
+  commitSha,
+  commitTs,
+  tarfile,
+  secretTmp = "",
+  eurChannelToken = "",
+] = args;
 
 const ROOT = "/srv/babasarok";
 const INFRA = `${ROOT}/infra`;
 const DIR = `${ROOT}/${stack}`;
 const isPreview = deployStack === "preview";
 const DB = `babasarok_preview_${slug}`;
+
+/** Upserts one KEY=value line in the stack's .env (stdlib only; the file
+ * persists across deploys, so a rotated token replaces its old line in
+ * place). */
+function upsertEnvLine(file: string, key: string, value: string): void {
+  if (!existsSync(file)) {
+    writeFileSync(file, `${key}=${value}\n`);
+    return;
+  }
+
+  const kept = readFileSync(file, "utf8")
+    .split("\n")
+    .filter((line) => line !== "" && !line.startsWith(`${key}=`));
+
+  writeFileSync(file, [...kept, `${key}=${value}`, ""].join("\n"));
+}
 
 function run(cmd: string, args: string[], opts: { cwd?: string; stream?: boolean } = {}): string {
   // stream: inherit stdio so long-running output (image builds) flows to the
@@ -234,6 +262,15 @@ try {
       run("docker", ["rm", "-f", name.trim()]);
     }
   }
+  // The EUR channel token rides in from the build environment (the ship
+  // script passes it as argv): written into the stack's .env before the
+  // containers boot, the backend provisions the channel in the same deploy
+  // that binds the site's token — the ADR's ordering rule by construction.
+  // Empty: no line, the storefront stays dark (fail-closed).
+  if (eurChannelToken !== "") {
+    upsertEnvLine(`${DIR}/.env`, "EUR_CHANNEL_TOKEN", eurChannelToken);
+  }
+
   log(`compose up for ${stack} at commit ${commitSha}`);
   if (isPreview) {
     try {

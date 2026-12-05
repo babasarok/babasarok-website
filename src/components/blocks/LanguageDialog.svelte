@@ -1,10 +1,13 @@
 <script lang="ts">
   import type { i18n as I18n } from "i18next";
   import Icon from "@iconify/svelte";
+  import { onMount } from "svelte";
   import Dialog from "@/components/ui/Dialog.svelte";
   import I18nGate from "@/components/ui/I18nGate.svelte";
   import { persistLocale } from "@/lib/browser-locale";
   import { localizedPath, locales, type Locale } from "@/lib/i18n";
+  import { chooseStorefront, getStorefront, storefrontState } from "@/lib/storefront/client";
+  import type { StorefrontState } from "@/lib/storefront/policy";
 
   interface Props {
     pathname: string;
@@ -12,11 +15,38 @@
   }
 
   let { pathname, locale }: Props = $props();
+  let storefront = $state<StorefrontState>(storefrontState.get());
+  let dialogOpen = $state(false);
+
+  const storefrontOptions = [
+    { code: "hu", labelKey: "languageDialog.regionHu" },
+    { code: "eur", labelKey: "languageDialog.regionEur" },
+  ] as const;
+
+  onMount(() => {
+    const unsubscribe = storefrontState.subscribe((value) => {
+      storefront = value;
+
+      if (value.status === "unavailable") {
+        dialogOpen = true;
+      }
+    });
+
+    void getStorefront();
+
+    return unsubscribe;
+  });
 </script>
 
 <I18nGate {locale}>
   {#snippet children(i18n: I18n)}
-    <Dialog aria-label={i18n.t("languageDialog.open")}>
+    <Dialog
+      aria-label={i18n.t("languageDialog.open")}
+      open={dialogOpen}
+      onOpenChange={(open) => {
+        dialogOpen = open;
+      }}
+    >
       {#snippet button(id)}
         <button
           type="button"
@@ -73,10 +103,30 @@
         <p class="mt-4 text-xs font-medium tracking-widest text-brown-500 uppercase">
           {i18n.t("languageDialog.region")}
         </p>
-        <div class="mt-2 flex items-center gap-2 rounded-lg p-3 text-dark">
-          <Icon icon="mdi:earth" class="text-lg text-brown-500" />
-          {i18n.t("languageDialog.regionValue")}
-        </div>
+        <ul class="mt-2">
+          {#each storefrontOptions as option (option.code)}
+            <li>
+              {#if storefront.status === "ready" && storefront.selection.storefront === option.code}
+                <span
+                  aria-current="true"
+                  class="flex items-center justify-between rounded-lg bg-sand-50 p-3 font-medium text-dark"
+                >
+                  {i18n.t(option.labelKey)}
+                  <Icon icon="mdi:check" class="text-lg text-accent" />
+                </span>
+              {:else}
+                <button
+                  type="button"
+                  onclick={() => void chooseStorefront(option.code)}
+                  class="flex w-full cursor-pointer items-center justify-between rounded-lg p-3 text-dark transition-colors hover:bg-sand-50"
+                >
+                  {i18n.t(option.labelKey)}
+                  <Icon icon="mdi:chevron-right" class="text-lg text-brown-500" />
+                </button>
+              {/if}
+            </li>
+          {/each}
+        </ul>
       {/snippet}
     </Dialog>
   {/snippet}

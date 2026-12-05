@@ -7,16 +7,18 @@
   import { FIELD, type AddressValues } from "@/lib/basket/checkoutValues";
   import type { FieldCheck } from "@/lib/basket/readiness";
   import { translateMessage } from "@/lib/i18next-client";
+  import CountrySelect from "./CountrySelect.svelte";
 
   interface Props {
     locale: Locale;
     initial: AddressValues;
     section: "shipping" | "billing";
     idPrefix: string;
+    countryHidden?: boolean;
     error?: FieldCheck | undefined;
   }
 
-  let { locale, initial, section, idPrefix, error }: Props = $props();
+  let { locale, initial, section, idPrefix, countryHidden = false, error }: Props = $props();
 
   function errorFor(field: string): FieldCheck | undefined {
     return error?.field === field ? error : undefined;
@@ -110,20 +112,9 @@
         </div>
       </div>
 
-      <div class="flex flex-col gap-1">
-        <label for={`${idPrefix}-country`} class="text-sm font-medium text-body">
-          {i18n.t("checkout.country")}
-        </label>
-        <select
-          id={`${idPrefix}-country`}
-          name={FIELD.country}
-          autocomplete={`${section} country`}
-          class="w-full rounded border border-brown-200 bg-white px-2 py-1 text-sm transition-all focus:outline-none focus:ring-2 focus:ring-sand-300/40"
-          value={initial.country}
-        >
-          <option value="HU">{i18n.t("checkout.countryHU")}</option>
-        </select>
-      </div>
+      {#if !countryHidden}
+        <CountrySelect {locale} {idPrefix} {section} initial={initial.country} />
+      {/if}
     </div>
   {/snippet}
 </I18nGate>

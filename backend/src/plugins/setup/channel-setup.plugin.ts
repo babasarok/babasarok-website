@@ -6,6 +6,7 @@ import {
   CountryService,
   CurrencyCode,
   Logger,
+  PaymentMethodService,
   PluginCommonModule,
   ProductVariantPrice,
   PromotionService,
@@ -13,7 +14,6 @@ import {
   RequestContextService,
   ShippingMethodService,
   TaxCategoryService,
-  TaxRate,
   TaxRateService,
   TransactionalConnection,
   VendurePlugin,
@@ -23,8 +23,10 @@ import {
 import { env } from "../../env";
 import { seedDelivery } from "./delivery-seed";
 import type { ID } from "@vendure/common/lib/shared-types";
-import { standardTaxCategoryId } from "../tax/standard-vat-rate";
-import { channelVatMode, effectiveVatRateFor, vatRateAction, vatRateName } from "../tax/vat-mode";
+import { seedEurStorefront } from "./eur-storefront-seed";
+import { seedBankTransferPaymentMethod } from "./payment-method-seed";
+import { seedStandardTaxRateForZone } from "./standard-tax-rate-seed";
+import { channelVatMode } from "../tax/vat-mode";
 
 // Vendure refuses price calculations without channel default tax/shipping
 // zones, and ships with none configured. Give the default channel an HU zone
@@ -42,7 +44,8 @@ export class ChannelSetupPlugin implements OnApplicationBootstrap {
     private zoneService: ZoneService,
     private requestContextService: RequestContextService,
     private shippingMethodService: ShippingMethodService,
-    private promotionService: PromotionService
+    private promotionService: PromotionService,
+    private paymentMethodService: PaymentMethodService
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
@@ -66,61 +69,26 @@ export class ChannelSetupPlugin implements OnApplicationBootstrap {
 
     await this.ensureForint(ctx, channel);
     await this.ensureZones(ctx, channel);
-    await this.ensureTaxRates(ctx, channel);
-    await seedDelivery(this.connection, this.shippingMethodService, this.promotionService, ctx);
-  }
-
-  private async ensureTaxRates(ctx: RequestContext, channel: Channel): Promise<void> {
-    const countryCode = env.shopCountryCode;
-    const value = effectiveVatRateFor(channelVatMode(channel), countryCode);
-    const name = vatRateName(countryCode, value);
-
-    // The zone is this plugin's own creation (ensureZones ran just before);
-    // reading it by name sidesteps the channel relation's load state.
-    const zone = await this.connection
-      .getRepository(ctx, Zone)
-      .findOne({ where: { name: ZONE_NAME } });
-
-    if (zone === null) {
-      Logger.warn(`No defaultTaxZone — not seeding ${name} TaxRate`, "ChannelSetupPlugin");
-      return;
-    }
-
-    const zoneId = zone.id;
-    const categoryId = await standardTaxCategoryId(ctx, this.connection, this.taxCategoryService);
-
-    const existing = await this.connection
-      .getRepository(ctx, TaxRate)
-      .findOne({ where: { zoneId, categoryId } });
-    const action = vatRateAction(existing, { value, name });
-
-    if (action.kind === "none") {
-      return;
-    }
-
-    if (existing === null) {
-      await this.taxRateService.create(ctx, {
-        enabled: true,
-        name: action.name,
-        value: action.value,
-        categoryId,
-        zoneId,
-      });
-      Logger.info(`${name} TaxRate seeded (zone ${String(zoneId)})`, "ChannelSetupPlugin");
-      return;
-    }
-
-    // The plugin owns this rate; a stale value (e.g. from an earlier run
-    // seeded at the wrong convention) is repaired, not left standing.
-    Logger.warn(
-      `${existing.name} TaxRate is ${String(existing.value)} — repairing to ${String(value)}`,
-      "ChannelSetupPlugin"
+    await seedStandardTaxRateForZone(
+      ctx,
+      this.connection,
+      this.taxCategoryService,
+      this.taxRateService,
+      env.shopCountryCode,
+      ZONE_NAME,
+      channelVatMode(channel)
     );
-    await this.taxRateService.update(ctx, {
-      id: existing.id,
-      value: action.value,
-      name: action.name,
-      enabled: true,
+    await seedDelivery(this.connection, this.shippingMethodService, this.promotionService, ctx);
+    await seedBankTransferPaymentMethod(this.connection, this.paymentMethodService, ctx);
+    await seedEurStorefront(ctx, channel, {
+      connection: this.connection,
+      channelService: this.channelService,
+      countryService: this.countryService,
+      requestContextService: this.requestContextService,
+      shippingMethodService: this.shippingMethodService,
+      taxCategoryService: this.taxCategoryService,
+      taxRateService: this.taxRateService,
+      zoneService: this.zoneService,
     });
   }
 

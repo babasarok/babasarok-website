@@ -1,8 +1,11 @@
 import { canonicalJson } from "../../shared/product-definition/index";
+import { formatMoney } from "../../shared/currency";
 import type {
   MaterialDefinitionInput,
   ProductDefinitionInput,
+  StoredProductDefinition,
 } from "../../shared/product-definition/index";
+import { STOREFRONTS, type StorefrontCode } from "../../shared/storefront";
 
 /** One changed field: display-ready from/to values (null = added or removed). */
 export interface AuditDetail {
@@ -34,6 +37,7 @@ const MAX_DETAILS = 20;
 type Labels = Record<string, string>;
 type ValueFormatter = (value: unknown) => string | null;
 type ItemFormatter = (item: Record<string, unknown>) => string;
+type MoneyFormatter = (value: unknown) => string | null;
 
 interface EngineConfig {
   labels: Labels;
@@ -119,6 +123,16 @@ function isLocalizedText(value: unknown): value is Record<string, string> {
   return isRecord(value) && typeof value.hu === "string";
 }
 
+function isStorefrontMoney(value: unknown): value is Record<string, number> {
+  return (
+    isRecord(value) &&
+    typeof value.hu === "number" &&
+    Object.entries(value).every(([storefront, amount]) =>
+      isStorefrontCode(storefront) ? typeof amount === "number" : false
+    )
+  );
+}
+
 function formatLocalizedText(text: Record<string, string>): string {
   const languages = Object.keys(text);
 
@@ -155,8 +169,13 @@ function genericFormat(value: unknown): string | null {
   return truncate(canonicalJson(value));
 }
 
-const money: ValueFormatter = (value) =>
-  typeof value === "number" ? `${value} Ft` : genericFormat(value);
+function isStorefrontCode(value: string): value is StorefrontCode {
+  return Object.hasOwn(STOREFRONTS, value);
+}
+
+function storefrontMoney(value: number, storefront: StorefrontCode): string {
+  return formatMoney(value, STOREFRONTS[storefront].currencyCode, "hu-HU");
+}
 
 const assetRef: ValueFormatter = (value) =>
   isRecord(value) && typeof value.assetId === "string"
@@ -166,7 +185,7 @@ const assetRef: ValueFormatter = (value) =>
 const assetId: ValueFormatter = (value) =>
   typeof value === "number" ? `kép #${value}` : genericFormat(value);
 
-function formatPricing(value: unknown): string | null {
+function formatPricing(value: unknown, money: MoneyFormatter): string | null {
   if (!isRecord(value)) {
     return genericFormat(value);
   }
@@ -245,11 +264,11 @@ function colorItem(item: Record<string, unknown>): string {
   return `„${label}” (${String(item.id)})`;
 }
 
-function materialOptionItem(item: Record<string, unknown>): string {
+function materialOptionItem(item: Record<string, unknown>, money: MoneyFormatter): string {
   return `${String(item.materialId)}: ${money(item.price)}`;
 }
 
-function choiceOptionItem(item: Record<string, unknown>): string {
+function choiceOptionItem(item: Record<string, unknown>, money: MoneyFormatter): string {
   const label = isRecord(item.label) && typeof item.label.hu === "string" ? item.label.hu : "";
 
   return `${label} (${String(item.id)}): ${money(item.price)}`;
@@ -263,31 +282,53 @@ function translationItem(item: Record<string, unknown>): string {
   return `${String(item.languageCode)}: ${String(item.name)}`;
 }
 
-const DEFINITION_ENGINE: EngineConfig = {
-  labels: DEFINITION_LABELS,
-  formats: {
-    basePrice: money,
-    price: money,
-    pricePerWord: money,
-    pricing: formatPricing,
-    visibility: formatVisibility,
-    colorCount: formatColorCount,
-    appearance: formatAppearance,
-    forbiddenMaterialCombinations: formatCombinations,
-  },
-  itemFormats: {
-    fields: fieldItem,
-    "material.options": materialOptionItem,
-    "choice.options": choiceOptionItem,
-    suggestions: suggestionItem,
-  },
-  arrayKeys: {
-    fields: ["id"],
-    options: ["materialId", "id"],
-    suggestions: [],
-    forbiddenMaterialCombinations: [],
-  },
-};
+function definitionEngine(currencyCode: string): EngineConfig {
+  const money: MoneyFormatter = (value) => {
+    if (isStorefrontMoney(value)) {
+      const formatted = Object.entries(value).flatMap(([code, amount]) => {
+        if (!isStorefrontCode(code)) {
+          return [];
+        }
+
+        return [storefrontMoney(amount, code)];
+      });
+
+      return formatted.join(" / ");
+    }
+
+    if (typeof value !== "number") {
+      return genericFormat(value);
+    }
+
+    return formatMoney(value, currencyCode, "hu-HU");
+  };
+
+  return {
+    labels: DEFINITION_LABELS,
+    formats: {
+      basePrice: money,
+      price: money,
+      pricePerWord: money,
+      pricing: (value) => formatPricing(value, money),
+      visibility: formatVisibility,
+      colorCount: formatColorCount,
+      appearance: formatAppearance,
+      forbiddenMaterialCombinations: formatCombinations,
+    },
+    itemFormats: {
+      fields: fieldItem,
+      "material.options": (item) => materialOptionItem(item, money),
+      "choice.options": (item) => choiceOptionItem(item, money),
+      suggestions: suggestionItem,
+    },
+    arrayKeys: {
+      fields: ["id"],
+      options: ["materialId", "id"],
+      suggestions: [],
+      forbiddenMaterialCombinations: [],
+    },
+  };
+}
 
 const MATERIAL_ENGINE: EngineConfig = {
   labels: MATERIAL_LABELS,
@@ -425,6 +466,12 @@ function diffNode(
     );
   }
 
+  const valueFormatter = resolveEntry(config.formats, parents);
+
+  if (valueFormatter !== undefined && isStorefrontMoney(before) && isStorefrontMoney(after)) {
+    return [detail(path === "" ? (parents.at(-1) ?? "") : path, valueFormatter, before, after)];
+  }
+
   if (Array.isArray(before) && Array.isArray(after)) {
     return diffArrays(config, parents, path, before, after);
   }
@@ -545,10 +592,11 @@ export function capDetails(details: AuditDetail[]): AuditDetail[] {
 }
 
 export function definitionDetails(
-  before: ProductDefinitionInput,
-  after: ProductDefinitionInput
+  before: ProductDefinitionInput | StoredProductDefinition,
+  after: ProductDefinitionInput | StoredProductDefinition,
+  currencyCode = "HUF"
 ): AuditDetail[] {
-  return capDetails(diffNode(DEFINITION_ENGINE, [], "", before, after));
+  return capDetails(diffNode(definitionEngine(currencyCode), [], "", before, after));
 }
 
 export function materialDetails(

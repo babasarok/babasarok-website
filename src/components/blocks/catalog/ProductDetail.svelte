@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import type { i18n as I18n } from "i18next";
   import ConfiguratorOrder from "@/components/blocks/configurator/ConfiguratorOrder.svelte";
   import ReadyMadeOrder from "@/components/blocks/ready-made/ReadyMadeOrder.svelte";
@@ -11,6 +12,8 @@
   import type { Locale } from "@/lib/i18n";
   import { productionTimeLabel } from "@/lib/productionTime";
   import { translateMessage } from "@/lib/i18next-client";
+  import { storefrontState } from "@/lib/storefront/client";
+  import type { StorefrontState } from "@/lib/storefront/policy";
   import { ASSET_BASE } from "@/lib/vendure/client";
   import CatalogState from "./CatalogState.svelte";
   import DetailNav from "./DetailNav.svelte";
@@ -26,6 +29,14 @@
   const catalog = remoteValue(() => catalogStore.catalog(locale));
   const product = remoteValue(() => catalogStore.product(locale, slug));
   const remote = $derived(bothReady(catalog.current, product.current));
+
+  /** The catalog resources load only after a storefront selection, so the currency is known before any price renders. */
+  let storefront = $state<StorefrontState>(storefrontState.get());
+  const currencyCode = $derived(
+    storefront.status === "ready" ? storefront.selection.currency : undefined
+  );
+
+  onMount(() => storefrontState.subscribe((value) => (storefront = value)));
 
   function retry(): void {
     catalog.retry();
@@ -95,7 +106,7 @@
                   )}
                 </div>
                 <div class="mt-6">
-                  {#if page.kind === "configurator"}
+                  {#if page.kind === "configurator" && currencyCode !== undefined}
                     <ConfiguratorOrder
                       {locale}
                       slug={loadedProduct.slug}
@@ -105,8 +116,9 @@
                       productGroups={page.productGroups}
                       slugByProductId={page.slugByProductId}
                       threadColors={page.threadColors}
+                      {currencyCode}
                     />
-                  {:else}
+                  {:else if page.kind === "ready-made"}
                     <ReadyMadeOrder {locale} slug={loadedProduct.slug} ordering={page.ordering} />
                   {/if}
                 </div>

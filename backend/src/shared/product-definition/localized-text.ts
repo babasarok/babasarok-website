@@ -39,5 +39,5 @@ export function resolveText(text: LocalizedText, languageCode: string): string {
     return text.hu;
   }
 
-  return text[languageCode];
+  return text[languageCode] ?? text.hu;
 }

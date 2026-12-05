@@ -1,4 +1,10 @@
 import { z } from "zod";
+import type { BrowserContext } from "@playwright/test";
+import {
+  STOREFRONT_OVERRIDE_COOKIE,
+  StorefrontOverrideCookieSchema,
+  type StorefrontCode,
+} from "../../src/lib/storefront/policy";
 import { createShopQuery } from "../../src/lib/vendure/transport";
 
 const API = "http://localhost:4000";
@@ -13,7 +19,37 @@ const Envelope = z.object({
 
 let adminToken: string | null = null;
 
-const shopQuery = createShopQuery({ fetch, apiUrl: API, languageCode: "hu" });
+const shopQuery = createShopQuery({
+  fetch,
+  apiUrl: API,
+  languageCode: "hu",
+  getStorefront: () => Promise.resolve({ storefront: "hu", currency: "HUF" }),
+});
+
+export async function setHuStorefrontOverride(
+  context: BrowserContext,
+  baseURL: string
+): Promise<void> {
+  await setStorefrontOverride(context, baseURL, "hu");
+}
+
+export async function setStorefrontOverride(
+  context: BrowserContext,
+  baseURL: string,
+  storefront: StorefrontCode
+): Promise<void> {
+  const { hostname } = new URL(baseURL);
+
+  await context.addCookies([
+    {
+      name: STOREFRONT_OVERRIDE_COOKIE,
+      value: StorefrontOverrideCookieSchema.parse(storefront),
+      domain: hostname,
+      path: "/",
+      sameSite: "Lax",
+    },
+  ]);
+}
 
 async function gql<Schema extends z.ZodType>(
   query: string,
@@ -52,7 +88,9 @@ async function gql<Schema extends z.ZodType>(
 export function definition(withLargeSize: boolean): Record<string, unknown> {
   return {
     id: PRODUCT_ID,
-    basePrice: 9000,
+    // Per-storefront amounts (ADR 0023): the HU forints every existing test
+    // asserts, plus the EUR cents the Europe storefront's journey sells at.
+    basePrice: { hu: 9000, eur: 2000 },
     pricing: { kind: "unit" },
     forbiddenMaterialCombinations: [],
     fields: [
@@ -63,8 +101,10 @@ export function definition(withLargeSize: boolean): Record<string, unknown> {
         presentation: "radio",
         visibility: { kind: "always" },
         options: [
-          { id: "40", label: { hu: "40x40" }, price: 0 },
-          ...(withLargeSize ? [{ id: "50", label: { hu: "50x50" }, price: 2000 }] : []),
+          { id: "40", label: { hu: "40x40" }, price: { hu: 0, eur: 0 } },
+          ...(withLargeSize
+            ? [{ id: "50", label: { hu: "50x50" }, price: { hu: 2000, eur: 500 } }]
+            : []),
         ],
       },
     ],
@@ -136,8 +176,36 @@ async function createDefinition(
 
 export async function createProduct(): Promise<string> {
   await createDefinition(definition(true), "E2E Párna");
+  const slug = await findShopProduct(PRODUCT_ID, () => true);
+  await addToEurStorefront();
 
-  return findShopProduct(PRODUCT_ID, () => true);
+  return slug;
+}
+
+const NativeProductIdSchema = z.object({
+  productDefinition: z.object({
+    nativeProductId: z.number().int().positive(),
+  }),
+});
+
+async function addToEurStorefront(): Promise<void> {
+  const { productDefinition } = await gql(
+    `query D($productId: String!) { productDefinition(productId: $productId) { nativeProductId } }`,
+    { productId: PRODUCT_ID },
+    NativeProductIdSchema
+  );
+
+  try {
+    await gql(
+      `mutation A($input: ConfiguratorStorefrontInput!) { assignConfiguratorToStorefront(input: $input) { storefrontCode } }`,
+      { input: { productId: String(productDefinition.nativeProductId), storefrontCode: "eur" } },
+      z.unknown()
+    );
+  } catch (error) {
+    if (!(error instanceof Error) || !error.message.includes("már az EUR áruházban")) {
+      throw error;
+    }
+  }
 }
 
 function plainDefinition(id: string, basePrice: number): Record<string, unknown> {

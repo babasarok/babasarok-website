@@ -47,6 +47,7 @@
   import {
     barionRetryErrorKey,
     paymentConfirmationUrl,
+    paymentMethodsFor,
     type PaymentMethodId,
   } from "@/lib/basket/barion";
   import {
@@ -83,13 +84,13 @@
 
   let methods = $state<ShippingQuote[]>([]);
   let methodsLoaded = $state(false);
+  let paymentOptions = $state<readonly PaymentMethodId[]>([]);
   let initial = $state.raw<CheckoutValues | null>(null);
   let step = $state<StepId>("contact");
   let fieldError = $state<FieldCheck | undefined>();
   let error = $state<string | null>(null);
   let submitFailure = $state<SubmitFailure | null>(null);
   let methodPending = $state(false);
-  let methodResets = $state(0);
   let advancing = $state(false);
   let sending = $state(false);
   let busy = $state(false);
@@ -114,9 +115,8 @@
    * methods list is empty for a session without an active order).
    */
   const pending = $derived(basket.pendingPayment && order !== null);
-  const currency = $derived(order?.currencyCode ?? "HUF");
   const disclosure = $derived(
-    order === null ? null : depositDisclosure(method, order.totalWithTax, currency)
+    order === null ? null : depositDisclosure(method, order.totalWithTax, order.currencyCode)
   );
   const wizardSteps = $derived(
     pending ? steps.filter((stepDef) => stepDef.id === "payment") : steps
@@ -192,6 +192,21 @@
     }
 
     methods = result.value;
+
+    // The menu follows the order's channel assignment (ADR 0022 decision
+    // 10). A pending order is placed and inactive, so the shop API's
+    // top-level query (the active order's methods) answers nothing for it —
+    // the pending order's own query serves that path.
+    const payment = await (basket.pendingPayment
+      ? basket.api.barionPendingPaymentMethods()
+      : basket.api.eligiblePaymentMethods());
+
+    if (!payment.ok) {
+      error = "errors.loadMethods";
+      return;
+    }
+
+    paymentOptions = paymentMethodsFor(payment.value);
     methodsLoaded = true;
   }
 
@@ -223,6 +238,7 @@
     }
 
     if (own === step) {
+      focusHeading(own);
       return;
     }
 
@@ -405,16 +421,17 @@
     }
   }
 
-  async function onMethod(shippingMethodId: string): Promise<void> {
+  async function onMethod(shippingMethodId: string): Promise<boolean> {
     methodPending = true;
 
     try {
       const taken = await saves.method(shippingMethodId);
 
       if (!taken) {
-        methodResets += 1;
         error = "errors.changeFailed";
       }
+
+      return taken;
     } finally {
       methodPending = false;
     }
@@ -685,13 +702,13 @@
                           {locale}
                           initial={initial.address}
                           {methods}
+                          {methodsLoaded}
                           selectedId={method?.id}
                           {methodPending}
-                          {methodResets}
                           pending={advancing}
                           currencyCode={order.currencyCode}
                           error={fieldError}
-                          onMethod={(id) => void onMethod(id)}
+                          {onMethod}
                           onSave={(data) => void saveShipping(data)}
                           onContinue={(data) => void onContinue("shipping", data)}
                           onBack={() => onBack("shipping")}
@@ -716,6 +733,7 @@
                           onSelect={(payment) => (paymentMethod = payment)}
                           onContinue={(data) => void onContinue("payment", data)}
                           payNow={pending}
+                          available={paymentOptions}
                           deposit={disclosure?.deposit ?? null}
                           remainder={disclosure?.remainder ?? null}
                         />

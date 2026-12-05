@@ -1,16 +1,30 @@
-import { z } from "zod";
-import { localizedPath, type Locale } from "@/lib/i18n";
-
 /**
  * The Barion site-side contract (ADR 0021 §2, §5): the payment intent the
  * checkout opens, the status the confirmation page polls, and the coded
- * refusals the shop API answers with. The payment menu offers both methods
- * for every variant; a deferred variant's Barion payment charges the deposit.
+ * refusals the shop API answers with. The payment menu is the order's
+ * eligible payment methods (ADR 0022 decision 10); a deferred variant's
+ * Barion payment charges the deposit.
  */
+
+import { z } from "zod";
+import { localizedPath, type Locale } from "@/lib/i18n";
+import type { PaymentMethodQuote } from "./schemas";
 
 export const PAYMENT_METHODS = ["barion", "bank-transfer"] as const;
 
 export type PaymentMethodId = (typeof PAYMENT_METHODS)[number];
+
+/**
+ * The menu from the order's eligible payment methods: what the channel's
+ * assignment offers, in the menu's stable order, limited to the methods the
+ * site can handle. Availability is data; the server's guards still enforce
+ * it.
+ */
+export function paymentMethodsFor(quotes: readonly PaymentMethodQuote[]): PaymentMethodId[] {
+  const eligible = new Set(quotes.filter((quote) => quote.isEligible).map((quote) => quote.code));
+
+  return PAYMENT_METHODS.filter((method) => eligible.has(method));
+}
 
 export const BarionIntentSchema = z.object({
   paymentId: z.string().min(1),
@@ -25,6 +39,14 @@ export type BarionGateway = Pick<BarionIntent, "gatewayUrl">;
 export const BarionPaymentStatusSchema = z.object({
   paymentId: z.string().nullable(),
   status: z.enum(["Processing", "Succeeded", "Failed", "Expired", "Switched"]),
+  /** The placed order's currency once the caller may see the payment; null otherwise. */
+  currencyCode: z.string().nullable(),
+  /**
+   * Whether the buyer may pay the order by transfer (the order channel's
+   * assignment plus the transfer pipeline's capability, ADR 0022 decision
+   * 10); null while the caller may not see the payment.
+   */
+  bankTransfer: z.boolean().nullable(),
 });
 
 export type BarionPaymentStatus = z.output<typeof BarionPaymentStatusSchema>;

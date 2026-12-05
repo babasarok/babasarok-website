@@ -34,6 +34,19 @@ function rows(entries: readonly DetailRow[]): DetailRow[] {
   return entries.filter((row) => present(row.value));
 }
 
+/** The delivery countries the shop serves, as the address rows name them. */
+function countryLabel(country: string, t: T): string {
+  if (country === "HU") {
+    return t("checkout.countryHU");
+  }
+
+  if (country === "SK") {
+    return t("checkout.countrySK");
+  }
+
+  return country;
+}
+
 function addressLine(address: AddressValues, t: T): string {
   const street = joined([address.street, address.houseNumber], " ");
   const locality = joined([address.postalCode, address.city], " ");
@@ -42,9 +55,7 @@ function addressLine(address: AddressValues, t: T): string {
     return "";
   }
 
-  const country = address.country === "HU" ? t("checkout.countryHU") : address.country;
-
-  return joined([street, locality, country], ", ");
+  return joined([street, locality, countryLabel(address.country, t)], ", ");
 }
 
 export function contactRows(contact: ContactValues, t: T): DetailRow[] {
