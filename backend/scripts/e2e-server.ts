@@ -21,6 +21,7 @@
  * Run: pnpm -C backend run e2e:server
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { rmSync } from "node:fs";
 import path from "node:path";
 import { Pool } from "pg";
 
@@ -189,6 +190,11 @@ async function main(): Promise<void> {
   const maintenanceUrl = new URL(guard.dbUrl);
   maintenanceUrl.pathname = "/postgres";
   await recreateDatabase(maintenanceUrl.toString(), guard.dbName);
+
+  // The dev mailbox serves every .json in email-out; a file half-written by a
+  // killed run turns /list into an error body and fails every later run. The
+  // run's database is recreated above — its emails are just as disposable.
+  rmSync(path.join(backendRoot, "email-out"), { recursive: true, force: true });
 
   const migrate = spawnSync(process.execPath, [path.join(backendRoot, "dist", "migrate.js")], {
     stdio: "inherit",
