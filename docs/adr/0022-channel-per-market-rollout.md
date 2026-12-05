@@ -197,11 +197,17 @@ extension points, each written when first needed:
    the switch is due (the €10,000 EU-wide distance-selling threshold, the
    exemption's reach) is the owner's and the accountant's call, so no code
    anticipates it beyond making the switch work. The standard rate per
-   country is **one hardcoded country → rate map**, the single source: the
-   setup plugin seeds (and force-repairs) one TaxRate per zone from it, and
-   product lines, the shipping calculator and the invoice fallback read
-   the rate through Vendure's tax machinery for the channel's default tax
-   zone (S1b, PR #145). The per-country VAT tools of option D are written
+   country is **one hardcoded country → rate map**, the single source: each
+   channel's default zone seeds (and force-repairs) its Standard TaxRate to
+   the channel's **effective rate** — 0 under AAM, the country's standard
+   under `standard` — the VAT-mode rate plugin moves the row when a
+   channel's `vatMode` changes (PR against main, 2026-12-05), and product
+   lines, the shipping calculator and the invoice fallback derive the rate
+   through Vendure's tax machinery for the channel's default tax zone or
+   the zone's country map (S1b, PR #145). On a net-authoring channel
+   (pricesIncludeTax false) this is what keeps the shop API's `priceWithTax`
+   equal to the order's charge under AAM — the listing and the basket can
+   never disagree. The per-country VAT tools of option D are written
    when the EUR storefront leaves the exemption. B2C-only means no reverse
    charge, no VAT-number validation, no B2B checkout fields.
 4. **Storefront selection: the visitor's country, decided by a per-request
