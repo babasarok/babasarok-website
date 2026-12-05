@@ -1,8 +1,9 @@
 import { Args, Mutation, Query, Resolver } from "@nestjs/graphql";
 import { Ctx, Order, OrderService, Relations, type RequestContext } from "@vendure/core";
 import type { EntityRelationPaths } from "@vendure/core";
+import type { PaymentMethodQuote } from "@vendure/common/lib/generated-shop-types";
 import gql from "graphql-tag";
-import type { BarionStatus } from "./barion-payment-items";
+import type { BarionPaymentStatusResult } from "./barion.service";
 import { BarionService } from "./barion.service";
 import type { TransferInstructions } from "../bank-transfer/transfer-instructions";
 
@@ -17,6 +18,8 @@ export const barionShopSchema = gql`
     status: String!
     "The placed order's currency, once the caller may see the payment; null otherwise."
     currencyCode: String
+    "Whether the buyer may pay the order by transfer: the order channel's assignment and the transfer pipeline's currency capability; null while the caller may not see the payment."
+    bankTransfer: Boolean
   }
 
   "How to pay a placed order by bank transfer. The reference is the order code; the deadline an ISO date."
@@ -29,6 +32,11 @@ export const barionShopSchema = gql`
     currencyCode: CurrencyCode!
     reference: String!
     deadline: String!
+  }
+
+  extend type Query {
+    "The caller's pending order's payment methods, for the payment step's menu (ADR 0022 decision 10)."
+    barionPendingPaymentMethods: [PaymentMethodQuote!]!
   }
 
   extend type Mutation {
@@ -96,11 +104,16 @@ export class BarionResolver {
   }
 
   @Query()
+  async barionPendingPaymentMethods(@Ctx() ctx: RequestContext): Promise<PaymentMethodQuote[]> {
+    return this.barionService.pendingOrderPaymentMethods(ctx);
+  }
+
+  @Query()
   async barionPaymentStatus(
     @Ctx() ctx: RequestContext,
     @Args("orderCode") orderCode: string,
     @Args("token") token: string | null
-  ): Promise<{ paymentId: string | null; status: BarionStatus; currencyCode: string | null }> {
+  ): Promise<BarionPaymentStatusResult> {
     return this.barionService.paymentStatus(ctx, orderCode, token);
   }
 

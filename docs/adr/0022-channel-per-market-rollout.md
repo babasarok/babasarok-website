@@ -1,9 +1,10 @@
 # ADR 0022 — Storefront per channel: the multi-market rollout architecture
 
 Status: proposed (2026-11-29; revised 2026-12-03 after the pricing and
-money audits and the owner's storefront requirements; revised 2026-12-05
-when storefront assignment became an explicit owner act for configurator
-products too — decision 9)
+money audits and the owner's storefront requirements; revised 2026-12-05 —
+payment method availability is an owner decision made in Vendure
+(decision 10), and storefront assignment became an explicit owner act for
+configurator products too (decision 9))
 
 Part of epic 9 (expand to Slovakia). The owner's earlier decisions are
 recorded in [ADR 0021 §9](0021-barion-payment-integration.md) (2026-11-22)
@@ -61,8 +62,10 @@ channel shares the default channel's products.
 **Assumptions, not requirements** — the design keeps these open rather than
 building on them: what a third country needs (its own prices or the EUR
 ones); whether countries sharing a currency ever need different prices;
-which payment methods and promotions the EUR storefront offers; whether
-stock stays shared (decision 6 records today's behavior).
+which promotions the EUR storefront offers; whether
+stock stays shared (decision 6 records today's behavior). Payment methods
+left this list on 2026-12-05: which methods a storefront offers is the
+channel's payment method assignment — decision 10, not an open question.
 
 ## Context
 
@@ -271,7 +274,6 @@ extension points, each written when first needed:
    manages their membership. The stock bulk action on the product list and
    the variant page's channels card still offer the factor — carry-over goes
    through the card or the definition editor, never generic assignment.
-
    _Revised 2026-12-05 (M17, owner direction): configurator products get the
    same explicit assignment. The sync no longer assigns on EUR-price
    completeness and never removes; assignment and removal are the owner's
@@ -281,6 +283,27 @@ extension points, each written when first needed:
    leave an assigned product's EUR pricing incomplete is refused, naming the
    missing amounts. The sync's remaining EUR duty is the price write: while
    assigned, each definition save updates the variant's EUR price row._
+10. **Payment method availability is an owner decision, made in Vendure**
+    (the owner's direction, 2026-12-05). Which payment methods a storefront
+    offers is the channel's assigned `PaymentMethod`s: M8's seed records
+    the owner's initial choice (Barion as the EUR channel's only method)
+    and the dashboard changes it at any time. The code follows the
+    assignment instead of deciding: the payment step builds its menu from
+    the shop API's `eligiblePaymentMethods` (the sibling of the shipping
+    step's live `eligibleShippingMethods` query, `src/lib/basket/api.ts`),
+    and the server's guards — the checkout refusal and the pending-order
+    switch-to-transfer — test the order's channel's assigned methods, never
+    trusting the site. The bank-transfer
+    `PaymentMethodEligibilityChecker`, a rubber stamp today, becomes the
+    capability gate: bank transfer settles HUF orders until the Számlázz.hu
+    pipeline reads cents (After the MVP), so the checker refuses it on any
+    other currency no matter the assignment. This replaces the three-branch
+    currency rule — `bankTransferAvailable` in
+    `backend/src/shared/storefront.ts`, re-exported by the site
+    (`src/lib/basket/barion.ts`) and used by the payment step, the checkout
+    refusal and the switch-to-transfer guard: the MVP outcome (the EUR
+    storefront shows Barion only) becomes an assignment fact, not a code
+    rule.
 
 ## Verified mechanics (ground truth)
 
@@ -379,7 +402,8 @@ arfolyamBank?, arfolyam?, rendelesSzam…`
   walks orders still in `ArrangingPayment` with issued documents
   (`szamlazz-sweep.service.ts`), so Barion-paid EUR orders never reach the
   integer-only IPN parsing — provided the EUR storefront offers no bank
-  transfer, including the pending-order "switch to bank transfer" path.
+  transfer through its channel assignment (decision 10), including the
+  pending-order "switch to bank transfer" path.
 - **Dashboard money patch.** Prototyped (branch
   `spike/dashboard-currency-money`): every stock-dashboard money consumer
   was inventoried — all 18 call sites of `useLocalFormat` and `MoneyInput`
@@ -400,9 +424,10 @@ arfolyamBank?, arfolyam?, rendelesSzam…`
 Scope decided by the owner on 2026-12-03: EUR prices in cents (two
 decimals), set discounts and the free-shipping threshold in EUR, ready-made
 products included (through the "Add to storefront" dialog and the guard),
-**Barion prepay only**, home delivery to Slovakia, no cash on delivery, no
-bank transfer. Out of the MVP: VAT per country, the side-by-side price
-editor, the site content leaks, third-party branding.
+**Barion prepay only** — the EUR channel's payment method assignment,
+decision 10, not a code rule — home delivery to Slovakia, no cash on
+delivery, no bank transfer. Out of the MVP: VAT per country, the
+side-by-side price editor, the site content leaks, third-party branding.
 
 Slices; each lands on its own. Status as of 2026-12-03.
 
@@ -420,10 +445,11 @@ Slices; each lands on its own. Status as of 2026-12-03.
 | M10 | **Editor toggle** (S2.3, MVP form): a HU/EUR switch edits the selected storefront's amounts; "EUR prices missing" warnings                                                                                                                                                                                                                                                       | M5, M9       | PR #158          |
 | M11 | **"Add to storefront" dialog** (S2.4): required per-variant EUR prices, one server call assigning and pricing in a transaction                                                                                                                                                                                                                                                   | M2, M5, M8   | PR #159          |
 | M12 | **Site storefront selection**: `/storefront.json`, the memoized storefront client, `vendure-token` in both request builders, catalog keyed by storefront + locale, a basket session per storefront, the manual switch                                                                                                                                                            | M8           | PR #149          |
-| M13 | **Site EUR checkout**: configurator prices in the storefront's currency (the `Ft` literals in the configurator components), Slovakia in the address form, Barion only on the payment step (the step hardcodes Barion and bank transfer — `PaymentStep.svelte`), no pending-order bank-transfer switch                                                                            | M12          | PR #157          |
+| M13 | **Site EUR checkout**: configurator prices in the storefront's currency (the `Ft` literals in the configurator components), Slovakia in the address form, Barion only on the payment step (the step hardcodes Barion and bank transfer — `PaymentStep.svelte`), no pending-order bank-transfer switch                                                                            | M12          | merged (PR #157) |
 | M14 | **Seam tests**: backend integration — the same configuration in HU and EUR, an unpriced product refused in EUR, the guard; checkout E2E in both storefronts via the manual switch                                                                                                                                                                                                | M8–M13       | planned          |
-| M17 | **Explicit configurator storefront assignment** (decision 9 revision): the storefront card assigns and unassigns configurator products, gated on full EUR pricing (client hint + server check); the sync only writes the EUR price while assigned; the definition update refuses while assigned-incomplete, naming the missing amounts; the editor marks every missing EUR input | M9, M10, M11 | planned          |
 | M15 | **Go-live**: Barion EUR wallet + sandbox run, Számlázz.hu test-account run, GLS contract, deployed geo probe on both domains, prices and promotions entered, preview rehearsal on a production copy, then enable selection                                                                                                                                                       | all          | owner + ops      |
+| M16 | **Payment methods are Vendure data** (decision 10): the payment step's menu from the shop API's `eligiblePaymentMethods`; the checkout refusal and the switch-to-transfer guard test the order's channel's assigned methods; the bank-transfer checker becomes the capability gate; the shared `bankTransferAvailable` currency predicate is retired from all three call sites   | M13          | PR #163          |
+| M17 | **Explicit configurator storefront assignment** (decision 9 revision): the storefront card assigns and unassigns configurator products, gated on full EUR pricing (client hint + server check); the sync only writes the EUR price while assigned; the definition update refuses while assigned-incomplete, naming the missing amounts; the editor marks every missing EUR input | M9, M10, M11 | merged           |
 
 M4, M8 and M12's endpoint can start in parallel; M5–M7 follow M4.
 

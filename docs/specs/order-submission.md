@@ -215,12 +215,14 @@ ever setting them. The invoice buyer is therefore always
 
 ### Payment method
 
-The Fizetés step SHALL offer exactly two payment methods ([ADR
-0021](../adr/0021-barion-payment-integration.md) §2), for every delivery
-variant, of an order bank transfer can settle — today the HUF orders: the
-EUR storefront is Barion prepay only (ADR 0022 MVP), so a EUR order's step
-offers Barion alone and the pending-order switch to bank transfer (below and
-on the confirmation page) is likewise unavailable to it:
+The Fizetés step SHALL offer exactly the payment methods the order is
+eligible for ([ADR 0021](../adr/0021-barion-payment-integration.md) §2), for
+every delivery variant: the methods assigned to the order's channel, kept by
+the methods' eligibility checkers ([ADR 0022
+decision 10](../adr/0022-channel-per-market-rollout.md)) — today the HU
+channel assigns Barion and bank transfer, the EUR channel Barion alone, so a
+EUR order's step offers Barion only and the pending-order switch to bank
+transfer (below and on the confirmation page) is likewise unavailable to it:
 
 - **Online fizetés (Barion)** — after the order is placed, the site calls
   `createBarionPaymentIntent` and redirects the browser to the returned
@@ -240,11 +242,13 @@ on the confirmation page) is likewise unavailable to it:
   as the díjbekérő's amount.
 
 The server refuses `paymentChoice: "bank-transfer"` at the
-`AddingItems → ArrangingPayment` transition when the order's currency cannot
-settle by bank transfer. In the EUR storefront, this refusal is
-`Bank transfer settles HUF orders only — the EUR storefront pays by Barion.`
-It runs before placement and before the díjbekérő demand event, so hiding the
-choice in the site is not the only enforcement.
+`AddingItems → ArrangingPayment` transition when the order's channel has no
+enabled bank-transfer assignment, or the transfer pipeline cannot settle the
+order's currency (HUF only until the Számlázz.hu pipeline reads cents). In
+the EUR storefront, this refusal is `Bank transfer settles HUF orders only —
+the EUR storefront pays by Barion.` It runs before placement and before the
+díjbekérő demand event, so hiding the choice in the site is not the only
+enforcement.
 
 The payment choice applies to the delivery variant's arrangement ([ADR
 0021](../adr/0021-barion-payment-integration.md) §1, the
@@ -293,9 +297,10 @@ success panel does not appear).
   - WHEN the buyer picks átutalás and submits
   - THEN the order is placed, the basket is cleared, and the success panel
     names the díjbekérő email and shows the transfer details (below)
-- **Scenario: Bank transfer choice on an unsupported currency**
+- **Scenario: Bank transfer choice the order cannot use**
   - WHEN the shop API submits `paymentChoice: "bank-transfer"` for an order
-    whose currency bank transfer cannot settle
+    whose channel has no enabled bank-transfer assignment, or whose currency
+    bank transfer cannot settle
   - THEN placement is refused with `Bank transfer settles HUF orders only —
 the EUR storefront pays by Barion.` and no díjbekérő demand fires
 
@@ -326,12 +331,12 @@ díjbekérő arrives by email) with the transfer details,
 `createBarionPaymentIntent(orderCode, token)` again, with a redirect to the
 gateway on success — a switch-to-transfer button
 (`switchPendingOrderToBankTransfer(orderCode, token)`, then the Switched
-view), offered only for an order bank transfer can settle, which the page
-reads from the polled status's currency (unknown until the first authorized
-poll answers; EUR orders never see it) — and the server refuses the switch
-itself for an order bank transfer cannot settle: bank transfer settles HUF
-orders only (ADR 0022's MVP scope), the same rule the site hides the option
-through, enforced on both the session-authorized and the emailed link's
+view), offered only when the polled status says the order may pay by
+transfer (the order channel's enabled assignment plus the transfer pipeline's
+currency capability — ADR 0022 decision 10; unknown until the first
+authorized poll answers) — and the server refuses the switch
+itself for an order bank transfer cannot settle, enforced on both the
+session-authorized and the emailed link's
 token path — and a plain link back to
 `/checkout`. Both actions are authorized by
 the session (the session that placed the order — recorded on the order at
@@ -371,11 +376,15 @@ email carries no link (the díjbekérő is its demand).
     payment from the placed order, Átutalás closes the Barion track on the
     server (`switchPendingOrderToBankTransfer` — the intent rows end as
     `Switched`, an owner order note records the choice, and new Barion
-    intents are refused; a EUR order's switch is refused server-side —
-    bank transfer settles HUF orders only, ADR 0022's MVP scope) and shows
-    the placed order's code, the steps before
+    intents are refused; the switch is refused server-side unless the
+    order's channel has the enabled bank-transfer assignment and the
+    transfer pipeline can settle the currency — ADR 0022 decision 10) and
+    shows the placed order's code, the steps before
     the payment are not offered, and the summary column renders the lines
     read-only — no edit or remove, no review hint
+  - AND the step's menu quotes the placed order's own channel: a session
+    browsing another storefront while its order is pending still sees what
+    that order's channel offers
 
 - **Scenario: Payment confirmed while the buyer waits**
   - WHEN the polled status turns `Succeeded`

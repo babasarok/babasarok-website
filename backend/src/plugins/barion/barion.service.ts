@@ -21,6 +21,7 @@ import type { JobQueue } from "@vendure/core";
 import { Between, In, LessThan } from "typeorm";
 import type { FindOptionsWhere } from "typeorm";
 import type { ID } from "@vendure/core";
+import type { PaymentMethodQuote } from "@vendure/common/lib/generated-shop-types";
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import { paymentArrangement } from "../../shared/arrangement";
@@ -57,11 +58,11 @@ import { BarionAlertEvent } from "./barion-alert-event";
 import { BarionPayment } from "./barion-payment.entity";
 import { paymentLinkTokenMatches } from "./payment-link";
 import { eurChannelTokenFromEnvironment } from "../../env";
+import { STOREFRONTS } from "../../shared/storefront";
 import {
   BANK_TRANSFER_UNAVAILABLE_MESSAGE,
-  bankTransferAvailable,
-  STOREFRONTS,
-} from "../../shared/storefront";
+  bankTransferAllowed,
+} from "../../bank-transfer-handler";
 import { withSetupSeedLock } from "../setup/seed-lock";
 import {
   BARION_CLIENT,
@@ -70,6 +71,21 @@ import {
 } from "./barion-shared";
 
 export const BARION_CONFIG: symbol = Symbol("BARION_CONFIG");
+
+/** The status poll's answer, as far as the confirmation page cares. */
+export interface BarionPaymentStatusResult {
+  paymentId: string | null;
+  status: BarionStatus;
+  /** The placed order's currency once the caller may see the payment; null otherwise. */
+  currencyCode: string | null;
+  /**
+   * Whether the buyer may pay the order by transfer (the order channel's
+   * assignment, the method's enabled flag and the transfer pipeline's
+   * currency capability, ADR 0022 decision 10); null while the caller may
+   * not see the payment.
+   */
+  bankTransfer: boolean | null;
+}
 
 /** The secret the emailed payment link's token is signed with (payment-link.ts). */
 export const PAYMENT_LINK_SECRET: symbol = Symbol("PAYMENT_LINK_SECRET");
@@ -337,6 +353,40 @@ export class BarionService implements OnApplicationBootstrap {
   }
 
   /**
+   * The pending order's payment methods, for the payment step's menu
+   * (decision 10). The quoting runs in the ORDER's own channel: the session
+   * may browse another storefront while its placed order is pending, and the
+   * menu must offer what the order's channel offers — the same source the
+   * placement and switch guards use.
+   */
+  async pendingOrderPaymentMethods(ctx: RequestContext): Promise<PaymentMethodQuote[]> {
+    const orderId = await this.pendingOrderId(ctx);
+
+    if (orderId === null) {
+      return [];
+    }
+
+    const order = await this.connection.getRepository(ctx, Order).findOne({
+      where: { id: orderId },
+      relations: { channels: true },
+    });
+
+    // An order belongs to one storefront channel (ADR 0022 decision 1).
+    const orderChannel = order?.channels.at(0);
+
+    if (order === null || orderChannel === undefined) {
+      return [];
+    }
+
+    const orderChannelCtx = await this.requestContextService.create({
+      apiType: "shop",
+      channelOrToken: orderChannel,
+    });
+
+    return this.paymentMethodService.getEligiblePaymentMethods(orderChannelCtx, order);
+  }
+
+  /**
    * Only the newest intent row decides pendingness: it carries the order's
    * payment verdict, so a Switched row retires the pending basket even when
    * older Failed rows exist.
@@ -365,6 +415,10 @@ export class BarionService implements OnApplicationBootstrap {
         payments: true,
         customer: { user: true },
         shippingLines: { shippingMethod: true },
+        // The guard reads the order's own channels: the emailed link's
+        // holder can act from another storefront's session (ADR 0022
+        // decision 10).
+        channels: true,
       },
     });
 
@@ -376,11 +430,11 @@ export class BarionService implements OnApplicationBootstrap {
       throw barionOrderState();
     }
 
-    // ADR 0022's MVP scope (the order-submission spec): bank transfer settles
-    // HUF orders only — the EUR storefront is Barion prepay. The
-    // session-authorized and emailed-link paths both run through here; the
-    // site hides the option for a EUR order through the same shared rule.
-    if (!bankTransferAvailable(order.currencyCode)) {
+    // The method must be assigned to the order's own channel (the owner's
+    // dashboard decision) and the transfer pipeline must be able to settle
+    // the currency — one rule for the placement guard and this switch
+    // (bank-transfer-handler).
+    if (!(await bankTransferAllowed(this.connection, ctx, order))) {
       throw new UserInputError(BANK_TRANSFER_UNAVAILABLE_MESSAGE);
     }
 
@@ -533,14 +587,14 @@ export class BarionService implements OnApplicationBootstrap {
     ctx: RequestContext,
     orderCode: string,
     linkToken?: string | null
-  ): Promise<{ paymentId: string | null; status: BarionStatus; currencyCode: string | null }> {
+  ): Promise<BarionPaymentStatusResult> {
     const order = await this.connection.getRepository(ctx, Order).findOne({
       where: { code: orderCode },
-      relations: { customer: { user: true }, payments: true },
+      relations: { customer: { user: true }, payments: true, channels: true },
     });
 
     if (!order) {
-      return { paymentId: null, status: "Processing", currencyCode: null };
+      return { paymentId: null, status: "Processing", currencyCode: null, bankTransfer: null };
     }
 
     const row = await this.connection
@@ -550,10 +604,15 @@ export class BarionService implements OnApplicationBootstrap {
     const linked = paymentLinkTokenMatches(this.linkSecret, order.code, linkToken);
 
     if (!row || !(linked || accessible(ctx, order, row))) {
-      return { paymentId: null, status: "Processing", currencyCode: null };
+      return { paymentId: null, status: "Processing", currencyCode: null, bankTransfer: null };
     }
 
-    return { paymentId: row.paymentId, status: row.status, currencyCode: order.currencyCode };
+    return {
+      paymentId: row.paymentId,
+      status: row.status,
+      currencyCode: order.currencyCode,
+      bankTransfer: await bankTransferAllowed(this.connection, ctx, order),
+    };
   }
 
   /**

@@ -47,6 +47,7 @@
   import {
     barionRetryErrorKey,
     paymentConfirmationUrl,
+    paymentMethodsFor,
     type PaymentMethodId,
   } from "@/lib/basket/barion";
   import {
@@ -83,6 +84,7 @@
 
   let methods = $state<ShippingQuote[]>([]);
   let methodsLoaded = $state(false);
+  let paymentOptions = $state<readonly PaymentMethodId[]>([]);
   let initial = $state.raw<CheckoutValues | null>(null);
   let step = $state<StepId>("contact");
   let fieldError = $state<FieldCheck | undefined>();
@@ -191,6 +193,21 @@
     }
 
     methods = result.value;
+
+    // The menu follows the order's channel assignment (ADR 0022 decision
+    // 10). A pending order is placed and inactive, so the shop API's
+    // top-level query (the active order's methods) answers nothing for it —
+    // the pending order's own query serves that path.
+    const payment = await (basket.pendingPayment
+      ? basket.api.barionPendingPaymentMethods()
+      : basket.api.eligiblePaymentMethods());
+
+    if (!payment.ok) {
+      error = "errors.loadMethods";
+      return;
+    }
+
+    paymentOptions = paymentMethodsFor(payment.value);
     methodsLoaded = true;
   }
 
@@ -717,7 +734,7 @@
                           onSelect={(payment) => (paymentMethod = payment)}
                           onContinue={(data) => void onContinue("payment", data)}
                           payNow={pending}
-                          currencyCode={order.currencyCode}
+                          available={paymentOptions}
                           deposit={disclosure?.deposit ?? null}
                           remainder={disclosure?.remainder ?? null}
                         />
