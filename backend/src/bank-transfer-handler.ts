@@ -1,4 +1,5 @@
 import {
+  CurrencyCode,
   idsAreEqual,
   LanguageCode,
   PaymentMethod,
@@ -12,6 +13,8 @@ import type { DemandInstrument } from "./shared/demand";
 
 export const BANK_TRANSFER_PAYMENT_METHOD_CODE = "bank-transfer";
 
+export const BANK_TRANSFER_CHECKER_CODE = "bank-transfer-ineligible";
+
 /**
  * What the transfer pipeline can settle — capability, not storefront policy
  * (ADR 0022 decision 10). The Számlázz.hu pipeline and its IPN receiver read
@@ -20,8 +23,8 @@ export const BANK_TRANSFER_PAYMENT_METHOD_CODE = "bank-transfer";
  * and the placement/switch guards reuse it; the channel assignment (the
  * owner's dashboard decision) decides who is offered it at all.
  */
-export function bankTransferCapability(currencyCode: string): boolean {
-  return currencyCode === "HUF";
+export function bankTransferCapability(currencyCode: CurrencyCode): boolean {
+  return currencyCode === CurrencyCode.HUF;
 }
 
 export const BANK_TRANSFER_UNAVAILABLE_MESSAGE =
@@ -42,7 +45,7 @@ export const bankTransferHandler = new PaymentMethodHandler({
 });
 
 export const bankTransferChecker = new PaymentMethodEligibilityChecker({
-  code: "bank-transfer-ineligible",
+  code: BANK_TRANSFER_CHECKER_CODE,
   description: [
     {
       languageCode: LanguageCode.hu,
@@ -70,8 +73,10 @@ export async function bankTransferAllowed(
     return false;
   }
 
+  // Enabled only, matching the menu path (payment-method.service's
+  // eligibility quoting): a disabled method is neither offered nor accepted.
   const method = await connection.getRepository(ctx, PaymentMethod).findOne({
-    where: { code: BANK_TRANSFER_PAYMENT_METHOD_CODE },
+    where: { code: BANK_TRANSFER_PAYMENT_METHOD_CODE, enabled: true },
     relations: { channels: true },
   });
 

@@ -8,16 +8,11 @@
 
 import { z } from "zod";
 import { localizedPath, type Locale } from "@/lib/i18n";
+import type { PaymentMethodQuote } from "./schemas";
 
 export const PAYMENT_METHODS = ["barion", "bank-transfer"] as const;
 
 export type PaymentMethodId = (typeof PAYMENT_METHODS)[number];
-
-/** The shop API's payment-method quote, as far as the menu cares. */
-export interface PaymentMethodQuote {
-  code: string;
-  isEligible: boolean;
-}
 
 /**
  * The menu from the order's eligible payment methods: what the channel's

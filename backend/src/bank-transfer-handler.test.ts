@@ -55,8 +55,8 @@ describe("bankTransferChecker", () => {
   });
 
   it("offers no capability beyond the transfer pipeline's currencies", () => {
-    expect(bankTransferCapability("HUF")).toBe(true);
-    expect(bankTransferCapability("EUR")).toBe(false);
-    expect(bankTransferCapability("CZK")).toBe(false);
+    expect(bankTransferCapability(CurrencyCode.HUF)).toBe(true);
+    expect(bankTransferCapability(CurrencyCode.EUR)).toBe(false);
+    expect(bankTransferCapability(CurrencyCode.CZK)).toBe(false);
   });
 });

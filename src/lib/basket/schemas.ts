@@ -96,7 +96,6 @@ export type ShippingQuote = z.output<typeof ShippingQuoteSchema>;
 export const PaymentMethodQuoteSchema = z.object({
   code: z.string(),
   isEligible: z.boolean(),
-  eligibilityMessage: z.string().nullish(),
 });
 
 export type PaymentMethodQuote = z.output<typeof PaymentMethodQuoteSchema>;

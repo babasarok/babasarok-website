@@ -10,6 +10,10 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { ChannelService, PaymentMethod, RequestContextService } from "@vendure/core";
+import {
+  BANK_TRANSFER_CHECKER_CODE,
+  BANK_TRANSFER_PAYMENT_METHOD_CODE,
+} from "../src/bank-transfer-handler";
 import { paymentLinkToken } from "../src/plugins/barion/payment-link";
 import { run, startServer, type IntegrationServer } from "./harness";
 import { startIntent } from "./barion-flow";
@@ -27,6 +31,7 @@ import {
 const EUR_CHANNEL_TOKEN = "m14-eur-switch-int-token";
 
 const ELIGIBLE = `query { eligiblePaymentMethods { code isEligible } }`;
+const PENDING_METHODS = `query { barionPendingPaymentMethods { code isEligible } }`;
 
 const SWITCH = `mutation($orderCode: String!) { switchPendingOrderToBankTransfer(orderCode: $orderCode) }`;
 const LINK_SWITCH = `mutation($orderCode: String!, $token: String) {
@@ -168,16 +173,144 @@ describe("The payment menu's methods (ADR 0022 decision 10)", () => {
       code: "bank-transfer",
       isEligible: true,
     });
+
+    // The seed attaches the capability checker (bank-transfer-handler), the
+    // single source of the currency gate.
+    const seeded = await run(
+      server.admin,
+      `query { paymentMethods { items { code checker { code } } } }`,
+      {},
+      z.object({
+        paymentMethods: z.object({
+          items: z.array(
+            z.object({
+              code: z.string(),
+              checker: z.object({ code: z.string() }).nullable(),
+            })
+          ),
+        }),
+      })
+    );
+
+    expect(
+      seeded.paymentMethods.items.find((item) => item.code === "bank-transfer")?.checker?.code
+    ).toBe("bank-transfer-ineligible");
+  });
+
+  it("offers the pending order's own channel's methods, while the session browses another storefront", async () => {
+    const { shopper, order } = await placedHufOrder();
+    await startIntent(shopper, order.code);
+
+    // The same session now browses the EUR storefront: the request's channel
+    // differs from the placed order's, and the menu follows the order.
+    shopper.client.setChannelToken(EUR_CHANNEL_TOKEN);
+
+    const result = await run(
+      shopper.client,
+      PENDING_METHODS,
+      {},
+      z.object({
+        barionPendingPaymentMethods: z.array(
+          z.object({ code: z.string(), isEligible: z.boolean() })
+        ),
+      })
+    );
+
+    expect(result.barionPendingPaymentMethods).toHaveLength(2);
+    expect(result.barionPendingPaymentMethods).toContainEqual({
+      code: "barion",
+      isEligible: true,
+    });
+    expect(result.barionPendingPaymentMethods).toContainEqual({
+      code: "bank-transfer",
+      isEligible: true,
+    });
+  });
+
+  it("drops a disabled method from the menu and refuses the switch", async () => {
+    const ids = await run(
+      server.admin,
+      `query { paymentMethods { items { id code } } }`,
+      {},
+      z.object({
+        paymentMethods: z.object({
+          items: z.array(z.object({ id: z.string(), code: z.string() })),
+        }),
+      })
+    );
+    const method = ids.paymentMethods.items.find((item) => item.code === "bank-transfer");
+
+    expect(method).toBeDefined();
+
+    if (method === undefined) {
+      return;
+    }
+
+    const disabled = await run(
+      server.admin,
+      `mutation($input: UpdatePaymentMethodInput!) { updatePaymentMethod(input: $input) { id enabled } }`,
+      { input: { id: method.id, enabled: false } },
+      z.object({ updatePaymentMethod: z.object({ enabled: z.boolean() }) })
+    );
+
+    expect(disabled.updatePaymentMethod.enabled).toBe(false);
+
+    const menuShopper = await shopperIn();
+    const menu = await run(menuShopper.client, ELIGIBLE, {}, MethodsSchema);
+
+    expect(menu.eligiblePaymentMethods).toEqual([{ code: "barion", isEligible: true }]);
+
+    const { shopper, order } = await placedHufOrder();
+    await startIntent(shopper, order.code);
+
+    const refused = await run(shopper.client, SWITCH, { orderCode: order.code }, z.unknown()).catch(
+      (e: unknown) => e
+    );
+
+    expect(refused).toBeInstanceOf(Error);
+    expect((refused as Error).message).toContain("Bank transfer settles HUF orders only");
+
+    // Vendure's partial updatePaymentMethod wipes the unloaded checker and
+    // handler columns (the dashboard always sends the full operation), so
+    // the re-enable restores both explicitly.
+    const reenabled = await run(
+      server.admin,
+      `mutation($input: UpdatePaymentMethodInput!) { updatePaymentMethod(input: $input) { id enabled checker { code } handler { code } } }`,
+      {
+        input: {
+          id: method.id,
+          enabled: true,
+          checker: { code: BANK_TRANSFER_CHECKER_CODE, arguments: [] },
+          handler: { code: BANK_TRANSFER_PAYMENT_METHOD_CODE, arguments: [] },
+        },
+      },
+      z.object({
+        updatePaymentMethod: z.object({
+          enabled: z.boolean(),
+          checker: z.object({ code: z.string() }).nullable(),
+        }),
+      })
+    );
+
+    expect(reenabled.updatePaymentMethod.enabled).toBe(true);
+    expect(reenabled.updatePaymentMethod.checker?.code).toBe("bank-transfer-ineligible");
   });
 
   it("marks bank transfer ineligible on a mis-assigned non-HUF channel, and the switch still refuses", async () => {
     const assigned = await run(
       server.admin,
-      `query { paymentMethods { items { id code } } channels { items { id code } } }`,
+      `query { paymentMethods { items { id code enabled checker { code } } } channels { items { id code } } }`,
       {},
       z.object({
         paymentMethods: z.object({
-          items: z.array(z.object({ id: z.string(), code: z.string() })),
+          items: z.array(
+            z.object({
+              id: z.string(),
+              code: z.string(),
+              enabled: z.boolean(),
+              checker: z.object({ code: z.string() }).nullable(),
+            })
+          ),
         }),
         channels: z.object({ items: z.array(z.object({ id: z.string(), code: z.string() })) }),
       })
@@ -186,6 +319,8 @@ describe("The payment menu's methods (ADR 0022 decision 10)", () => {
     const channel = assigned.channels.items.find((item) => item.code === "eur");
     const ctx = await server.app.get(RequestContextService).create({ apiType: "admin" });
 
+    // The seed attaches the capability checker (bank-transfer-handler).
+    expect(method?.checker?.code).toBe("bank-transfer-ineligible");
     expect(method).toBeDefined();
     expect(channel).toBeDefined();
 

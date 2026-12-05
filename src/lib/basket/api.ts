@@ -294,6 +294,23 @@ export function createBasketApi(deps: BasketApiDeps): BasketApi {
     return { ok: true, value: data.data };
   }
 
+  /**
+   * The two payment-menu sources, aliased to one response shape: the active
+   * order's methods (the shop API's own query) and the pending order's (the
+   * barion plugin's, for a session without an active order).
+   */
+  async function paymentQuotesQuery(
+    rootField: "eligiblePaymentMethods" | "barionPendingPaymentMethods"
+  ): Promise<Result<PaymentMethodQuote[]>> {
+    const result = await request(
+      `query PaymentQuotes { quotes: ${rootField} { code isEligible } }`,
+      {},
+      z.object({ quotes: z.array(PaymentMethodQuoteSchema) })
+    );
+
+    return result.ok ? { ok: true, value: result.value.quotes } : result;
+  }
+
   async function orderMutation(
     field: string,
     signature: string,
@@ -422,22 +439,10 @@ export function createBasketApi(deps: BasketApiDeps): BasketApi {
       return result.ok ? { ok: true, value: result.value.eligibleShippingMethods } : result;
     },
     async eligiblePaymentMethods() {
-      const result = await request(
-        `query EligiblePayment { eligiblePaymentMethods { code isEligible eligibilityMessage } }`,
-        {},
-        z.object({ eligiblePaymentMethods: z.array(PaymentMethodQuoteSchema) })
-      );
-
-      return result.ok ? { ok: true, value: result.value.eligiblePaymentMethods } : result;
+      return paymentQuotesQuery("eligiblePaymentMethods");
     },
     async barionPendingPaymentMethods() {
-      const result = await request(
-        `query BarionPendingPaymentMethods { barionPendingPaymentMethods { code isEligible eligibilityMessage } }`,
-        {},
-        z.object({ barionPendingPaymentMethods: z.array(PaymentMethodQuoteSchema) })
-      );
-
-      return result.ok ? { ok: true, value: result.value.barionPendingPaymentMethods } : result;
+      return paymentQuotesQuery("barionPendingPaymentMethods");
     },
     setCustomer: (input) =>
       orderMutation("setCustomerForOrder", "($input: CreateCustomerInput!)", "(input: $input)", {

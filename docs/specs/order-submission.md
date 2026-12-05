@@ -243,10 +243,10 @@ transfer (below and on the confirmation page) is likewise unavailable to it:
 
 The server refuses `paymentChoice: "bank-transfer"` at the
 `AddingItems → ArrangingPayment` transition when the order's channel has no
-bank-transfer assignment or the transfer pipeline cannot settle the order's
-currency (HUF only until the Számlázz.hu pipeline reads cents). In the EUR
-storefront, this refusal is `Bank transfer settles HUF orders only — the EUR
-storefront pays by Barion.` It runs before placement and before the
+enabled bank-transfer assignment, or the transfer pipeline cannot settle the
+order's currency (HUF only until the Számlázz.hu pipeline reads cents). In
+the EUR storefront, this refusal is `Bank transfer settles HUF orders only —
+the EUR storefront pays by Barion.` It runs before placement and before the
 díjbekérő demand event, so hiding the choice in the site is not the only
 enforcement.
 
@@ -299,8 +299,8 @@ success panel does not appear).
     names the díjbekérő email and shows the transfer details (below)
 - **Scenario: Bank transfer choice the order cannot use**
   - WHEN the shop API submits `paymentChoice: "bank-transfer"` for an order
-    whose channel has no bank-transfer assignment, or whose currency bank
-    transfer cannot settle
+    whose channel has no enabled bank-transfer assignment, or whose currency
+    bank transfer cannot settle
   - THEN placement is refused with `Bank transfer settles HUF orders only —
 the EUR storefront pays by Barion.` and no díjbekérő demand fires
 
@@ -332,7 +332,7 @@ díjbekérő arrives by email) with the transfer details,
 gateway on success — a switch-to-transfer button
 (`switchPendingOrderToBankTransfer(orderCode, token)`, then the Switched
 view), offered only when the polled status says the order may pay by
-transfer (the order channel's assignment plus the transfer pipeline's
+transfer (the order channel's enabled assignment plus the transfer pipeline's
 currency capability — ADR 0022 decision 10; unknown until the first
 authorized poll answers) — and the server refuses the switch
 itself for an order bank transfer cannot settle, enforced on both the
@@ -377,11 +377,14 @@ email carries no link (the díjbekérő is its demand).
     server (`switchPendingOrderToBankTransfer` — the intent rows end as
     `Switched`, an owner order note records the choice, and new Barion
     intents are refused; the switch is refused server-side unless the
-    order's channel has the bank-transfer assignment and the transfer
-    pipeline can settle the currency — ADR 0022 decision 10) and shows
-    the placed order's code, the steps before
+    order's channel has the enabled bank-transfer assignment and the
+    transfer pipeline can settle the currency — ADR 0022 decision 10) and
+    shows the placed order's code, the steps before
     the payment are not offered, and the summary column renders the lines
     read-only — no edit or remove, no review hint
+  - AND the step's menu quotes the placed order's own channel: a session
+    browsing another storefront while its order is pending still sees what
+    that order's channel offers
 
 - **Scenario: Payment confirmed while the buyer waits**
   - WHEN the polled status turns `Succeeded`

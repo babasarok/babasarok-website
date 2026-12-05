@@ -1,6 +1,9 @@
 import { LanguageCode, PaymentMethod } from "@vendure/core";
 import type { PaymentMethodService, RequestContext, TransactionalConnection } from "@vendure/core";
-import { BANK_TRANSFER_PAYMENT_METHOD_CODE } from "../../bank-transfer-handler";
+import {
+  BANK_TRANSFER_CHECKER_CODE,
+  BANK_TRANSFER_PAYMENT_METHOD_CODE,
+} from "../../bank-transfer-handler";
 import { withSetupSeedLock } from "./seed-lock";
 
 /**
@@ -29,7 +32,7 @@ export async function seedBankTransferPaymentMethod(
       code: BANK_TRANSFER_PAYMENT_METHOD_CODE,
       enabled: true,
       handler: { code: BANK_TRANSFER_PAYMENT_METHOD_CODE, arguments: [] },
-      checker: { code: "bank-transfer-ineligible", arguments: [] },
+      checker: { code: BANK_TRANSFER_CHECKER_CODE, arguments: [] },
       translations: [
         {
           languageCode: LanguageCode.hu,

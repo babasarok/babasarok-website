@@ -3,7 +3,7 @@ import { Ctx, Order, OrderService, Relations, type RequestContext } from "@vendu
 import type { EntityRelationPaths } from "@vendure/core";
 import type { PaymentMethodQuote } from "@vendure/common/lib/generated-shop-types";
 import gql from "graphql-tag";
-import type { BarionStatus } from "./barion-payment-items";
+import type { BarionPaymentStatusResult } from "./barion.service";
 import { BarionService } from "./barion.service";
 import type { TransferInstructions } from "../bank-transfer/transfer-instructions";
 
@@ -105,13 +105,7 @@ export class BarionResolver {
 
   @Query()
   async barionPendingPaymentMethods(@Ctx() ctx: RequestContext): Promise<PaymentMethodQuote[]> {
-    const id = await this.barionService.pendingOrderId(ctx);
-
-    if (id === null) {
-      return [];
-    }
-
-    return this.orderService.getEligiblePaymentMethods(ctx, id);
+    return this.barionService.pendingOrderPaymentMethods(ctx);
   }
 
   @Query()
@@ -119,12 +113,7 @@ export class BarionResolver {
     @Ctx() ctx: RequestContext,
     @Args("orderCode") orderCode: string,
     @Args("token") token: string | null
-  ): Promise<{
-    paymentId: string | null;
-    status: BarionStatus;
-    currencyCode: string | null;
-    bankTransfer: boolean | null;
-  }> {
+  ): Promise<BarionPaymentStatusResult> {
     return this.barionService.paymentStatus(ctx, orderCode, token);
   }
 
