@@ -7,6 +7,7 @@ import {
   idsAreEqual,
   Logger,
   Product,
+  ProductOptionGroupService,
   ProductVariant,
   ProductVariantEvent,
   ProductVariantService,
@@ -16,7 +17,7 @@ import {
   TransactionalConnection,
   UserInputError,
 } from "@vendure/core";
-import { IsNull } from "typeorm";
+import { In, IsNull } from "typeorm";
 import { ProductDefinition } from "./product.entity";
 import { STOREFRONTS, isStorefrontCode, type StorefrontCode } from "../../shared/storefront";
 import { huName } from "./native-names";
@@ -66,6 +67,7 @@ export class ReadyMadeStorefrontService implements OnApplicationBootstrap {
   constructor(
     private connection: TransactionalConnection,
     private variantService: ProductVariantService,
+    private optionGroupService: ProductOptionGroupService,
     private productService: ProductService,
     private channelService: ChannelService,
     private requestContextService: RequestContextService,
@@ -188,6 +190,8 @@ export class ReadyMadeStorefrontService implements OnApplicationBootstrap {
       for (const [variantId, price] of validation.prices) {
         await this.variantService.update(storefrontCtx, [{ id: variantId, price }]);
       }
+
+      await this.assignOptionGroups(txCtx, variantIds, channel.id);
     });
 
     const reloaded = await this.loadProduct(ctx, nativeProductId);
@@ -197,6 +201,34 @@ export class ReadyMadeStorefrontService implements OnApplicationBootstrap {
     }
 
     return this.membershipOf(storefrontCode, channel, reloaded);
+  }
+
+  /** A variant's options only serialize on a storefront whose channel can see
+   * their groups: the shop API marks ProductOption.group non-nullable, and a
+   * group outside the channel resolves to null there — one such option kills
+   * every basket response (ADR 0022 decision 9's assignment invariant). */
+  private async assignOptionGroups(
+    txCtx: RequestContext,
+    variantIds: ReadonlySet<number>,
+    channelId: Channel["id"]
+  ): Promise<void> {
+    const variants = await this.connection.getRepository(txCtx, ProductVariant).find({
+      where: { id: In([...variantIds]) },
+      relations: { options: true },
+    });
+
+    const groupIds = new Set(
+      variants.flatMap((variant) => variant.options.map((option) => option.groupId))
+    );
+
+    if (groupIds.size === 0) {
+      return;
+    }
+
+    await this.optionGroupService.assignProductOptionGroupsToChannel(txCtx, {
+      productOptionGroupIds: [...groupIds],
+      channelId,
+    });
   }
 
   private async onVariantsCreated(event: ProductVariantEvent): Promise<void> {

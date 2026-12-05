@@ -11,6 +11,7 @@ import { z } from "zod";
 import {
   Channel,
   idsAreEqual,
+  ProductOptionGroup,
   ProductVariant,
   RequestContextService,
   TransactionalConnection,
@@ -176,6 +177,24 @@ describe("addProductToStorefront", () => {
     }
 
     expect(product.variants).toContainEqual({ sku: "m11-kesz-a", price: 1999 });
+  });
+
+  it("assigns the variants' option groups to the storefront channel", async () => {
+    const connection = server.app.get(TransactionalConnection);
+    const adminCtx = await server.app.get(RequestContextService).create({ apiType: "admin" });
+    const group = await connection
+      .getRepository(adminCtx, ProductOptionGroup)
+      .findOne({ where: { code: "m11-kesztermek-meret" }, relations: { channels: true } });
+
+    if (group === null) {
+      throw new Error("The fixture product must have an option group");
+    }
+
+    expect(group.channels.map((channel) => Number(channel.id))).toContain(eurChannelId);
+
+    const variant = await loadVariant(Number(variantIds[0]));
+
+    expect(variant.options).toHaveLength(1);
   });
 
   it("refuses a product that is already fully in the storefront", async () => {
@@ -550,6 +569,7 @@ async function variantPriceRows(
 
 interface LoadedVariant {
   productVariantPrices: Array<{ channelId: number; currencyCode: string; price: number }>;
+  options: Array<{ id: number; groupId: number }>;
 }
 
 async function loadVariant(id: number): Promise<LoadedVariant> {
@@ -558,7 +578,7 @@ async function loadVariant(id: number): Promise<LoadedVariant> {
   const adminCtx = await requestContextService.create({ apiType: "admin" });
   const variant = await connection.getRepository(adminCtx, ProductVariant).findOne({
     where: { id },
-    relations: { productVariantPrices: true },
+    relations: { productVariantPrices: true, options: true },
   });
 
   if (variant === null) {
@@ -570,6 +590,10 @@ async function loadVariant(id: number): Promise<LoadedVariant> {
       channelId: Number(row.channelId),
       currencyCode: row.currencyCode,
       price: row.price,
+    })),
+    options: variant.options.map((option) => ({
+      id: Number(option.id),
+      groupId: Number(option.groupId),
     })),
   };
 }
