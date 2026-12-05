@@ -1,11 +1,22 @@
 import type { GlsAddress, GlsParcelRequest } from "./gls-client";
+import type { MyGlsCountry } from "./mygls-client";
 import { formatMoney } from "../../shared/currency";
 
 export const GLS_PREPAID_METHOD_CODE = "gls-elore-utalas";
 
 export const GLS_CASH_ON_DELIVERY_METHOD_CODE = "gls-utanvet";
 
+/** The EUR channel's Slovak home delivery (ADR 0022 M8): prepaid only, no COD. */
+export const GLS_SK_PREPAID_METHOD_CODE = "gls-sk-home";
+
 export const GLS_HANDLER_CODE = "gls";
+
+/** Which GLS account a delivery method's labels are created under. */
+const METHOD_COUNTRY: Record<string, MyGlsCountry> = {
+  [GLS_PREPAID_METHOD_CODE]: "HU",
+  [GLS_CASH_ON_DELIVERY_METHOD_CODE]: "HU",
+  [GLS_SK_PREPAID_METHOD_CODE]: "SK",
+};
 
 const COVERING_PAYMENT_STATES = new Set(["Authorized", "Settled"]);
 
@@ -41,12 +52,14 @@ export interface RequestedLine {
 }
 
 export type LabelRequestResult =
-  { ok: true; request: GlsParcelRequest } | { ok: false; reason: string };
+  { ok: true; country: MyGlsCountry; request: GlsParcelRequest } | { ok: false; reason: string };
 
 /**
  * One GLS parcel per order: the label covers every line of the order, and a
  * second label is refused while a non-cancelled one exists (GLS itself
- * creates a new parcel on every request).
+ * creates a new parcel on every request). The parcel goes to the account the
+ * order's delivery method ships under, and a Slovak method refuses a
+ * non-Slovak address.
  */
 export function glsLabelRequest(
   order: LabelOrder,
@@ -54,8 +67,9 @@ export function glsLabelRequest(
   sender: GlsAddress
 ): LabelRequestResult {
   const method = order.shippingMethodCode;
+  const country = accountCountryFor(method);
 
-  if (method !== GLS_PREPAID_METHOD_CODE && method !== GLS_CASH_ON_DELIVERY_METHOD_CODE) {
+  if (!country) {
     return {
       ok: false,
       reason: `A(z) ${order.code} rendelés nem GLS-szállítású (${method ?? "nincs szállítási mód"}), ezért nem készülhet hozzá GLS-címke.`,
@@ -87,6 +101,13 @@ export function glsLabelRequest(
     };
   }
 
+  if (country === "SK" && delivery.address.countryCode !== "SK") {
+    return {
+      ok: false,
+      reason: `A(z) ${order.code} rendelés szlovák GLS-szállítása (${GLS_SK_PREPAID_METHOD_CODE}) csak szlovák címre készíthető címkét — a szállítási cím országa ${delivery.address.countryCode}.`,
+    };
+  }
+
   const request: GlsParcelRequest = {
     clientReference: order.code,
     content: order.code,
@@ -95,7 +116,7 @@ export function glsLabelRequest(
   };
 
   if (method !== GLS_CASH_ON_DELIVERY_METHOD_CODE) {
-    return { ok: true, request };
+    return { ok: true, country, request };
   }
 
   // The deferred variant's promise is deposit-now, rest-at-handover: before
@@ -111,11 +132,12 @@ export function glsLabelRequest(
   const outstanding = outstandingTotal(order);
 
   if (outstanding <= 0) {
-    return { ok: true, request };
+    return { ok: true, country, request };
   }
 
   return {
     ok: true,
+    country,
     request: {
       ...request,
       cashOnDelivery: { amount: outstanding, reference: order.code, currency: order.currencyCode },
@@ -145,6 +167,14 @@ export function splitHouseNumber(value: string): {
   }
 
   return { houseNumber: match[1], houseNumberInfo: rest };
+}
+
+function accountCountryFor(method: string | undefined): MyGlsCountry | undefined {
+  if (method === undefined) {
+    return undefined;
+  }
+
+  return METHOD_COUNTRY[method];
 }
 
 function coversEveryLine(

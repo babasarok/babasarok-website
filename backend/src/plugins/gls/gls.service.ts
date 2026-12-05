@@ -26,8 +26,10 @@ import { GlsParcel } from "./gls-parcel.entity";
 import { GlsParcelProblemEvent } from "./gls-parcel-problem-event";
 import { glsStatusDecision, RETURNED_CODES, wasHandedOver } from "./gls-status-decision";
 import { glsSenderAddress } from "./gls-sender";
+import { GLS_COUNTRIES, type MyGlsCountry } from "./mygls-client";
 
-export const GLS_CLIENT: InjectionToken<GlsClient> = Symbol("GLS_CLIENT");
+export const GLS_CLIENTS: InjectionToken<Partial<Record<MyGlsCountry, GlsClient>>> =
+  Symbol("GLS_CLIENTS");
 
 export const GLS_MODE: InjectionToken<GlsConfig["mode"]> = Symbol("GLS_MODE");
 
@@ -40,6 +42,8 @@ export const COD_REMAINDER_METHOD = "cod-remainder";
 const REMAINDER_ENTRY_STATES: ReadonlySet<string> = new Set(["DepositPaid", "Shipped"]);
 
 const PARCEL_GONE_CODE = 4;
+
+type GlsStatusBatch = Awaited<ReturnType<GlsClient["getParcelStatuses"]>>;
 
 /** "A parcel not yet handed over answers err 26" — the quiet state between creation and hand-over. */
 const NOT_YET_HANDED_OVER_CODE = 26;
@@ -59,7 +63,7 @@ export class GlsService {
     private readonly eventBus: EventBus,
     private readonly fulfillmentService: FulfillmentService,
     private readonly orderService: OrderService,
-    @Inject(GLS_CLIENT) private readonly client: GlsClient,
+    @Inject(GLS_CLIENTS) private readonly clients: Partial<Record<MyGlsCountry, GlsClient>>,
     @Inject(GLS_MODE) private readonly mode: GlsConfig["mode"]
   ) {}
 
@@ -107,9 +111,11 @@ export class GlsService {
       throw new Error(decision.reason);
     }
 
-    const label = await this.client.createLabel(decision.request).catch((error: unknown) => {
-      throw new Error(createFailureText(error, order.code), { cause: error });
-    });
+    const label = await this.clientFor(decision.country)
+      .createLabel(decision.request)
+      .catch((error: unknown) => {
+        throw new Error(createFailureText(error, order.code), { cause: error });
+      });
 
     try {
       await this.connection.getRepository(ctx, GlsParcel).save(
@@ -118,22 +124,35 @@ export class GlsService {
           parcelId: label.parcelId,
           parcelNumber: String(label.parcelNumber),
           mode: this.mode,
+          country: decision.country,
           labelPdf: Buffer.from(label.pdf),
           deletedInGlsAt: null,
         })
       );
     } catch (error) {
-      await this.client.deleteLabel(label.parcelId).catch((deleteError: unknown) => {
-        Logger.error(
-          `GLS parcel ${label.parcelNumber} (order ${order.code}) was created but could not be stored or deleted: ${String(deleteError)}`,
-          LOG_CONTEXT
-        );
-      });
+      await this.clientFor(decision.country)
+        .deleteLabel(label.parcelId)
+        .catch((deleteError: unknown) => {
+          Logger.error(
+            `GLS parcel ${label.parcelNumber} (order ${order.code}) was created but could not be stored or deleted: ${String(deleteError)}`,
+            LOG_CONTEXT
+          );
+        });
 
       throw error;
     }
 
     return { method: "GLS", trackingCode: String(label.parcelNumber) };
+  }
+
+  private clientFor(country: MyGlsCountry): GlsClient {
+    const client = this.clients[country];
+
+    if (!client) {
+      throw new Error(missingAccountText(country));
+    }
+
+    return client;
   }
 
   /** Deletes the fulfillment's parcel in GLS; a returned text blocks the cancellation. */
@@ -150,8 +169,14 @@ export class GlsService {
       return `A(z) ${parcel.parcelNumber} GLS-csomag „${parcel.mode}” módban készült, ez a kiszolgáló „${this.mode}” módban fut — itt nem törölhető.`;
     }
 
+    const client = this.clients[parcel.country];
+
+    if (!client) {
+      return `A(z) ${parcel.parcelNumber} GLS-csomag a(z) ${parcel.country} fiókhoz készült, ami nincs beállítva ezen a kiszolgálón (${missingAccountText(parcel.country)}) — itt nem törölhető.`;
+    }
+
     try {
-      await this.client.deleteLabel(parcel.parcelId);
+      await client.deleteLabel(parcel.parcelId);
     } catch (error) {
       if (!isParcelGone(error)) {
         return `A GLS nem törölte a(z) ${parcel.parcelNumber} csomagot (${glsFailureText(error)}), ezért a teljesítés nem sztornózható. Ha a csomagot már átadtad a futárnak, a GLS-nél intézd.`;
@@ -202,37 +227,55 @@ export class GlsService {
   async pollStatuses(ctx: RequestContext): Promise<void> {
     const parcels = await this.pollableParcels(ctx);
 
-    for (const batch of batches(parcels, STATUS_BATCH_SIZE)) {
-      const result = await this.client
-        .getParcelStatuses(batch.map((p) => Number(p.parcelNumber)))
-        .catch((error: unknown) => {
-          Logger.error(`A GLS státusz-lekérdezés nem sikerült: ${errorText(error)}`, LOG_CONTEXT);
-          return null;
-        });
+    for (const country of GLS_COUNTRIES) {
+      const client = this.clients[country];
 
-      if (!result) {
+      if (!client) {
         continue;
       }
 
-      for (const error of result.errors.filter((e) => e.code !== NOT_YET_HANDED_OVER_CODE)) {
-        Logger.warn(
-          `A GLS státusz-lekérdezés hibát adott: ${error.code}: ${error.description} (${error.parcelIds.join(", ")})`,
-          LOG_CONTEXT
-        );
-      }
+      const countryParcels = parcels.filter((parcel) => parcel.country === country);
 
-      const errored = new Set(result.errors.flatMap((e) => e.parcelIds));
+      for (const batch of batches(countryParcels, STATUS_BATCH_SIZE)) {
+        const result = await client
+          .getParcelStatuses(batch.map((p) => Number(p.parcelNumber)))
+          .catch((error: unknown) => {
+            Logger.error(`A GLS státusz-lekérdezés nem sikerült: ${errorText(error)}`, LOG_CONTEXT);
+            return null;
+          });
 
-      for (const parcel of batch) {
-        if (errored.has(parcel.parcelId)) {
+        if (!result) {
           continue;
         }
 
-        const wire = result.parcels.find((p) => p.parcelNumber === Number(parcel.parcelNumber));
+        await this.applyStatusBatch(ctx, batch, result);
+      }
+    }
+  }
 
-        if (wire) {
-          await this.applyStatusAction(ctx, parcel, wire);
-        }
+  private async applyStatusBatch(
+    ctx: RequestContext,
+    batch: readonly GlsParcel[],
+    result: GlsStatusBatch
+  ): Promise<void> {
+    for (const error of result.errors.filter((e) => e.code !== NOT_YET_HANDED_OVER_CODE)) {
+      Logger.warn(
+        `A GLS státusz-lekérdezés hibát adott: ${error.code}: ${error.description} (${error.parcelIds.join(", ")})`,
+        LOG_CONTEXT
+      );
+    }
+
+    const errored = new Set(result.errors.flatMap((e) => e.parcelIds));
+
+    for (const parcel of batch) {
+      if (errored.has(parcel.parcelId)) {
+        continue;
+      }
+
+      const wire = result.parcels.find((p) => p.parcelNumber === Number(parcel.parcelNumber));
+
+      if (wire) {
+        await this.applyStatusAction(ctx, parcel, wire);
       }
     }
   }
@@ -508,6 +551,10 @@ function errorText(error: unknown): string {
   }
 
   return String(error);
+}
+
+function missingAccountText(country: MyGlsCountry): string {
+  return `Nincs beállítva GLS-fiók a(z) ${country} országhoz — a fiók változóit a deploy környezetben kell rögzíteni (docs/external-services.md, GLS / MyGLS).`;
 }
 
 function labelOrder(order: Order): LabelOrder {

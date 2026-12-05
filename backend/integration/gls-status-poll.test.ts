@@ -26,7 +26,7 @@ import {
 } from "./gls-flow";
 import { FakeGlsClient } from "../dist/plugins/gls/fake-gls-client";
 import { glsStatusPollTask } from "../dist/plugins/gls/gls-poll-task";
-import { GLS_CLIENT, GlsService } from "../dist/plugins/gls/gls.service";
+import { GLS_CLIENTS, GlsService } from "../dist/plugins/gls/gls.service";
 import { FakeSzamlazzAgent } from "../dist/plugins/invoicing/fake-szamlazz-agent";
 import { SZAMLAZZ_AGENT } from "../dist/plugins/invoicing/invoicing.service";
 import { config } from "../dist/vendure-config";
@@ -155,7 +155,8 @@ beforeAll(async () => {
   await seedCatalog(server);
   await setSender(server, GLS_SENDER);
 
-  const client = server.app.get(GLS_CLIENT);
+  const clients = server.app.get(GLS_CLIENTS);
+  const client = clients.HU;
 
   if (!(client instanceof FakeGlsClient)) {
     throw new TypeError("the integration suite must run against the in-process fake GLS");

@@ -1,12 +1,15 @@
 import { DeepPartial, VendureEntity, type ID } from "@vendure/core";
 import { Column, Entity, Index } from "typeorm";
+import type { MyGlsCountry } from "./mygls-client";
 import type { GlsConfig } from "./gls-config";
 
 /**
  * A parcel created in GLS for an order's fulfillment. The fulfillment's
  * native `trackingCode` is the `parcelNumber`; `parcelId` is GLS's record id
  * that deleting needs. `mode` is the GLS environment it lives in, so a
- * preview (copied from prod) never acts on a live parcel.
+ * preview (copied from prod) never acts on a live parcel; `country` is the
+ * MyGLS account (the country domain) that created it — delete and polling
+ * route to that account's client.
  */
 @Entity()
 export class GlsParcel extends VendureEntity {
@@ -28,6 +31,9 @@ export class GlsParcel extends VendureEntity {
 
   @Column({ type: "varchar" })
   mode!: GlsConfig["mode"];
+
+  @Column({ type: "varchar" })
+  country!: MyGlsCountry;
 
   /** The label PDF; GLS hands it out only once. Dropped when the parcel is delivered or deleted. */
   @Column({ type: "bytea", nullable: true, select: false })

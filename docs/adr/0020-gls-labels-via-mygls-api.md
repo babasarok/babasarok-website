@@ -67,6 +67,9 @@ and `phoneNumber`) — no site changes are needed for the label work.
    handler-arg dropdowns are boot-time static, so runtime-addable accounts
    would buy nothing; adding an account is a config entry + deploy. The
    handler validates its `account` arg against the configured list.
+   _Amended 2026-12-05: the dropdown was never built; accounts are
+   env-backed per country and the order's delivery method selects the
+   account (see the amendment below)._
 3. **Delivery options stay native ShippingMethods** (eligibility checker +
    calculator, dashboard-editable, channel-scoped). The plugin contributes
    the fulfillment piece, not the options.
@@ -118,6 +121,35 @@ PaymentSettled`). This makes `Delivered` an invariant: fully paid and
    URL override. The real-network check is a hand-run smoke test against
    the test environment (`GLS_SMOKE=1`, see `docs/agents/testing.md`)
    that deletes every parcel it creates.
+
+## Amendment — multiple GLS accounts, selected per order (2026-12-05)
+
+Decision 2's `account` handler-arg dropdown was never built: with one
+account there was nothing to choose. Epic 9's Slovak rollout
+([ADR 0022](0022-channel-per-market-rollout.md)) brings the second account —
+a **GLS Slovakia** contract on the `api.mygls.sk` country domain (the live
+doc lists the MyGLS API for HR, CZ, HU, RO, SI, SK, RS, each with its own
+domain) — and the owner's direction replaces the dropdown with automatic
+selection:
+
+- **Accounts are env-backed per country** (`MYGLS_HU_*`, `MYGLS_SK_*`; the
+  test environment mirrors them with the `TEST_` prefix), each with the
+  same "set all three or none" boot validation. The Hungarian account stays
+  what production refuses to boot without; **the Slovak account is
+  optional** — production boots without it and fulfilling a Slovak order is
+  refused with that reason until its variables are deployed.
+- **The order's delivery method selects the account, the address is
+  validated against it.** `gls-elore-utalas` and `gls-utanvet` label under
+  the HU account; the EUR channel's `gls-sk-home` method (ADR 0022 M8 —
+  prepaid, deposit 0, no COD) labels under the SK account and refuses a
+  delivery address outside Slovakia. A missing account for the selected
+  country refuses the fulfillment.
+- **Each parcel records the account it was created under**
+  (`gls_parcel.country`, backfilled `HU`): deleting and status polling pick
+  that account's client, polling grouped per country. The status language
+  rides the parcel's country (`LanguageIsoCode` accepts HU and SK per the
+  API doc).
+- The label format stays one deployment-wide setting (`GLS_LABEL_FORMAT`).
 
 ## Verified facts (2026-11-13, 2026-11-19)
 

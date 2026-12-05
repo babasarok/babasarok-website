@@ -13,7 +13,9 @@ import {
 
 export type MyGlsEnvironment = "live" | "test";
 
-export type MyGlsCountry = "HU";
+export const GLS_COUNTRIES = ["HU", "SK"] as const;
+
+export type MyGlsCountry = (typeof GLS_COUNTRIES)[number];
 
 export const LABEL_FORMATS = ["A4_2x2", "A4_4x1", "Thermo"] as const;
 
@@ -255,6 +257,8 @@ export function createMyGlsClient(options: MyGlsClientOptions): GlsClient {
       const response = await post(
         "getParcelStatuses",
         "GetParcelListStatuses",
+        // The status language rides the account's country — both are valid
+        // LanguageIsoCode values (MyGLS API doc: HR, CS, HU, RO, SK, SL).
         { ParcelNumberList: [...parcelNumbers], LanguageIsoCode: options.country },
         GetParcelListStatusesResponseSchema
       );

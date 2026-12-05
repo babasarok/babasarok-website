@@ -1,11 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { FakeGlsClient } from "./fake-gls-client";
-import { glsClientFor, glsConfigFromEnv } from "./gls-config";
+import { glsClientsFor, glsConfigFromEnv } from "./gls-config";
 
 const LIVE = {
   MYGLS_HU_ACCOUNT_ID: "100021942",
   MYGLS_HU_EMAIL: "live@example.com",
   MYGLS_HU_PASSWORD: "live-secret",
+};
+
+const SK_LIVE = {
+  MYGLS_SK_ACCOUNT_ID: "200000001",
+  MYGLS_SK_EMAIL: "sk-live@example.com",
+  MYGLS_SK_PASSWORD: "sk-live-secret",
 };
 
 const TEST = {
@@ -14,17 +20,21 @@ const TEST = {
   TEST_MYGLS_HU_PASSWORD: "test-secret",
 };
 
+const SK_TEST = {
+  TEST_MYGLS_SK_ACCOUNT_ID: "200000002",
+  TEST_MYGLS_SK_EMAIL: "sk-test@example.com",
+  TEST_MYGLS_SK_PASSWORD: "sk-test-secret",
+};
+
 describe("glsConfigFromEnv outside production", () => {
-  it("never uses the live account, even when its credentials are present", () => {
+  it("never uses the live accounts, even when their credentials are present", () => {
     expect(glsConfigFromEnv(LIVE, false)).toEqual({ mode: "fake", labelFormat: "A4_2x2" });
 
     expect(glsConfigFromEnv({ ...LIVE, ...TEST }, false)).toEqual({
       mode: "test",
       labelFormat: "A4_2x2",
-      credentials: {
-        username: "test@example.com",
-        password: "test-secret",
-        clientNumber: 100_000_001,
+      accounts: {
+        HU: { username: "test@example.com", password: "test-secret", clientNumber: 100_000_001 },
       },
     });
   });
@@ -34,33 +44,67 @@ describe("glsConfigFromEnv outside production", () => {
     expect(glsConfigFromEnv({ TEST_MYGLS_HU_EMAIL: "" }, false).mode).toBe("fake");
   });
 
-  it("refuses a half-configured test account, naming the missing variable", () => {
+  it("enters the test mode on the Slovak account alone and the Hungarian one alone", () => {
+    expect(glsConfigFromEnv(SK_TEST, false)).toEqual({
+      mode: "test",
+      labelFormat: "A4_2x2",
+      accounts: {
+        SK: {
+          username: "sk-test@example.com",
+          password: "sk-test-secret",
+          clientNumber: 200_000_002,
+        },
+      },
+    });
+
+    expect(glsConfigFromEnv(TEST, false).mode).toBe("test");
+  });
+
+  it("refuses a half-configured account, naming the missing variable", () => {
     expect(() => glsConfigFromEnv({ ...TEST, TEST_MYGLS_HU_PASSWORD: undefined }, false)).toThrow(
       /TEST_MYGLS_HU_PASSWORD/
     );
 
-    expect(() => glsConfigFromEnv({ ...TEST, TEST_MYGLS_HU_ACCOUNT_ID: "abc" }, false)).toThrow(
-      /TEST_MYGLS_HU_ACCOUNT_ID: must be the numeric GLS client number/
+    expect(() =>
+      glsConfigFromEnv({ ...SK_TEST, TEST_MYGLS_SK_ACCOUNT_ID: undefined }, false)
+    ).toThrow(/TEST_MYGLS_SK_ACCOUNT_ID/);
+
+    expect(() => glsConfigFromEnv({ ...SK_TEST, TEST_MYGLS_SK_ACCOUNT_ID: "abc" }, false)).toThrow(
+      /TEST_MYGLS_SK_ACCOUNT_ID: must be the numeric GLS client number/
     );
   });
 });
 
 describe("glsConfigFromEnv in production", () => {
-  it("uses the live account and ignores the test one", () => {
-    expect(glsConfigFromEnv({ ...LIVE, ...TEST }, true)).toEqual({
+  it("uses the live accounts and ignores the test ones", () => {
+    expect(glsConfigFromEnv({ ...LIVE, ...SK_LIVE, ...TEST, ...SK_TEST }, true)).toEqual({
       mode: "live",
       labelFormat: "A4_2x2",
-      credentials: {
-        username: "live@example.com",
-        password: "live-secret",
-        clientNumber: 100_021_942,
+      accounts: {
+        HU: { username: "live@example.com", password: "live-secret", clientNumber: 100_021_942 },
+        SK: {
+          username: "sk-live@example.com",
+          password: "sk-live-secret",
+          clientNumber: 200_000_001,
+        },
       },
     });
   });
 
-  it("refuses to fall back to the fake or the test account", () => {
+  it("boots on the Hungarian account alone — the Slovak one is optional", () => {
+    expect(glsConfigFromEnv(LIVE, true)).toEqual({
+      mode: "live",
+      labelFormat: "A4_2x2",
+      accounts: {
+        HU: { username: "live@example.com", password: "live-secret", clientNumber: 100_021_942 },
+      },
+    });
+  });
+
+  it("refuses to fall back to the fake or the test accounts", () => {
     expect(() => glsConfigFromEnv({}, true)).toThrow(/MYGLS_HU_ACCOUNT_ID/);
     expect(() => glsConfigFromEnv(TEST, true)).toThrow(/live GLS account/);
+    expect(() => glsConfigFromEnv(SK_TEST, true)).toThrow(/live GLS account/);
   });
 });
 
@@ -77,8 +121,24 @@ describe("label format", () => {
   });
 });
 
-describe("glsClientFor", () => {
-  it("builds the fake for the fake mode", () => {
-    expect(glsClientFor({ mode: "fake", labelFormat: "A4_2x2" })).toBeInstanceOf(FakeGlsClient);
+describe("glsClientsFor", () => {
+  it("builds a fake per country for the fake mode", () => {
+    const clients = glsClientsFor({ mode: "fake", labelFormat: "A4_2x2" });
+
+    expect(clients.HU).toBeInstanceOf(FakeGlsClient);
+    expect(clients.SK).toBeInstanceOf(FakeGlsClient);
+  });
+
+  it("builds a client per configured account only", () => {
+    const clients = glsClientsFor({
+      mode: "test",
+      labelFormat: "A4_2x2",
+      accounts: {
+        HU: { username: "test@example.com", password: "test-secret", clientNumber: 100_000_001 },
+      },
+    });
+
+    expect(clients.HU).toBeDefined();
+    expect(clients.SK).toBeUndefined();
   });
 });

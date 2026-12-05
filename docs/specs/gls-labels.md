@@ -11,9 +11,14 @@ email) is the polling worker's, added in ADR 0020's S3.
 
 ### Label creation
 
-The GLS delivery methods (`gls-elore-utalas`, `gls-utanvet`) SHALL use the
-`gls` fulfillment handler, so the dashboard preselects it when the owner
-fulfills such an order. Fulfilling SHALL create one GLS parcel for the whole
+The GLS delivery methods (`gls-elore-utalas`, `gls-utanvet` under the
+Hungarian account, `gls-sk-home` under the Slovak account — the EUR
+channel's prepaid Slovak home delivery,
+[ADR 0020](../adr/0020-gls-labels-via-mygls-api.md)'s multi-account
+amendment) SHALL use the `gls` fulfillment handler, so the dashboard
+preselects it when the owner fulfills such an order. The order's delivery
+method selects the GLS account the parcel is created under, and each parcel
+records it. Fulfilling SHALL create one GLS parcel for the whole
 order: the parcel's number becomes the fulfillment's tracking code, its
 method is `GLS`, and the order code is the parcel's client reference and the
 content printed on the label. The delivery address is the order's shipping
@@ -26,6 +31,9 @@ The handler SHALL refuse, with a Hungarian reason shown as the fulfillment
 error and nothing created at GLS, when:
 
 - the order's delivery method is not a GLS one;
+- the delivery method's GLS account is not configured in the environment;
+- the order's method is the Slovak one and its delivery address is outside
+  Slovakia;
 - the order already has a non-cancelled GLS fulfillment (GLS itself would
   create a second parcel);
 - the order is a deposit-bearing utánvét order whose deposit is not yet
@@ -78,7 +86,8 @@ refuses (e.g. the parcel was already handed over), the cancellation SHALL be
 blocked with GLS's reason. A parcel already gone at GLS (deleted in MyGLS)
 does not block it. A parcel created in another GLS environment (e.g. a live
 parcel in a preview's copy of the production database) SHALL NOT be deleted
-from this one; its cancellation is blocked with that reason. After a
+from this one; its cancellation is blocked with that reason. The same holds
+for a parcel whose creating account is not configured here. After a
 cancellation the order can be fulfilled with a new label.
 
 - **Scenario: Relabel**
@@ -90,10 +99,12 @@ cancellation the order can be fulfilled with a new label.
 
 Every 30 minutes, in the worker process, the open parcels of this GLS mode
 (`gls_parcel` rows not deleted in GLS, fulfillment not `Delivered`/`Cancelled`)
-SHALL be polled through `GetParcelListStatuses` (at most 100 parcel numbers per
-call, `LanguageIsoCode: HU`; a not-yet-handed-over parcel answers error 26 and
-is skipped quietly). The poll moves only the fulfillment — Vendure moves the
-order — from the parcel's full status history:
+SHALL be polled through their own account's client, in
+`GetParcelListStatuses` batches of at most 100 parcel numbers with the
+parcel's account country as the `LanguageIsoCode` (a not-yet-handed-over
+parcel answers error 26 and is skipped quietly). The poll moves only the
+fulfillment — Vendure moves the order — from the parcel's full status
+history:
 
 - handed over (status 1) SHALL mark the fulfillment `Shipped` and email the
   buyer in the order's own language (the checkout's language recorded at

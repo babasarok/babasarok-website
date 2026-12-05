@@ -1,12 +1,24 @@
 export type DeployStack = "prod" | "preview";
 
-const GLS_LIVE_KEYS = ["MYGLS_HU_ACCOUNT_ID", "MYGLS_HU_EMAIL", "MYGLS_HU_PASSWORD"] as const;
+const GLS_HU_LIVE_KEYS = ["MYGLS_HU_ACCOUNT_ID", "MYGLS_HU_EMAIL", "MYGLS_HU_PASSWORD"] as const;
 
-const GLS_TEST_KEYS = [
+const GLS_SK_LIVE_KEYS = ["MYGLS_SK_ACCOUNT_ID", "MYGLS_SK_EMAIL", "MYGLS_SK_PASSWORD"] as const;
+
+const GLS_LIVE_KEYS = [...GLS_HU_LIVE_KEYS, ...GLS_SK_LIVE_KEYS] as const;
+
+const GLS_HU_TEST_KEYS = [
   "TEST_MYGLS_HU_ACCOUNT_ID",
   "TEST_MYGLS_HU_EMAIL",
   "TEST_MYGLS_HU_PASSWORD",
 ] as const;
+
+const GLS_SK_TEST_KEYS = [
+  "TEST_MYGLS_SK_ACCOUNT_ID",
+  "TEST_MYGLS_SK_EMAIL",
+  "TEST_MYGLS_SK_PASSWORD",
+] as const;
+
+const GLS_TEST_KEYS = [...GLS_HU_TEST_KEYS, ...GLS_SK_TEST_KEYS] as const;
 
 const BARION_LIVE_KEYS = ["BARION_POS_KEY", "BARION_PAYEE_EMAIL"] as const;
 
@@ -52,8 +64,11 @@ export function withoutRuntimeKeys(
   return Object.fromEntries(Object.entries(source).filter(([key]) => !RUNTIME_ONLY_KEYS.has(key)));
 }
 
+// Only the Hungarian account is required: a prod deploy without it stops,
+// while the Slovak account is optional — fulfilling a gls-sk-home order is
+// refused until its variables exist.
 const REQUIRED_KEYS = {
-  prod: GLS_LIVE_KEYS,
+  prod: GLS_HU_LIVE_KEYS,
   preview: [],
 } as const satisfies Record<DeployStack, readonly string[]>;
 

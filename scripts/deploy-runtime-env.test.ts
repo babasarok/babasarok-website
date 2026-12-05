@@ -18,18 +18,46 @@ const TEST = {
   TEST_MYGLS_HU_PASSWORD: "test-secret",
 };
 
+const SK_LIVE = {
+  MYGLS_SK_ACCOUNT_ID: "200000001",
+  MYGLS_SK_EMAIL: "sk-live@example.com",
+  MYGLS_SK_PASSWORD: "sk-secret",
+};
+
+const SK_TEST = {
+  TEST_MYGLS_SK_ACCOUNT_ID: "200000002",
+  TEST_MYGLS_SK_EMAIL: "sk-test@example.com",
+  TEST_MYGLS_SK_PASSWORD: "sk-test-secret",
+};
+
 describe("runtimeEnvFragment", () => {
-  it("never carries the live GLS account into a preview", () => {
+  it("never carries the live GLS accounts into a preview", () => {
     const fragment = runtimeEnvFragment("preview", {
       ...LIVE,
       ...TEST,
+      ...SK_LIVE,
+      ...SK_TEST,
       CLOUDFLARE_EMAIL_TOKEN: "token",
     });
 
     expect(fragment).toEqual({
       ok: true,
-      text: "TEST_MYGLS_HU_ACCOUNT_ID='100000001'\nTEST_MYGLS_HU_EMAIL='test@example.com'\nTEST_MYGLS_HU_PASSWORD='test-secret'\n",
+      text:
+        "TEST_MYGLS_HU_ACCOUNT_ID='100000001'\n" +
+        "TEST_MYGLS_HU_EMAIL='test@example.com'\n" +
+        "TEST_MYGLS_HU_PASSWORD='test-secret'\n" +
+        "TEST_MYGLS_SK_ACCOUNT_ID='200000002'\n" +
+        "TEST_MYGLS_SK_EMAIL='sk-test@example.com'\n" +
+        "TEST_MYGLS_SK_PASSWORD='sk-test-secret'\n",
     });
+  });
+
+  it("carries the optional Slovak account into prod next to the Hungarian one", () => {
+    const fragment = runtimeEnvFragment("prod", { ...LIVE, ...SK_LIVE });
+
+    expect(fragment.ok && fragment.text).toContain("MYGLS_SK_ACCOUNT_ID='200000001'\n");
+    expect(fragment.ok && fragment.text).toContain("MYGLS_SK_PASSWORD='sk-secret'\n");
+    expect(fragment.ok && fragment.text).toContain("MYGLS_HU_ACCOUNT_ID='100021942'\n");
   });
 
   it("carries each Számlázz.hu account with its own invoice prefix, never the other stack's", () => {

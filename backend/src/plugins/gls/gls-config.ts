@@ -3,31 +3,25 @@ import { FakeGlsClient } from "./fake-gls-client";
 import type { GlsClient } from "./gls-client";
 import {
   createMyGlsClient,
+  GLS_COUNTRIES,
   LABEL_FORMATS,
   type LabelFormat,
+  type MyGlsCountry,
   type MyGlsCredentials,
   type MyGlsEnvironment,
 } from "./mygls-client";
 
+export type GlsAccounts = Partial<Record<MyGlsCountry, MyGlsCredentials>>;
+
 export type GlsConfig =
   | { mode: "fake"; labelFormat: LabelFormat }
-  | { mode: MyGlsEnvironment; credentials: MyGlsCredentials; labelFormat: LabelFormat };
+  | { mode: MyGlsEnvironment; accounts: GlsAccounts; labelFormat: LabelFormat };
 
 type EnvSource = Readonly<Record<string, string | undefined>>;
 
-const LIVE_KEYS = {
-  accountId: "MYGLS_HU_ACCOUNT_ID",
-  email: "MYGLS_HU_EMAIL",
-  password: "MYGLS_HU_PASSWORD",
-} as const;
+const LIVE_KEY_PREFIX = "MYGLS";
 
-const TEST_KEYS = {
-  accountId: "TEST_MYGLS_HU_ACCOUNT_ID",
-  email: "TEST_MYGLS_HU_EMAIL",
-  password: "TEST_MYGLS_HU_PASSWORD",
-} as const;
-
-type CredentialKeys = typeof LIVE_KEYS | typeof TEST_KEYS;
+const TEST_KEY_PREFIX = "TEST_MYGLS";
 
 const CredentialsSchema = z.object({
   accountId: z.string().regex(/^\d+$/, "must be the numeric GLS client number"),
@@ -38,52 +32,91 @@ const CredentialsSchema = z.object({
 const LabelFormatSchema = z.enum(LABEL_FORMATS).default("A4_2x2");
 
 /**
- * The live GLS account is only ever read in production; everywhere else the
- * test-environment account is used when configured, and the in-process fake
- * otherwise.
+ * The live GLS accounts are only ever read in production; everywhere else the
+ * test-environment accounts are used when configured, and the in-process fake
+ * otherwise. The Hungarian account is what production boots without-refusal
+ * on (the label-creating account since ADR 0020); the Slovak account is
+ * optional — fulfilling a `gls-sk-home` order is refused until it is set.
  */
 export function glsConfigFromEnv(source: EnvSource, isProduction: boolean): GlsConfig {
   const labelFormat = parseLabelFormat(source);
 
   if (isProduction) {
-    const credentials = readCredentials(source, LIVE_KEYS);
+    const accounts = readAccounts(source, LIVE_KEY_PREFIX);
 
-    if (!credentials) {
+    if (!accounts.HU) {
       throw new Error(
-        `Production needs the live GLS account: set ${Object.values(LIVE_KEYS).join(", ")} in the stack's .env (see docs/adr/0020-gls-labels-via-mygls-api.md)`
+        `Production needs the live GLS account: set ${accountKeys(LIVE_KEY_PREFIX, "HU").join(", ")} in the stack's .env (see docs/adr/0020-gls-labels-via-mygls-api.md)`
       );
     }
 
-    return { mode: "live", credentials, labelFormat };
+    return { mode: "live", accounts, labelFormat };
   }
 
-  const credentials = readCredentials(source, TEST_KEYS);
+  const accounts = readAccounts(source, TEST_KEY_PREFIX);
 
-  if (!credentials) {
+  if (GLS_COUNTRIES.every((country) => !accounts[country])) {
     return { mode: "fake", labelFormat };
   }
 
-  return { mode: "test", credentials, labelFormat };
+  return { mode: "test", accounts, labelFormat };
 }
 
-export function glsClientFor(config: GlsConfig): GlsClient {
+export function glsClientsFor(config: GlsConfig): Partial<Record<MyGlsCountry, GlsClient>> {
   if (config.mode === "fake") {
-    return new FakeGlsClient();
+    return { HU: new FakeGlsClient(), SK: new FakeGlsClient() };
   }
 
-  return createMyGlsClient({
-    environment: config.mode,
-    country: "HU",
-    credentials: config.credentials,
-    labelFormat: config.labelFormat,
-  });
+  const clients: Partial<Record<MyGlsCountry, GlsClient>> = {};
+
+  for (const country of GLS_COUNTRIES) {
+    const credentials = config.accounts[country];
+
+    if (credentials) {
+      clients[country] = createMyGlsClient({
+        environment: config.mode,
+        country,
+        credentials,
+        labelFormat: config.labelFormat,
+      });
+    }
+  }
+
+  return clients;
 }
 
-function readCredentials(source: EnvSource, keys: CredentialKeys): MyGlsCredentials | undefined {
+function readAccounts(source: EnvSource, prefix: string): GlsAccounts {
+  const accounts: GlsAccounts = {};
+
+  for (const country of GLS_COUNTRIES) {
+    const credentials = readCredentials(source, prefix, country);
+
+    if (credentials) {
+      accounts[country] = credentials;
+    }
+  }
+
+  return accounts;
+}
+
+function accountKeys(prefix: string, country: MyGlsCountry): string[] {
+  return [
+    `${prefix}_${country}_ACCOUNT_ID`,
+    `${prefix}_${country}_EMAIL`,
+    `${prefix}_${country}_PASSWORD`,
+  ];
+}
+
+function readCredentials(
+  source: EnvSource,
+  prefix: string,
+  country: MyGlsCountry
+): MyGlsCredentials | undefined {
+  const keys = accountKeys(prefix, country);
   const raw = {
-    accountId: source[keys.accountId],
-    email: source[keys.email],
-    password: source[keys.password],
+    accountId: source[keys[0]],
+    email: source[keys[1]],
+    password: source[keys[2]],
   };
 
   const present = Object.values(raw).filter((value) => value !== undefined && value !== "");
@@ -100,7 +133,7 @@ function readCredentials(source: EnvSource, keys: CredentialKeys): MyGlsCredenti
       .join("; ");
 
     throw new Error(
-      `Incomplete GLS account in the environment (${problems}) — set all of ${Object.values(keys).join(", ")} or none`
+      `Incomplete GLS account in the environment (${problems}) — set all of ${keys.join(", ")} or none`
     );
   }
 
@@ -111,9 +144,17 @@ function readCredentials(source: EnvSource, keys: CredentialKeys): MyGlsCredenti
   };
 }
 
-function keyName(keys: CredentialKeys, field: PropertyKey | undefined): string {
-  if (field === "accountId" || field === "email" || field === "password") {
-    return keys[field];
+function keyName(keys: string[], field: PropertyKey | undefined): string {
+  if (field === "accountId") {
+    return keys[0];
+  }
+
+  if (field === "email") {
+    return keys[1];
+  }
+
+  if (field === "password") {
+    return keys[2];
   }
 
   return String(field);

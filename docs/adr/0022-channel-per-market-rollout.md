@@ -492,6 +492,11 @@ Owner:
    the seed needs the method name).
 2. **GLS contract** — does the live contract include export to Slovakia,
    and at what rate? (GLS sales; the API side is proven.)
+   _Direction 2026-12-05: Slovak labels go through a separate GLS Slovakia
+   account on `api.mygls.sk`
+   ([ADR 0020](0020-gls-labels-via-mygls-api.md)'s multi-account
+   amendment) — this question narrows to the SK account's contract terms
+   and rates._
 3. **Tax treatment of SK sales** — below the €10,000 threshold the
    Hungarian rules apply; is the domestic AAM exemption (and the `AAM`
    code on the invoice) the right treatment for these sales, or is NAV's

@@ -63,6 +63,7 @@ describe("glsLabelRequest", () => {
   it("builds a prepaid parcel referenced by the order code, with the buyer as contact", () => {
     expect(glsLabelRequest(order(), everyLine, sender)).toEqual({
       ok: true,
+      country: "HU",
       request: {
         clientReference: "ORD-1",
         content: "ORD-1",
@@ -226,6 +227,59 @@ describe("glsLabelRequest", () => {
     expect(result).toEqual({
       ok: false,
       reason: "A(z) ORD-1 rendelés szállítási címéből hiányzik: utca, település, irányítószám.",
+    });
+  });
+});
+
+describe("the Slovak delivery method", () => {
+  const skAddress = {
+    fullName: "Test Recipient",
+    streetLine1: "Obchodná ulica",
+    streetLine2: "10",
+    city: "Bratislava",
+    postalCode: "81101",
+    countryCode: "sk",
+    phoneNumber: "+421900123456",
+  };
+
+  it("creates the parcel under the Slovak account, prepaid only", () => {
+    const result = glsLabelRequest(
+      order({
+        currencyCode: "EUR",
+        shippingMethodCode: "gls-sk-home",
+        shippingAddress: skAddress,
+        payments: [],
+      }),
+      everyLine,
+      sender
+    );
+
+    expect(result).toMatchObject({
+      ok: true,
+      country: "SK",
+      request: {
+        deliveryAddress: { countryCode: "SK", city: "Bratislava", zipCode: "81101" },
+      },
+    });
+
+    expect(result.ok && result.request.cashOnDelivery).toBeUndefined();
+  });
+
+  it("refuses a non-Slovak address", () => {
+    const result = glsLabelRequest(order({ shippingMethodCode: "gls-sk-home" }), everyLine, sender);
+
+    expect(refusal(result)).toBe(
+      "A(z) ORD-1 rendelés szlovák GLS-szállítása (gls-sk-home) csak szlovák címre készíthető címkét — a szállítási cím országa HU."
+    );
+  });
+
+  it("still refuses an unknown method", () => {
+    expect(
+      glsLabelRequest(order({ shippingMethodCode: "gls-sk-homes" }), everyLine, sender)
+    ).toEqual({
+      ok: false,
+      reason:
+        "A(z) ORD-1 rendelés nem GLS-szállítású (gls-sk-homes), ezért nem készülhet hozzá GLS-címke.",
     });
   });
 });
