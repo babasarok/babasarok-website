@@ -5,19 +5,24 @@
  * transforms the configurator editor applies to that state. No React, no API
  * access — unit-tested by product-definition-editor.test.ts.
  *
- * Definition prices remain integer minor units; input scaling follows the
- * definition currency's storage digits.
+ * The editor state is the stored definition (ADR 0023): every amount is
+ * per-storefront money in each currency's minor units, and input scaling
+ * follows the edited storefront's storage digits.
  */
 import { DEFAULT_CHANNEL_CODE } from "@vendure/common/lib/shared-constants";
 import {
   DEFAULT_TEXT_LANGUAGE,
   canonicalJson,
-  type ProductDefinitionInput,
+  type StorefrontCode,
+  type StorefrontMoney,
+  type StoredDefinitionInput,
+  type StoredFieldInput,
 } from "../../shared/product-definition/index";
 import { currencyDigits, toMajorUnits, toMinorUnits } from "../../shared/currency";
 import { MAX_LINE_LENGTH_CM } from "../../shared/pricing/selection-validation";
 
-export type FieldInput = ProductDefinitionInput["fields"][number];
+export type FieldInput = StoredFieldInput;
+export type DefinitionInput = StoredDefinitionInput;
 export type ChoiceFieldInput = Extract<FieldInput, { kind: "choice" }>;
 export type ChoiceOptionInput = ChoiceFieldInput["options"][number];
 export type ToggleFieldInput = Extract<FieldInput, { kind: "toggle" }>;
@@ -63,7 +68,16 @@ export function definitionCurrencyCode(
   return channels.find((channel) => channel.code === DEFAULT_CHANNEL_CODE)?.defaultCurrencyCode;
 }
 
-export function formatDefinitionMoneyInput(minorUnits: number, currencyCode?: string): string {
+/** The storefront whose amounts the editor edits; `undefined` amounts (a
+ * storefront's not-yet-entered price) render and parse as an empty input. */
+export function formatDefinitionMoneyInput(
+  minorUnits: number | undefined,
+  currencyCode?: string
+): string {
+  if (minorUnits === undefined) {
+    return "";
+  }
+
   if (currencyCode === undefined) {
     return String(minorUnits);
   }
@@ -79,9 +93,9 @@ function formatDefinitionMoneyDisplay(minorUnits: number, currencyCode: string):
 
 export function parseDefinitionMoneyInput(
   raw: string,
-  currentMinorUnits: number,
+  currentMinorUnits: number | undefined,
   currencyCode?: string
-): number {
+): number | undefined {
   const normalized = raw.trim().replace(",", ".");
 
   if (normalized === "" || Number.isNaN(Number(normalized))) {
@@ -95,6 +109,19 @@ export function parseDefinitionMoneyInput(
   }
 
   return toMinorUnits(majorUnits, currencyCode);
+}
+
+/** Writes the EUR slot; omitting (or passing `undefined`) removes the key, so
+ * an absent EUR price stays absent instead of travelling as an explicit
+ * `undefined`. */
+export function withEurPrice(money: StorefrontMoney, eur?: number): StorefrontMoney {
+  if (eur === undefined) {
+    const { eur: _removed, ...rest } = money;
+
+    return rest;
+  }
+
+  return { ...money, eur };
 }
 
 export function textValue(text: TextInput | undefined, language: string): string {
@@ -139,10 +166,10 @@ export function newField(kind: FieldKind, id: string, label: TextInput): FieldIn
         kind: "choice",
         presentation: "select",
         visibility: { kind: "always" },
-        options: [{ id: "", label: { hu: "" }, price: 0 }],
+        options: [{ id: "", label: { hu: "" }, price: { hu: 0 } }],
       };
     case "toggle":
-      return { ...base, kind: "toggle", visibility: { kind: "always" }, price: 0 };
+      return { ...base, kind: "toggle", visibility: { kind: "always" }, price: { hu: 0 } };
     case "material":
       return {
         ...base,
@@ -156,14 +183,14 @@ export function newField(kind: FieldKind, id: string, label: TextInput): FieldIn
         kind: "input",
         visibility: { kind: "always" },
         required: true,
-        price: 0,
+        price: { hu: 0 },
       };
     case "embroidery":
       return {
         ...base,
         kind: "embroidery",
         visibility: { kind: "always" },
-        pricing: { kind: "per-word", pricePerWord: 0 },
+        pricing: { kind: "per-word", pricePerWord: { hu: 0 } },
       };
   }
 }
@@ -203,7 +230,11 @@ export function carryOver(next: FieldInput, previous: FieldInput): FieldInput {
 }
 
 /** Short Hungarian chips for a collapsed field card. */
-export function summaryChips(field: FieldInput, currencyCode?: string): string[] {
+export function summaryChips(
+  field: FieldInput,
+  storefront: StorefrontCode,
+  currencyCode?: string
+): string[] {
   if (field.kind === "choice") {
     const chips = [`${field.options.length} opció`];
 
@@ -229,11 +260,13 @@ export function summaryChips(field: FieldInput, currencyCode?: string): string[]
   }
 
   if (field.kind === "toggle") {
-    if (currencyCode === undefined) {
+    const amount = storefront === "eur" ? field.price.eur : field.price.hu;
+
+    if (currencyCode === undefined || amount === undefined) {
       return ["ár bekapcsolva"];
     }
 
-    const formattedPrice = formatDefinitionMoneyDisplay(field.price, currencyCode).replaceAll(
+    const formattedPrice = formatDefinitionMoneyDisplay(amount, currencyCode).replaceAll(
       "\u00A0",
       " "
     );
@@ -368,7 +401,7 @@ function uniqueCode(base: string, used: Set<string>): string {
  * validates — field ids product-wide, choice-option ids per field. Explicit
  * (seeded) codes are never rewritten, so saved codes are stable across
  * renames. */
-export function assignGeneratedIds(definition: ProductDefinitionInput): ProductDefinitionInput {
+export function assignGeneratedIds(definition: DefinitionInput): DefinitionInput {
   const fieldIds = new Set(definition.fields.map((field) => field.id).filter((id) => id !== ""));
 
   return {
@@ -435,7 +468,7 @@ function trimCustomValue(
   return trimmed;
 }
 
-export function sanitize(definition: ProductDefinitionInput): ProductDefinitionInput {
+export function sanitize(definition: DefinitionInput): DefinitionInput {
   return {
     ...definition,
     fields: definition.fields.map((field) => {
@@ -497,10 +530,10 @@ export function sanitize(definition: ProductDefinitionInput): ProductDefinitionI
   };
 }
 
-export function newDefinition(id: string): ProductDefinitionInput {
+export function newDefinition(id: string): DefinitionInput {
   return {
     id,
-    basePrice: 0,
+    basePrice: { hu: 0 },
     pricing: { kind: "unit" },
     fields: [],
     forbiddenMaterialCombinations: [],
@@ -509,7 +542,7 @@ export function newDefinition(id: string): ProductDefinitionInput {
 
 export type PricingMode = "unit" | "length";
 
-export function pricingMode(definition: ProductDefinitionInput): PricingMode {
+export function pricingMode(definition: DefinitionInput): PricingMode {
   return definition.pricing.kind === "length" ? "length" : "unit";
 }
 
@@ -517,10 +550,10 @@ export function pricingMode(definition: ProductDefinitionInput): PricingMode {
  * back to the first string-valued field, else stays blank until the UI picks
  * one. */
 export function withPricingMode(
-  definition: ProductDefinitionInput,
+  definition: DefinitionInput,
   mode: PricingMode,
   sourceFieldId?: string
-): ProductDefinitionInput {
+): DefinitionInput {
   if (mode === "unit") {
     return { ...definition, pricing: { kind: "unit" } };
   }
@@ -542,19 +575,19 @@ export function withPricingMode(
 /** The field kinds whose buyer-facing value is a plain string — the same set
  * the server accepts as a numeric source. Id-less (not yet named) fields are
  * excluded: a source reference needs a stable id. */
-export function lengthSourceCandidates(definition: ProductDefinitionInput): FieldInput[] {
+export function lengthSourceCandidates(definition: DefinitionInput): FieldInput[] {
   return definition.fields.filter(
     (field) => (field.kind === "input" || field.kind === "choice") && field.id !== ""
   );
 }
 
-export function isLengthSourceField(definition: ProductDefinitionInput, fieldId: string): boolean {
+export function isLengthSourceField(definition: DefinitionInput, fieldId: string): boolean {
   return definition.pricing.kind === "length" && definition.pricing.sourceFieldId === fieldId;
 }
 
 /** Fields a configured reference depends on: the length source, every
  * visibility rule's subject and every colorCount source. */
-export function loadBearingFieldIds(definition: ProductDefinitionInput): Set<string> {
+export function loadBearingFieldIds(definition: DefinitionInput): Set<string> {
   const ids = new Set<string>();
 
   if (definition.pricing.kind === "length") {
@@ -605,9 +638,9 @@ function withAlwaysVisible(field: FieldInput): FieldInput {
 }
 
 export function applyLengthSourceDefaults(
-  definition: ProductDefinitionInput,
+  definition: DefinitionInput,
   sourceFieldId: string
-): ProductDefinitionInput {
+): DefinitionInput {
   return {
     ...definition,
     fields: definition.fields.map((field) =>
@@ -624,9 +657,7 @@ export interface LengthSourceValueError {
 /** What a material field's color-count source cannot deliver: a dangling
  * reference, or choice codes that are not positive integers — the buyer's
  * pick is parsed as the number of colors. An unset source stays silent. */
-export function colorCountValueErrors(
-  definition: ProductDefinitionInput
-): LengthSourceValueError[] {
+export function colorCountValueErrors(definition: DefinitionInput): LengthSourceValueError[] {
   const errors: LengthSourceValueError[] = [];
 
   for (const field of definition.fields) {
@@ -674,9 +705,7 @@ export function colorCountValueErrors(
 /** What the storefront cannot parse from a choice source's option codes: not
  * a number, outside 1..10000 cm (the cap the order line enforces), or a
  * duplicated code. */
-export function lengthSourceValueErrors(
-  definition: ProductDefinitionInput
-): LengthSourceValueError[] {
+export function lengthSourceValueErrors(definition: DefinitionInput): LengthSourceValueError[] {
   if (definition.pricing.kind !== "length") {
     return [];
   }

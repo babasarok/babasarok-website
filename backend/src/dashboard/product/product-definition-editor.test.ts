@@ -6,7 +6,7 @@
  */
 import { describe, expect, test } from "vitest";
 import { DEFAULT_CHANNEL_CODE } from "@vendure/common/lib/shared-constants";
-import { ProductDefinitionSchema } from "../../shared/product-definition/index";
+import { StoredProductDefinitionShapeSchema } from "../../shared/product-definition/index";
 import {
   applyLengthSourceDefaults,
   assignGeneratedIds,
@@ -33,6 +33,7 @@ import {
   textValue,
   withColorCountMode,
   withCustomValue,
+  withEurPrice,
   withPricingMode,
   withText,
   withVisibility,
@@ -49,7 +50,11 @@ const sampleChoice = (id: string, label: string, optionIds: string[]): ChoiceFie
   kind: "choice",
   presentation: "select",
   visibility: { kind: "always" },
-  options: optionIds.map((optionId) => ({ id: optionId, label: { hu: optionId }, price: 0 })),
+  options: optionIds.map((optionId) => ({
+    id: optionId,
+    label: { hu: optionId },
+    price: { hu: 0 },
+  })),
 });
 
 const sampleInput = (id: string, label: string): InputFieldInput => ({
@@ -58,7 +63,7 @@ const sampleInput = (id: string, label: string): InputFieldInput => ({
   kind: "input",
   visibility: { kind: "always" },
   required: true,
-  price: 0,
+  price: { hu: 0 },
 });
 
 const sampleToggle = (id: string, label: string): ToggleFieldInput => ({
@@ -66,14 +71,14 @@ const sampleToggle = (id: string, label: string): ToggleFieldInput => ({
   label: { hu: label },
   kind: "toggle",
   visibility: { kind: "always" },
-  price: 0,
+  price: { hu: 0 },
 });
 
 const sampleMaterial = (id: string, label: string): MaterialFieldInput => ({
   id,
   label: { hu: label },
   kind: "material",
-  options: [{ materialId: `${id}-pamut`, price: 0 }],
+  options: [{ materialId: `${id}-pamut`, price: { hu: 0 } }],
   colorCount: { kind: "fixed", count: 1 },
 });
 
@@ -87,7 +92,7 @@ describe("newField", () => {
       kind: "choice",
       presentation: "select",
       visibility: { kind: "always" },
-      options: [{ id: "", label: { hu: "" }, price: 0 }],
+      options: [{ id: "", label: { hu: "" }, price: { hu: 0 } }],
     });
   });
 
@@ -97,7 +102,7 @@ describe("newField", () => {
       label: { hu: "A" },
       kind: "toggle",
       visibility: { kind: "always" },
-      price: 0,
+      price: { hu: 0 },
     });
     expect(newField("material", "a", { hu: "A" })).toEqual({
       id: "a",
@@ -112,14 +117,14 @@ describe("newField", () => {
       kind: "input",
       visibility: { kind: "always" },
       required: true,
-      price: 0,
+      price: { hu: 0 },
     });
     expect(newField("embroidery", "a", { hu: "A" })).toEqual({
       id: "a",
       label: { hu: "A" },
       kind: "embroidery",
       visibility: { kind: "always" },
-      pricing: { kind: "per-word", pricePerWord: 0 },
+      pricing: { kind: "per-word", pricePerWord: { hu: 0 } },
     });
   });
 });
@@ -139,7 +144,7 @@ describe("hasEditableData", () => {
     const pricedOption = newField("choice", "", { hu: "" });
 
     if (pricedOption.kind === "choice") {
-      pricedOption.options[0].price = 500;
+      pricedOption.options[0].price = { hu: 500 };
       expect(hasEditableData(pricedOption)).toBe(true);
     }
 
@@ -153,7 +158,7 @@ describe("hasEditableData", () => {
     const extraMaterial = newField("material", "", { hu: "" });
 
     if (extraMaterial.kind === "material") {
-      extraMaterial.options.push({ materialId: "e2e-pamut", price: 0 });
+      extraMaterial.options.push({ materialId: "e2e-pamut", price: { hu: 0 } });
       expect(hasEditableData(extraMaterial)).toBe(true);
     }
   });
@@ -209,12 +214,12 @@ describe("sanitize", () => {
 
     const choice = definition.fields[0];
     if (choice.kind === "choice") {
-      choice.options = [{ id: " kek ", label: { hu: " Kék " }, price: 0 }];
+      choice.options = [{ id: " kek ", label: { hu: " Kék " }, price: { hu: 0 } }];
     }
 
     const material = definition.fields[1];
     if (material.kind === "material") {
-      material.options = [{ materialId: " e2e-pamut ", price: 0 }];
+      material.options = [{ materialId: " e2e-pamut ", price: { hu: 0 } }];
     }
 
     definition.forbiddenMaterialCombinations = [[" e2e-pamut ", " e2e-vaszon "]];
@@ -225,11 +230,15 @@ describe("sanitize", () => {
     expect(cleaned.fields[0].label).toEqual({ hu: "Szín" });
 
     if (cleaned.fields[0].kind === "choice") {
-      expect(cleaned.fields[0].options[0]).toEqual({ id: "kek", label: { hu: "Kék" }, price: 0 });
+      expect(cleaned.fields[0].options[0]).toEqual({
+        id: "kek",
+        label: { hu: "Kék" },
+        price: { hu: 0 },
+      });
     }
 
     if (cleaned.fields[1].kind === "material") {
-      expect(cleaned.fields[1].options[0]).toEqual({ materialId: "e2e-pamut", price: 0 });
+      expect(cleaned.fields[1].options[0]).toEqual({ materialId: "e2e-pamut", price: { hu: 0 } });
     }
 
     expect(cleaned.forbiddenMaterialCombinations).toEqual([["e2e-pamut", "e2e-vaszon"]]);
@@ -238,7 +247,7 @@ describe("sanitize", () => {
   test("a sanitized fresh definition passes the canonical schema", () => {
     const definition = sanitize(newDefinition("e2e-x"));
 
-    expect(ProductDefinitionSchema.safeParse(definition).success).toBe(true);
+    expect(StoredProductDefinitionShapeSchema.safeParse(definition).success).toBe(true);
   });
 
   test("trims the new editable strings", () => {
@@ -246,7 +255,7 @@ describe("sanitize", () => {
 
     const choice = sampleChoice(" szin ", " Szín ", []);
     choice.options = [
-      { id: " kek ", label: { hu: " Kék " }, price: 0, tooltip: { hu: " Sötét " } },
+      { id: " kek ", label: { hu: " Kék " }, price: { hu: 0 }, tooltip: { hu: " Sötét " } },
     ];
     choice.tooltip = { hu: " Válassz " };
     choice.customValue = {
@@ -287,7 +296,7 @@ describe("sanitize", () => {
     expect(cleanedInput.pattern).toBe("^[A-Z]");
     expect(cleanedInput.suggestions).toEqual([{ value: "Anna", label: { hu: "Anna" } }]);
 
-    expect(ProductDefinitionSchema.safeParse(cleaned).success).toBe(true);
+    expect(StoredProductDefinitionShapeSchema.safeParse(cleaned).success).toBe(true);
   });
 
   test("a sparse customValue keeps only the keys it has", () => {
@@ -313,7 +322,7 @@ describe("newDefinition", () => {
   test("starts unit-priced and empty", () => {
     expect(newDefinition("e2e-x")).toEqual({
       id: "e2e-x",
-      basePrice: 0,
+      basePrice: { hu: 0 },
       pricing: { kind: "unit" },
       fields: [],
       forbiddenMaterialCombinations: [],
@@ -351,8 +360,8 @@ describe("assignGeneratedIds", () => {
       ...newDefinition("p"),
       fields: [
         choiceField("", "Szín", [
-          { id: "", label: { hu: "Kék" }, price: 0 },
-          { id: "", label: { hu: "Piros" }, price: 0 },
+          { id: "", label: { hu: "Kék" }, price: { hu: 0 } },
+          { id: "", label: { hu: "Piros" }, price: { hu: 0 } },
         ]),
         newField("toggle", "", { hu: "Ajándék csomagolás" }),
       ],
@@ -375,9 +384,9 @@ describe("assignGeneratedIds", () => {
         newField("toggle", "", { hu: "Méret" }),
         newField("toggle", "", { hu: "Méret" }),
         choiceField("szin", "Szín", [
-          { id: "kek", label: { hu: "Kék" }, price: 0 },
-          { id: "", label: { hu: "Kék" }, price: 0 },
-          { id: "", label: { hu: "" }, price: 0 },
+          { id: "kek", label: { hu: "Kék" }, price: { hu: 0 } },
+          { id: "", label: { hu: "Kék" }, price: { hu: 0 } },
+          { id: "", label: { hu: "" }, price: { hu: 0 } },
         ]),
       ],
     });
@@ -400,11 +409,11 @@ describe("assignGeneratedIds", () => {
     const definition = assignGeneratedIds(
       sanitize({
         ...newDefinition("p"),
-        fields: [choiceField("", "Szín", [{ id: "", label: { hu: "Kék" }, price: 0 }])],
+        fields: [choiceField("", "Szín", [{ id: "", label: { hu: "Kék" }, price: { hu: 0 } }])],
       })
     );
 
-    expect(ProductDefinitionSchema.safeParse(definition).success).toBe(true);
+    expect(StoredProductDefinitionShapeSchema.safeParse(definition).success).toBe(true);
   });
 });
 
@@ -934,37 +943,37 @@ test("trims embroidery placeholder and pattern", () => {
   expect(cleanedEmbroidery.id).toBe("himzes");
   expect(cleanedEmbroidery.placeholder).toEqual({ hu: "Pl. Boglárka" });
   expect(cleanedEmbroidery.pattern).toBe("^[A-Z]");
-  expect(ProductDefinitionSchema.safeParse(cleaned).success).toBe(true);
+  expect(StoredProductDefinitionShapeSchema.safeParse(cleaned).success).toBe(true);
 });
 
 describe("summaryChips", () => {
   test("choice chips count options and flag custom values", () => {
     const field = sampleChoice("szin", "Szín", ["kek", "piros"]);
 
-    expect(summaryChips(field)).toEqual(["2 opció"]);
+    expect(summaryChips(field, "hu")).toEqual(["2 opció"]);
 
     field.customValue = { pattern: String.raw`^\d+$` };
 
-    expect(summaryChips(field)).toEqual(["2 opció", "egyéni érték"]);
+    expect(summaryChips(field, "hu")).toEqual(["2 opció", "egyéni érték"]);
   });
 
   test("input chips flag requiredness and suggestions", () => {
     const field = sampleInput("nev", "Név");
 
-    expect(summaryChips(field)).toEqual(["kötelező"]);
+    expect(summaryChips(field, "hu")).toEqual(["kötelező"]);
 
     field.required = false;
 
-    expect(summaryChips(field)).toEqual([]);
+    expect(summaryChips(field, "hu")).toEqual([]);
 
     field.suggestions = [{ value: "Anna", label: { hu: "Anna" } }];
 
-    expect(summaryChips(field)).toEqual(["javaslatok"]);
+    expect(summaryChips(field, "hu")).toEqual(["javaslatok"]);
   });
 
   test("toggle chips use Intl default fraction digits for the supplied currency", () => {
     const field = sampleToggle("kapcsolo", "Kapcsoló");
-    field.price = 500;
+    field.price = { hu: 500 };
 
     const hufPrice = new Intl.NumberFormat("hu-HU", { style: "currency", currency: "HUF" })
       .format(500)
@@ -973,23 +982,38 @@ describe("summaryChips", () => {
       .format(5)
       .replaceAll("\u00A0", " ");
 
-    expect(summaryChips(field, "HUF")).toEqual([`ár bekapcsolva: ${hufPrice}`]);
-    expect(summaryChips(field, "EUR")).toEqual([`ár bekapcsolva: ${eurPrice}`]);
+    expect(summaryChips(field, "hu", "HUF")).toEqual([`ár bekapcsolva: ${hufPrice}`]);
+    expect(summaryChips(field, "hu", "EUR")).toEqual([`ár bekapcsolva: ${eurPrice}`]);
+  });
+
+  test("toggle chips show the edited storefront's amount and stay silent without one", () => {
+    const field = sampleToggle("kapcsolo", "Kapcsoló");
+    field.price = { hu: 500, eur: 199 };
+
+    const eurPrice = new Intl.NumberFormat("hu-HU", { style: "currency", currency: "EUR" })
+      .format(1.99)
+      .replaceAll("\u00A0", " ");
+
+    expect(summaryChips(field, "eur", "EUR")).toEqual([`ár bekapcsolva: ${eurPrice}`]);
+
+    const withoutEur = { ...field, price: { hu: 500 } };
+
+    expect(summaryChips(withoutEur, "eur", "EUR")).toEqual(["ár bekapcsolva"]);
   });
 
   test("material chips count options and describe the colorCount mode", () => {
     const field = sampleMaterial("anyag", "Anyag");
     field.options = [
-      { materialId: "pamut", price: 0 },
-      { materialId: "vaszon", price: 0 },
+      { materialId: "pamut", price: { hu: 0 } },
+      { materialId: "vaszon", price: { hu: 0 } },
     ];
     field.colorCount = { kind: "fixed", count: 3 };
 
-    expect(summaryChips(field)).toEqual(["2 anyag", "3 szín"]);
+    expect(summaryChips(field, "hu")).toEqual(["2 anyag", "3 szín"]);
 
     field.colorCount = { kind: "from-field", fieldId: "hossz" };
 
-    expect(summaryChips(field)).toEqual(["2 anyag", "színszám mezőből"]);
+    expect(summaryChips(field, "hu")).toEqual(["2 anyag", "színszám mezőből"]);
   });
 
   test("embroidery chips show the pricing mode", () => {
@@ -999,11 +1023,11 @@ describe("summaryChips", () => {
       throw new Error("expected an embroidery field");
     }
 
-    expect(summaryChips(field)).toEqual(["szavanként"]);
+    expect(summaryChips(field, "hu")).toEqual(["szavanként"]);
 
-    field.pricing = { kind: "flat", price: 1000 };
+    field.pricing = { kind: "flat", price: { hu: 1000 } };
 
-    expect(summaryChips(field)).toEqual(["egyszeri"]);
+    expect(summaryChips(field, "hu")).toEqual(["egyszeri"]);
   });
 });
 
@@ -1028,5 +1052,29 @@ describe("definition money inputs", () => {
   test("keeps numeric fields unscaled without a currency", () => {
     expect(formatDefinitionMoneyInput(15_000)).toBe("15000");
     expect(parseDefinitionMoneyInput("19.99", 15_000)).toBe(19.99);
+  });
+
+  test("an absent storefront price renders as an empty input and stays absent", () => {
+    expect(formatDefinitionMoneyInput(undefined, "EUR")).toBe("");
+    expect(parseDefinitionMoneyInput("", undefined, "EUR")).toBeUndefined();
+    expect(parseDefinitionMoneyInput("  ", undefined, "EUR")).toBeUndefined();
+    // An unparseable value reverts to the current one, absent included.
+    expect(parseDefinitionMoneyInput("12,3x", undefined, "EUR")).toBeUndefined();
+    // Typing one fills it, comma decimals included.
+    expect(parseDefinitionMoneyInput("12,34", undefined, "EUR")).toBe(1234);
+    expect(parseDefinitionMoneyInput("12.34", undefined, "EUR")).toBe(1234);
+  });
+
+  test("a present value reverts on an empty or unparseable input", () => {
+    expect(parseDefinitionMoneyInput("", 1234, "EUR")).toBe(1234);
+    expect(parseDefinitionMoneyInput("nem szám", 1234, "EUR")).toBe(1234);
+    expect(formatDefinitionMoneyInput(1234, "EUR")).toBe("12.34");
+  });
+
+  test("withEurPrice writes and removes the EUR slot", () => {
+    expect(withEurPrice({ hu: 1500 }, 990)).toEqual({ hu: 1500, eur: 990 });
+    expect(withEurPrice({ hu: 1500, eur: 990 }, 1200)).toEqual({ hu: 1500, eur: 1200 });
+    expect(withEurPrice({ hu: 1500, eur: 990 })).toEqual({ hu: 1500 });
+    expect(withEurPrice({ hu: 1500 })).toEqual({ hu: 1500 });
   });
 });
