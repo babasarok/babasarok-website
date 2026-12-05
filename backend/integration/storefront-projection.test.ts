@@ -5,6 +5,9 @@
  * configuration must sell in the HU and EUR channels at each channel's
  * authored price — HU whole forints, EUR cents — and a partly priced
  * definition must not sell in the EUR storefront while HU is unaffected.
+ * Membership is the owner's act (ADR 0022 decision 9, revised): the fully
+ * priced product enters the EUR storefront through the assign mutation in the
+ * setup, the partly priced one stays out.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -41,6 +44,10 @@ let server: IntegrationServer;
 let fullProductId: string;
 let partlyProductId: string;
 
+const ASSIGN_MUTATION = `mutation($input: ConfiguratorStorefrontInput!) {
+  assignConfiguratorToStorefront(input: $input) { productAssigned }
+}`;
+
 beforeAll(async () => {
   server = await startServer({ eurChannelToken: EUR_CHANNEL_TOKEN });
 
@@ -63,6 +70,14 @@ beforeAll(async () => {
       },
     ],
   });
+
+  await run(
+    server.admin,
+    ASSIGN_MUTATION,
+    { input: { productId: fullProductId, storefrontCode: "eur" } },
+    z.unknown()
+  );
+
   partlyProductId = await seedDefinition(PARTLY_PRICED_ID, {
     id: PARTLY_PRICED_ID,
     basePrice: { hu: 8000, eur: 1500 },

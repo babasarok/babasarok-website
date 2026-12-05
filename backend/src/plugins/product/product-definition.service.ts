@@ -37,7 +37,7 @@ import {
   LabelSchema,
   StoredProductDefinitionSchema,
 } from "../../shared/product-definition/index";
-import { STOREFRONTS } from "../../shared/storefront";
+import { STOREFRONTS, isStorefrontCode, type StorefrontCode } from "../../shared/storefront";
 // The node-only entry: productRevision needs node:crypto, which must not reach
 // the dashboard's browser bundle through the main barrel.
 import { productRevision } from "../../shared/product-definition/node";
@@ -62,6 +62,16 @@ import {
   type VariantDrift,
   type VariantState,
 } from "./single-variant";
+import {
+  ConfiguratorStorefrontInputSchema,
+  requireMissingEurPriceList,
+} from "./product-definition-storefront";
+import { storefrontAdditionPlan } from "./ready-made-storefront";
+import {
+  ReadyMadeStorefrontService,
+  type StorefrontMembershipGraph,
+  type StorefrontVariantMembershipGraph,
+} from "./ready-made-storefront.service";
 
 function nameTranslations(
   text: LocalizedText
@@ -127,7 +137,8 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
     private requestContextService: RequestContextService,
     private channelService: ChannelService,
     private eventBus: EventBus,
-    private processContext: ProcessContext
+    private processContext: ProcessContext,
+    private readyMadeStorefront: ReadyMadeStorefrontService
   ) {}
 
   /** The server process only enqueues; the worker process runs the syncs. */
@@ -301,6 +312,8 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
       throw new UserInputError("A termékazonosító nem módosítható.");
     }
 
+    await this.refuseIncompleteEurPricesWhileAssigned(ctx, existing.nativeProductId, preliminary);
+
     const row = await this.connection.withTransaction(ctx, async (txCtx) => {
       const definition = await this.validatedUnderMaterialLocks(
         input,
@@ -354,6 +367,216 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
     await this.publishDefinitionAudit(ctx, productId, "deleted", existing.label);
 
     return true;
+  }
+
+  /**
+   * The configurator products' storefront membership (ADR 0022 decision 9,
+   * revised): assignment is the owner's card act — one transaction assigning
+   * the product and its variant and writing the EUR variant price from the
+   * fully priced definition. The sync never assigns; it only rewrites the
+   * price while the membership exists.
+   */
+  async assignConfiguratorToStorefront(
+    ctx: RequestContext,
+    input: unknown
+  ): Promise<StorefrontMembershipGraph> {
+    const parsed = ConfiguratorStorefrontInputSchema.parse(input);
+    const storefrontCode = this.namedStorefrontCode(parsed.storefrontCode);
+    const channel = await this.provisionedStorefrontChannel(ctx, storefrontCode);
+    const membership = await this.storefrontMembership(ctx, parsed.productId, storefrontCode);
+    const row = await this.productDefinitionByNativeProduct(ctx, parsed.productId);
+
+    if (row === null) {
+      throw new UserInputError(
+        "A konfigurátoros áruház-tagság csak konfigurátoros termékhez kezelhető."
+      );
+    }
+
+    const eurDefinition = definitionForStorefront(row.definition, "eur");
+
+    if (eurDefinition === null) {
+      throw new UserInputError(
+        `Az EUR árak hiányosak: ${requireMissingEurPriceList(row.definition)}. ` +
+          "Minden EUR árat adj meg a definícióban, mielőtt a terméket az áruházba helyezed."
+      );
+    }
+
+    const plan = storefrontAdditionPlan(membership);
+
+    if (plan.kind === "fully-in") {
+      throw new UserInputError(
+        "A termék már az EUR áruházban van; az árát a definíció mentése frissíti."
+      );
+    }
+
+    if (plan.kind === "inconsistent") {
+      throw new UserInputError(
+        "A termék csatorna-tagsága nem egyértelmű: a termék nincs az áruházban, de vannak változatai benne."
+      );
+    }
+
+    const variant = this.singleVariantOf(row, membership);
+
+    await this.connection.withTransaction(ctx, async (txCtx) => {
+      if (membership.productAssigned) {
+        await this.variantService.assignProductVariantsToChannel(txCtx, {
+          productVariantIds: plan.variantIds,
+          channelId: channel.id,
+          priceFactor: 0,
+        });
+      } else {
+        await this.productService.assignProductsToChannel(txCtx, {
+          productIds: [parsed.productId],
+          channelId: channel.id,
+          priceFactor: 0,
+        });
+      }
+
+      const eurCtx = txCtx.copy(channel);
+      await this.updateEurVariantPrice(eurCtx, variant.variantId, channel, eurDefinition.basePrice);
+    });
+
+    return this.storefrontMembership(ctx, parsed.productId, storefrontCode);
+  }
+
+  /** Removal is always allowed: the storefront card offers it on an assigned
+   * product whatever its definition prices look like. */
+  async removeConfiguratorFromStorefront(
+    ctx: RequestContext,
+    input: unknown
+  ): Promise<StorefrontMembershipGraph> {
+    const parsed = ConfiguratorStorefrontInputSchema.parse(input);
+    const storefrontCode = this.namedStorefrontCode(parsed.storefrontCode);
+    const channel = await this.provisionedStorefrontChannel(ctx, storefrontCode);
+    const row = await this.productDefinitionByNativeProduct(ctx, parsed.productId);
+
+    if (row === null) {
+      throw new UserInputError(
+        "A konfigurátoros áruház-tagság csak konfigurátoros termékhez kezelhető."
+      );
+    }
+
+    await this.connection.withTransaction(ctx, async (txCtx) => {
+      await this.productService.removeProductsFromChannel(txCtx, {
+        productIds: [parsed.productId],
+        channelId: channel.id,
+      });
+    });
+
+    return this.storefrontMembership(ctx, parsed.productId, storefrontCode);
+  }
+
+  /** The assignment mutations manage the named storefronts only; the default
+   * one needs no assignment and an unknown code names nothing. */
+  private namedStorefrontCode(code: string): StorefrontCode {
+    if (!isStorefrontCode(code)) {
+      throw new UserInputError(`Ismeretlen áruház: ${code}.`);
+    }
+
+    if (STOREFRONTS[code].channel.type !== "named") {
+      throw new UserInputError(
+        "Ez az áruház az alapértelmezett csatorna: minden termék már elérhető benne."
+      );
+    }
+
+    return code;
+  }
+
+  private async provisionedStorefrontChannel(
+    ctx: RequestContext,
+    code: StorefrontCode
+  ): Promise<Channel> {
+    const channel = await this.readyMadeStorefront.storefrontChannel(ctx, code);
+
+    if (channel === null) {
+      throw new UserInputError(
+        `A(z) ${STOREFRONTS[code].name} áruház nincs előkészítve: a csatornája nem létezik.`
+      );
+    }
+
+    return channel;
+  }
+
+  private async storefrontMembership(
+    ctx: RequestContext,
+    nativeProductId: number,
+    storefrontCode: StorefrontCode
+  ): Promise<StorefrontMembershipGraph> {
+    const memberships = await this.readyMadeStorefront.memberships(ctx, nativeProductId);
+    const membership = memberships.find((entry) => entry.storefrontCode === storefrontCode);
+
+    if (membership === undefined) {
+      throw new Error(`Az áruház-tagság nem olvasható: ${storefrontCode}`);
+    }
+
+    return membership;
+  }
+
+  /** The generated product carries exactly one variant (ADR 0016); a missing
+   * or surplus one is the sync's broken state, not something to guess about. */
+  private singleVariantOf(
+    row: ProductDefinition,
+    membership: StorefrontMembershipGraph
+  ): StorefrontVariantMembershipGraph {
+    if (membership.variants.length > 1) {
+      throw new UserInputError(
+        `A(z) "${row.productId}" termékhez ${membership.variants.length} élő változat tartozik egy helyett.`
+      );
+    }
+
+    const variant = membership.variants.at(0);
+
+    if (variant === undefined) {
+      throw new UserInputError(`A(z) "${row.productId}" terméknek nincs élő változata.`);
+    }
+
+    return variant;
+  }
+
+  /** ADR 0022 decision 9 (revised): an assigned product's EUR pricing must
+   * stay complete — a definition update that would leave amounts missing is
+   * refused, naming them. Unassigned definitions may save incomplete pricing;
+   * the card's assign stays disabled instead. */
+  private async refuseIncompleteEurPricesWhileAssigned(
+    ctx: RequestContext,
+    nativeProductId: number | null,
+    definition: StoredProductDefinition
+  ): Promise<void> {
+    if (nativeProductId === null) {
+      return;
+    }
+
+    const eurChannel = await this.connection.getRepository(ctx, Channel).findOne({
+      where: { code: STOREFRONTS.eur.channel.code },
+    });
+
+    if (eurChannel === null) {
+      return;
+    }
+
+    const product = await this.connection.getRepository(ctx, Product).findOne({
+      where: { id: nativeProductId, deletedAt: IsNull() },
+      relations: { channels: true },
+    });
+
+    if (
+      product === null ||
+      !product.channels.some((channel) => idsAreEqual(channel.id, eurChannel.id))
+    ) {
+      return;
+    }
+
+    const eurDefinition = definitionForStorefront(definition, "eur");
+
+    if (eurDefinition !== null) {
+      return;
+    }
+
+    throw new UserInputError(
+      `A termék az EUR áruházban van, a definíció EUR árai viszont hiányosak: ` +
+        `${requireMissingEurPriceList(definition)}. ` +
+        "Előbb egészítsd ki az árakat, vagy vedd ki a terméket az áruházból."
+    );
   }
 
   /** The definition row's label, resolved on the admin request that writes it. */
@@ -782,6 +1005,13 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
     return drift;
   }
 
+  /**
+   * The sync's remaining EUR duty (ADR 0022 decision 9, revised): while the
+   * product and its variant are already assigned to the EUR channel, each
+   * definition save rewrites the variant's EUR price row from the definition.
+   * Membership itself is never touched here — assigning and removing are the
+   * storefront card's mutations.
+   */
   private async syncEurStorefront(
     ctx: RequestContext,
     nativeProductId: number,
@@ -797,6 +1027,11 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
     }
 
     const plan = storefrontSyncPlan(definition, "eur", true);
+
+    if (plan.kind === "skip") {
+      return;
+    }
+
     const product = await this.connection.getRepository(ctx, Product).findOne({
       where: { id: nativeProductId, deletedAt: IsNull() },
       relations: {
@@ -807,34 +1042,6 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
 
     if (product === null) {
       throw new Error(`A szinkronizált natív termék eltűnt: ${nativeProductId}`);
-    }
-
-    if (plan.kind === "remove-and-warn") {
-      Logger.warn(
-        `A(z) "${definition.id}" definícióból hiányzik egy vagy több EUR-ár; a termék nem marad az EUR csatornán.`,
-        SYNC_QUEUE_NAME
-      );
-
-      const assigned = product.channels.some((channel) => idsAreEqual(channel.id, eurChannel.id));
-      const hasEurPrice = product.variants.some((variant) =>
-        variant.productVariantPrices.some((price) => idsAreEqual(price.channelId, eurChannel.id))
-      );
-
-      if (!assigned && !hasEurPrice) {
-        return;
-      }
-
-      await this.connection.withTransaction(ctx, async (txCtx) => {
-        await this.productService.removeProductsFromChannel(txCtx, {
-          productIds: [nativeProductId],
-          channelId: eurChannel.id,
-        });
-      });
-      return;
-    }
-
-    if (plan.kind === "skip") {
-      return;
     }
 
     const variant = product.variants.at(0);
@@ -850,27 +1057,11 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
       idsAreEqual(channel.id, eurChannel.id)
     );
 
+    if (!productAssigned || !variantAssigned) {
+      return;
+    }
+
     await this.connection.withTransaction(ctx, async (txCtx) => {
-      if (productAssigned && variantAssigned) {
-        const eurCtx = txCtx.copy(eurChannel);
-        await this.updateEurVariantPrice(eurCtx, variant.id, eurChannel, plan.price);
-        return;
-      }
-
-      if (productAssigned) {
-        await this.variantService.assignProductVariantsToChannel(txCtx, {
-          productVariantIds: [variant.id],
-          channelId: eurChannel.id,
-          priceFactor: 0,
-        });
-      } else {
-        await this.productService.assignProductsToChannel(txCtx, {
-          productIds: [nativeProductId],
-          channelId: eurChannel.id,
-          priceFactor: 0,
-        });
-      }
-
       const eurCtx = txCtx.copy(eurChannel);
       await this.updateEurVariantPrice(eurCtx, variant.id, eurChannel, plan.price);
     });

@@ -24,6 +24,7 @@ import type { PageContextValue } from "@vendure/dashboard";
 import { Switch } from "@/vdb/components/ui/switch.js";
 import { z } from "zod";
 import { ConfiguratorEditor } from "./product-definition-configurator";
+import { ConfiguratorStorefrontBlock } from "./configurator-storefront";
 import { ProductSaveActionBarItem } from "./product-save-action-bar-item";
 import { ReadyMadeStorefrontBlock } from "./ready-made-storefront";
 import {
@@ -197,18 +198,14 @@ function VariantParentProductBlock({ context }: { context: PageContextValue }): 
   );
 }
 
-/** The sidebar card that replaces the stock channels block: ready-made
- * products get the storefront membership card, configurator products a note —
- * their storefront membership is the sync's business. The stock block's
- * generic channel assignment (with its price factor) never renders on the
- * product page. */
+/** The sidebar card that replaces the stock channels block: both product
+ * kinds get their storefront membership card — ready-made products the
+ * per-variant price dialog, configurator products the definition-priced
+ * assign/remove card. The stock block's generic channel assignment (with its
+ * price factor) never renders on the product page. */
 function StorefrontChannelsBlock({ context }: { context: PageContextValue }): ReactElement {
   if (isGeneratedProduct(context)) {
-    return (
-      <p className="text-muted-foreground text-sm">
-        A konfigurátoros termékek áruház-tagságát és árait a definíció-szinkron kezeli.
-      </p>
-    );
+    return <ConfiguratorStorefrontBlock context={context} />;
   }
 
   return <ReadyMadeStorefrontBlock context={context} />;

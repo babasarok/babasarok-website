@@ -185,3 +185,26 @@ export function hasMissingStorefrontPrices(
     definitionForStorefront(stored, storefront) === null
   );
 }
+
+/** The missing amounts as display-ready items, named by the field's hu label
+ * (its id when the field is gone) and the missing options' ids. The refusal
+ * messages and the dashboard's card reason render this same list. */
+export function missingStorefrontPriceItems(
+  stored: StoredProductDefinition,
+  missing: MissingStorefrontPrices
+): string[] {
+  const items: string[] = [];
+
+  if (missing.basePrice) {
+    items.push("alapár");
+  }
+
+  for (const entry of missing.fields) {
+    const field = stored.fields.find((candidate) => candidate.id === entry.fieldId);
+    const label = field?.label.hu ?? entry.fieldId;
+
+    items.push(entry.optionIds.length === 0 ? label : `${label} (${entry.optionIds.join(", ")})`);
+  }
+
+  return items;
+}
