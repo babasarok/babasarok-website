@@ -12,8 +12,10 @@ export const variantOptionReadSelectors = [
 
 export const variantOptionReadFiles = ["backend/src/**/*.ts", "src/**/*.ts", "src/**/*.svelte"];
 
-/** The only readers of ready-made products' native options (ADR 0019): the site's and the order emails'. */
+/** The only readers of ready-made products' native options (ADR 0019): the
+ * site's, the order emails', and the storefront assignment's. */
 export const variantOptionReadAllowlist = [
   "src/lib/catalog/variantOptions.ts",
   "backend/src/plugins/email/variant-option-details.ts",
+  "backend/src/plugins/product/ready-made-storefront.service.ts",
 ];
