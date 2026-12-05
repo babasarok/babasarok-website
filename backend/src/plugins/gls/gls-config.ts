@@ -46,7 +46,7 @@ export function glsConfigFromEnv(source: EnvSource, isProduction: boolean): GlsC
 
     if (!accounts.HU) {
       throw new Error(
-        `Production needs the live GLS account: set ${accountKeys(LIVE_KEY_PREFIX, "HU").all.join(", ")} in the stack's .env (see docs/adr/0020-gls-labels-via-mygls-api.md)`
+        `Production needs the live GLS account: set ${accountKeyNames(accountKeys(LIVE_KEY_PREFIX, "HU")).join(", ")} in the stack's .env (see docs/adr/0020-gls-labels-via-mygls-api.md)`
       );
     }
 
@@ -103,16 +103,19 @@ interface AccountKeys {
   accountId: string;
   email: string;
   password: string;
-  /** Every key of the account, for the boot-error messages. */
-  all: string[];
 }
 
 function accountKeys(prefix: string, country: MyGlsCountry): AccountKeys {
-  const accountId = `${prefix}_${country}_ACCOUNT_ID`;
-  const email = `${prefix}_${country}_EMAIL`;
-  const password = `${prefix}_${country}_PASSWORD`;
+  return {
+    accountId: `${prefix}_${country}_ACCOUNT_ID`,
+    email: `${prefix}_${country}_EMAIL`,
+    password: `${prefix}_${country}_PASSWORD`,
+  };
+}
 
-  return { accountId, email, password, all: [accountId, email, password] };
+/** The account's variable names in the boot-error messages (id, email, password). */
+function accountKeyNames(keys: AccountKeys): string[] {
+  return Object.values(keys);
 }
 
 function readCredentials(
@@ -141,7 +144,7 @@ function readCredentials(
       .join("; ");
 
     throw new Error(
-      `Incomplete GLS account in the environment (${problems}) — set all of ${keys.all.join(", ")} or none`
+      `Incomplete GLS account in the environment (${problems}) — set all of ${accountKeyNames(keys).join(", ")} or none`
     );
   }
 

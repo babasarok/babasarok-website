@@ -15,9 +15,7 @@ const GLS_HU_LIVE_KEYS = glsAccountKeys("MYGLS", "HU");
 
 const GLS_LIVE_KEYS = GLS_COUNTRIES.flatMap((country) => glsAccountKeys("MYGLS", country));
 
-const GLS_TEST_KEYS = GLS_COUNTRIES.flatMap((country) =>
-  glsAccountKeys("TEST_MYGLS", country)
-);
+const GLS_TEST_KEYS = GLS_COUNTRIES.flatMap((country) => glsAccountKeys("TEST_MYGLS", country));
 
 const BARION_LIVE_KEYS = ["BARION_POS_KEY", "BARION_PAYEE_EMAIL"] as const;
 
