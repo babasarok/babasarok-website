@@ -11,6 +11,7 @@
   import { localizedPath, type Locale } from "@/lib/i18n";
   import type { ConfiguratorItem, MaterialField } from "@/lib/configurator/item.svelte";
   import { resolveColorCount } from "@/lib/configurator/materials";
+  import { surcharge } from "@/lib/basket/money";
 
   /**
    * The control for a `material` field: pick one of the field's `materials`,
@@ -25,10 +26,12 @@
     locale: Locale;
     product: ConfiguratorItem;
     field: MaterialField;
+    /** The storefront currency the field's prices are denominated in. */
+    currencyCode: string;
     onChange?: ((product: ConfiguratorItem) => void) | undefined;
   }
 
-  const { locale, product, field, onChange }: Props = $props();
+  const { locale, product, field, currencyCode, onChange }: Props = $props();
 
   const materials = $derived(
     (field.materials ?? []).filter((m): m is NonNullable<typeof m> => m != null)
@@ -86,7 +89,7 @@
               {materialInfo.label || materialInfo.material_id}
               {#if material.price}
                 <span class="text-xs font-medium whitespace-nowrap opacity-70"
-                  >+{material.price} Ft</span
+                  >{surcharge(material.price, currencyCode)}</span
                 >
               {/if}
             </Button>

@@ -15,6 +15,8 @@ export const barionShopSchema = gql`
   type BarionPaymentStatus {
     paymentId: String
     status: String!
+    "The placed order's currency, once the caller may see the payment; null otherwise."
+    currencyCode: String
   }
 
   "How to pay a placed order by bank transfer. The reference is the order code; the deadline an ISO date."
@@ -98,7 +100,7 @@ export class BarionResolver {
     @Ctx() ctx: RequestContext,
     @Args("orderCode") orderCode: string,
     @Args("token") token: string | null
-  ): Promise<{ paymentId: string | null; status: BarionStatus }> {
+  ): Promise<{ paymentId: string | null; status: BarionStatus; currencyCode: string | null }> {
     return this.barionService.paymentStatus(ctx, orderCode, token);
   }
 

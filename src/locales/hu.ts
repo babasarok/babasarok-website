@@ -203,6 +203,7 @@ const translation = {
     city: "Város *",
     country: "Ország *",
     countryHU: "Magyarország",
+    countrySK: "Szlovákia",
     addressNote: "Az adataid automatikusan mentődnek, később is folytathatod.",
     phoneHint: "GLS SMS értesítéshez",
     sameAsShipping: "Azonos a szállítási címmel",

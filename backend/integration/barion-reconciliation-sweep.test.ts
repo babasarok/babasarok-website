@@ -72,6 +72,7 @@ describe("Barion reconciliation sweep", () => {
     expect(await statusFor(shopper, order.code)).toEqual({
       paymentId: intent.paymentId,
       status: "Processing",
+      currencyCode: "HUF",
     });
 
     await sweep(new Date());
@@ -97,6 +98,7 @@ describe("Barion reconciliation sweep", () => {
     expect(await statusFor(shopper, order.code)).toEqual({
       paymentId: intent.paymentId,
       status: "Succeeded",
+      currencyCode: "HUF",
     });
   });
 
@@ -113,6 +115,7 @@ describe("Barion reconciliation sweep", () => {
     expect(await statusFor(shopper, order.code)).toEqual({
       paymentId: intent.paymentId,
       status: "Processing",
+      currencyCode: "HUF",
     });
   });
 
@@ -127,6 +130,7 @@ describe("Barion reconciliation sweep", () => {
     expect(await statusFor(shopper, order.code)).toEqual({
       paymentId: intent.paymentId,
       status: "Failed",
+      currencyCode: "HUF",
     });
     expect(await orderState(order.code)).toBe("ArrangingPayment");
     expect((await paymentsOf(server, order.code)).payments).toEqual([]);

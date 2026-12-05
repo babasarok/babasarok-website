@@ -521,14 +521,14 @@ export class BarionService implements OnApplicationBootstrap {
     ctx: RequestContext,
     orderCode: string,
     linkToken?: string | null
-  ): Promise<{ paymentId: string | null; status: BarionStatus }> {
+  ): Promise<{ paymentId: string | null; status: BarionStatus; currencyCode: string | null }> {
     const order = await this.connection.getRepository(ctx, Order).findOne({
       where: { code: orderCode },
       relations: { customer: { user: true }, payments: true },
     });
 
     if (!order) {
-      return { paymentId: null, status: "Processing" };
+      return { paymentId: null, status: "Processing", currencyCode: null };
     }
 
     const row = await this.connection
@@ -538,10 +538,10 @@ export class BarionService implements OnApplicationBootstrap {
     const linked = paymentLinkTokenMatches(this.linkSecret, order.code, linkToken);
 
     if (!row || !(linked || accessible(ctx, order, row))) {
-      return { paymentId: null, status: "Processing" };
+      return { paymentId: null, status: "Processing", currencyCode: null };
     }
 
-    return { paymentId: row.paymentId, status: row.status };
+    return { paymentId: row.paymentId, status: row.status, currencyCode: order.currencyCode };
   }
 
   /**

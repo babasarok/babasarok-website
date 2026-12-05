@@ -18,15 +18,18 @@
   import type { i18n as I18n } from "i18next";
   import I18nGate from "@/components/ui/I18nGate.svelte";
   import type { Locale } from "@/lib/i18n";
+  import { surcharge } from "@/lib/basket/money";
 
   interface Props {
     locale: Locale;
     product: ConfiguratorItem;
     threadColors: ConfiguratorThreadColor[];
+    /** The storefront currency the fields' prices are denominated in. */
+    currencyCode: string;
     onChange?: ((product: ConfiguratorItem) => void) | undefined;
   }
 
-  const { locale, product, threadColors, onChange }: Props = $props();
+  const { locale, product, threadColors, currencyCode, onChange }: Props = $props();
 
   function errorText(i18n: I18n, error: FieldError): string {
     if (error.kind === "colorCount") {
@@ -76,7 +79,9 @@
 
     {#snippet priceTag(price: number | undefined | null)}
       {#if price}
-        <span class="text-xs font-medium whitespace-nowrap opacity-70">+{price} Ft</span>
+        <span class="text-xs font-medium whitespace-nowrap opacity-70"
+          >{surcharge(price, currencyCode)}</span
+        >
       {/if}
     {/snippet}
 
@@ -186,7 +191,9 @@
                   >
                   {#each items as item (item.label)}
                     <option value={item.value}>
-                      {item.label || item.value}{item.price ? ` (+${item.price} Ft)` : ""}
+                      {item.label || item.value}{item.price
+                        ? ` (${surcharge(item.price, currencyCode)})`
+                        : ""}
                     </option>
                   {/each}
                 </select>
@@ -202,7 +209,7 @@
                         color_id: item.value,
                         hex: item.value,
                         label: item.price
-                          ? `${item.label ?? item.value} (+${item.price} Ft)`
+                          ? `${item.label ?? item.value} (${surcharge(item.price, currencyCode)})`
                           : (item.label ?? undefined),
                       }}
                       {selected}
@@ -287,7 +294,7 @@
                     />
                     {#if field.price}
                       <span class="text-xs font-medium whitespace-nowrap text-sand-700">
-                        +{field.price} Ft{field.price_unit === "word"
+                        {surcharge(field.price, currencyCode)}{field.price_unit === "word"
                           ? i18n.t("basket.perWord")
                           : ""}
                       </span>
@@ -359,7 +366,7 @@
                   {/if}
                 </div>
               {:else}
-                <ConfiguratorMaterialField {product} {field} {onChange} {locale} />
+                <ConfiguratorMaterialField {product} {field} {onChange} {locale} {currencyCode} />
               {/if}
             </div>
             {#if field.value?.error}

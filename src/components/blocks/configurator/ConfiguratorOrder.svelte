@@ -47,6 +47,8 @@
     productGroups: ConfiguratorProductGroup[];
     slugByProductId?: Record<string, string | undefined>;
     threadColors: ConfiguratorThreadColor[];
+    /** The storefront currency the definition's prices are denominated in. */
+    currencyCode: string;
   }
 
   let {
@@ -58,6 +60,7 @@
     productGroups,
     slugByProductId = {},
     threadColors,
+    currencyCode,
   }: Props = $props();
 
   let item = $state<ConfiguratorItemModel | null>(null);
@@ -375,6 +378,7 @@
           product={item}
           {definition}
           {threadColors}
+          {currencyCode}
           bare
           onChange={(updated) => {
             item = sanitizeItem(updated);
