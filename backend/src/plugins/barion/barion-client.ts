@@ -54,6 +54,7 @@ export interface BarionPaymentTransaction {
   posTransactionId: string | null;
   total: number;
   type: string | null;
+  status: string | null;
 }
 
 export interface BarionPaymentState {
@@ -65,10 +66,10 @@ export interface BarionPaymentState {
 export interface BarionRefundRequest {
   paymentId: string;
   totalMinorUnits: number;
-  previouslyRefundedMinorUnits: number;
   currencyCode: string;
 }
 
+/** Barion's own cumulative refunded total, read back from the payment state. */
 export interface BarionRefundResult {
   refundedMinorUnits: number;
 }

@@ -169,6 +169,7 @@ describe("Barion full-prepay", () => {
         posTransactionId: "pos-tx-1",
         total: order.totalWithTax,
         type: "CardPayment",
+        status: "Succeeded",
       },
     ]);
 
@@ -347,6 +348,7 @@ describe("Barion full-prepay", () => {
         posTransactionId: "pos-tx-2",
         total: order.totalWithTax,
         type: "CardPayment",
+        status: "Succeeded",
       },
     ]);
     await postCallback(retried.paymentId);
@@ -440,7 +442,13 @@ describe("Barion full-prepay", () => {
     const intent = await startIntent(shopper, order.code);
 
     barion.setStatus(intent.paymentId, "Succeeded", [
-      { transactionId: "tx-dep", posTransactionId: "pos-tx-dep", total: 6000, type: "CardPayment" },
+      {
+        transactionId: "tx-dep",
+        posTransactionId: "pos-tx-dep",
+        total: 6000,
+        type: "CardPayment",
+        status: "Succeeded",
+      },
     ]);
     await postCallback(intent.paymentId);
     await waitFor(server, order.code, (current) =>
@@ -777,6 +785,7 @@ describe("Barion money the order cannot take as-is", () => {
         posTransactionId: `pos-${paymentId}`,
         total: amount,
         type: "CardPayment",
+        status: "Succeeded",
       },
     ]);
     await postCallback(paymentId);

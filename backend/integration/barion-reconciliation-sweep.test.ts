@@ -66,6 +66,7 @@ describe("Barion reconciliation sweep", () => {
         posTransactionId: "pos-tx-sweep",
         total: order.totalWithTax,
         type: "CardPayment",
+        status: "Succeeded",
       },
     ]);
 

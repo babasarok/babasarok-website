@@ -48,7 +48,13 @@ describe("FakeBarionClient", () => {
     const started = await client.startPayment(REQUEST);
 
     client.setStatus(started.paymentId, "Succeeded", [
-      { transactionId: "tx-1", posTransactionId: "ABCD1234-1", total: 26_500, type: "CardPayment" },
+      {
+        transactionId: "tx-1",
+        posTransactionId: "ABCD1234-1",
+        total: 26_500,
+        type: "CardPayment",
+        status: "Succeeded",
+      },
     ]);
     expect(await client.getPaymentState(started.paymentId)).toMatchObject({ status: "Succeeded" });
 
@@ -70,7 +76,6 @@ describe("FakeBarionClient", () => {
       client.refundPayment({
         paymentId: started.paymentId,
         totalMinorUnits: 26_500,
-        previouslyRefundedMinorUnits: 0,
         currencyCode: "HUF",
       })
     ).rejects.toMatchObject({
@@ -78,18 +83,28 @@ describe("FakeBarionClient", () => {
     });
 
     client.setStatus(started.paymentId, "Succeeded");
-    await client.refundPayment({
+    const first = await client.refundPayment({
       paymentId: started.paymentId,
       totalMinorUnits: 26_500,
-      previouslyRefundedMinorUnits: 0,
+      currencyCode: "HUF",
+    });
+    const second = await client.refundPayment({
+      paymentId: started.paymentId,
+      totalMinorUnits: 500,
       currencyCode: "HUF",
     });
 
+    expect(first.refundedMinorUnits).toBe(26_500);
+    expect(second.refundedMinorUnits).toBe(27_000);
     expect(client.refundRequests).toEqual([
       {
         paymentId: started.paymentId,
         totalMinorUnits: 26_500,
-        previouslyRefundedMinorUnits: 0,
+        currencyCode: "HUF",
+      },
+      {
+        paymentId: started.paymentId,
+        totalMinorUnits: 500,
         currencyCode: "HUF",
       },
     ]);

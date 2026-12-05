@@ -51,12 +51,14 @@ const PaymentTransactionSchema = z
     pOSTransactionId: z.string().nullish(),
     total: z.number(),
     transactionType: z.string().nullish(),
+    status: z.string().nullish(),
   })
   .transform((transaction) => ({
     transactionId: transaction.transactionId,
     posTransactionId: transaction.pOSTransactionId ?? null,
     total: transaction.total,
     type: transaction.transactionType ?? null,
+    status: transaction.status ?? null,
   }));
 
 const PaymentStateResponseSchema = z.object({
@@ -67,15 +69,7 @@ const PaymentStateResponseSchema = z.object({
     .transform((list) => list ?? []),
 });
 
-const RefundedTransactionSchema = z.object({
-  transactionId: z.string().min(1),
-  total: z.number().nonnegative(),
-  status: z.string().min(1),
-});
-
-const RefundResponseSchema = z.looseObject({
-  refundedTransactions: z.array(RefundedTransactionSchema).nullish(),
-});
+const RefundResponseSchema = z.looseObject({});
 
 export function barionApiBase(mode: "test" | "live"): string {
   return mode === "test" ? "https://api.test.barion.com" : "https://api.barion.com";
@@ -173,18 +167,15 @@ export function createBarionApiClient(options: BarionApiClientOptions): BarionCl
 
     async refundPayment(request: BarionRefundRequest): Promise<BarionRefundResult> {
       const state = await this.getPaymentState(request.paymentId);
-      let previouslyRefundedMinorUnits = request.previouslyRefundedMinorUnits;
-      const transactions = refundableTransactions(state.transactions).map((transaction) => {
-        const totalMinorUnits = toMinorUnits(transaction.total, request.currencyCode);
-        const refundedMinorUnits = Math.min(previouslyRefundedMinorUnits, totalMinorUnits);
-        previouslyRefundedMinorUnits -= refundedMinorUnits;
-
-        return {
-          transactionId: transaction.transactionId,
-          posTransactionId: transaction.posTransactionId,
-          totalMinorUnits: totalMinorUnits - refundedMinorUnits,
-        };
-      });
+      const refundedBeforeMinorUnits = refundedTransactionsMinorUnits(
+        state.transactions,
+        request.currencyCode
+      );
+      const transactions = refundableTransactionsAllocation(
+        state.transactions,
+        refundedBeforeMinorUnits,
+        request.currencyCode
+      );
       const remainingMinorUnits = transactions.reduce(
         (sum, transaction) => sum + transaction.totalMinorUnits,
         0
@@ -199,7 +190,7 @@ export function createBarionApiClient(options: BarionApiClientOptions): BarionCl
 
       const lines = allocateRefund(request.totalMinorUnits, transactions);
 
-      const response = await call(
+      await call(
         "refundPayment",
         "/v2/Payment/Refund",
         {
@@ -218,54 +209,30 @@ export function createBarionApiClient(options: BarionApiClientOptions): BarionCl
         RefundResponseSchema
       );
 
-      if (response.refundedTransactions === null || response.refundedTransactions === undefined) {
-        return { refundedMinorUnits: request.totalMinorUnits };
-      }
-
-      const confirmedAmounts = new Map<string, number>();
-
-      for (const transaction of response.refundedTransactions) {
-        if (transaction.status !== "Succeeded") {
-          throw refundResponseMismatch();
-        }
-
-        confirmedAmounts.set(
-          transaction.transactionId,
-          (confirmedAmounts.get(transaction.transactionId) ?? 0) +
-            toMinorUnits(transaction.total, request.currencyCode)
-        );
-      }
-
-      const requestedAmounts = new Map(
-        lines.map((line) => [line.transactionId, line.amountToRefundMinorUnits])
+      // The refund response is not the ledger: the money's verdict is the
+      // fresh payment state, whose Succeeded refund transactions are Barion's
+      // own cumulative refund record.
+      const confirmed = await this.getPaymentState(request.paymentId);
+      const confirmedRefundedMinorUnits = refundedTransactionsMinorUnits(
+        confirmed.transactions,
+        request.currencyCode
       );
-      const matchesRequest =
-        confirmedAmounts.size === requestedAmounts.size &&
-        [...requestedAmounts].every(
-          ([transactionId, amount]) => confirmedAmounts.get(transactionId) === amount
-        );
 
-      if (!matchesRequest) {
-        throw refundResponseMismatch();
+      if (confirmedRefundedMinorUnits - refundedBeforeMinorUnits < request.totalMinorUnits) {
+        throw new BarionError("refundPayment", {
+          kind: "rejected",
+          errors: [
+            {
+              code: "RefundNotConfirmed",
+              description: "The payment state does not show the requested refund.",
+            },
+          ],
+        });
       }
 
-      return {
-        refundedMinorUnits: [...confirmedAmounts.values()].reduce((sum, amount) => sum + amount, 0),
-      };
+      return { refundedMinorUnits: confirmedRefundedMinorUnits };
     },
   };
-}
-
-function refundResponseMismatch(): BarionError {
-  return new BarionError("refundPayment", {
-    kind: "rejected",
-    errors: [
-      {
-        code: "RefundAmountMismatch",
-        description: "Barion confirmed refund transactions different from the request.",
-      },
-    ],
-  });
 }
 
 interface WireStartRequest {
@@ -364,6 +331,53 @@ function startBody(request: BarionStartPaymentRequest, posKey: string): WireStar
 }
 
 const REFUNDABLE_TYPES = new Set(["CardPayment", "Shop", "BankTransferPayment"]);
+
+/** The transaction type Barion records each card refund as. */
+const REFUND_TRANSACTION_TYPES = new Set(["RefundToBankCard"]);
+
+/** Barion's own refund ledger: the total already refunded to the buyer, read
+ * from the payment state's Succeeded refund transactions. */
+function refundedTransactionsMinorUnits(
+  transactions: BarionPaymentTransaction[],
+  currencyCode: string
+): number {
+  return transactions.reduce((sum, transaction) => {
+    if (transaction.type === null || !REFUND_TRANSACTION_TYPES.has(transaction.type)) {
+      return sum;
+    }
+
+    if (transaction.status !== "Succeeded") {
+      return sum;
+    }
+
+    return sum + toMinorUnits(transaction.total, currencyCode);
+  }, 0);
+}
+
+/**
+ * The refundable card transactions with the already-refunded total taken off
+ * them in order: the state's refund transactions carry no back-reference, so
+ * the cumulative refund reduces the card payments greedily.
+ */
+function refundableTransactionsAllocation(
+  transactions: BarionPaymentTransaction[],
+  refundedMinorUnits: number,
+  currencyCode: string
+): { transactionId: string; posTransactionId: string; totalMinorUnits: number }[] {
+  let refunded = refundedMinorUnits;
+
+  return refundableTransactions(transactions).map((transaction) => {
+    const totalMinorUnits = toMinorUnits(transaction.total, currencyCode);
+    const refundedOnTransaction = Math.min(refunded, totalMinorUnits);
+    refunded -= refundedOnTransaction;
+
+    return {
+      transactionId: transaction.transactionId,
+      posTransactionId: transaction.posTransactionId,
+      totalMinorUnits: totalMinorUnits - refundedOnTransaction,
+    };
+  });
+}
 
 /** Barion refunds only these transaction types; its fee transactions are never refunded. */
 function refundableTransactions(

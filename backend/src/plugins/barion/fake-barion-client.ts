@@ -25,6 +25,7 @@ export class FakeBarionClient implements BarionClient {
   private readonly payments = new Map<string, BarionStartedPayment>();
   private readonly states = new Map<string, BarionPaymentState>();
   private readonly refunds: BarionRefundRequest[] = [];
+  private readonly refunded = new Map<string, number>();
   private nextIndex = 0;
   private refuseNext = false;
 
@@ -114,6 +115,10 @@ export class FakeBarionClient implements BarionClient {
 
     this.refunds.push(request);
 
-    return { refundedMinorUnits: request.totalMinorUnits };
+    const refundedMinorUnits =
+      (this.refunded.get(request.paymentId) ?? 0) + request.totalMinorUnits;
+    this.refunded.set(request.paymentId, refundedMinorUnits);
+
+    return { refundedMinorUnits };
   }
 }

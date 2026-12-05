@@ -290,16 +290,15 @@ export class BarionService implements OnApplicationBootstrap {
         );
       }
 
-      let refundedMinorUnits: number;
+      let cumulativeRefundedMinorUnits: number;
 
       try {
         const result = await this.client.refundPayment({
           paymentId,
           totalMinorUnits,
-          previouslyRefundedMinorUnits,
           currencyCode: row.currencyCode,
         });
-        refundedMinorUnits = z.number().int().positive().parse(result.refundedMinorUnits);
+        cumulativeRefundedMinorUnits = z.number().int().positive().parse(result.refundedMinorUnits);
       } catch (error) {
         if (error instanceof BarionRefundAmountExceedsRemainingError) {
           throw new UserInputError(
@@ -314,10 +313,7 @@ export class BarionService implements OnApplicationBootstrap {
         throw error;
       }
 
-      await repository.update(
-        { id: row.id },
-        { refundedMinorUnits: previouslyRefundedMinorUnits + refundedMinorUnits }
-      );
+      await repository.update({ id: row.id }, { refundedMinorUnits: cumulativeRefundedMinorUnits });
     });
   }
 

@@ -127,6 +127,7 @@ describe("createBarionApiClient", () => {
           posTransactionId: "ABCD1234-1",
           total: 26_500,
           type: "CardPayment",
+          status: null,
         },
       ],
     });
@@ -199,12 +200,44 @@ describe("createBarionApiClient", () => {
         },
       },
       { status: 200, body: {} },
+      {
+        status: 200,
+        body: {
+          Status: "Succeeded",
+          Transactions: [
+            {
+              TransactionId: "tx-1",
+              POSTransactionId: "ABCD1234-1",
+              Total: 20_000,
+              TransactionType: "CardPayment",
+            },
+            {
+              TransactionId: "tx-fee",
+              POSTransactionId: null,
+              Total: 216,
+              TransactionType: "CardProcessingFee",
+            },
+            {
+              TransactionId: "tx-2",
+              POSTransactionId: "ABCD1234-2",
+              Total: 6500,
+              TransactionType: "CardPayment",
+            },
+            {
+              TransactionId: "tx-refund",
+              POSTransactionId: null,
+              Total: 26_500,
+              TransactionType: "RefundToBankCard",
+              Status: "Succeeded",
+            },
+          ],
+        },
+      },
     ]);
 
-    await client.refundPayment({
+    const refunded = await client.refundPayment({
       paymentId: "guid-1",
       totalMinorUnits: 26_500,
-      previouslyRefundedMinorUnits: 0,
       currencyCode: "HUF",
     });
 
@@ -225,6 +258,7 @@ describe("createBarionApiClient", () => {
         ],
       })
     );
+    expect(refunded).toEqual({ refundedMinorUnits: 26_500 });
   });
 
   it("serializes a EUR refund of 1999 cents as 19.99", async () => {
@@ -244,12 +278,32 @@ describe("createBarionApiClient", () => {
         },
       },
       { status: 200, body: {} },
+      {
+        status: 200,
+        body: {
+          Status: "Succeeded",
+          Transactions: [
+            {
+              TransactionId: "tx-eur",
+              POSTransactionId: "ABCD1234-1",
+              Total: 20,
+              TransactionType: "CardPayment",
+            },
+            {
+              TransactionId: "tx-refund",
+              POSTransactionId: null,
+              Total: 19.99,
+              TransactionType: "RefundToBankCard",
+              Status: "Succeeded",
+            },
+          ],
+        },
+      },
     ]);
 
-    await client.refundPayment({
+    const refunded = await client.refundPayment({
       paymentId: "guid-1",
       totalMinorUnits: 1999,
-      previouslyRefundedMinorUnits: 0,
       currencyCode: "EUR",
     });
 
@@ -258,8 +312,12 @@ describe("createBarionApiClient", () => {
     expect(body.TransactionsToRefund).toEqual([
       { TransactionId: "tx-eur", POSTransactionId: "ABCD1234-1", AmountToRefund: 19.99 },
     ]);
+    expect(refunded).toEqual({ refundedMinorUnits: 1999 });
   });
 
+  // Barion records each refund as its own RefundToBankCard transaction in the
+  // state's list (the sandbox, 2026-12-05); the prior refunds read from there,
+  // not from our ledger row.
   it("allocates successive EUR refunds against the transaction's remaining cents", async () => {
     const { client, calls } = clientFor([
       {
@@ -282,14 +340,29 @@ describe("createBarionApiClient", () => {
           ],
         },
       },
+      { status: 200, body: {} },
       {
         status: 200,
         body: {
-          RefundedTransactions: [
+          Status: "Succeeded",
+          Transactions: [
             {
               TransactionId: "tx-1",
               POSTransactionId: "ABCD1234-1",
+              Total: 10,
+              TransactionType: "CardPayment",
+            },
+            {
+              TransactionId: "tx-2",
+              POSTransactionId: "ABCD1234-2",
+              Total: 9.99,
+              TransactionType: "CardPayment",
+            },
+            {
+              TransactionId: "tx-refund-1",
+              POSTransactionId: null,
               Total: 5,
+              TransactionType: "RefundToBankCard",
               Status: "Succeeded",
             },
           ],
@@ -312,23 +385,46 @@ describe("createBarionApiClient", () => {
               Total: 9.99,
               TransactionType: "CardPayment",
             },
+            {
+              TransactionId: "tx-refund-1",
+              POSTransactionId: null,
+              Total: 5,
+              TransactionType: "RefundToBankCard",
+              Status: "Succeeded",
+            },
           ],
         },
       },
+      { status: 200, body: {} },
       {
         status: 200,
         body: {
-          RefundedTransactions: [
+          Status: "Succeeded",
+          Transactions: [
             {
               TransactionId: "tx-1",
               POSTransactionId: "ABCD1234-1",
-              Total: 5,
-              Status: "Succeeded",
+              Total: 10,
+              TransactionType: "CardPayment",
             },
             {
               TransactionId: "tx-2",
               POSTransactionId: "ABCD1234-2",
               Total: 9.99,
+              TransactionType: "CardPayment",
+            },
+            {
+              TransactionId: "tx-refund-1",
+              POSTransactionId: null,
+              Total: 5,
+              TransactionType: "RefundToBankCard",
+              Status: "Succeeded",
+            },
+            {
+              TransactionId: "tx-refund-2",
+              POSTransactionId: null,
+              Total: 14.99,
+              TransactionType: "RefundToBankCard",
               Status: "Succeeded",
             },
           ],
@@ -350,30 +446,41 @@ describe("createBarionApiClient", () => {
               POSTransactionId: "ABCD1234-2",
               Total: 9.99,
               TransactionType: "CardPayment",
+            },
+            {
+              TransactionId: "tx-refund-1",
+              POSTransactionId: null,
+              Total: 5,
+              TransactionType: "RefundToBankCard",
+              Status: "Succeeded",
+            },
+            {
+              TransactionId: "tx-refund-2",
+              POSTransactionId: null,
+              Total: 14.99,
+              TransactionType: "RefundToBankCard",
+              Status: "Succeeded",
             },
           ],
         },
       },
     ]);
 
-    await client.refundPayment({
+    const first = await client.refundPayment({
       paymentId: "guid-1",
       totalMinorUnits: 500,
       currencyCode: "EUR",
-      previouslyRefundedMinorUnits: 0,
     });
-    await client.refundPayment({
+    const second = await client.refundPayment({
       paymentId: "guid-1",
       totalMinorUnits: 1499,
       currencyCode: "EUR",
-      previouslyRefundedMinorUnits: 500,
     });
     const excess = await client
       .refundPayment({
         paymentId: "guid-1",
         totalMinorUnits: 1,
         currencyCode: "EUR",
-        previouslyRefundedMinorUnits: 1999,
       })
       .catch((failure: unknown) => failure);
 
@@ -382,12 +489,14 @@ describe("createBarionApiClient", () => {
         { TransactionId: "tx-1", POSTransactionId: "ABCD1234-1", AmountToRefund: 5 },
       ],
     });
-    expect(JSON.parse(calls[3].body)).toMatchObject({
+    expect(JSON.parse(calls[4].body)).toMatchObject({
       TransactionsToRefund: [
         { TransactionId: "tx-1", POSTransactionId: "ABCD1234-1", AmountToRefund: 5 },
         { TransactionId: "tx-2", POSTransactionId: "ABCD1234-2", AmountToRefund: 9.99 },
       ],
     });
+    expect(first).toEqual({ refundedMinorUnits: 500 });
+    expect(second).toEqual({ refundedMinorUnits: 1999 });
     expect(excess).toMatchObject({
       name: "BarionRefundAmountExceedsRemainingError",
       remainingMinorUnits: 0,
@@ -411,14 +520,23 @@ describe("createBarionApiClient", () => {
           ],
         },
       },
+      { status: 200, body: {} },
       {
         status: 200,
         body: {
-          RefundedTransactions: [
+          Status: "Succeeded",
+          Transactions: [
             {
               TransactionId: "tx-eur",
               POSTransactionId: "ABCD1234-1",
+              Total: 19.99,
+              TransactionType: "CardPayment",
+            },
+            {
+              TransactionId: "tx-refund",
+              POSTransactionId: null,
               Total: 5,
+              TransactionType: "RefundToBankCard",
               Status: "Succeeded",
             },
           ],
@@ -435,6 +553,13 @@ describe("createBarionApiClient", () => {
               Total: 19.99,
               TransactionType: "CardPayment",
             },
+            {
+              TransactionId: "tx-refund",
+              POSTransactionId: null,
+              Total: 5,
+              TransactionType: "RefundToBankCard",
+              Status: "Succeeded",
+            },
           ],
         },
       },
@@ -444,14 +569,12 @@ describe("createBarionApiClient", () => {
       paymentId: "guid-1",
       totalMinorUnits: 500,
       currencyCode: "EUR",
-      previouslyRefundedMinorUnits: 0,
     });
     const error = await client
       .refundPayment({
         paymentId: "guid-1",
         totalMinorUnits: 1500,
         currencyCode: "EUR",
-        previouslyRefundedMinorUnits: 500,
       })
       .catch((failure: unknown) => failure);
 
@@ -485,12 +608,38 @@ describe("createBarionApiClient", () => {
         },
       },
       { status: 200, body: {} },
+      {
+        status: 200,
+        body: {
+          Status: "Succeeded",
+          Transactions: [
+            {
+              TransactionId: "tx-1",
+              POSTransactionId: "ABCD1234-1",
+              Total: 10,
+              TransactionType: "CardPayment",
+            },
+            {
+              TransactionId: "tx-2",
+              POSTransactionId: "ABCD1234-2",
+              Total: 15,
+              TransactionType: "CardPayment",
+            },
+            {
+              TransactionId: "tx-refund",
+              POSTransactionId: null,
+              Total: 19.99,
+              TransactionType: "RefundToBankCard",
+              Status: "Succeeded",
+            },
+          ],
+        },
+      },
     ]);
 
     await client.refundPayment({
       paymentId: "guid-1",
       totalMinorUnits: 1999,
-      previouslyRefundedMinorUnits: 0,
       currencyCode: "EUR",
     });
 
@@ -500,5 +649,202 @@ describe("createBarionApiClient", () => {
       { TransactionId: "tx-1", POSTransactionId: "ABCD1234-1", AmountToRefund: 10 },
       { TransactionId: "tx-2", POSTransactionId: "ABCD1234-2", AmountToRefund: 9.99 },
     ]);
+  });
+
+  it("reads prior refunds from the state's RefundToBankCard transactions, not the caller's ledger", async () => {
+    const { client, calls } = clientFor([
+      {
+        status: 200,
+        body: {
+          Status: "Succeeded",
+          Transactions: [
+            {
+              TransactionId: "tx-1",
+              POSTransactionId: "ABCD1234-1",
+              Total: 10,
+              TransactionType: "CardPayment",
+            },
+            {
+              TransactionId: "tx-2",
+              POSTransactionId: "ABCD1234-2",
+              Total: 9.99,
+              TransactionType: "CardPayment",
+            },
+            {
+              TransactionId: "tx-refund",
+              POSTransactionId: null,
+              Total: 5,
+              TransactionType: "RefundToBankCard",
+              Status: "Succeeded",
+            },
+          ],
+        },
+      },
+      { status: 200, body: {} },
+      {
+        status: 200,
+        body: {
+          Status: "Succeeded",
+          Transactions: [
+            {
+              TransactionId: "tx-1",
+              POSTransactionId: "ABCD1234-1",
+              Total: 10,
+              TransactionType: "CardPayment",
+            },
+            {
+              TransactionId: "tx-2",
+              POSTransactionId: "ABCD1234-2",
+              Total: 9.99,
+              TransactionType: "CardPayment",
+            },
+            {
+              TransactionId: "tx-refund",
+              POSTransactionId: null,
+              Total: 5,
+              TransactionType: "RefundToBankCard",
+              Status: "Succeeded",
+            },
+            {
+              TransactionId: "tx-refund-2",
+              POSTransactionId: null,
+              Total: 4.99,
+              TransactionType: "RefundToBankCard",
+              Status: "Succeeded",
+            },
+          ],
+        },
+      },
+    ]);
+
+    const refunded = await client.refundPayment({
+      paymentId: "guid-1",
+      totalMinorUnits: 499,
+      currencyCode: "EUR",
+    });
+
+    const body = JSON.parse(calls[1].body) as { TransactionsToRefund: unknown[] };
+
+    expect(body.TransactionsToRefund).toEqual([
+      { TransactionId: "tx-1", POSTransactionId: "ABCD1234-1", AmountToRefund: 4.99 },
+    ]);
+    expect(refunded).toEqual({ refundedMinorUnits: 999 });
+  });
+
+  it("ignores a failed refund transaction when reading the refunded total", async () => {
+    const { client, calls } = clientFor([
+      {
+        status: 200,
+        body: {
+          Status: "Succeeded",
+          Transactions: [
+            {
+              TransactionId: "tx-1",
+              POSTransactionId: "ABCD1234-1",
+              Total: 26_500,
+              TransactionType: "CardPayment",
+            },
+            {
+              TransactionId: "tx-refund-failed",
+              POSTransactionId: null,
+              Total: 26_500,
+              TransactionType: "RefundToBankCard",
+              Status: "Failed",
+            },
+          ],
+        },
+      },
+      { status: 200, body: {} },
+      {
+        status: 200,
+        body: {
+          Status: "Succeeded",
+          Transactions: [
+            {
+              TransactionId: "tx-1",
+              POSTransactionId: "ABCD1234-1",
+              Total: 26_500,
+              TransactionType: "CardPayment",
+            },
+            {
+              TransactionId: "tx-refund",
+              POSTransactionId: null,
+              Total: 26_500,
+              TransactionType: "RefundToBankCard",
+              Status: "Succeeded",
+            },
+          ],
+        },
+      },
+    ]);
+
+    const refunded = await client.refundPayment({
+      paymentId: "guid-1",
+      totalMinorUnits: 26_500,
+      currencyCode: "HUF",
+    });
+
+    const body = JSON.parse(calls[1].body) as { TransactionsToRefund: unknown[] };
+
+    expect(body.TransactionsToRefund).toEqual([
+      { TransactionId: "tx-1", POSTransactionId: "ABCD1234-1", AmountToRefund: 26_500 },
+    ]);
+    expect(refunded).toEqual({ refundedMinorUnits: 26_500 });
+  });
+
+  it("treats a refund the fresh state does not confirm as a failure", async () => {
+    const { client, calls } = clientFor([
+      {
+        status: 200,
+        body: {
+          Status: "Succeeded",
+          Transactions: [
+            {
+              TransactionId: "tx-1",
+              POSTransactionId: "ABCD1234-1",
+              Total: 26_500,
+              TransactionType: "CardPayment",
+            },
+          ],
+        },
+      },
+      { status: 200, body: {} },
+      {
+        status: 200,
+        body: {
+          Status: "Succeeded",
+          Transactions: [
+            {
+              TransactionId: "tx-1",
+              POSTransactionId: "ABCD1234-1",
+              Total: 26_500,
+              TransactionType: "CardPayment",
+            },
+          ],
+        },
+      },
+    ]);
+
+    const error = await client
+      .refundPayment({
+        paymentId: "guid-1",
+        totalMinorUnits: 26_500,
+        currencyCode: "HUF",
+      })
+      .catch((failure: unknown) => failure);
+
+    expect(error).toMatchObject({
+      name: "BarionError",
+      failure: {
+        kind: "rejected",
+        errors: [
+          {
+            code: "RefundNotConfirmed",
+            description: "The payment state does not show the requested refund.",
+          },
+        ],
+      },
+    });
+    expect(calls.filter((call) => call.url.endsWith("/v2/Payment/Refund"))).toHaveLength(1);
   });
 });
