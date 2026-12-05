@@ -176,8 +176,36 @@ async function createDefinition(
 
 export async function createProduct(): Promise<string> {
   await createDefinition(definition(true), "E2E Párna");
+  const slug = await findShopProduct(PRODUCT_ID, () => true);
+  await addToEurStorefront();
 
-  return findShopProduct(PRODUCT_ID, () => true);
+  return slug;
+}
+
+const NativeProductIdSchema = z.object({
+  productDefinition: z.object({
+    nativeProductId: z.number().int().positive(),
+  }),
+});
+
+async function addToEurStorefront(): Promise<void> {
+  const { productDefinition } = await gql(
+    `query D($productId: String!) { productDefinition(productId: $productId) { nativeProductId } }`,
+    { productId: PRODUCT_ID },
+    NativeProductIdSchema
+  );
+
+  try {
+    await gql(
+      `mutation A($input: ConfiguratorStorefrontInput!) { assignConfiguratorToStorefront(input: $input) { storefrontCode } }`,
+      { input: { productId: String(productDefinition.nativeProductId), storefrontCode: "eur" } },
+      z.unknown()
+    );
+  } catch (error) {
+    if (!(error instanceof Error) || !error.message.includes("már az EUR áruházban")) {
+      throw error;
+    }
+  }
 }
 
 function plainDefinition(id: string, basePrice: number): Record<string, unknown> {
