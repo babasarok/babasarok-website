@@ -208,7 +208,11 @@
             />
           {/each}
         </div>
-        {#if visible.length === 0}
+        {#if products.length === 0}
+          <div class="text-body py-20 text-center">
+            <p class="text-headings mb-5 text-h4">{i18n.t("filters.comingSoon")}</p>
+          </div>
+        {:else if visible.length === 0}
           <div class="text-body py-20 text-center">
             <p class="text-headings mb-5 text-h4">{i18n.t("filters.noResults")}</p>
             <button

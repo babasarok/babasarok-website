@@ -122,6 +122,7 @@ const translation = {
     newest: "Newest",
     name: "By name",
     noResults: "No results",
+    comingSoon: "Our products will be available in this region soon.",
     type: "Product type",
     sets: "Sets",
     readyMade: "Stock",

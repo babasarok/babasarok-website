@@ -116,6 +116,7 @@ const translation = {
     newest: "Legfrissebb",
     name: "Név szerint",
     noResults: "Nincs találat",
+    comingSoon: "Ebben a régióban hamarosan elérhetőek a termékeink.",
     type: "Terméktípus",
     sets: "Szettek",
     readyMade: "Készlet",
