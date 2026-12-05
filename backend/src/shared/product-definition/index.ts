@@ -112,6 +112,7 @@ export {
   type StoredProductField,
 } from "./stored";
 export {
+  countMissingStorefrontPrices,
   definitionForStorefront,
   hasMissingStorefrontPrices,
   missingStorefrontPrices,

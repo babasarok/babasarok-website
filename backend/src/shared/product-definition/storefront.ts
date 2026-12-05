@@ -170,6 +170,24 @@ export function missingStorefrontPrices(
   return missing;
 }
 
+/** The total number of amounts a MissingStorefrontPrices result carries: the
+ * base price counts one, and so does each missing option or field-level
+ * price. */
+export function countMissingStorefrontPrices(missing: MissingStorefrontPrices): number {
+  let count = missing.basePrice ? 1 : 0;
+
+  for (const field of missing.fields) {
+    if (field.optionIds.length > 0) {
+      count += field.optionIds.length;
+      continue;
+    }
+
+    count += 1;
+  }
+
+  return count;
+}
+
 /**
  * The ADR 0023 decision 3 warning state ("EUR prices missing"): some amounts
  * carry the storefront while the definition is not fully priced for it — the

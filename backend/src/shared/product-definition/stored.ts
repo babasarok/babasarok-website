@@ -205,8 +205,11 @@ export function preserveEurPricesFromHuEdit(
   };
 }
 
+/** Whether at least one amount carries the storefront. Also accepts the
+ * editor's input shape (plain strings) so the live draft drives the same
+ * verdict the saved definition gets. */
 export function hasAnyStorefrontPrice(
-  definition: StoredProductDefinition,
+  definition: StoredDefinitionInput,
   storefront: "eur"
 ): boolean {
   if (definition.basePrice[storefront] !== undefined) {
