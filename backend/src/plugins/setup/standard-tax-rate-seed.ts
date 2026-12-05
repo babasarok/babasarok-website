@@ -6,7 +6,7 @@ import type {
   TransactionalConnection,
 } from "@vendure/core";
 import { standardTaxCategoryId } from "../tax/standard-vat-rate";
-import { standardVatRateForCountry } from "../tax/vat-mode";
+import { effectiveVatRateFor, vatRateName, type VatMode } from "../tax/vat-mode";
 
 export async function seedStandardTaxRateForZone(
   ctx: RequestContext,
@@ -14,10 +14,11 @@ export async function seedStandardTaxRateForZone(
   taxCategoryService: TaxCategoryService,
   taxRateService: TaxRateService,
   countryCode: string,
-  zoneName: string
+  zoneName: string,
+  mode: VatMode
 ): Promise<void> {
-  const standardRate = standardVatRateForCountry(countryCode);
-  const taxRateName = `${countryCode} ÁFA ${standardRate}%`;
+  const value = effectiveVatRateFor(mode, countryCode);
+  const taxRateName = vatRateName(countryCode, value);
   const zone = await connection.getRepository(ctx, Zone).findOne({ where: { name: zoneName } });
 
   if (zone === null) {
@@ -33,18 +34,19 @@ export async function seedStandardTaxRateForZone(
     .getRepository(ctx, TaxRate)
     .findOne({ where: { zoneId: zone.id, categoryId } });
 
-  if (existing !== null && existing.value === standardRate && existing.enabled) {
+  if (existing !== null && existing.value === value && existing.enabled) {
     return;
   }
 
   if (existing !== null) {
     Logger.warn(
-      `${taxRateName} TaxRate is ${String(existing.value)} — repairing to ${String(standardRate)}`,
+      `${taxRateName} TaxRate is ${String(existing.value)} — repairing to ${String(value)}`,
       "ChannelSetupPlugin"
     );
     await taxRateService.update(ctx, {
       id: existing.id,
-      value: standardRate,
+      value,
+      name: taxRateName,
       enabled: true,
     });
     return;
@@ -53,7 +55,7 @@ export async function seedStandardTaxRateForZone(
   await taxRateService.create(ctx, {
     enabled: true,
     name: taxRateName,
-    value: standardRate,
+    value,
     categoryId,
     zoneId: zone.id,
   });

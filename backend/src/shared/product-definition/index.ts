@@ -112,8 +112,12 @@ export {
   type StoredProductField,
 } from "./stored";
 export {
+  countMissingStorefrontPrices,
   definitionForStorefront,
   hasMissingStorefrontPrices,
+  missingStorefrontPriceItems,
+  missingStorefrontPrices,
+  type MissingStorefrontPrices,
   type StorefrontCode,
   type StorefrontProductDefinition,
 } from "./storefront";

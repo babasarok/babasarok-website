@@ -33,7 +33,10 @@ import type { PageContextValue } from "@vendure/dashboard";
 import type { LanguageCode } from "@vendure/common/lib/generated-types";
 import { z } from "zod";
 import {
+  countMissingStorefrontPrices,
+  hasAnyStorefrontPrice,
   hasMissingStorefrontPrices,
+  missingStorefrontPrices,
   StoredProductDefinitionSchema,
   StoredProductDefinitionShapeSchema,
   type StoredProductDefinition,
@@ -216,6 +219,23 @@ function optionsCarryData(field: FieldInput): boolean {
   }
 
   return false;
+}
+
+/** The number of EUR amounts the saved definition lacks, or null while the
+ * editor has nothing to warn about: nothing saved yet, no EUR amount at all
+ * (the product is simply not offered there), or the pricing complete. */
+function missingEurPriceCount(stored: StoredProductDefinition | null): number | null {
+  if (stored === null || !hasMissingStorefrontPrices(stored, "eur")) {
+    return null;
+  }
+
+  const missing = missingStorefrontPrices(stored, "eur");
+
+  if (missing === null) {
+    return null;
+  }
+
+  return countMissingStorefrontPrices(missing);
 }
 
 /** The stock form's translatable values for the dashboard's content language. */
@@ -890,6 +910,8 @@ export function ConfiguratorEditor({
   }
 
   const live: DefinitionInput = { ...definition, fields: liveFields };
+  const markMissingEur = hasAnyStorefrontPrice(live, "eur");
+  const missingEurBadgeCount = missingEurPriceCount(savedStored);
   const loadBearing = loadBearingFieldIds(live);
   const sourceValueErrors = lengthSourceValueErrors(live);
   const colorCountValueErrorList = colorCountValueErrors(live);
@@ -934,9 +956,9 @@ export function ConfiguratorEditor({
             </ConfirmationDialog>
           )}
           <SyncBadge sync={sync} />
-          {savedStored !== null && hasMissingStorefrontPrices(savedStored, "eur") && (
+          {missingEurBadgeCount !== null && (
             <Badge variant="warning" data-testid="eur-prices-missing">
-              Hiányoznak az EUR árak
+              Hiányoznak az EUR árak ({missingEurBadgeCount})
             </Badge>
           )}
         </div>
@@ -999,6 +1021,7 @@ export function ConfiguratorEditor({
               storefront={storefront}
               money={definition.basePrice}
               currencyCode={currencyCode}
+              markMissingEur={markMissingEur}
               onChange={(basePrice) => {
                 setDefinition({ ...definition, basePrice });
               }}
@@ -1087,6 +1110,7 @@ export function ConfiguratorEditor({
                 storefront={storefront}
                 currencyCode={currencyCode}
                 currencyLabel={currencyLabel}
+                markMissingEur={markMissingEur}
                 changeFieldKind={changeFieldKind}
                 removeField={removeField}
                 moveField={moveField}

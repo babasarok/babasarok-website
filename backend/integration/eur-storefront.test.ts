@@ -137,8 +137,8 @@ describe("EUR storefront provisioning", () => {
       .getRepository(adminCtx, TaxRate)
       .findOne({ where: { zoneId: huChannel.defaultTaxZone.id } });
 
-    expect(slovakRate).toMatchObject({ value: 23, enabled: true });
-    expect(hungarianRate).toMatchObject({ value: 27, enabled: true });
+    expect(slovakRate).toMatchObject({ value: 0, enabled: true });
+    expect(hungarianRate).toMatchObject({ value: 0, enabled: true });
 
     const eurCtx = await requestContextService.create({
       apiType: "shop",

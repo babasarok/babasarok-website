@@ -1,11 +1,12 @@
 /**
  * Seam: the channel's VAT mode (plugins/tax) vs. Vendure's order calculator.
- * Booting seeds the 27% HU TaxRate for the default zone and the catalog's
- * tax category, and moves the shipping methods onto the VAT-mode
- * calculator. While the shop is alanyi adómentes (the default) a placed
- * order carries no VAT; after the owner's switch to standard it extracts
- * 27% on lines and shipping. The buyer's gross prices never move. TaxRate
- * values are percents in Vendure (27 = 27%).
+ * Booting seeds the default zone's TaxRate to the VAT mode's effective rate
+ * (0 while the shop is alanyi adómentes) and the catalog's tax category, and
+ * moves the shipping methods onto the VAT-mode calculator. While the shop is
+ * alanyi adómentes (the default) a placed order carries no VAT; after the
+ * owner's switch to standard — which the VatModeRatePlugin follows onto the
+ * rate row — it extracts 27% on lines and shipping. The buyer's gross prices
+ * never move. TaxRate values are percents in Vendure (27 = 27%).
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -138,13 +139,14 @@ async function placedOrderTax(): Promise<
 }
 
 describe("the VAT mode's tax lines", () => {
-  it("seeds the 27% HU TaxRate for the catalog's category and the default zone", async () => {
+  it("seeds the VAT mode's effective rate for the catalog's category and the default zone", async () => {
     const data = await run(server.admin, ADMIN_TAX_RATES_QUERY, {}, AdminTaxRatesSchema);
 
-    const rate = data.taxRates.items.find((item) => item.value === 27);
+    const rate = data.taxRates.items.find((item) => item.zone.name === "babasarok-default");
 
     expect(rate).toMatchObject({
-      name: "HU ÁFA 27%",
+      name: "HU ÁFA 0%",
+      value: 0,
       enabled: true,
       zone: { name: "babasarok-default" },
       category: { name: "Standard Tax" },

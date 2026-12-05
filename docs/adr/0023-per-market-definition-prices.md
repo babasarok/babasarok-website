@@ -1,6 +1,8 @@
 # ADR 0023 — Per-storefront prices in the canonical definition, and storefront assignment
 
-Status: proposed (2026-12-03)
+Status: proposed (2026-12-03; decision 5 revised 2026-12-05 — storefront
+membership became an explicit owner act for configurable products too, see
+[ADR 0022 decision 9's revision](0022-channel-per-market-rollout.md))
 
 Part of epic 9, slice S2 of
 [ADR 0022](0022-channel-per-market-rollout.md) (one channel per storefront; the
@@ -108,12 +110,22 @@ data migration wraps the existing amounts.
 4. **Editing.** Every price input shows one field per storefront, side by
    side, labelled with the storefront's currency; a "copy prices from another
    storefront" action fills a storefront from another (for a storefront split).
-5. **Storefront membership follows the prices.**
-   - **Configurable products:** the definition sync assigns the product to
-     a storefront's channel when the definition is fully priced for it and
-     removes it when it no longer is, and writes that channel's variant row
-     from the storefront's base price (display data, as today). The stock
-     assignment paths are never used for them.
+5. **Storefront membership follows the prices — as a gate, not a trigger.**
+   *Revised 2026-12-05 (M17): the sync no longer assigns or removes; the
+   owner does, from the product page's storefront card. What remains of this
+   decision is the gate: full pricing is still the precondition of selling
+   in a storefront, now enforced at the assignment action and the definition
+   update instead of the sync.*
+   - **Configurable products:** the definition sync never assigns the
+     product to a storefront's channel and never removes it. Assignment and
+     removal are the owner's card actions; assignment is refused while the
+     definition is not fully priced for the storefront, and a definition
+     update that would leave an assigned product's pricing incomplete is
+     refused, naming the missing amounts. The sync's remaining duty is the
+     price write: while the product is assigned, each definition save
+     updates that channel's variant row from the storefront's base price
+     (display data, as today). The stock assignment paths are never used
+     for them.
    - **Ready-made products: the price is entered when the product is added
      to a storefront.** An "Add to <storefront>" dialog on the product page lists
      every variant with a required, empty price field in the storefront's

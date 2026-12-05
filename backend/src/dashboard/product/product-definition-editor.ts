@@ -111,6 +111,25 @@ export function parseDefinitionMoneyInput(
   return toMinorUnits(majorUnits, currencyCode);
 }
 
+/** The typed amount as the currency's minor units, or null while the text is
+ * empty or not a finite non-negative number — an unfilled field, not a value
+ * to fall back to. */
+export function parseMoneyInput(raw: string, currencyCode: string): number | null {
+  const normalized = raw.trim().replace(",", ".");
+
+  if (normalized === "") {
+    return null;
+  }
+
+  const majorUnits = Number(normalized);
+
+  if (!Number.isFinite(majorUnits) || majorUnits < 0) {
+    return null;
+  }
+
+  return toMinorUnits(majorUnits, currencyCode);
+}
+
 /** Writes the EUR slot; omitting (or passing `undefined`) removes the key, so
  * an absent EUR price stays absent instead of travelling as an explicit
  * `undefined`. */

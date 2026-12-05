@@ -12,7 +12,6 @@ import {
   RefundStateTransitionEvent,
   RequestContext,
   RequestContextService,
-  TaxRateService,
   TransactionalConnection,
   TranslatorService,
 } from "@vendure/core";
@@ -181,7 +180,6 @@ export class InvoicingService implements OnApplicationBootstrap {
     private readonly channelService: ChannelService,
     private readonly translator: TranslatorService,
     private readonly orderService: OrderService,
-    private readonly taxRateService: TaxRateService,
     @Inject(SZAMLAZZ_AGENT) private readonly agent: SzamlazzAgent,
     @Inject(SZAMLAZZ_CONFIG) private readonly config: SzamlazzConfig,
     @Inject(INVOICING_FIRING) private readonly firing: boolean
@@ -813,7 +811,7 @@ export class InvoicingService implements OnApplicationBootstrap {
       return Promise.resolve(0);
     }
 
-    return standardVatRateForChannelDefaultZone(ctx, this.connection, this.taxRateService);
+    return standardVatRateForChannelDefaultZone(ctx, this.connection);
   }
 
   /**
