@@ -134,27 +134,20 @@ defineDashboardExtension({
       component: EmptyBlock,
       shouldRender: isGeneratedProduct,
     },
+    // The storefront card replaces the stock channels card in the side
+    // column: channel assignment by hand (with its price factor) cannot
+    // express owner-set per-variant prices, so the product page has exactly
+    // one assignment path — this card. The replacement is unconditional on
+    // the page; the component branches by product kind.
     {
-      id: "ready-made-storefront-with-variants",
+      id: "storefront-card",
       title: "Áruházak",
       location: {
         pageId: "product-detail",
-        column: "main",
-        position: { blockId: "product-variants-table", order: "after" },
+        column: "side",
+        position: { blockId: "channels", order: "replace" },
       },
-      component: ReadyMadeStorefrontBlock,
-      shouldRender: isReadyMadeProduct,
-    },
-    {
-      id: "ready-made-storefront-without-variants",
-      title: "Áruházak",
-      location: {
-        pageId: "product-detail",
-        column: "main",
-        position: { blockId: "generate-variants", order: "after" },
-      },
-      component: ReadyMadeStorefrontBlock,
-      shouldRender: isReadyMadeProduct,
+      component: StorefrontChannelsBlock,
     },
     {
       id: "variant-parent-product",
@@ -204,19 +197,29 @@ function VariantParentProductBlock({ context }: { context: PageContextValue }): 
   );
 }
 
+/** The sidebar card that replaces the stock channels block: ready-made
+ * products get the storefront membership card, configurator products a note —
+ * their storefront membership is the sync's business. The stock block's
+ * generic channel assignment (with its price factor) never renders on the
+ * product page. */
+function StorefrontChannelsBlock({ context }: { context: PageContextValue }): ReactElement {
+  if (isGeneratedProduct(context)) {
+    return (
+      <p className="text-muted-foreground text-sm">
+        A konfigurátoros termékek áruház-tagságát és árait a definíció-szinkron kezeli.
+      </p>
+    );
+  }
+
+  return <ReadyMadeStorefrontBlock context={context} />;
+}
+
 function isGeneratedProduct(context: PageContextValue): boolean {
   return definitionIdOf(context) !== null;
 }
 
 function isCreatingEntity(context: PageContextValue): boolean {
   return entityIdOf(context) === null;
-}
-
-/** The storefront card is the ready-made products': a definition product's
- * storefront membership is the sync's business, and a page still loading its
- * entity has no id to query by. */
-function isReadyMadeProduct(context: PageContextValue): boolean {
-  return definitionIdOf(context) === null && entityIdOf(context) !== null;
 }
 
 /** The configurator card on the stock new-product page: the Konfigurátor

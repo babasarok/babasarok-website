@@ -1,6 +1,8 @@
 /**
- * The ready-made products' storefront card on the stock product page (ADR 0023
- * decision 5, ready-made part): per storefront it reports the membership —
+ * The ready-made products' storefront card in the product page's side column
+ * (ADR 0023 decision 5, ready-made part), where it replaces the stock channels
+ * card — generic channel assignment with a price factor cannot express
+ * owner-set per-variant prices. Per storefront it reports the membership —
  * "nem szerepel az áruházban", "N változat nincs az áruházban" or the current
  * per-variant prices — and hosts the "Add to <storefront>" dialog, whose save
  * is one server call assigning the product and its missing variants and

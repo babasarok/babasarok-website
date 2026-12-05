@@ -253,6 +253,16 @@ extension points, each written when first needed:
    from the order's or price row's currency. This refines ADR 0021 §9's
    "the money strategy becomes currency-aware": the outcome (HUF 0, EUR 2,
    no rescale) stands, reached at the boundaries.
+9. **Storefront assignment has one path: the product page's storefront card.**
+   The stock channels card on the product page (a generic "assign to channel"
+   dialog with a **price conversion factor** that copies the current
+   channel's price × factor into the target channel's price row — no real
+   currency conversion) is replaced by the storefront card (2026-12-05):
+   ready-made products get the "Add to storefront" dialog with required
+   per-variant EUR prices; configurator products show a note that the sync
+   manages their membership. The stock bulk action on the product list and
+   the variant page's channels card still offer the factor — carry-over goes
+   through the card or the definition editor, never generic assignment.
 
 ## Verified mechanics (ground truth)
 
