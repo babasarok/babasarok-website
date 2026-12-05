@@ -274,6 +274,15 @@ extension points, each written when first needed:
    manages their membership. The stock bulk action on the product list and
    the variant page's channels card still offer the factor — carry-over goes
    through the card or the definition editor, never generic assignment.
+   _Revised 2026-12-05 (M17, owner direction): configurator products get the
+   same explicit assignment. The sync no longer assigns on EUR-price
+   completeness and never removes; assignment and removal are the owner's
+   card actions. The capability stays code: the card's assign action is
+   disabled until every EUR amount of the definition exists, the storefront
+   mutation re-checks it server-side, and a definition update that would
+   leave an assigned product's EUR pricing incomplete is refused, naming the
+   missing amounts. The sync's remaining EUR duty is the price write: while
+   assigned, each definition save updates the variant's EUR price row._
 10. **Payment method availability is an owner decision, made in Vendure**
     (the owner's direction, 2026-12-05). Which payment methods a storefront
     offers is the channel's assigned `PaymentMethod`s: M8's seed records
@@ -295,16 +304,6 @@ extension points, each written when first needed:
     refusal and the switch-to-transfer guard: the MVP outcome (the EUR
     storefront shows Barion only) becomes an assignment fact, not a code
     rule.
-
-_Revised 2026-12-05 (M17, owner direction): configurator products get the
-same explicit assignment. The sync no longer assigns on EUR-price
-completeness and never removes; assignment and removal are the owner's
-card actions. The capability stays code: the card's assign action is
-disabled until every EUR amount of the definition exists, the storefront
-mutation re-checks it server-side, and a definition update that would
-leave an assigned product's EUR pricing incomplete is refused, naming the
-missing amounts. The sync's remaining EUR duty is the price write: while
-assigned, each definition save updates the variant's EUR price row._
 
 ## Verified mechanics (ground truth)
 

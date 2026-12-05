@@ -111,11 +111,11 @@ data migration wraps the existing amounts.
    side, labelled with the storefront's currency; a "copy prices from another
    storefront" action fills a storefront from another (for a storefront split).
 5. **Storefront membership follows the prices — as a gate, not a trigger.**
-   *Revised 2026-12-05 (M17): the sync no longer assigns or removes; the
+   _Revised 2026-12-05 (M17): the sync no longer assigns or removes; the
    owner does, from the product page's storefront card. What remains of this
    decision is the gate: full pricing is still the precondition of selling
    in a storefront, now enforced at the assignment action and the definition
-   update instead of the sync.*
+   update instead of the sync._
    - **Configurable products:** the definition sync never assigns the
      product to a storefront's channel and never removes it. Assignment and
      removal are the owner's card actions; assignment is refused while the
