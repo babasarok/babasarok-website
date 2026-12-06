@@ -1,9 +1,9 @@
 import { Inject, Injectable, type InjectionToken } from "@nestjs/common";
 import {
-  Channel,
   EventBus,
   Fulfillment,
   FulfillmentService,
+  GlobalSettingsService,
   isGraphQlErrorResult,
   Logger,
   Order,
@@ -41,6 +41,8 @@ const REMAINDER_ENTRY_STATES: ReadonlySet<string> = new Set(["DepositPaid", "Shi
 
 const PARCEL_GONE_CODE = 4;
 
+type GlsStatusBatch = Awaited<ReturnType<GlsClient["getParcelStatuses"]>>;
+
 /** "A parcel not yet handed over answers err 26" — the quiet state between creation and hand-over. */
 const NOT_YET_HANDED_OVER_CODE = 26;
 
@@ -59,6 +61,7 @@ export class GlsService {
     private readonly eventBus: EventBus,
     private readonly fulfillmentService: FulfillmentService,
     private readonly orderService: OrderService,
+    private readonly globalSettingsService: GlobalSettingsService,
     @Inject(GLS_CLIENT) private readonly client: GlsClient,
     @Inject(GLS_MODE) private readonly mode: GlsConfig["mode"]
   ) {}
@@ -87,11 +90,9 @@ export class GlsService {
       throw new Error(`Nincs rendelés ezzel az azonosítóval: ${orders[0].id}`);
     }
 
-    const channel = await this.connection
-      .getRepository(ctx, Channel)
-      .findOne({ where: { id: ctx.channelId } });
+    const settings = await this.globalSettingsService.getSettings(ctx);
 
-    const sender = glsSenderAddress(channel?.customFields.glsSender);
+    const sender = glsSenderAddress(settings.customFields.glsSender);
 
     if (!sender.ok) {
       throw new Error(sender.reason);
@@ -214,25 +215,33 @@ export class GlsService {
         continue;
       }
 
-      for (const error of result.errors.filter((e) => e.code !== NOT_YET_HANDED_OVER_CODE)) {
-        Logger.warn(
-          `A GLS státusz-lekérdezés hibát adott: ${error.code}: ${error.description} (${error.parcelIds.join(", ")})`,
-          LOG_CONTEXT
-        );
+      await this.applyStatusBatch(ctx, batch, result);
+    }
+  }
+
+  private async applyStatusBatch(
+    ctx: RequestContext,
+    batch: readonly GlsParcel[],
+    result: GlsStatusBatch
+  ): Promise<void> {
+    for (const error of result.errors.filter((e) => e.code !== NOT_YET_HANDED_OVER_CODE)) {
+      Logger.warn(
+        `A GLS státusz-lekérdezés hibát adott: ${error.code}: ${error.description} (${error.parcelIds.join(", ")})`,
+        LOG_CONTEXT
+      );
+    }
+
+    const errored = new Set(result.errors.flatMap((e) => e.parcelIds));
+
+    for (const parcel of batch) {
+      if (errored.has(parcel.parcelId)) {
+        continue;
       }
 
-      const errored = new Set(result.errors.flatMap((e) => e.parcelIds));
+      const wire = result.parcels.find((p) => p.parcelNumber === Number(parcel.parcelNumber));
 
-      for (const parcel of batch) {
-        if (errored.has(parcel.parcelId)) {
-          continue;
-        }
-
-        const wire = result.parcels.find((p) => p.parcelNumber === Number(parcel.parcelNumber));
-
-        if (wire) {
-          await this.applyStatusAction(ctx, parcel, wire);
-        }
+      if (wire) {
+        await this.applyStatusAction(ctx, parcel, wire);
       }
     }
   }

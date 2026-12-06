@@ -492,6 +492,11 @@ Owner:
    the seed needs the method name).
 2. **GLS contract** — does the live contract include export to Slovakia,
    and at what rate? (GLS sales; the API side is proven.)
+   _Direction 2026-12-06: the shop can only ship from Hungary — Slovak
+   labels go through the one Hungarian account on `api.mygls.hu`
+   ([ADR 0020](0020-gls-labels-via-mygls-api.md)'s single-account
+   amendment); the question narrows to the live contract's export
+   terms and rates._
 3. **Tax treatment of SK sales** — below the €10,000 threshold the
    Hungarian rules apply; is the domestic AAM exemption (and the `AAM`
    code on the invoice) the right treatment for these sales, or is NAV's

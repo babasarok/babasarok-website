@@ -194,11 +194,17 @@ account (account id `b64cf6f65472d9a85a44d39f7a68c81a`).
 
 - **Contract:** GLS Hungary business account (ügyfélazonosító
   `100021942`); the owner works parcels in the MyGLS web UI (mygls.hu).
+  The one Hungarian account labels every GLS delivery — Slovakia included,
+  the shop ships from Hungary
+  ([ADR 0020](adr/0020-gls-labels-via-mygls-api.md)'s single-account
+  amendment).
 - **API:** the MyGLS API (`api.mygls.hu`, REST/JSON — SOAP exists, unused;
   group ShipIT is not used for HU) — integration design in
   [ADR 0020](adr/0020-gls-labels-via-mygls-api.md), developer docs at
-  `api.mygls.hu/docs/MyGLS_API.pdf`. A test environment exists at
-  `api.test.mygls.hu`.
+  `api.mygls.hu/docs/MyGLS_API.pdf`. Per-country domains exist (7 countries,
+  e.g. `api.mygls.sk`), unused — this integration stays on the Hungarian
+  one; a test environment exists per country
+  (`api.test.mygls.<tld>`).
 - **API access status:** the test environment works with the test
   account GLS provisioned (verified 2026-11-19); GLS confirmed
   (2026-11-19) that the owner's MyGLS web login is the live API credential
@@ -221,12 +227,12 @@ account (account id `b64cf6f65472d9a85a44d39f7a68c81a`).
   per stack, so a preview never receives the live account). A prod deploy
   without the three `MYGLS_HU_*` variables stops before touching the box,
   and the prod backend refuses to boot without them. Previews without the
-  `TEST_*` set run the in-process fake. Values may not contain a single
-  quote or a line break. The live password is the owner's MyGLS web
-  password: when she changes it in MyGLS, update the variable and
-  redeploy, or label creation fails until then. Locally, put the
-  `TEST_MYGLS_HU_*` set in `backend/.env` (see `backend/.env.example`);
-  the live set never belongs there — non-production never reads it.
+  `TEST_MYGLS_HU_*` set run the in-process fake. Values may not contain a
+  single quote or a line break. The live password is the owner's MyGLS web
+  password: when she changes it in MyGLS, update the variable and redeploy,
+  or label creation fails until then. Locally, put the `TEST_MYGLS_HU_*`
+  set in `backend/.env` (see `backend/.env.example`); the live set never
+  belongs there — non-production never reads it.
 
 ## Barion payments
 

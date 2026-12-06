@@ -11,16 +11,22 @@ email) is the polling worker's, added in ADR 0020's S3.
 
 ### Label creation
 
-The GLS delivery methods (`gls-elore-utalas`, `gls-utanvet`) SHALL use the
+The GLS delivery methods (`gls-elore-utalas`, `gls-utanvet`, and the EUR
+channel's `gls-sk-home` — the Slovak home delivery, prepaid only,
+[ADR 0022](../adr/0022-channel-per-market-rollout.md) M8) SHALL use the
 `gls` fulfillment handler, so the dashboard preselects it when the owner
-fulfills such an order. Fulfilling SHALL create one GLS parcel for the whole
+fulfills such an order. Every method labels under the one Hungarian GLS
+account — the shop ships from Hungary, Slovak destinations included
+([ADR 0020](../adr/0020-gls-labels-via-mygls-api.md)'s single-account
+amendment). Fulfilling SHALL create one GLS parcel for the whole
 order: the parcel's number becomes the fulfillment's tracking code, its
 method is `GLS`, and the order code is the parcel's client reference and the
 content printed on the label. The delivery address is the order's shipping
 address — the house number rides `streetLine2` and is split into GLS's
 numeric house number and the rest ("12/A" → 12 + "/A") — and the recipient's
 phone (the address's, else the customer's) and email go to GLS as the
-delivery contact. The sender is the channel's **GLS feladó** setting.
+delivery contact. The sender is the global settings' **GLS feladó** setting
+— one pickup address for every channel.
 
 The handler SHALL refuse, with a Hungarian reason shown as the fulfillment
 error and nothing created at GLS, when:
@@ -36,8 +42,8 @@ error and nothing created at GLS, when:
 - the fulfillment does not cover every line in full;
 - the shipping address lacks the name, street, city, postal code or country
   (the reason names the missing parts);
-- the channel's GLS sender is incomplete (the reason names the missing parts
-  and where to fill them in).
+- the global settings' GLS sender is incomplete (the reason names the
+  missing parts and where to fill them in).
 
 Label creation SHALL never be retried automatically. When GLS does not
 answer, the reason warns that the parcel may still exist and to check MyGLS
@@ -62,6 +68,11 @@ answer, the reason warns that the parcel may still exist and to check MyGLS
   - WHEN the owner fulfills only some of an order's items with the `gls`
     handler
   - THEN the fulfillment is refused and no parcel is created
+- **Scenario: Slovak order**
+  - WHEN a `gls-sk-home` order with a Slovak delivery address is fulfilled
+  - THEN the parcel is created under the Hungarian account with the Slovak
+    address, collects no cash, and the fulfillment carries the parcel
+    number as its tracking code
 
 ### Label file
 

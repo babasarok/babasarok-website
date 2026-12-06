@@ -62,11 +62,17 @@ and `phoneNumber`) — no site changes are needed for the label work.
    comes from Vendure settings, so the owner can edit it (owner decision
    2026-11-19): the channel's **GLS feladó** custom field, next to the
    channel's other owner settings (order-email sender, owner mailbox) —
-   per channel, so per market. Decided against a DB
+   per channel, so per market. _Amended 2026-12-05 (owner direction: the
+   shop always ships from the same address): the GLS feladó moved to the
+   global settings — one pickup address for every channel; the migration
+   copies any value already entered into a channel._ Decided against a DB
    entity for the accounts: handler registration and the
    handler-arg dropdowns are boot-time static, so runtime-addable accounts
    would buy nothing; adding an account is a config entry + deploy. The
    handler validates its `account` arg against the configured list.
+   _Amended 2026-12-05: the dropdown was never built; there is one
+   env-backed account and every GLS method labels under it (see the
+   amendment below)._
 3. **Delivery options stay native ShippingMethods** (eligibility checker +
    calculator, dashboard-editable, channel-scoped). The plugin contributes
    the fulfillment piece, not the options.
@@ -119,7 +125,50 @@ PaymentSettled`). This makes `Delivered` an invariant: fully paid and
    the test environment (`GLS_SMOKE=1`, see `docs/agents/testing.md`)
    that deletes every parcel it creates.
 
-## Verified facts (2026-11-13, 2026-11-19)
+## Amendment — one GLS account, Slovakia included (2026-12-05)
+
+Decision 2's `account` handler-arg dropdown was never built: with one
+account there was nothing to choose. Epic 9's Slovak rollout
+([ADR 0022](0022-channel-per-market-rollout.md)) raised the second account —
+a **GLS Slovakia** contract on the `api.mygls.sk` country domain (the live
+doc lists the MyGLS API for HR, CZ, HU, RO, SI, SK, RS, each with its own
+domain) — and it was dropped (owner direction 2026-12-06: **the shop can
+only ship from Hungary**). One account labels every GLS delivery:
+
+- The EUR channel's `gls-sk-home` method (ADR 0022 M8 — prepaid, deposit 0,
+  no COD) labels under the same Hungarian account as the domestic methods;
+  nothing is configured per method or per country. The label's delivery
+  address carries the order's own country (`CountryIsoCode: SK`), and GLS
+  routes the parcel as its eastern-Europe-region destination: GLS Hungary
+  is the region's hub (HU, CZ, HR, RO, SK, SI, RS) and its regional-services
+  page lists Slovakia's delivery time from Hungary at 24 hours, business
+  days only (gls-group.com/HU/en/company/gls-ee-region/).
+- **The GLS sender (pickup address) moves to the global settings** (owner
+  direction 2026-12-05: the shop always ships from the same address): one
+  **GLS feladó** entry serves every channel, edited on the dashboard's
+  global settings page next to the email settings; the migration copies any
+  channel value already entered and drops the per-channel field.
+- The label format stays one deployment-wide setting (`GLS_LABEL_FORMAT`).
+
+A second account would only ever add Slovak COD — excluded anyway, as SK is
+prepaid-only (owner decision 2026-12-02, [ADR 0022](0022-channel-per-market-rollout.md)).
+Should the owner ever want it, the shape is decided: accounts env-backed per
+country (`MYGLS_SK_*` beside `MYGLS_HU_*`, the test environment with the
+`TEST_` prefix), the delivery method selecting the account, and each parcel
+recording the account it was created under (`gls_parcel.country`) so delete
+and polling route to its client.
+
+## Verified facts (2026-11-13 – 2026-12-06)
+
+- **Slovak delivery under the Hungarian account (probed 2026-12-06, on
+  `api.test.mygls.hu`, the created label deleted):** a prepaid parcel
+  addressed to Slovakia (delivery `CountryIsoCode: SK`) is accepted and
+  labelled by the Hungarian test account — the one-account decision holds
+  on the API side. The probe also confirmed the refused paths: COD to
+  Slovakia needs a GLS COD activation the account doesn't have (error 13
+  `Cod not allowed for 'Client Id'`), and the COD currency must match the
+  destination's (error 48) — both moot for SK, which is prepaid-only
+  (owner decision 2026-12-02, [ADR 0022](0022-channel-per-market-rollout.md)).
 
 - **Test-env credentials (verified 2026-11-19):** GLS provisioned the
   account on the test environment; `GetParcelStatuses` on
