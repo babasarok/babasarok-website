@@ -194,15 +194,16 @@ account (account id `b64cf6f65472d9a85a44d39f7a68c81a`).
 
 - **Contract:** GLS Hungary business account (ügyfélazonosító
   `100021942`); the owner works parcels in the MyGLS web UI (mygls.hu).
-  A second, GLS Slovakia account serves the EUR channel's Slovak delivery
-  (`api.mygls.sk`; [ADR 0020](adr/0020-gls-labels-via-mygls-api.md)'s
-  multi-account amendment) — optional until provisioned: fulfilling a
-  `gls-sk-home` order is refused while its variables are absent.
+  The one Hungarian account labels every GLS delivery — Slovakia included,
+  the shop ships from Hungary
+  ([ADR 0020](adr/0020-gls-labels-via-mygls-api.md)'s single-account
+  amendment).
 - **API:** the MyGLS API (`api.mygls.hu`, REST/JSON — SOAP exists, unused;
   group ShipIT is not used for HU) — integration design in
   [ADR 0020](adr/0020-gls-labels-via-mygls-api.md), developer docs at
-  `api.mygls.hu/docs/MyGLS_API.pdf`. Per-country domains (7 countries,
-  e.g. `api.mygls.sk`); a test environment exists per country
+  `api.mygls.hu/docs/MyGLS_API.pdf`. Per-country domains exist (7 countries,
+  e.g. `api.mygls.sk`), unused — this integration stays on the Hungarian
+  one; a test environment exists per country
   (`api.test.mygls.<tld>`).
 - **API access status:** the test environment works with the test
   account GLS provisioned (verified 2026-11-19); GLS confirmed
@@ -217,29 +218,21 @@ account (account id `b64cf6f65472d9a85a44d39f7a68c81a`).
   | `MYGLS_HU_ACCOUNT_ID`      | `100021942` (the GLS client number)              | — never                              |
   | `MYGLS_HU_EMAIL`           | the owner's MyGLS login email                    | — never                              |
   | `MYGLS_HU_PASSWORD`        | the owner's MyGLS password (secret)              | — never                              |
-  | `MYGLS_SK_ACCOUNT_ID`      | the GLS Slovakia client number (optional)        | — never                              |
-  | `MYGLS_SK_EMAIL`           | the SK account's MyGLS login email (optional)    | — never                              |
-  | `MYGLS_SK_PASSWORD`        | the SK account's password (secret, optional)     | — never                              |
   | `TEST_MYGLS_HU_ACCOUNT_ID` | —                                                | the test account's client number     |
   | `TEST_MYGLS_HU_EMAIL`      | —                                                | the test account's login             |
   | `TEST_MYGLS_HU_PASSWORD`   | —                                                | the test account's password (secret) |
-  | `TEST_MYGLS_SK_ACCOUNT_ID` | —                                                | the SK test account's client number  |
-  | `TEST_MYGLS_SK_EMAIL`      | —                                                | the SK test account's login          |
-  | `TEST_MYGLS_SK_PASSWORD`   | —                                                | the SK test account's password       |
   | `GLS_LABEL_FORMAT`         | optional: `A4_2x2` (default), `A4_4x1`, `Thermo` | optional, same values                |
 
   The deploy carries them into the stack's `.env.cloudflare` (allowlisted
-  per stack, so a preview never receives the live account); the SK
-  variables ride the same allowlists and are simply absent until set. A
-  prod deploy without the three `MYGLS_HU_*` variables stops before
-  touching the box, and the prod backend refuses to boot without them.
-  Previews without the `TEST_*` set run the in-process fake. Values may not
-  contain a single quote or a line break. The live password is the owner's
-  MyGLS web password: when she changes it in MyGLS, update the variable and
-  redeploy, or label creation fails until then. Locally, put the
-  `TEST_MYGLS_HU_*` and `TEST_MYGLS_SK_*` sets in `backend/.env` (see
-  `backend/.env.example`); the live sets never belong there —
-  non-production never reads them.
+  per stack, so a preview never receives the live account). A prod deploy
+  without the three `MYGLS_HU_*` variables stops before touching the box,
+  and the prod backend refuses to boot without them. Previews without the
+  `TEST_MYGLS_HU_*` set run the in-process fake. Values may not contain a
+  single quote or a line break. The live password is the owner's MyGLS web
+  password: when she changes it in MyGLS, update the variable and redeploy,
+  or label creation fails until then. Locally, put the `TEST_MYGLS_HU_*`
+  set in `backend/.env` (see `backend/.env.example`); the live set never
+  belongs there — non-production never reads it.
 
 ## Barion payments
 

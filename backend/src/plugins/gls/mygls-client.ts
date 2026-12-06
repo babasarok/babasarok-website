@@ -13,9 +13,7 @@ import {
 
 export type MyGlsEnvironment = "live" | "test";
 
-export const GLS_COUNTRIES = ["HU", "SK"] as const;
-
-export type MyGlsCountry = (typeof GLS_COUNTRIES)[number];
+export type MyGlsCountry = "HU";
 
 export const LABEL_FORMATS = ["A4_2x2", "A4_4x1", "Thermo"] as const;
 

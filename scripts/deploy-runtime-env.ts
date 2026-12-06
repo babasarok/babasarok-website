@@ -1,21 +1,13 @@
 export type DeployStack = "prod" | "preview";
 
-const GLS_COUNTRIES = ["HU", "SK"] as const;
-
-/** One GLS account's variable names, derived the way `gls-config.ts` reads them. */
-function glsAccountKeys(prefix: string, country: string): string[] {
-  return [
-    `${prefix}_${country}_ACCOUNT_ID`,
-    `${prefix}_${country}_EMAIL`,
-    `${prefix}_${country}_PASSWORD`,
-  ];
+/** The GLS account's variable names, derived the way `gls-config.ts` reads them. */
+function glsAccountKeys(prefix: string): string[] {
+  return [`${prefix}_HU_ACCOUNT_ID`, `${prefix}_HU_EMAIL`, `${prefix}_HU_PASSWORD`];
 }
 
-const GLS_HU_LIVE_KEYS = glsAccountKeys("MYGLS", "HU");
+const GLS_LIVE_KEYS = glsAccountKeys("MYGLS");
 
-const GLS_LIVE_KEYS = GLS_COUNTRIES.flatMap((country) => glsAccountKeys("MYGLS", country));
-
-const GLS_TEST_KEYS = GLS_COUNTRIES.flatMap((country) => glsAccountKeys("TEST_MYGLS", country));
+const GLS_TEST_KEYS = glsAccountKeys("TEST_MYGLS");
 
 const BARION_LIVE_KEYS = ["BARION_POS_KEY", "BARION_PAYEE_EMAIL"] as const;
 
@@ -61,73 +53,11 @@ export function withoutRuntimeKeys(
   return Object.fromEntries(Object.entries(source).filter(([key]) => !RUNTIME_ONLY_KEYS.has(key)));
 }
 
-// Only the Hungarian account is required: a prod deploy without it stops,
-// while the Slovak account is optional — fulfilling a gls-sk-home order is
-// refused until its variables exist.
+// Only the Hungarian account is required: a prod deploy without it stops.
 const REQUIRED_KEYS = {
-  prod: GLS_HU_LIVE_KEYS,
+  prod: GLS_LIVE_KEYS,
   preview: [],
 } satisfies Record<DeployStack, readonly string[]>;
-
-/** The frontend Worker's runtime variables carried from the Cloudflare build environment. */
-const FRONTEND_CARRIED_KEYS = ["EUR_STOREFRONT_TOKEN"] as const;
-
-/**
- * The frontend Worker's runtime bindings as wrangler `--var` argv flags: the
- * build variables are build-time only, so the ship script passes each
- * present key to `wrangler deploy`/`wrangler preview` explicitly. A key
- * absent from the build environment binds nothing — the EUR storefront
- * stays dark until its variable is set (Production at go-live).
- */
-export function frontendVarFlags(source: Readonly<Record<string, string | undefined>>): string[] {
-  const flags: string[] = [];
-
-  for (const key of FRONTEND_CARRIED_KEYS) {
-    const value = source[key];
-
-    if (!value) {
-      continue;
-    }
-
-    if (/['\n\r:]/.test(value)) {
-      throw new Error(`${key} contains a character the wrangler --var flag cannot carry`);
-    }
-
-    flags.push("--var", `${key}:${value}`);
-  }
-
-  return flags;
-}
-
-/**
- * The EUR channel token carried from the build environment: one secret feeds
- * both sides of the storefront — the site's `EUR_STOREFRONT_TOKEN` runtime
- * binding (`frontendVarFlags`) and the backend stack's `EUR_CHANNEL_TOKEN`,
- * which `deploy-stack.ts` writes into the stack's `.env` before the
- * containers boot. The build variable keeps the site-side name; the ADR's
- * backend-first ordering is structural: the ship script lands the backend
- * before the frontend, from the same value. Absent from the build
- * environment, nothing is written or bound — the EUR storefront stays dark
- * (fail-closed). The `$` refusal covers the stack `.env`, where docker
- * compose interpolates unquoted values.
- */
-export function channelToken(
-  source: Readonly<Record<string, string | undefined>>
-): string | undefined {
-  const value = source.EUR_STOREFRONT_TOKEN;
-
-  if (value === undefined || value.trim() === "") {
-    return undefined;
-  }
-
-  if (/['\n\r:$]/.test(value)) {
-    throw new Error(
-      "EUR_STOREFRONT_TOKEN contains a character the deploy cannot carry (quote, newline, ':' or '$')"
-    );
-  }
-
-  return value;
-}
 
 /** The frontend Worker's runtime variables carried from the Cloudflare build environment. */
 const FRONTEND_CARRIED_KEYS = ["EUR_STOREFRONT_TOKEN"] as const;

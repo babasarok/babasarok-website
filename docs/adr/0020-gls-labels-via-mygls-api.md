@@ -70,9 +70,9 @@ and `phoneNumber`) — no site changes are needed for the label work.
    handler-arg dropdowns are boot-time static, so runtime-addable accounts
    would buy nothing; adding an account is a config entry + deploy. The
    handler validates its `account` arg against the configured list.
-   _Amended 2026-12-05: the dropdown was never built; accounts are
-   env-backed per country and the order's delivery method selects the
-   account (see the amendment below)._
+   _Amended 2026-12-05: the dropdown was never built; there is one
+   env-backed account and every GLS method labels under it (see the
+   amendment below)._
 3. **Delivery options stay native ShippingMethods** (eligibility checker +
    calculator, dashboard-editable, channel-scoped). The plugin contributes
    the fulfillment piece, not the options.
@@ -125,39 +125,35 @@ PaymentSettled`). This makes `Delivered` an invariant: fully paid and
    the test environment (`GLS_SMOKE=1`, see `docs/agents/testing.md`)
    that deletes every parcel it creates.
 
-## Amendment — multiple GLS accounts, selected per order (2026-12-05)
+## Amendment — one GLS account, Slovakia included (2026-12-05)
 
 Decision 2's `account` handler-arg dropdown was never built: with one
 account there was nothing to choose. Epic 9's Slovak rollout
-([ADR 0022](0022-channel-per-market-rollout.md)) brings the second account —
+([ADR 0022](0022-channel-per-market-rollout.md)) raised the second account —
 a **GLS Slovakia** contract on the `api.mygls.sk` country domain (the live
 doc lists the MyGLS API for HR, CZ, HU, RO, SI, SK, RS, each with its own
-domain) — and the owner's direction replaces the dropdown with automatic
-selection:
+domain) — and it was dropped (owner direction 2026-12-06: **the shop can
+only ship from Hungary**). One account labels every GLS delivery:
 
-- **Accounts are env-backed per country** (`MYGLS_HU_*`, `MYGLS_SK_*`; the
-  test environment mirrors them with the `TEST_` prefix), each with the
-  same "set all three or none" boot validation. The Hungarian account stays
-  what production refuses to boot without; **the Slovak account is
-  optional** — production boots without it and fulfilling a Slovak order is
-  refused with that reason until its variables are deployed.
-- **The order's delivery method selects the account, the address is
-  validated against it.** `gls-elore-utalas` and `gls-utanvet` label under
-  the HU account; the EUR channel's `gls-sk-home` method (ADR 0022 M8 —
-  prepaid, deposit 0, no COD) labels under the SK account and refuses a
-  delivery address outside Slovakia. A missing account for the selected
-  country refuses the fulfillment.
-- **Each parcel records the account it was created under**
-  (`gls_parcel.country`, backfilled `HU`): deleting and status polling pick
-  that account's client, polling grouped per country. The status language
-  rides the parcel's country (`LanguageIsoCode` accepts HU and SK per the
-  API doc).
+- The EUR channel's `gls-sk-home` method (ADR 0022 M8 — prepaid, deposit 0,
+  no COD) labels under the same Hungarian account as the domestic methods;
+  nothing is configured per method or per country. The label's delivery
+  address carries the order's own country (`CountryIsoCode: SK`), and GLS
+  routes the parcel as its 24-hour eastern-Europe-region destination.
 - **The GLS sender (pickup address) moves to the global settings** (owner
   direction 2026-12-05: the shop always ships from the same address): one
   **GLS feladó** entry serves every channel, edited on the dashboard's
   global settings page next to the email settings; the migration copies any
   channel value already entered and drops the per-channel field.
 - The label format stays one deployment-wide setting (`GLS_LABEL_FORMAT`).
+
+A second account would only ever add Slovak COD — excluded anyway, as SK is
+prepaid-only (owner decision 2026-12-02, [ADR 0022](0022-channel-per-market-rollout.md)).
+Should the owner ever want it, the shape is decided: accounts env-backed per
+country (`MYGLS_SK_*` beside `MYGLS_HU_*`, the test environment with the
+`TEST_` prefix), the delivery method selecting the account, and each parcel
+recording the account it was created under (`gls_parcel.country`) so delete
+and polling route to its client.
 
 ## Verified facts (2026-11-13, 2026-11-19)
 

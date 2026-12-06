@@ -56,16 +56,6 @@ function clientWith(fetchMock: typeof fetch): GlsClient {
   });
 }
 
-function skClientWith(fetchMock: typeof fetch): GlsClient {
-  return createMyGlsClient({
-    environment: "test",
-    country: "SK",
-    credentials: { username: "sk@example.com", password: "secret", clientNumber: 200_000_002 },
-    labelFormat: "A4_2x2",
-    fetch: fetchMock,
-  });
-}
-
 const SentBodySchema = z.looseObject({
   ParcelList: z.array(z.record(z.string(), z.unknown())).optional(),
 });
@@ -84,11 +74,6 @@ describe("myGlsBaseUrl", () => {
   it("only the live environment reaches the production host", () => {
     expect(myGlsBaseUrl("test", "HU")).toBe("https://api.test.mygls.hu/ParcelService.svc/json/");
     expect(myGlsBaseUrl("live", "HU")).toBe("https://api.mygls.hu/ParcelService.svc/json/");
-  });
-
-  it("routes the Slovak account to the Slovak country domain", () => {
-    expect(myGlsBaseUrl("test", "SK")).toBe("https://api.test.mygls.sk/ParcelService.svc/json/");
-    expect(myGlsBaseUrl("live", "SK")).toBe("https://api.mygls.sk/ParcelService.svc/json/");
   });
 });
 
@@ -300,26 +285,6 @@ describe("getParcelStatuses", () => {
       },
     ]);
     expect(result.errors).toEqual([]);
-  });
-
-  it("asks for the account country's status language on the Slovak domain", async () => {
-    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
-      jsonResponse({
-        GetParcelListStatusesErrors: [],
-        ParcelList: [],
-      })
-    );
-
-    await skClientWith(fetchMock).getParcelStatuses([3_244_968_187]);
-
-    expect(fetchMock.mock.calls[0][0]).toBe(
-      "https://api.test.mygls.sk/ParcelService.svc/json/GetParcelListStatuses"
-    );
-
-    expect(sentBody(fetchMock)).toMatchObject({
-      ParcelNumberList: [3_244_968_187],
-      LanguageIsoCode: "SK",
-    });
   });
 
   it("parses the live response, whose list entries carry no ParcelId", async () => {

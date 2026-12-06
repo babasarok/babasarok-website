@@ -63,7 +63,6 @@ describe("glsLabelRequest", () => {
   it("builds a prepaid parcel referenced by the order code, with the buyer as contact", () => {
     expect(glsLabelRequest(order(), everyLine, sender)).toEqual({
       ok: true,
-      country: "HU",
       request: {
         clientReference: "ORD-1",
         content: "ORD-1",
@@ -242,7 +241,7 @@ describe("the Slovak delivery method", () => {
     phoneNumber: "+421900123456",
   };
 
-  it("creates the parcel under the Slovak account, prepaid only", () => {
+  it("labels a Slovak address under the Hungarian account, prepaid only", () => {
     const result = glsLabelRequest(
       order({
         currencyCode: "EUR",
@@ -256,7 +255,6 @@ describe("the Slovak delivery method", () => {
 
     expect(result).toMatchObject({
       ok: true,
-      country: "SK",
       request: {
         deliveryAddress: { countryCode: "SK", city: "Bratislava", zipCode: "81101" },
       },
@@ -265,12 +263,10 @@ describe("the Slovak delivery method", () => {
     expect(result.ok && result.request.cashOnDelivery).toBeUndefined();
   });
 
-  it("refuses a non-Slovak address", () => {
-    const result = glsLabelRequest(order({ shippingMethodCode: "gls-sk-home" }), everyLine, sender);
-
-    expect(refusal(result)).toBe(
-      "A(z) ORD-1 rendelés szlovák GLS-szállítása (gls-sk-home) csak szlovák címre készíthető címkét — a szállítási cím országa HU."
-    );
+  it("labels a Slovak method to a Hungarian address the same way — one account ships everywhere", () => {
+    expect(
+      glsLabelRequest(order({ shippingMethodCode: "gls-sk-home" }), everyLine, sender).ok
+    ).toBe(true);
   });
 
   it("still refuses an unknown method", () => {

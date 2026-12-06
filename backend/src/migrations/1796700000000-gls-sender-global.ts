@@ -2,7 +2,7 @@ import { MigrationInterface, QueryRunner } from "typeorm";
 
 /**
  * The GLS sender moves from the channel settings to the global settings
- * (ADR 0020's multi-account amendment): the shop ships every channel's
+ * (ADR 0020's single-account amendment): the shop ships every channel's
  * parcels from one pickup address, so the per-channel field is dropped and
  * any value already entered is copied into the global one (the email
  * settings' move, 1796508398541, set the pattern).
