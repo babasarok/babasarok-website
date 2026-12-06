@@ -527,8 +527,13 @@ through the one `applyDocumentState` function.
 
 The IPN payload has no currency field, and its amount fields are accepted only
 as whole HUF units. A malformed or fractional amount is refused. An IPN
-resolving to a non-HUF order is flagged without querying or recording a
-payment; the EUR MVP has no bank-transfer method.
+resolving to a non-HUF order is never reconciled: when the order's payments
+cover the total it is discarded silently (a Barion-paid order's issued-paid
+számla fires one for nothing — the callback already recorded the payment);
+otherwise it leaves a private ORDER_NOTE saying to check the order by hand —
+no email, no document query, no payment recorded. Bank transfer settles HUF
+orders only, so bank-side money can reach a non-HUF order only through the
+owner's manual documents.
 
 ### The receiver
 
