@@ -80,9 +80,10 @@ Mechanical facts that shape the decision:
 3. **No server-side redirects accompany the flip.** Old Hungarian deep links
    transition by recrawl; the updated hreflang and sitemaps point crawlers at
    `/hu/`. Known warts, mirroring today's `/en/` behavior: the single static
-   `404`/`500` assets render English on `/hu/` misses, and a Hungarian
-   visitor landing directly on a bare deep link sees English unless they came
-   through the front door (which redirects once to `/hu/`).
+   `404`/`500` assets render English on `/hu/` misses, and a visitor landing
+   directly on a bare deep link sees English unless they came through the
+   front door (which redirects once — English browsers to `/en/…`, Hungarian
+   browsers to `/hu/…`).
 4. **The Barion redirect flips with the site**: English buyers go to the
    bare confirmation page, Hungarian buyers to `/hu/payment/confirmation`,
    and unknown languages fall back to Hungarian (messages and page) — the
@@ -95,7 +96,11 @@ Mechanical facts that shape the decision:
    must not follow the default locale.
 7. **`localizedPath` strips any locale prefix**, not just the default's — a
    link from an `/en/` page to Hungarian must produce `/hu/…`, and links
-   inside the duplicate tree resolve to the bare canonical.
+   inside the duplicate tree resolve to the bare canonical. The front door's
+   redirect targets use `pagePath`, its always-prefixed twin: humans land on
+   `/en/…` or `/hu/…` (never on the crawler-facing bare URL), while `pagePath`
+   is reserved for that negotiation — every content link keeps resolving to
+   the canonical URL.
 
 ## Rollout
 
