@@ -8,9 +8,9 @@
   import type { CookieCategory } from "@/lib/cookie";
   import {
     CONSENT_RESET_EVENT,
-    META_PIXEL_ID,
     loadGtmContainer,
     loadMetaPixel,
+    metaPixelId,
     needsReload,
     readConsent,
     saveConsent,
@@ -50,7 +50,7 @@
       loadGtmContainer(gtmId, consent);
     }
     if (consent.marketing) {
-      loadMetaPixel(META_PIXEL_ID);
+      loadMetaPixel(metaPixelId(globalThis.location.hostname));
     }
   }
 

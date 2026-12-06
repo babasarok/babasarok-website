@@ -76,6 +76,11 @@ states SHALL be pushed to the data layer as
 `consent: { analytics: boolean, marketing: boolean }` so the GTM container's
 tags can gate on them.
 
+One build serves both shop domains, so the Meta pixel id SHALL be picked by
+the hostname the visitor is on: `bellacot.eu` gets its own pixel, every other
+hostname (including babasarok.net and previews) the babasarok.net pixel. The
+GTM container (GA4, Google Ads conversion) is shared across both domains.
+
 **GTM container requirement (external to this repo):** the container's GA4 tag
 SHALL fire only when `consent.analytics` is true, and its Google Ads conversion
 tag SHALL fire only when `consent.marketing` is true (e.g. via data-layer
