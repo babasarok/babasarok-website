@@ -25,21 +25,21 @@ import babasarokFooterLogo from "@/assets/images/site-navigation/logo-dark.webp"
 import bellacotLogo from "@/assets/images/site-navigation/bellacot-logo.svg";
 import bellacotFooterLogo from "@/assets/images/site-navigation/bellacot-logo-light.svg";
 
-import babasarokIco from "@/assets/favicons/favicon.ico?url";
-import babasarokIcon16 from "@/assets/favicons/favicon-16x16.png?url";
-import babasarokIcon32 from "@/assets/favicons/favicon-32x32.png?url";
-import babasarokAppleTouchIcon from "@/assets/favicons/apple-touch-icon.png?url";
-import babasarokAndroid192 from "@/assets/favicons/android-chrome-192x192.png?url";
-import babasarokAndroid512 from "@/assets/favicons/android-chrome-512x512.png?url";
-import babasarokSafariPinnedTab from "@/assets/favicons/safari-pinned-tab.svg?url";
+import babasarokIco from "@/assets/favicons/favicon.ico?no-inline";
+import babasarokIcon16 from "@/assets/favicons/favicon-16x16.png?no-inline";
+import babasarokIcon32 from "@/assets/favicons/favicon-32x32.png?no-inline";
+import babasarokAppleTouchIcon from "@/assets/favicons/apple-touch-icon.png?no-inline";
+import babasarokAndroid192 from "@/assets/favicons/android-chrome-192x192.png?no-inline";
+import babasarokAndroid512 from "@/assets/favicons/android-chrome-512x512.png?no-inline";
+import babasarokSafariPinnedTab from "@/assets/favicons/safari-pinned-tab.svg?no-inline";
 
-import bellacotIco from "@/assets/favicons/bellacot/favicon.ico?url";
-import bellacotIcon16 from "@/assets/favicons/bellacot/favicon-16x16.png?url";
-import bellacotIcon32 from "@/assets/favicons/bellacot/favicon-32x32.png?url";
-import bellacotAppleTouchIcon from "@/assets/favicons/bellacot/apple-touch-icon.png?url";
-import bellacotAndroid192 from "@/assets/favicons/bellacot/android-chrome-192x192.png?url";
-import bellacotAndroid512 from "@/assets/favicons/bellacot/android-chrome-512x512.png?url";
-import bellacotSafariPinnedTab from "@/assets/favicons/bellacot/safari-pinned-tab.svg?url";
+import bellacotIco from "@/assets/favicons/bellacot/favicon.ico?no-inline";
+import bellacotIcon16 from "@/assets/favicons/bellacot/favicon-16x16.png?no-inline";
+import bellacotIcon32 from "@/assets/favicons/bellacot/favicon-32x32.png?no-inline";
+import bellacotAppleTouchIcon from "@/assets/favicons/bellacot/apple-touch-icon.png?no-inline";
+import bellacotAndroid192 from "@/assets/favicons/bellacot/android-chrome-192x192.png?no-inline";
+import bellacotAndroid512 from "@/assets/favicons/bellacot/android-chrome-512x512.png?no-inline";
+import bellacotSafariPinnedTab from "@/assets/favicons/bellacot/safari-pinned-tab.svg?no-inline";
 
 interface BrandFavicons {
   ico: string;

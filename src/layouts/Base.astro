@@ -128,7 +128,6 @@ const altTitle = title.replaceAll(brand.name, altBrand.name);
         function apply() {
           var html = document.documentElement;
           var next = hostBrand();
-          if (html.getAttribute("data-brand") === next) return;
           html.setAttribute("data-brand", next);
           document.querySelectorAll("[data-brand-alt]").forEach(function (el) {
             var alt = el.getAttribute("data-brand-alt");
@@ -141,10 +140,15 @@ const altTitle = title.replaceAll(brand.name, altBrand.name);
           document.querySelectorAll("img[data-brand-alt-src]").forEach(function (el) {
             el.setAttribute("src", el.getAttribute("data-brand-alt-src"));
             el.setAttribute("alt", el.getAttribute("data-brand-alt-text"));
+            el.removeAttribute("srcset");
+            el.removeAttribute("sizes");
           });
         }
 
         apply();
+        if (document.readyState === "loading") {
+          document.addEventListener("DOMContentLoaded", apply);
+        }
         document.addEventListener("astro:after-swap", apply);
       })();
     </script>
