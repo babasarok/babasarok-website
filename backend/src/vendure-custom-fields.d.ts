@@ -23,6 +23,11 @@ declare module "@vendure/core/dist/entity/custom-entity-fields" {
     > | null;
   }
 
+  interface CustomGlobalSettingsFields {
+    orderEmailFroms: string[] | null;
+    shopOwnerEmail: string | null;
+  }
+
   interface CustomOrderFields {
     termsAccepted: boolean | null;
     taxNumber: string | null;
