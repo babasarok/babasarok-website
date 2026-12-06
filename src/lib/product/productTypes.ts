@@ -32,7 +32,7 @@ export function productTypeLabel(type: ProductType, locale: Locale = defaultLoca
   if (!entry) {
     return type;
   }
-  return locale === defaultLocale ? entry.label : entry.labelEn;
+  return locale === "hu" ? entry.label : entry.labelEn;
 }
 
 export function isProductType(type: string): type is ProductType {

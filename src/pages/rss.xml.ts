@@ -1,7 +1,7 @@
 import rss from "@astrojs/rss";
 import type { APIRoute } from "astro";
 import { getCollection } from "astro:content";
-import { defaultLocale, entrySlugFromId, localeFromEntryId } from "@/lib/i18n";
+import { defaultLocale, entrySlugFromId, localeFromEntryId, localizedPath } from "@/lib/i18n";
 
 export const GET: APIRoute = async (context) => {
   const blog = (await getCollection("blog")).filter(
@@ -9,12 +9,12 @@ export const GET: APIRoute = async (context) => {
   );
   return rss({
     title: "Babasarok",
-    description: "Egyedi, kézzel készített babatermékek.",
+    description: "Unique, handmade baby gear",
     site: context.site ?? new URL("https://babasarok.net"),
     items: blog.map((post) => ({
       title: post.data.title,
-      link: `/blog/${entrySlugFromId(post.id)}/`,
+      link: localizedPath(`/blog/${entrySlugFromId(post.id)}/`, defaultLocale),
     })),
-    customData: `<language>hu</language>`,
+    customData: `<language>${defaultLocale}</language>`,
   });
 };

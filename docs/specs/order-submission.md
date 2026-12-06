@@ -307,7 +307,8 @@ the EUR storefront pays by Barion.` and no díjbekérő demand fires
 ### Payment confirmation page
 
 The system SHALL provide the payment confirmation page at
-`/payment/confirmation` (`/en/payment/confirmation` in English), the
+`/payment/confirmation` (unprefixed — the English default; `/hu/payment/confirmation`
+in Hungarian, ADR 0024), the
 `RedirectUrl` the buyer lands on straight from the Barion gateway, the
 target of the confirmation email's payment link and the failure/retry hub
 for Barion payments. It reads `orderCode` (required), `paymentId`

@@ -20,8 +20,10 @@ export const onDemandPageFiles = ["src/pages/**/*.astro"];
 /** The detail routes render on demand so crawlers get the item's own title and image. */
 export const onDemandPageAllowlist = [
   String.raw`src/pages/product/\[id\].astro`,
+  String.raw`src/pages/hu/product/\[id\].astro`,
   String.raw`src/pages/en/product/\[id\].astro`,
   String.raw`src/pages/material/\[slug\].astro`,
+  String.raw`src/pages/hu/material/\[slug\].astro`,
   String.raw`src/pages/en/material/\[slug\].astro`,
 ];
 

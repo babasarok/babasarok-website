@@ -1,11 +1,13 @@
 /**
- * Site language guards (ADR 0015): every page exists per locale, so an
- * internal link must carry the page's locale, and buyer-visible text must come
- * from the locale files so English pages never show Hungarian.
+ * Site language guards (ADR 0015, routing per ADR 0024): every page exists
+ * per locale, so an internal link must carry the page's locale, and
+ * buyer-visible text must come from the locale files so pages never show
+ * another language's text.
  */
 import type { Rule } from "eslint";
 
-const ADR = "See docs/adr/0015-multi-language-site-architecture.md.";
+const ADR =
+  "See docs/adr/0015-multi-language-site-architecture.md and docs/adr/0024-english-default-locale.md.";
 
 export const siteLanguageFiles = ["src/**/*.ts", "src/**/*.astro", "src/**/*.svelte"];
 
@@ -23,8 +25,6 @@ export const localizedPathAllowlist = [
   "src/lib/i18n.ts",
   // The catalog sitemap lists every route once and adds the locale alternates itself.
   "src/lib/catalog/sitemap.ts",
-  // The RSS feed is the Hungarian blog only.
-  "src/pages/rss.xml.ts",
   // API endpoint and proxy routes, not pages.
   "src/lib/errorReport.ts",
   String.raw`src/pages/dashboard/\[...slug\].ts`,
@@ -37,8 +37,8 @@ export const hungarianTextAllowlist = [
   "src/lib/product/productTypes.ts",
   // Labels for the Tina admin's field-type picker; the site never renders them.
   "src/lib/configurator/fieldTypes.ts",
-  // The RSS feed is the Hungarian blog only.
-  "src/pages/rss.xml.ts",
+  // The Hungarian feed's own description.
+  "src/pages/hu/rss.xml.ts",
 ];
 
 const INTERNAL_PATH = /^\/(?!\/)/;
@@ -116,7 +116,7 @@ const localizedPaths: Rule.RuleModule = {
     docs: { description: "Internal links are built with localizedPath." },
     schema: [],
     messages: {
-      unlocalized: `The internal path "{{path}}" is not localized, so an English page would link to the Hungarian one. Build it with \`localizedPath(path, locale)\` from "@/lib/i18n" (the path literal as its first argument). ${ADR}`,
+      unlocalized: `The internal path "{{path}}" is not localized, so the link would cross languages (e.g. a /hu/ page linking a bare English path). Build it with \`localizedPath(path, locale)\` from "@/lib/i18n" (the path literal as its first argument). ${ADR}`,
     },
   },
   create(context) {

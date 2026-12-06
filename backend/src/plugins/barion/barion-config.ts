@@ -48,7 +48,7 @@ export const BARION_CALLBACK_PATH = "/payments/barion/callback";
 
 /**
  * The site's confirmation page for the order, in the buyer's language: the
- * default language unprefixed, others under their prefix (ADR 0015 routing);
+ * default language unprefixed, others under their prefix (ADR 0024 routing);
  * a language the site has no pages for falls back to the default.
  */
 export function barionRedirectUrl(
@@ -57,7 +57,7 @@ export function barionRedirectUrl(
   languageCode: string
 ): string {
   const language = messageLanguage(languageCode);
-  const prefix = language === "hu" ? "" : `/${language}`;
+  const prefix = language === "en" ? "" : `/${language}`;
 
   return `${redirectBase.replace(/\/$/, "")}${prefix}${REDIRECT_PATH}?orderCode=${encodeURIComponent(orderCode)}`;
 }

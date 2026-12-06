@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  canonicalPath,
   defaultLocale,
   entryIdForLocale,
   entrySlugFromId,
@@ -15,10 +16,12 @@ describe("localeFromPathname", () => {
   it.each([
     ["/", defaultLocale],
     ["/product/babafeszek/", defaultLocale],
+    ["/hu/", "hu"],
+    ["/hu/product/babafeszek/", "hu"],
     ["/en/", "en"],
     ["/en/product/babafeszek/", "en"],
     ["/english/", defaultLocale],
-    ["/en/en/", "en"],
+    ["/hu/hu/", "hu"],
   ])("derives %s → %s", (pathname, expected) => {
     expect(localeFromPathname(pathname)).toBe(expected);
   });
@@ -33,11 +36,11 @@ describe("localeFromPathname", () => {
 describe("frontDoorRedirect", () => {
   const cases = [
     { pathname: "/", preferred: undefined, expected: undefined },
-    { pathname: "/", preferred: "hu", expected: undefined },
-    { pathname: "/", preferred: "en", expected: "en" },
-    { pathname: "/en/", preferred: "hu", expected: undefined },
-    { pathname: "/en/", preferred: "en", expected: undefined },
-    { pathname: "/blog/first-post/", preferred: "en", expected: undefined },
+    { pathname: "/", preferred: "hu", expected: "hu" },
+    { pathname: "/", preferred: "en", expected: undefined },
+    { pathname: "/hu/", preferred: "en", expected: undefined },
+    { pathname: "/hu/", preferred: "hu", expected: undefined },
+    { pathname: "/blog/first-post/", preferred: "hu", expected: undefined },
   ] satisfies Array<{
     pathname: string;
     preferred?: Locale | undefined;
@@ -53,13 +56,15 @@ describe("frontDoorRedirect", () => {
 
 describe("localizedPath", () => {
   const cases = [
-    { pathname: "/", target: "en", expected: "/en/" },
-    { pathname: "/contact/", target: "en", expected: "/en/contact/" },
-    { pathname: "/blog/first-post/", target: "en", expected: "/en/blog/first-post/" },
-    { pathname: "/en/blog/first-post/", target: "hu", expected: "/blog/first-post/" },
-    { pathname: "/en/", target: "hu", expected: "/" },
-    { pathname: "/en/contact/", target: "en", expected: "/en/contact/" },
-    { pathname: "/contact/", target: "hu", expected: "/contact/" },
+    { pathname: "/", target: "hu", expected: "/hu/" },
+    { pathname: "/contact/", target: "hu", expected: "/hu/contact/" },
+    { pathname: "/blog/first-post/", target: "hu", expected: "/hu/blog/first-post/" },
+    { pathname: "/hu/blog/first-post/", target: "en", expected: "/blog/first-post/" },
+    { pathname: "/en/blog/first-post/", target: "hu", expected: "/hu/blog/first-post/" },
+    { pathname: "/hu/", target: "en", expected: "/" },
+    { pathname: "/en/contact/", target: "en", expected: "/contact/" },
+    { pathname: "/hu/contact/", target: "hu", expected: "/hu/contact/" },
+    { pathname: "/contact/", target: "en", expected: "/contact/" },
   ] satisfies Array<{ pathname: string; target: Locale; expected: string }>;
 
   for (const { pathname, target, expected } of cases) {
@@ -67,6 +72,20 @@ describe("localizedPath", () => {
       expect(localizedPath(pathname, target)).toBe(expected);
     });
   }
+});
+
+// Seam: page URLs vs. the canonical URL search engines index — the bare path
+// is the English canonical (ADR 0024), so the /en/ duplicate tree points at
+// it while /hu/ paths are their own canonical.
+describe("canonicalPath", () => {
+  it.each([
+    ["/", "/"],
+    ["/blog/first-post/", "/blog/first-post/"],
+    ["/en/blog/first-post/", "/blog/first-post/"],
+    ["/hu/blog/first-post/", "/hu/blog/first-post/"],
+  ])("derives %s → %s", (pathname, expected) => {
+    expect(canonicalPath(pathname)).toBe(expected);
+  });
 });
 
 // Seam: content-entry ids (Astro glob loader) vs. the page locale — directory-
@@ -78,7 +97,7 @@ describe("localeFromEntryId", () => {
     ["en/malyva", "en"],
     ["hu/blog/_index", "hu"],
     // Root-level documents created outside the locale folders (e.g. a blog
-    // post saved at the collection root by the Tina editor) are hu.
+    // post saved at the collection root by the Tina editor) are English.
     ["malyva", defaultLocale],
   ])("derives %s → %s", (entryId, expected) => {
     expect(localeFromEntryId(entryId)).toBe(expected);

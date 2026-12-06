@@ -37,7 +37,7 @@ describe("toProductPageData", () => {
     const older = catalog.products.find((product) => product.slug === "kismama-parna");
 
     expect(page.previous).toBeUndefined();
-    expect(page.next).toEqual({ href: "/en/product/kismama-parna/", label: older?.name });
+    expect(page.next).toEqual({ href: "/product/kismama-parna/", label: older?.name });
   });
 
   it("offers the products sharing a group with this one to the configurator", async () => {
@@ -109,7 +109,7 @@ describe("toMaterialPageData", () => {
 
     expect(page.material?.slug).toBe(first.slug);
     expect(page.previous).toBeUndefined();
-    expect(page.next).toEqual({ href: `/material/${second.slug}/`, label: second.label });
+    expect(page.next).toEqual({ href: `/hu/material/${second.slug}/`, label: second.label });
   });
 
   it("finds nothing for an unknown slug", async () => {
