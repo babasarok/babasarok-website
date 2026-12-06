@@ -1,9 +1,12 @@
 /**
  * The site config loader — the one remaining Tina client read. The catalog
  * lives in Vendure (see `src/lib/catalog`); this only fetches Tina's global
- * `config.json` (menus, contact details, logos, SEO) and pipes it through
+ * `config.json` (menus, contact details, SEO) and pipes it through
  * `requestWithMetadata()` so the editor overlay flows in when the page renders
  * inside the admin iframe.
+ *
+ * The brand identity (name, logos, favicons, theme color, copyright) is not
+ * config — it lives in `src/lib/brand.ts`, one entry per serving domain.
  */
 import { requestWithMetadata } from "@tinacms/astro/data";
 import client from "../../tina/__generated__/client";
@@ -13,18 +16,11 @@ import {
   type RecursiveDiff,
   type RecursivelyNullableToUndefined,
   type RecursivelyRemoveKeys,
-  type RecursivelyReplaceType,
   type RecursiveRequired,
 } from "./typeHelpers";
 
 import type { InferEntrySchema } from "astro:content";
-import type { ImageFunction } from "astro/content/config";
-import type { z } from "astro/zod";
-import type { GetImageResult } from "astro";
-import { resolveImage } from "./assets";
 import type { Locale } from "./i18n";
-
-type Image = z.infer<ReturnType<ImageFunction>>;
 
 type CmsConfig = RecursivelyNullableToUndefined<
   RecursivelyRemoveKeys<
@@ -33,81 +29,28 @@ type CmsConfig = RecursivelyNullableToUndefined<
   >
 >;
 
-interface CmsEnhancedConfig extends Omit<CmsConfig, "logo" | "footerLogo" | "id"> {
-  logo: GetImageResult | undefined | null;
-  footerLogo: GetImageResult | undefined | null;
-}
-
-type AstroConfig = RecursivelyReplaceType<
-  RecursiveRequired<InferEntrySchema<"config">>,
-  Image,
-  GetImageResult
->;
-type ConfigDiff = RecursiveDiff<CmsEnhancedConfig, AstroConfig>;
+type AstroConfig = RecursiveRequired<InferEntrySchema<"config">>;
+type ConfigDiff = RecursiveDiff<Omit<CmsConfig, "id">, AstroConfig>;
 AssertTrue<IfEquals<ConfigDiff, never>>();
-
-/**
- * Run a resolvable image reference through Astro's build-time image pipeline
- * (`getImage`) and return the optimized result.
- *
- * The header/footer logos are handed back to Astro's `<Image>`, which needs
- * the full result to re-optimize. Falls back to the original path when it
- * can't resolve to a local asset (e.g. SVGs the pipeline passes through, or
- * unknown references).
- */
-async function optimizeImage(path: string, width: number): Promise<GetImageResult | undefined> {
-  const optimized = await resolveImage({ src: path, width });
-  if (!optimized) {
-    return undefined;
-  }
-
-  return {
-    ...optimized,
-    rawOptions: {
-      ...optimized.rawOptions,
-      src:
-        typeof optimized.rawOptions.src === "string"
-          ? optimized.rawOptions.src
-          : { ...optimized.rawOptions.src },
-    },
-    options: {
-      ...optimized.options,
-      src:
-        typeof optimized.options.src === "string"
-          ? optimized.options.src
-          : { ...optimized.options.src },
-    },
-  };
-}
-
-// Render widths (2x for retina) for images consumed outside `<Image>`.
-const LOGO_WIDTH = 400; // ~100–200px header logo
-const FOOTER_LOGO_WIDTH = 510; // ~255px footer logo
 
 export const getConfig = async (
   locale: Locale
-): Promise<RecursiveRequired<CmsEnhancedConfig, GetImageResult>> => {
+): Promise<RecursiveRequired<Omit<CmsConfig, "id">>> => {
   const result = await requestWithMetadata(
     client.queries.config({ relativePath: `${locale}/config.json` })
   );
-  const { logo, footerLogo } = result.data.config;
 
   return {
-    logo: logo ? await optimizeImage(logo, LOGO_WIDTH) : undefined,
-    footerLogo: footerLogo ? await optimizeImage(footerLogo, FOOTER_LOGO_WIDTH) : undefined,
     blogPageURL: result.data.config.blogPageURL ?? undefined,
     contactLink: result.data.config.contactLink ?? undefined,
-    copyright: result.data.config.copyright ?? undefined,
     description: result.data.config.description ?? undefined,
     ogLocale: result.data.config.ogLocale ?? undefined,
     pagination: {
       pagerSize: result.data.config.pagination?.pagerSize ?? undefined,
     },
     fabformURL: result.data.config.fabformURL ?? undefined,
-    title: result.data.config.title,
     titleAddition: result.data.config.titleAddition ?? undefined,
     titleSeparator: result.data.config.titleSeparator ?? undefined,
-    themeColor: result.data.config.themeColor ?? undefined,
     social: (result.data.config.social ?? []).map((social) => ({
       icon: social?.icon ?? undefined,
       url: social?.url ?? undefined,

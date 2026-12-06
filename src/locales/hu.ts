@@ -9,7 +9,7 @@ const translation = {
     countrySK: "Szlovákia (€)",
   },
   common: {
-    logoAlt: "Babasarok logó",
+    logoAlt: "{{brand}} logó",
     close: "Bezárás",
     previous: "Előző",
     next: "Következő",

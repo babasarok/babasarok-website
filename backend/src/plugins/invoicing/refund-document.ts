@@ -19,18 +19,19 @@ export function refundDocumentKind(
   return refundTotal >= documentAmount ? "storno" : "helyesbito";
 }
 
-export function refundLineName(orderCode: string): string {
-  return `Visszatérítés — Babasarok rendelés #${orderCode}`;
+export function refundLineName(orderCode: string, brandName: string): string {
+  return `Visszatérítés — ${brandName} rendelés #${orderCode}`;
 }
 
 /** The helyesbítő's one line: the refunded gross, negated. */
 export function refundCorrectionLine(
   orderCode: string,
   gross: number,
-  vat: InvoiceVat
+  vat: InvoiceVat,
+  brandName: string
 ): InvoiceLine {
   return {
-    name: refundLineName(orderCode),
+    name: refundLineName(orderCode, brandName),
     quantity: 1,
     gross: -gross,
     vat,

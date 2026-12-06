@@ -7,16 +7,16 @@ import Blog from "../components/blocks/Blog.astro";
 import About from "../components/blocks/About.astro";
 import { getConfig } from "../lib/config";
 import { localeFromPathname } from "../lib/i18n";
+import { brandFromRequest, getBrand } from "../lib/brand";
 
 const config = await getConfig(localeFromPathname(Astro.url.pathname));
+const brand = getBrand(brandFromRequest(Astro.request));
+const title = config.titleSeparator
+  ? `${brand.name} ${config.titleSeparator} ${config.titleAddition}`
+  : brand.name;
 ---
 
-<Base
-  title={config.titleSeparator
-    ? `${config.title} ${config.titleSeparator} ${config.titleAddition}`
-    : config.title}
-  description={config.description}
->
+<Base title={title} description={config.description}>
   <Hero />
   <Service />
   <About />

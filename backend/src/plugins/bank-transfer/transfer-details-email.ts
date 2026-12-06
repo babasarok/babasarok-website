@@ -42,4 +42,5 @@ export const transferDetailsHandler = new EmailEventListener("transfer-details")
     transfer: event.data.transfer,
     subject: event.data.subject,
     fromAddress: event.data.orderEmailFrom,
+    brand: event.data.brand,
   }));

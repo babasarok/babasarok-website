@@ -16,6 +16,7 @@ import {
 } from "@vendure/email-plugin";
 import { env } from "../../env";
 import { messages } from "../../shared/messages";
+import { brandFromHost, getBrandIdentity, type BrandIdentity } from "../../shared/brand";
 import { orderEmailFromFor, type OrderEmailSettings } from "./email-settings";
 import { loadNativeLineContent } from "./native-line-content";
 import {
@@ -47,6 +48,7 @@ export async function orderEmailSettings(
       env.orderEmailFrom
     ),
     ownerEmail: settings.customFields.shopOwnerEmail ?? env.shopOwnerEmail,
+    brand: getBrandIdentity(brandFromHost(originDomain)),
   };
 }
 
@@ -109,6 +111,7 @@ function onNativeOrderPlaced(
       subject: string;
       orderEmailFrom: string;
       ownerEmail: string;
+      brand: BrandIdentity;
       view: OrderEmailView;
       deposit: string | undefined;
       paymentPath: EmailPaymentPath;
@@ -178,6 +181,7 @@ function onNativeOrderPlaced(
     .setTemplateVars((event) => ({
       order: event.data.order,
       fromAddress: event.data.orderEmailFrom,
+      brand: event.data.brand,
       adminOrderUrl: adminOrderUrl(event.data.order),
       subject: event.data.subject,
       deposit: event.data.deposit,

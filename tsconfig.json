@@ -28,7 +28,8 @@
       "@babasarok/pricing": ["./backend/src/shared/pricing/index.ts"],
       "@babasarok/asset-presets": ["./backend/src/shared/asset-presets.ts"],
       "@babasarok/currency": ["./backend/src/shared/currency.ts"],
-      "@babasarok/storefront": ["./backend/src/shared/storefront.ts"]
+      "@babasarok/storefront": ["./backend/src/shared/storefront.ts"],
+      "@babasarok/brand": ["./backend/src/shared/brand.ts"]
     }
   }
 }

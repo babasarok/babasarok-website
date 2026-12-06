@@ -19,12 +19,6 @@ export const GlobalConfigCollection: Collection = {
   fields: [
     {
       type: "string",
-      name: "title",
-      label: "Cím",
-      required: true,
-    },
-    {
-      type: "string",
       name: "description",
       label: "Oldal leírása (SEO)",
     },
@@ -32,11 +26,6 @@ export const GlobalConfigCollection: Collection = {
       type: "string",
       name: "ogLocale",
       label: "OG Locale (pl. hu_HU)",
-    },
-    {
-      type: "string",
-      name: "themeColor",
-      label: "Böngésző chrome szín (hex)",
     },
     {
       type: "object",
@@ -88,24 +77,9 @@ export const GlobalConfigCollection: Collection = {
       label: "Referenciamunkák URL",
     },
     {
-      type: "image",
-      name: "logo",
-      label: "Logó",
-    },
-    {
-      type: "image",
-      name: "footerLogo",
-      label: "Footer Logó",
-    },
-    {
       type: "string",
       name: "contactLink",
       label: "Rendelés oldal URL",
-    },
-    {
-      type: "string",
-      name: "copyright",
-      label: "Copyright",
     },
     {
       type: "string",

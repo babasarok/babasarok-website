@@ -50,6 +50,7 @@ export const glsShippedHandler = new EmailEventListener("gls-shipped")
     products: event.data.products,
     subject: event.data.subject,
     fromAddress: event.data.orderEmailFrom,
+    brand: event.data.brand,
   }));
 
 export const glsProblemHandler = new EmailEventListener("gls-parcel-problem")
@@ -78,4 +79,5 @@ export const glsProblemHandler = new EmailEventListener("gls-parcel-problem")
     subject: event.data.subject,
     fromAddress: event.data.orderEmailFrom,
     adminOrderUrl: event.data.adminOrderUrl,
+    brand: event.data.brand,
   }));

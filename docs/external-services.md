@@ -165,12 +165,16 @@ account (account id `b64cf6f65472d9a85a44d39f7a68c81a`).
 - CMS backend for content editing. Repo side: `tina/config.ts` reads
   `TINA_CMS_CLIENT_ID` / `TINA_CMS_CLIENT_TOKEN`; branch selection follows
   `WORKERS_CI_BRANCH`/CI fallbacks, defaulting to `main`.
-- The committed Tina schema (`tina/tina-lock.json` is generated from it) must
-  be **pushed to Tina Cloud** when collections change; local builds use
-  `npm run build:local` (`--local --skip-cloud-checks`) to not require it.
+- Tina Cloud indexes the schema from the repo's branches, so a collection
+  change needs no manual push — the merged branch re-indexes on its own.
+  Local builds use `npm run build:local` (`--local --skip-cloud-checks`) to
+  skip the cloud check while local schema changes are unmerged; a plain
+  `pnpm run build` fails until then.
 - `fabformURL` is a legacy CMS field (pre-Vendure form target) still present
-  in the schema/content but unused by code; removing it is the noted trigger
-  for a Tina schema push.
+  in the schema/content but unused by code; its removal is the noted pending
+  cleanup (it follows the same branch-indexing flow as every other schema
+  change). The 2026-12-06 brand-field removal (ADR 0022 decision 12) already
+  went through it.
 
 ## Analytics / tracking (loaded client-side)
 

@@ -25,6 +25,7 @@ import type { PaymentMethodQuote } from "@vendure/common/lib/generated-shop-type
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import { paymentArrangement } from "../../shared/arrangement";
+import { brandNameForOrder } from "../../shared/brand";
 import { formatMoney } from "../../shared/currency";
 import { barionRefundLimitMessage, barionRemainingRefundMinorUnits } from "./barion-refund";
 import { bankTransferDemand } from "../../bank-transfer-handler";
@@ -219,6 +220,7 @@ export class BarionService implements OnApplicationBootstrap {
       orderCode: order.code,
       attempt: attempt + 1,
       payeeEmail: this.payeeEmail(),
+      brandName: brandNameForOrder(order.customFields.originDomain),
       redirectUrl: barionRedirectUrl(
         redirectOrigin ?? this.config.redirectBase,
         order.code,

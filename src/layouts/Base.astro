@@ -11,16 +11,11 @@ import {
 } from "../lib/i18n";
 import "../styles/global.css";
 
-// ── Favicon imports (processed by Vite asset pipeline) ───────────────────────
-import faviconIco from "../assets/favicons/favicon.ico?url";
-import favicon16 from "../assets/favicons/favicon-16x16.png?url";
-import favicon32 from "../assets/favicons/favicon-32x32.png?url";
-import appleTouchIcon from "../assets/favicons/apple-touch-icon.png?url";
-import safariPinnedTab from "../assets/favicons/safari-pinned-tab.svg?url";
 import { ClientRouter } from "astro:transitions";
 import { GTM_ID } from "astro:env/client";
 import { getCollection, getEntry } from "astro:content";
 import ConsentBanner from "@/components/blocks/ConsentBanner.svelte";
+import { HOST_TO_BRAND, brandFromRequest, getBrand } from "@/lib/brand";
 import type { HTMLAttributes } from "astro/types";
 
 interface Props extends HTMLAttributes<"html"> {
@@ -63,11 +58,17 @@ const { cookieBannerHeading, cookieBannerText, cookieCategories } = adatvedelemE
 const canonicalURL = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin);
 const ogLocale =
   locale === defaultLocale ? (config.ogLocale ?? OG_LOCALE[locale]) : OG_LOCALE[locale];
-const themeColor = config.themeColor ?? "#F1D3B2";
+
+// The brand follows the serving domain (ADR 0022, decision 5): real values on
+// on-demand routes, the default brand baked into prerendered HTML — the inline
+// script below corrects that from the hostname before first paint.
+const brand = getBrand(brandFromRequest(Astro.request));
+const altBrand = getBrand(brand.id === "babasarok" ? "bellacot" : "babasarok");
+const altTitle = title.replaceAll(brand.name, altBrand.name);
 ---
 
 <!doctype html>
-<html lang={locale} {...rest}>
+<html lang={locale} data-brand={brand.id} {...rest}>
   <head>
     <meta charset="utf-8" />
     <meta http-equiv="x-ua-compatible" content="ie=edge" />
@@ -83,7 +84,7 @@ const themeColor = config.themeColor ?? "#F1D3B2";
     </script>
 
     <!-- SEO -->
-    <title>{title}</title>
+    <title data-brand-alt={altTitle}>{title}</title>
     {description && <meta name="description" content={description} />}
     <meta name="robots" content={robots} />
     <meta
@@ -95,23 +96,58 @@ const themeColor = config.themeColor ?? "#F1D3B2";
     <!-- Open Graph -->
     <meta property="og:locale" content={ogLocale} />
     <meta property="og:type" content={isArticle ? "article" : "website"} />
-    <meta property="og:title" content={title} />
+    <meta property="og:title" content={title} data-brand-alt={altTitle} />
     {description && <meta property="og:description" content={description} />}
     <meta property="og:url" content={canonicalURL.href} />
-    <meta property="og:site_name" content={config.title} />
+    <meta property="og:site_name" content={brand.name} data-brand-alt={altBrand.name} />
     {image && <meta property="og:image" content={image} />}
 
     <!-- Sitemap -->
     <link rel="sitemap" href="/sitemap-index.xml" />
 
-    <!-- Favicons -->
-    <meta name="theme-color" content={themeColor} />
-    <link rel="apple-touch-icon" sizes="180x180" href={appleTouchIcon} />
-    <link rel="icon" type="image/png" sizes="32x32" href={favicon32} />
-    <link rel="icon" type="image/png" sizes="16x16" href={favicon16} />
-    <link rel="icon" type="image/x-icon" href={faviconIco} />
+    <!-- Favicons: stable URLs served per brand by the redirect endpoints -->
+    <meta name="theme-color" content={brand.themeColor} data-brand-alt={altBrand.themeColor} />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
     <link rel="manifest" href="/site.webmanifest" />
-    <link rel="mask-icon" href={safariPinnedTab} color="#5bbad5" />
+    <link rel="mask-icon" href="/safari-pinned-tab.svg" color="#5bbad5" />
+
+    <!-- Brand switch: prerendered pages bake the default brand, so set the
+         serving domain's brand on <html> and apply the data-brand-alt values
+         before first paint. No-op when the server already picked the right
+         brand (on-demand routes). Re-applied after ClientRouter swaps. -->
+    <script is:inline define:vars={{ brandHosts: HOST_TO_BRAND }}>
+      (function () {
+        function hostBrand() {
+          var host = location.hostname.toLowerCase().replace(/^www\./, "");
+          return brandHosts[host] || "babasarok";
+        }
+
+        function apply() {
+          var html = document.documentElement;
+          var next = hostBrand();
+          if (html.getAttribute("data-brand") === next) return;
+          html.setAttribute("data-brand", next);
+          document.querySelectorAll("[data-brand-alt]").forEach(function (el) {
+            var alt = el.getAttribute("data-brand-alt");
+            if (el instanceof HTMLMetaElement) {
+              el.setAttribute("content", alt);
+            } else {
+              el.textContent = alt;
+            }
+          });
+          document.querySelectorAll("img[data-brand-alt-src]").forEach(function (el) {
+            el.setAttribute("src", el.getAttribute("data-brand-alt-src"));
+            el.setAttribute("alt", el.getAttribute("data-brand-alt-text"));
+          });
+        }
+
+        apply();
+        document.addEventListener("astro:after-swap", apply);
+      })();
+    </script>
 
     <!-- Fonts -->
     <Font cssVariable="--font-base" preload />

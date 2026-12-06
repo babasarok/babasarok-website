@@ -155,6 +155,7 @@ describe("barionDepositStartRequest", () => {
     payeeEmail: "bolt@babasarok.test",
     redirectUrl: "https://babasarok.net/payment/confirmation?orderCode=ABCD1234",
     callbackUrl: "https://api.babasarok.net/payments/barion/callback",
+    brandName: "Babasarok",
   };
 
   const order = {
@@ -209,6 +210,7 @@ describe("barionStartRequest", () => {
     payeeEmail: "bolt@babasarok.test",
     redirectUrl: "https://babasarok.net/payment/confirmation?orderCode=ABCD1234",
     callbackUrl: "https://api.babasarok.net/payments/barion/callback",
+    brandName: "Babasarok",
   };
 
   const order = {

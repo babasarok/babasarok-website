@@ -30,4 +30,5 @@ export const barionAlertHandler = new EmailEventListener("barion-alert")
     subject: event.data.subject,
     fromAddress: event.data.orderEmailFrom,
     adminOrderUrl: event.data.adminOrderUrl,
+    brand: event.data.brand,
   }));
