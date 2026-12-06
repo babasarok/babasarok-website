@@ -64,15 +64,15 @@ describe("toProductListData", () => {
     );
 
     expect(items.map((item) => item.href)).toEqual([
-      "/product/first/",
-      "/product/second/",
-      "/product/plain/",
+      "/hu/product/first/",
+      "/hu/product/second/",
+      "/hu/product/plain/",
     ]);
     expect(
       toProductListData([product({ slug: "first" })], [], BASE, "en").items.map(
         (item) => item.href
       )[0]
-    ).toMatch(/^\/en\/product\//);
+    ).toMatch(/^\/product\//);
     expect(popularOrder).toEqual(["first", "second", "plain"]);
   });
 

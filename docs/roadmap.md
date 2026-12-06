@@ -135,7 +135,8 @@ content and backend language plumbing, the translatable catalog text of
 ADR 0011); the site's UI strings and the buyer-visible server refusals
 (coded values, worded per locale) live in the locale dictionaries and the
 order-basket/order-submission specs. Prices stay HUF for English — EUR is
-epic 9's scope; do not couple the two epics.
+epic 9's scope; do not couple the two epics. The routing was later revised
+to an English default ([ADR 0024](adr/0024-english-default-locale.md)).
 
 ## Epic 7 design notes (Meta purchase tracking)
 

@@ -91,14 +91,14 @@ describe("parseConfirmationParams", () => {
 
 describe("paymentConfirmationUrl", () => {
   it("addresses the confirmation page with the order code, prefixed for non-default locales", () => {
-    expect(paymentConfirmationUrl("ABC123", "hu")).toBe("/payment/confirmation?orderCode=ABC123");
-    expect(paymentConfirmationUrl("ABC123", "en")).toBe(
-      "/en/payment/confirmation?orderCode=ABC123"
+    expect(paymentConfirmationUrl("ABC123", "hu")).toBe(
+      "/hu/payment/confirmation?orderCode=ABC123"
     );
+    expect(paymentConfirmationUrl("ABC123", "en")).toBe("/payment/confirmation?orderCode=ABC123");
   });
 
   it("encodes the order code for the query string", () => {
-    expect(paymentConfirmationUrl("A&B C", "hu")).toBe("/payment/confirmation?orderCode=A%26B%20C");
+    expect(paymentConfirmationUrl("A&B C", "en")).toBe("/payment/confirmation?orderCode=A%26B%20C");
   });
 });
 

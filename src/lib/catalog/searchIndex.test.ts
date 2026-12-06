@@ -44,17 +44,17 @@ describe("toCatalogSearchEntries", () => {
     subtitle: "Puha",
   } satisfies SearchMaterial;
 
-  it("links the Hungarian unprefixed paths", () => {
+  it("links the /hu/ paths for Hungarian", () => {
     expect(toCatalogSearchEntries([product], [material], "hu").map((entry) => entry.url)).toEqual([
-      "/product/szipka/",
-      "/material/pamut/",
+      "/hu/product/szipka/",
+      "/hu/material/pamut/",
     ]);
   });
 
-  it("links the /en/ paths for English", () => {
+  it("links the bare paths for English", () => {
     expect(toCatalogSearchEntries([product], [material], "en").map((entry) => entry.url)).toEqual([
-      "/en/product/szipka/",
-      "/en/material/pamut/",
+      "/product/szipka/",
+      "/material/pamut/",
     ]);
   });
 });

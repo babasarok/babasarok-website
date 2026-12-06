@@ -2,7 +2,7 @@ import { defaultLocale, localizedPath, locales, type Locale } from "@/lib/i18n";
 import type { CatalogMaterial, CatalogProduct } from "./mappers";
 
 // Must match the sitemap integration's i18n hreflang values in
-// astro.config.ts: unprefixed urls are hu-HU, /en/ urls are en.
+// astro.config.ts: unprefixed urls are en, /hu/ urls are hu-HU.
 const HREFLANG = {
   hu: "hu-HU",
   en: "en",

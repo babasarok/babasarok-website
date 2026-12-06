@@ -2,6 +2,9 @@
 
 Status: proposed
 
+Decision 1 (Hungarian unprefixed) is superseded by
+[ADR 0024](0024-english-default-locale.md) (proposed).
+
 ## Context
 
 Epic 8 brings English to the post-cutover site (and later Slovak, epic 9).
