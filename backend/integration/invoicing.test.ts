@@ -28,7 +28,14 @@ import {
 import { deadlineIn, isoDate } from "../src/plugins/invoicing/invoice-request";
 import "../src/order-state-process";
 import { seedCatalog } from "./fixtures";
-import { emailsFor, emailText, run, startServer, type IntegrationServer } from "./harness";
+import {
+  apiBaseUrl,
+  emailsFor,
+  emailText,
+  run,
+  startServer,
+  type IntegrationServer,
+} from "./harness";
 import { kendo, szalag } from "./lines";
 import {
   addLine,
@@ -227,7 +234,7 @@ async function settleBarion(
   ]);
 
   await fetch(
-    `http://localhost:4010/payments/barion/callback?paymentId=${intent.createBarionPaymentIntent.paymentId}`,
+    `${apiBaseUrl()}/payments/barion/callback?paymentId=${intent.createBarionPaymentIntent.paymentId}`,
     { method: "POST" }
   );
 
@@ -680,7 +687,7 @@ describe("The díjbekérő's withdrawal", () => {
       },
     ]);
     await fetch(
-      `http://localhost:4010/payments/barion/callback?paymentId=${intent.createBarionPaymentIntent.paymentId}`,
+      `${apiBaseUrl()}/payments/barion/callback?paymentId=${intent.createBarionPaymentIntent.paymentId}`,
       { method: "POST" }
     );
     await waitForState(order.code, "PaymentSettled");

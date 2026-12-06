@@ -204,7 +204,6 @@ jobs:
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
       - run: pnpm run test:dashboard-e2e
-      - run: pnpm run test:checkout-e2e
 
       # API-level check against the freshly booted e2e backend (the dashboard
       # e2e run above tears its own webServer down, so :4000 is free again):
@@ -230,3 +229,41 @@ jobs:
       - name: Stop e2e backend
         if: always()
         run: pkill -f "e2e-server.ts" || true
+
+  # Real-browser e2e for the basket and checkout (tests/checkout). Same shape
+  # as dashboard-e2e — its own runner lets the two suites boot their own
+  # backend + site pair instead of paying both boot cycles serially. The
+  # checkout suite needs no extra env: EUR_STOREFRONT_TOKEN defaults in
+  # playwright.checkout.config.ts.
+  checkout-e2e:
+    name: Checkout E2E
+    needs: build
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: babasarok
+          POSTGRES_PASSWORD: babasarok
+          POSTGRES_DB: babasarok_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Download dist
+        uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      # e2e-server spawns backend/dist/{migrate,index}.js; the checkout has no
+      # build output.
+      - run: pnpm -C backend run build
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - run: pnpm run test:checkout-e2e

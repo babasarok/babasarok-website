@@ -79,17 +79,17 @@ with one owner: unit-test it there, don't re-prove it across the seam.
 
 ## Where tests live
 
-| Kind                 | Location / naming                                                                                                                                      | Run with                                                                                                  |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
-| Site/package unit    | next to the code, `src/**/*.test.ts`, `packages/*/src/**/*.test.ts`                                                                                    | `pnpm test`                                                                                               |
-| Backend unit         | next to the code, `backend/src/**/*.test.ts`                                                                                                           | `pnpm -C backend test`                                                                                    |
-| Shop API contract    | `src/lib/*/contract.test.ts`, skipped unless the env var below is set                                                                                  | `CATALOG_CONTRACT_API_URL=… pnpm test` (catalog), `BASKET_CONTRACT_API_URL=… pnpm test` (basket/checkout) |
-| GLS test-env smoke   | `backend/src/plugins/gls/mygls-client.smoke.test.ts`, skipped unless `GLS_SMOKE=1`; needs `TEST_MYGLS_HU_*` in `backend/.env`, deletes what it creates | `GLS_SMOKE=1 pnpm -C backend exec vitest run src/plugins/gls/mygls-client.smoke.test.ts`                  |
-| Component            | next to the component, `*.test.ts` + `// @vitest-environment jsdom`                                                                                    | `pnpm test`                                                                                               |
-| Backend integration  | `backend/integration/*.test.ts`, shared harness/fixtures beside them                                                                                   | `pnpm -C backend run test:integration`                                                                    |
-| Site E2E (hydration) | `tests/*.spec.ts`                                                                                                                                      | `pnpm run test:hydration`                                                                                 |
-| Dashboard E2E        | `tests/dashboard/*.spec.ts`, shared steps in `tests/dashboard/helpers.ts`                                                                              | `pnpm run test:dashboard-e2e`                                                                             |
-| Checkout E2E         | `tests/checkout/*.spec.ts`, page actions in `tests/checkout/pages.ts`                                                                                  | `pnpm run test:checkout-e2e`                                                                              |
+| Kind                 | Location / naming                                                                                                                                                | Run with                                                                                                  |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Site/package unit    | next to the code, `src/**/*.test.ts`, `packages/*/src/**/*.test.ts`                                                                                              | `pnpm test`                                                                                               |
+| Backend unit         | next to the code, `backend/src/**/*.test.ts`                                                                                                                     | `pnpm -C backend test`                                                                                    |
+| Shop API contract    | `src/lib/*/contract.test.ts`, skipped unless the env var below is set                                                                                            | `CATALOG_CONTRACT_API_URL=… pnpm test` (catalog), `BASKET_CONTRACT_API_URL=… pnpm test` (basket/checkout) |
+| GLS test-env smoke   | `backend/src/plugins/gls/mygls-client.smoke.test.ts`, skipped unless `GLS_SMOKE=1`; needs `TEST_MYGLS_HU_*` in `backend/.env`, deletes what it creates           | `GLS_SMOKE=1 pnpm -C backend exec vitest run src/plugins/gls/mygls-client.smoke.test.ts`                  |
+| Component            | next to the component, `*.test.ts` + `// @vitest-environment jsdom`                                                                                              | `pnpm test`                                                                                               |
+| Backend integration  | `backend/integration/*.test.ts`, shared harness/fixtures beside them — files run in parallel, each pool process on its own `babasarok_int_<n>` database and port | `pnpm -C backend run test:integration`                                                                    |
+| Site E2E (hydration) | `tests/*.spec.ts`                                                                                                                                                | `pnpm run test:hydration`                                                                                 |
+| Dashboard E2E        | `tests/dashboard/*.spec.ts`, shared steps in `tests/dashboard/helpers.ts`                                                                                        | `pnpm run test:dashboard-e2e`                                                                             |
+| Checkout E2E         | `tests/checkout/*.spec.ts`, page actions in `tests/checkout/pages.ts`                                                                                            | `pnpm run test:checkout-e2e`                                                                              |
 
 Contract tests need a shop API serving the **current** schema, e.g.
 `pnpm -C backend run e2e:server` (`http://localhost:4000`). They are not in CI:
@@ -143,5 +143,6 @@ needs it — don't pre-install. Known choices:
   and `SimpleGraphQLClient`, not its sqljs `init()` — see the header of
   `backend/integration/harness.ts`). The suite boots the built server
   (`dist/`) on postgres with the real migrations; needs the local postgres
-  container, uses its own `babasarok_int` database and file email transport
+  container, uses per-pool `babasarok_int_<n>` databases (derived from
+  `integration.env`, see `integration/env.ts`) and the file email transport
   (`backend/integration.env`), and runs in CI as the "Backend Integration" job.

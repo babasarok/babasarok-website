@@ -4,7 +4,7 @@
  * read the recorded payments back.
  */
 import { z } from "zod";
-import { run, type IntegrationServer } from "./harness";
+import { run, apiBaseUrl, type IntegrationServer } from "./harness";
 import { szalag } from "./lines";
 import {
   addLine,
@@ -102,7 +102,7 @@ export async function statusFor(
 
 export async function postCallback(paymentId: string): Promise<Response> {
   return fetch(
-    `http://localhost:4010/payments/barion/callback?paymentId=${encodeURIComponent(paymentId)}`,
+    `${apiBaseUrl()}/payments/barion/callback?paymentId=${encodeURIComponent(paymentId)}`,
     {
       method: "POST",
     }
