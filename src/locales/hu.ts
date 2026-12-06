@@ -5,8 +5,8 @@ const translation = {
     close: "Bezárás",
     language: "Nyelv",
     region: "Régió",
-    regionHu: "Magyarország (Ft)",
-    regionEur: "Európa (€)",
+    countryHU: "Magyarország (Ft)",
+    countrySK: "Szlovákia (€)",
   },
   common: {
     logoAlt: "Babasarok logó",
@@ -207,6 +207,7 @@ const translation = {
     country: "Ország *",
     countryHU: "Magyarország",
     countrySK: "Szlovákia",
+    countryFixed: "A régióválasztás dönti el",
     addressNote: "Az adataid automatikusan mentődnek, később is folytathatod.",
     phoneHint: "GLS SMS értesítéshez",
     sameAsShipping: "Azonos a szállítási címmel",

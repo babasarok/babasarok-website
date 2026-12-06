@@ -81,12 +81,13 @@ test("the manual region switch moves the checkout from HUF to the Europe storefr
   await test.step("HU: the shipping card's country select offers Hungary alone", async () => {
     const country = step(page, "shipping").getByLabel(/^Ország/);
 
+    await expect(country).toBeDisabled();
     await expect(country.locator("option[value='HU']")).toHaveCount(1);
     await expect(country.locator("option[value='SK']")).toHaveCount(0);
   });
 
-  await test.step("the dialog's region choice switches to Europe", async () => {
-    await chooseRegion(page, /Európa \(€\)/);
+  await test.step("the dialog's country choice switches to the EUR channel", async () => {
+    await chooseRegion(page, /Szlovákia \(€\)/);
   });
 
   await test.step("the catalog prices in euros and the basket is separate", async () => {
@@ -109,6 +110,7 @@ test("the manual region switch moves the checkout from HUF to the Europe storefr
     const shipping = step(page, "shipping");
     const country = shipping.getByLabel(/^Ország/);
 
+    await expect(country).toBeDisabled();
     await expect(country.locator("option[value='SK']")).toHaveText("Szlovákia");
     await expect(country.locator("option[value='HU']")).toHaveCount(0);
 

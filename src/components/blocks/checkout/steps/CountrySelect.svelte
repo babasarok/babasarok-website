@@ -4,25 +4,22 @@
   import type { i18n as I18n } from "i18next";
   import type { Locale } from "@/lib/i18n";
   import { FIELD } from "@/lib/basket/checkoutValues";
-  import { deliveryCountries, type StorefrontState } from "@/lib/storefront/policy";
+  import { deliveryCountry, type StorefrontState } from "@/lib/storefront/policy";
   import { storefrontState } from "@/lib/storefront/client";
 
   interface Props {
     locale: Locale;
     idPrefix: string;
-    section: "shipping" | "billing";
     initial: string;
   }
 
-  let { locale, idPrefix, section, initial }: Props = $props();
+  let { locale, idPrefix, initial }: Props = $props();
 
   let storefront = $state<StorefrontState>(storefrontState.get());
 
   onMount(() => storefrontState.subscribe((value) => (storefront = value)));
 
-  const countries = $derived(deliveryCountries(storefront));
-
-  const country = $derived(countries.includes(initial) ? initial : countries[0]);
+  const country = $derived(deliveryCountry(storefront) ?? initial);
 
   function countryLabel(code: string, i18n: I18n): string {
     if (code === "SK") {
@@ -39,17 +36,19 @@
       <label for={`${idPrefix}-country`} class="text-sm font-medium text-body">
         {i18n.t("checkout.country")}
       </label>
+      <input type="hidden" name={FIELD.country} value={country} />
       <select
         id={`${idPrefix}-country`}
-        name={FIELD.country}
-        autocomplete={`${section} country`}
-        class="w-full rounded border border-brown-200 bg-white px-2 py-1 text-sm transition-all focus:outline-none focus:ring-2 focus:ring-sand-300/40"
+        disabled
+        aria-describedby={`${idPrefix}-country-note`}
+        class="w-full cursor-not-allowed rounded border border-brown-200 bg-brown-50/50 px-2 py-1 text-sm text-body"
         value={country}
       >
-        {#each countries as code (code)}
-          <option value={code}>{countryLabel(code, i18n)}</option>
-        {/each}
+        <option value={country}>{countryLabel(country, i18n)}</option>
       </select>
+      <p id={`${idPrefix}-country-note`} class="text-xs text-brown-600 italic">
+        {i18n.t("checkout.countryFixed")}
+      </p>
     </div>
   {/snippet}
 </I18nGate>
