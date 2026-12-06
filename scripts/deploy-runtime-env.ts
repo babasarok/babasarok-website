@@ -1,6 +1,11 @@
 export type DeployStack = "prod" | "preview";
 
-/** The GLS account's variable names, derived the way `gls-config.ts` reads them. */
+/**
+ * The GLS account's variable names under the `${prefix}_HU_*` convention —
+ * the same names `gls-config.ts` pins in its LIVE_KEYS/TEST_KEYS. The two
+ * sides are coupled by hand; the drift guard in deploy-runtime-env.test.ts
+ * fails when they part.
+ */
 function glsAccountKeys(prefix: string): string[] {
   return [`${prefix}_HU_ACCOUNT_ID`, `${prefix}_HU_EMAIL`, `${prefix}_HU_PASSWORD`];
 }
@@ -8,6 +13,9 @@ function glsAccountKeys(prefix: string): string[] {
 const GLS_LIVE_KEYS = glsAccountKeys("MYGLS");
 
 const GLS_TEST_KEYS = glsAccountKeys("TEST_MYGLS");
+
+/** Exported for the drift guard in deploy-runtime-env.test.ts. */
+export const GLS_ACCOUNT_KEYS = [...GLS_LIVE_KEYS, ...GLS_TEST_KEYS] as const;
 
 const BARION_LIVE_KEYS = ["BARION_POS_KEY", "BARION_PAYEE_EMAIL"] as const;
 

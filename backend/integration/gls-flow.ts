@@ -180,7 +180,7 @@ export async function setSender(
   server: IntegrationServer,
   sender: typeof GLS_SENDER
 ): Promise<void> {
-  await run(
+  const result = await run(
     server.admin,
     `mutation($input: UpdateGlobalSettingsInput!) {
       updateGlobalSettings(input: $input) {
@@ -193,10 +193,17 @@ export async function setSender(
     z.object({
       updateGlobalSettings: z.union([
         z.object({ __typename: z.literal("GlobalSettings"), id: z.string() }),
-        z.object({ __typename: z.string(), errorCode: z.string() }),
+        z.object({
+          __typename: z.literal("ChannelDefaultLanguageError"),
+          errorCode: z.string(),
+        }),
       ]),
     })
   );
+
+  if (result.updateGlobalSettings.__typename !== "GlobalSettings") {
+    throw new Error(`updateGlobalSettings refused: ${result.updateGlobalSettings.errorCode}`);
+  }
 }
 
 export function handlerError(result: FulfillResult): string | undefined {

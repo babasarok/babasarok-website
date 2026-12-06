@@ -139,7 +139,10 @@ only ship from Hungary**). One account labels every GLS delivery:
   no COD) labels under the same Hungarian account as the domestic methods;
   nothing is configured per method or per country. The label's delivery
   address carries the order's own country (`CountryIsoCode: SK`), and GLS
-  routes the parcel as its 24-hour eastern-Europe-region destination.
+  routes the parcel as its eastern-Europe-region destination: GLS Hungary
+  is the region's hub (HU, CZ, HR, RO, SK, SI, RS) and its regional-services
+  page lists Slovakia's delivery time from Hungary at 24 hours, business
+  days only (gls-group.com/HU/en/company/gls-ee-region/).
 - **The GLS sender (pickup address) moves to the global settings** (owner
   direction 2026-12-05: the shop always ships from the same address): one
   **GLS feladó** entry serves every channel, edited on the dashboard's
@@ -155,7 +158,17 @@ country (`MYGLS_SK_*` beside `MYGLS_HU_*`, the test environment with the
 recording the account it was created under (`gls_parcel.country`) so delete
 and polling route to its client.
 
-## Verified facts (2026-11-13, 2026-11-19)
+## Verified facts (2026-11-13 – 2026-12-06)
+
+- **Slovak delivery under the Hungarian account (probed 2026-12-06, on
+  `api.test.mygls.hu`, the created label deleted):** a prepaid parcel
+  addressed to Slovakia (delivery `CountryIsoCode: SK`) is accepted and
+  labelled by the Hungarian test account — the one-account decision holds
+  on the API side. The probe also confirmed the refused paths: COD to
+  Slovakia needs a GLS COD activation the account doesn't have (error 13
+  `Cod not allowed for 'Client Id'`), and the COD currency must match the
+  destination's (error 48) — both moot for SK, which is prepaid-only
+  (owner decision 2026-12-02, [ADR 0022](0022-channel-per-market-rollout.md)).
 
 - **Test-env credentials (verified 2026-11-19):** GLS provisioned the
   account on the test environment; `GetParcelStatuses` on

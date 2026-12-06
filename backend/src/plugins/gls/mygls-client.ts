@@ -255,8 +255,8 @@ export function createMyGlsClient(options: MyGlsClientOptions): GlsClient {
       const response = await post(
         "getParcelStatuses",
         "GetParcelListStatuses",
-        // The status language rides the account's country — both are valid
-        // LanguageIsoCode values (MyGLS API doc: HR, CS, HU, RO, SK, SL).
+        // The status language is the account's country — "HU" is a valid
+        // LanguageIsoCode (MyGLS API doc: HR, CS, HU, RO, SK, SL).
         { ParcelNumberList: [...parcelNumbers], LanguageIsoCode: options.country },
         GetParcelListStatusesResponseSchema
       );
