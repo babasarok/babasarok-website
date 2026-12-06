@@ -143,7 +143,7 @@ const translation = {
   checkout: {
     title: "Checkout",
     success:
-      "Your order has been sent! We email you a pro forma (díjbekérő); pay it by bank transfer with your order number as the reference.",
+      "Your order has been sent! We email you a pro forma (díjbekérő); pay it by bank transfer with the pro forma's number as the reference.",
     orderNumber: "Order number:",
     backToProducts: "Back to the products",
     basketUnavailable: "The basket is currently unavailable.",
@@ -248,7 +248,7 @@ const translation = {
       "Confirmation can take a moment; this page refreshes automatically, you don't have to do anything.",
     succeeded: "The payment succeeded!",
     succeededNote:
-      "Thank you for your order! We email you the invoice — the deposit invoice for a deposit — with your order number as the reference.",
+      "Thank you for your order! We email you the invoice — the deposit invoice for a deposit; use its number as the payment reference.",
     failed: "The payment did not complete",
     failedNote:
       "The payment did not complete successfully this time. You can try again, or switch to a bank transfer.",
@@ -256,7 +256,7 @@ const translation = {
     switchToTransfer: "Pay by bank transfer",
     switched: "You switched to bank transfer",
     switchedNote:
-      "We email you a pro forma (díjbekérő); pay it by bank transfer with your order number as the reference.",
+      "We email you a pro forma (díjbekérő); pay it by bank transfer with the pro forma's number as the reference.",
     stalledHint:
       "Processing is taking longer than expected. If the confirmation email doesn't arrive, write to us:",
     backHome: "Back to the home page",
@@ -271,7 +271,7 @@ const translation = {
       reference: "Payment reference",
       deadline: "Pay by",
       referenceNote:
-        "Enter only the order number as the payment reference, so we can match your payment automatically.",
+        "Enter the pro forma's (díjbekérő's) number as the payment reference, so we can match your payment automatically. You'll find it in the email that sent the pro forma.",
     },
   },
   order: {

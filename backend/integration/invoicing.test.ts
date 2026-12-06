@@ -34,6 +34,7 @@ import {
   emailText,
   run,
   startServer,
+  waitForIssued,
   type IntegrationServer,
 } from "./harness";
 import { kendo, szalag } from "./lines";
@@ -145,24 +146,6 @@ async function waitForState(code: string, state: string): Promise<void> {
   }
 
   throw new Error(`Order ${code} did not reach ${state} in time.`);
-}
-
-/** The jobs run in-process but asynchronously: the rows land within a second or two. */
-async function waitForIssued(
-  code: string,
-  predicate: (rows: IssuedDocument[]) => boolean
-): Promise<IssuedDocument[]> {
-  for (let attempt = 0; attempt < 60; attempt += 1) {
-    const rows = await documents.find({ where: { orderCode: code } });
-
-    if (predicate(rows)) {
-      return rows;
-    }
-
-    await new Promise((resolve) => setTimeout(resolve, 250));
-  }
-
-  throw new Error(`The issued documents of order ${code} did not land in time.`);
 }
 
 function agentRequests(code: string, kindFlag: string): { action: string; xml: string }[] {
@@ -279,7 +262,7 @@ describe("Barion full payment", () => {
 
     await settleBarion(shopper, order, order.totalWithTax);
 
-    const rows = await waitForIssued(order.code, (current) =>
+    const rows = await waitForIssued(server, order.code, (current) =>
       current.some((row) => row.kind === "szamla")
     );
     const issued = rows.find((row) => row.kind === "szamla");
@@ -315,7 +298,7 @@ describe("The deposit leg", () => {
 
     await run(server.admin, DEPOSIT_MUTATION, { orderId: placed.id }, LifecycleSchema);
 
-    const rows = await waitForIssued(order.code, (current) =>
+    const rows = await waitForIssued(server, order.code, (current) =>
       current.some((row) => row.kind === "elolegszamla")
     );
     const issued = rows.find((row) => row.kind === "elolegszamla");
@@ -340,7 +323,7 @@ describe("The deposit leg", () => {
 
     await run(server.admin, DEPOSIT_MUTATION, { orderId: placed.id }, LifecycleSchema);
 
-    await waitForIssued(order.code, (current) =>
+    await waitForIssued(server, order.code, (current) =>
       current.some((row) => row.kind === "elolegszamla")
     );
 
@@ -370,7 +353,7 @@ describe("The COD remainder's settle-on-delivery leg", () => {
 
     await run(server.admin, DEPOSIT_MUTATION, { orderId: placed.id }, LifecycleSchema);
 
-    const depositRows = await waitForIssued(order.code, (current) =>
+    const depositRows = await waitForIssued(server, order.code, (current) =>
       current.some((row) => row.kind === "elolegszamla")
     );
     const eloleg = depositRows.find((row) => row.kind === "elolegszamla");
@@ -410,7 +393,7 @@ describe("The COD remainder's settle-on-delivery leg", () => {
       throw new Error(settled.transitionOrderToState.message);
     }
 
-    const rows = await waitForIssued(order.code, (current) =>
+    const rows = await waitForIssued(server, order.code, (current) =>
       current.some((row) => row.kind === "vegszamla")
     );
     const vegszamla = rows.find((row) => row.kind === "vegszamla");
@@ -443,7 +426,7 @@ describe("The bank-transfer switch", () => {
       z.object({ switchPendingOrderToBankTransfer: z.string() })
     );
 
-    const rows = await waitForIssued(order.code, (current) =>
+    const rows = await waitForIssued(server, order.code, (current) =>
       current.some((row) => row.kind === "dijbekero")
     );
     const issued = rows.find((row) => row.kind === "dijbekero");
@@ -469,7 +452,9 @@ describe("The document's language", () => {
 
     expect(order.customFields.languageCode).toBe("en");
 
-    await waitForIssued(order.code, (current) => current.some((row) => row.kind === "dijbekero"));
+    await waitForIssued(server, order.code, (current) =>
+      current.some((row) => row.kind === "dijbekero")
+    );
 
     const request = agentRequests(order.code, "<dijbekero>true</dijbekero>").at(0);
 
@@ -481,7 +466,9 @@ describe("The document's language", () => {
 
     expect(order.customFields.languageCode).toBe("hu");
 
-    await waitForIssued(order.code, (current) => current.some((row) => row.kind === "dijbekero"));
+    await waitForIssued(server, order.code, (current) =>
+      current.some((row) => row.kind === "dijbekero")
+    );
 
     const request = agentRequests(order.code, "<dijbekero>true</dijbekero>").at(0);
 
@@ -500,7 +487,9 @@ describe("The fresh Átutalás placement", () => {
     try {
       const { order } = await placedOrderWithChoice("gls-elore-utalas", "bank-transfer");
 
-      await waitForIssued(order.code, (current) => current.some((row) => row.kind === "dijbekero"));
+      await waitForIssued(server, order.code, (current) =>
+        current.some((row) => row.kind === "dijbekero")
+      );
 
       expect(demanded.filter((code) => code === order.code)).toHaveLength(1);
     } finally {
@@ -511,7 +500,7 @@ describe("The fresh Átutalás placement", () => {
   it("issues the unpaid díjbekérő when the choice rides the placement", async () => {
     const { order } = await placedOrderWithChoice("gls-elore-utalas", "bank-transfer");
 
-    const rows = await waitForIssued(order.code, (current) =>
+    const rows = await waitForIssued(server, order.code, (current) =>
       current.some((row) => row.kind === "dijbekero")
     );
     const issued = rows.find((row) => row.kind === "dijbekero");
@@ -534,7 +523,9 @@ describe("The fresh Átutalás placement", () => {
   it("issues the deposit díjbekérő on a deferred variant", async () => {
     const { order } = await placedOrderWithChoice("gls-utanvet", "bank-transfer");
 
-    await waitForIssued(order.code, (current) => current.some((row) => row.kind === "dijbekero"));
+    await waitForIssued(server, order.code, (current) =>
+      current.some((row) => row.kind === "dijbekero")
+    );
 
     const request = agentRequests(order.code, "<dijbekero>true</dijbekero>").at(0);
 
@@ -582,7 +573,9 @@ describe("A set-discounted order's documents", () => {
     // Sanity: the Olcsó szett discount applies (6 000 + 400 − 5 000 + 2 500).
     expect(order.totalWithTax).toBe(3900);
 
-    await waitForIssued(order.code, (current) => current.some((row) => row.kind === "dijbekero"));
+    await waitForIssued(server, order.code, (current) =>
+      current.some((row) => row.kind === "dijbekero")
+    );
 
     const request = agentRequests(order.code, "<dijbekero>true</dijbekero>").at(0);
     const grossTotal = [...(request?.xml ?? "").matchAll(/<bruttoErtek>(-?\d+)<\/bruttoErtek>/g)]
@@ -597,7 +590,9 @@ async function depositDocument(code: string): Promise<string> {
   const placed = await adminOrder(code);
 
   await run(server.admin, DEPOSIT_MUTATION, { orderId: placed.id }, LifecycleSchema);
-  await waitForIssued(code, (current) => current.some((row) => row.kind === "elolegszamla"));
+  await waitForIssued(server, code, (current) =>
+    current.some((row) => row.kind === "elolegszamla")
+  );
 
   return agentRequests(code, "<elolegszamla>true</elolegszamla>").at(0)?.xml ?? "";
 }
@@ -627,7 +622,7 @@ describe("The díjbekérő's withdrawal", () => {
   const SWITCH = `mutation($orderCode: String!) { switchPendingOrderToBankTransfer(orderCode: $orderCode) }`;
 
   async function issuedDijbekero(code: string): Promise<IssuedDocument> {
-    const rows = await waitForIssued(code, (current) =>
+    const rows = await waitForIssued(server, code, (current) =>
       current.some((row) => row.kind === "dijbekero")
     );
     const dijbekero = rows.find((row) => row.kind === "dijbekero");
@@ -651,7 +646,7 @@ describe("The díjbekérő's withdrawal", () => {
       z.unknown()
     );
 
-    const rows = await waitForIssued(order.code, (current) =>
+    const rows = await waitForIssued(server, order.code, (current) =>
       current.some((row) => row.kind === "dijbekero" && row.withdrawnAt !== null)
     );
 
@@ -692,7 +687,7 @@ describe("The díjbekérő's withdrawal", () => {
     );
     await waitForState(order.code, "PaymentSettled");
 
-    await waitForIssued(order.code, (current) =>
+    await waitForIssued(server, order.code, (current) =>
       current.some((row) => row.kind === "dijbekero" && row.withdrawnAt !== null)
     );
 
@@ -707,7 +702,7 @@ describe("The díjbekérő's withdrawal", () => {
     const placed = await adminOrder(order.code);
 
     await run(server.admin, DEPOSIT_MUTATION, { orderId: placed.id }, LifecycleSchema);
-    await waitForIssued(order.code, (current) =>
+    await waitForIssued(server, order.code, (current) =>
       current.some((row) => row.kind === "elolegszamla")
     );
     // The withdrawal rides its own queue: give it the time a deletion took above.
@@ -798,7 +793,9 @@ describe("The invoice's buyer", () => {
     }
 
     await settleBarion(shopper, result.order, result.order.totalWithTax);
-    await waitForIssued(result.order.code, (rows) => rows.some((row) => row.kind === "szamla"));
+    await waitForIssued(server, result.order.code, (rows) =>
+      rows.some((row) => row.kind === "szamla")
+    );
 
     const xml = agentRequests(result.order.code, "<fizetve>true</fizetve>").at(0)?.xml ?? "";
 
@@ -843,7 +840,7 @@ describe("A document Számlázz.hu refuses", () => {
       message: "Teszt fiók számla darabszám túllépés.",
     });
     await settleBarion(shopper, order, order.totalWithTax);
-    await waitForIssued(order.code, (rows) => rows.some((row) => row.kind === "szamla"));
+    await waitForIssued(server, order.code, (rows) => rows.some((row) => row.kind === "szamla"));
 
     expect(agentRequests(order.code, "<fizetve>true</fizetve>")).toHaveLength(2);
     expect(await privateNotes((await adminOrder(order.code)).id)).not.toContainEqual(

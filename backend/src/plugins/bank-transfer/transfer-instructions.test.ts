@@ -45,14 +45,18 @@ describe("bankAccountOf", () => {
 });
 
 describe("transferInstructions", () => {
-  it("asks a full-prepay order's total, the order code as the reference, 8 days to pay", () => {
-    expect(transferInstructions(order(), ACCOUNT, PLACED)).toEqual({
+  it("asks a full-prepay order's total, the díjbekérő's number as the reference, 8 days to pay", () => {
+    expect(transferInstructions(order(), ACCOUNT, PLACED, "D-BABW-46")).toEqual({
       ...ACCOUNT,
       amount: 10_000,
       currencyCode: "HUF",
-      reference: "YFX3W648L2N9BVDK",
+      reference: "D-BABW-46",
       deadline: "2026-12-10",
     });
+  });
+
+  it("has no reference to show before the díjbekérő exists", () => {
+    expect(transferInstructions(order(), ACCOUNT, PLACED, null)?.reference).toBeNull();
   });
 
   it("asks only the deposit of a deferred order", () => {
@@ -61,7 +65,7 @@ describe("transferInstructions", () => {
       shippingLines: [{ shippingMethod: { customFields: { deposit: 6000 } } }],
     });
 
-    expect(transferInstructions(deferred, ACCOUNT, PLACED)?.amount).toBe(6000);
+    expect(transferInstructions(deferred, ACCOUNT, PLACED, "D-BABW-46")?.amount).toBe(6000);
   });
 
   it("asks what a partial transfer left open, ignoring failed payments", () => {
@@ -72,7 +76,7 @@ describe("transferInstructions", () => {
       ],
     });
 
-    expect(transferInstructions(partial, ACCOUNT, PLACED)?.amount).toBe(6000);
+    expect(transferInstructions(partial, ACCOUNT, PLACED, "D-BABW-46")?.amount).toBe(6000);
   });
 
   it("is null once nothing is left to transfer, or without the owner's account", () => {
@@ -80,9 +84,10 @@ describe("transferInstructions", () => {
       transferInstructions(
         order({ payments: [{ state: "Settled", amount: 10_000 }] }),
         ACCOUNT,
-        PLACED
+        PLACED,
+        "D-BABW-46"
       )
     ).toBeNull();
-    expect(transferInstructions(order(), null, PLACED)).toBeNull();
+    expect(transferInstructions(order(), null, PLACED, "D-BABW-46")).toBeNull();
   });
 });

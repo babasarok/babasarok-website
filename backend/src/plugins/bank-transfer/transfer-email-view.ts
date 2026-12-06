@@ -10,7 +10,7 @@ export interface TransferEmailView {
   iban: string | undefined;
   swift: string | undefined;
   amount: string;
-  reference: string;
+  reference: string | null;
   deadline: string;
 }
 

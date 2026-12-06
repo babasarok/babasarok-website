@@ -22,7 +22,7 @@ export const barionShopSchema = gql`
     bankTransfer: Boolean
   }
 
-  "How to pay a placed order by bank transfer. The reference is the order code; the deadline an ISO date."
+  "How to pay a placed order by bank transfer. The reference is the díjbekérő's number once issued, null before it exists; the deadline an ISO date."
   type BankTransferInstructions {
     beneficiary: String!
     accountNumber: String!
@@ -30,7 +30,7 @@ export const barionShopSchema = gql`
     swift: String
     amount: Money!
     currencyCode: CurrencyCode!
-    reference: String!
+    reference: String
     deadline: String!
   }
 

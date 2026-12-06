@@ -16,7 +16,7 @@ import { FakeSzamlazzAgent } from "../dist/plugins/invoicing/fake-szamlazz-agent
 import { IssuedDocument } from "../dist/plugins/invoicing/issued-document.entity";
 import { SZAMLAZZ_AGENT } from "../dist/plugins/invoicing/invoicing.service";
 import { SzamlazzSweepService } from "../dist/plugins/invoicing/szamlazz-sweep.service";
-import { apiBaseUrl, run, startServer, type IntegrationServer } from "./harness";
+import { apiBaseUrl, run, startServer, waitForIssued, type IntegrationServer } from "./harness";
 import { seedCatalog } from "./fixtures";
 import { szalag } from "./lines";
 import {
@@ -156,26 +156,10 @@ async function notesOf(orderId: string): Promise<string[]> {
     .map((item) => String(item.data["note"]));
 }
 
-/** The jobs run in-process but asynchronously: the rows land within a second or two. */
-async function waitForIssued(
-  code: string,
-  predicate: (rows: IssuedDocument[]) => boolean
-): Promise<IssuedDocument[]> {
-  for (let attempt = 0; attempt < 60; attempt += 1) {
-    const rows = await documents.find({ where: { orderCode: code } });
-
-    if (predicate(rows)) {
-      return rows;
-    }
-
-    await new Promise((resolve) => setTimeout(resolve, 250));
-  }
-
-  throw new Error(`The issued documents of order ${code} did not land in time.`);
-}
-
 async function documentNumber(code: string, kind: string): Promise<string> {
-  const rows = await waitForIssued(code, (current) => current.some((row) => row.kind === kind));
+  const rows = await waitForIssued(server, code, (current) =>
+    current.some((row) => row.kind === kind)
+  );
 
   const row = rows.find((candidate) => candidate.kind === kind);
 
@@ -410,7 +394,7 @@ describe("the díjbekérő IPN (full prepay)", () => {
       },
     ]);
 
-    await waitForIssued(order.code, (rows) => rows.some((row) => row.kind === "szamla"));
+    await waitForIssued(server, order.code, (rows) => rows.some((row) => row.kind === "szamla"));
   });
 
   it("converges on a duplicate IPN without recording twice", async () => {
@@ -435,7 +419,7 @@ describe("the díjbekérő IPN (full prepay)", () => {
 
     expect((await adminOrder(order.code)).payments).toHaveLength(1);
 
-    const rows = await waitForIssued(order.code, (rows) =>
+    const rows = await waitForIssued(server, order.code, (rows) =>
       rows.some((row) => row.kind === "szamla")
     );
 
@@ -510,7 +494,9 @@ describe("the előlegszámla IPN (deposit via transfer)", () => {
       },
     ]);
 
-    await waitForIssued(order.code, (rows) => rows.some((row) => row.kind === "elolegszamla"));
+    await waitForIssued(server, order.code, (rows) =>
+      rows.some((row) => row.kind === "elolegszamla")
+    );
   });
 });
 

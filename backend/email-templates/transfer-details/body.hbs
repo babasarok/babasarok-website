@@ -48,14 +48,17 @@
                 </tr>
                 <tr>
                   <td style="padding:2px 16px 2px 0; color:#6f5447;">Közlemény</td>
-                  <td style="padding:2px 0;"><strong>{{reference}}</strong></td>
+                  <td style="padding:2px 0;">
+                    {{#if reference}}<strong>{{reference}}</strong>{{else}}a díjbekérő száma
+                      (kiemeljük a díjbekérőt küldő e-mailben){{/if}}
+                  </td>
                 </tr>
                 <tr>
                   <td style="padding:2px 16px 2px 0; color:#6f5447;">Fizetési határidő</td>
                   <td style="padding:2px 0;">{{deadline}}</td>
                 </tr>
               </table>
-              <p style="margin:0 0 12px 0; font-size:14px;">A közleménybe csak a rendelésszámot írd,
+              <p style="margin:0 0 12px 0; font-size:14px;">A közleménybe a díjbekérő számát írd,
                 így a befizetésedet automatikusan azonosítjuk.</p>
             {{/with}}
             <p style="margin:0 0 12px 0;">A befizetés beérkezése után a számlát is e-mailben

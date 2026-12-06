@@ -665,6 +665,21 @@ Two confirmation sources, one recording path into the order state:
   failures retry — 11 attempts, 5-day horizon). Trust: unsigned POST —
   secret token in the URL, Számlázz.hu sender-IP allowlist, and the
   re-query as the real check.
+  _Amended 2026-12-06 (grounding + production):_ the premise that
+  "AutoKassza pairs the bank line via the order code" was wrong — AutoKassza
+  checks the közlemény for, in order, the unpaid invoice's number, the open
+  díjbekérő's number, the order number printed on the document, and the
+  partner ID (docs/szamlazz-api.md §6.4), and Számlázz.hu's own
+  document-notification email instructs the buyer to put the document
+  number in the közlemény (the account's first real transfer paired exactly
+  so: "díjbekérő száma a közleményben – D-BABW-46"). The buyer-facing
+  reference is therefore the díjbekérő's number once issued — null before
+  it exists, when the buyer takes the number from Számlázz.hu's email
+  (`TransferInstructions.reference`, nullable on the shop API). The order
+  code stays on every document (`rendelesSzam`/`szamlaKulsoAzon`) as a
+  valid, lower-priority pairing key, and it keeps doing all of our own
+  linking: the IPN names the document and the order code, and the
+  customer's typed közlemény is never read by our side.
 
 **Push is never the sole source of truth — but it is the fast path**
 (owner, 2026-11-22). The IPN is processed immediately on ack; the

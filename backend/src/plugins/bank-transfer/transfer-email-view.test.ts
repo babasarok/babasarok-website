@@ -8,7 +8,7 @@ const INSTRUCTIONS = {
   swift: "MKKBHUHB",
   amount: 52_700,
   currencyCode: "HUF",
-  reference: "YFX3W648L2N9BVDK",
+  reference: "D-BABW-46",
   deadline: "2026-12-10",
 };
 
@@ -22,7 +22,11 @@ describe("transferEmailView", () => {
     expect(view.swift).toBeUndefined();
     expect(view.amount.replaceAll(/\s/g, " ")).toBe("52 700 Ft");
     expect(view.deadline).toBe("2026. december 10.");
-    expect(view.reference).toBe("YFX3W648L2N9BVDK");
+    expect(view.reference).toBe("D-BABW-46");
+  });
+
+  it("passes a missing díjbekérő number through as null", () => {
+    expect(transferEmailView({ ...INSTRUCTIONS, reference: null }, HUF, "hu").reference).toBeNull();
   });
 
   it("adds the IBAN and SWIFT for the English buyer, who may pay from abroad", () => {
