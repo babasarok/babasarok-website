@@ -230,6 +230,56 @@ describe("glsLabelRequest", () => {
   });
 });
 
+describe("the Slovak delivery method", () => {
+  const skAddress = {
+    fullName: "Test Recipient",
+    streetLine1: "Obchodná ulica",
+    streetLine2: "10",
+    city: "Bratislava",
+    postalCode: "81101",
+    countryCode: "sk",
+    phoneNumber: "+421900123456",
+  };
+
+  it("labels a Slovak address under the Hungarian account, prepaid only", () => {
+    const result = glsLabelRequest(
+      order({
+        currencyCode: "EUR",
+        shippingMethodCode: "gls-sk-home",
+        shippingAddress: skAddress,
+        payments: [],
+      }),
+      everyLine,
+      sender
+    );
+
+    expect(result).toMatchObject({
+      ok: true,
+      request: {
+        deliveryAddress: { countryCode: "SK", city: "Bratislava", zipCode: "81101" },
+      },
+    });
+
+    expect(result.ok && result.request.cashOnDelivery).toBeUndefined();
+  });
+
+  it("labels a Slovak method to a Hungarian address the same way — one account ships everywhere", () => {
+    expect(
+      glsLabelRequest(order({ shippingMethodCode: "gls-sk-home" }), everyLine, sender).ok
+    ).toBe(true);
+  });
+
+  it("still refuses an unknown method", () => {
+    expect(
+      glsLabelRequest(order({ shippingMethodCode: "gls-sk-homes" }), everyLine, sender)
+    ).toEqual({
+      ok: false,
+      reason:
+        "A(z) ORD-1 rendelés nem GLS-szállítású (gls-sk-homes), ezért nem készülhet hozzá GLS-címke.",
+    });
+  });
+});
+
 describe("splitHouseNumber", () => {
   it.each([
     ["10", { houseNumber: "10" }],

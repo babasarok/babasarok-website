@@ -5,7 +5,17 @@ export const GLS_PREPAID_METHOD_CODE = "gls-elore-utalas";
 
 export const GLS_CASH_ON_DELIVERY_METHOD_CODE = "gls-utanvet";
 
+/** The EUR channel's Slovak home delivery (ADR 0022 M8): prepaid only, no COD. */
+export const GLS_SK_PREPAID_METHOD_CODE = "gls-sk-home";
+
 export const GLS_HANDLER_CODE = "gls";
+
+/** Every GLS method labels under the one Hungarian account — Slovakia included. */
+const GLS_METHODS: ReadonlySet<string> = new Set([
+  GLS_PREPAID_METHOD_CODE,
+  GLS_CASH_ON_DELIVERY_METHOD_CODE,
+  GLS_SK_PREPAID_METHOD_CODE,
+]);
 
 const COVERING_PAYMENT_STATES = new Set(["Authorized", "Settled"]);
 
@@ -55,7 +65,7 @@ export function glsLabelRequest(
 ): LabelRequestResult {
   const method = order.shippingMethodCode;
 
-  if (method !== GLS_PREPAID_METHOD_CODE && method !== GLS_CASH_ON_DELIVERY_METHOD_CODE) {
+  if (!method || !GLS_METHODS.has(method)) {
     return {
       ok: false,
       reason: `A(z) ${order.code} rendelés nem GLS-szállítású (${method ?? "nincs szállítási mód"}), ezért nem készülhet hozzá GLS-címke.`,

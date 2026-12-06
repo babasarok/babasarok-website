@@ -454,6 +454,7 @@ export const config: VendureConfig = {
         ],
         nullable: true,
       },
+      GLS_SENDER_FIELD,
     ],
     ShippingMethod: [
       {
@@ -518,7 +519,6 @@ export const config: VendureConfig = {
         ],
         nullable: true,
       },
-      GLS_SENDER_FIELD,
       ...BANK_ACCOUNT_FIELDS,
       {
         name: "vatMode",

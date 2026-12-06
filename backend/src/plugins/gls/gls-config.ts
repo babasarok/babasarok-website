@@ -40,7 +40,8 @@ const LabelFormatSchema = z.enum(LABEL_FORMATS).default("A4_2x2");
 /**
  * The live GLS account is only ever read in production; everywhere else the
  * test-environment account is used when configured, and the in-process fake
- * otherwise.
+ * otherwise. The shop ships from Hungary: the one Hungarian account labels
+ * every GLS delivery, the Slovak destinations included.
  */
 export function glsConfigFromEnv(source: EnvSource, isProduction: boolean): GlsConfig {
   const labelFormat = parseLabelFormat(source);

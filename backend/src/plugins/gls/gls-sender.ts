@@ -12,7 +12,7 @@ export const GLS_SENDER_FIELD = {
   nullable: true,
   label: hu("GLS feladó (a címkén)"),
   description: hu(
-    "A GLS-címkén feladóként szereplő cím és elérhetőség — innen viszi el a futár a csomagot."
+    "A GLS-címkén feladóként szereplő cím és elérhetőség — innen viszi el a futár a csomagot. Globális beállítás: minden csatorna ugyanerről a címről szállít."
   ),
   fields: [
     { name: "name", type: "string", label: hu("Név") },
@@ -78,7 +78,7 @@ export function glsSenderAddress(stored: unknown): SenderResult {
 
     return {
       ok: false,
-      reason: `Hiányos a GLS feladó címe (${missing.join(", ")}): töltsd ki a csatorna beállításainál (Settings → Channels → „GLS feladó”).`,
+      reason: `Hiányos a GLS feladó címe (${missing.join(", ")}): töltsd ki a globális beállításoknál (Settings → Global settings → „GLS feladó”).`,
     };
   }
 

@@ -1,12 +1,21 @@
 export type DeployStack = "prod" | "preview";
 
-const GLS_LIVE_KEYS = ["MYGLS_HU_ACCOUNT_ID", "MYGLS_HU_EMAIL", "MYGLS_HU_PASSWORD"] as const;
+/**
+ * The GLS account's variable names under the `${prefix}_HU_*` convention —
+ * the same names `gls-config.ts` pins in its LIVE_KEYS/TEST_KEYS. The two
+ * sides are coupled by hand; the drift guard in deploy-runtime-env.test.ts
+ * fails when they part.
+ */
+function glsAccountKeys(prefix: string): string[] {
+  return [`${prefix}_HU_ACCOUNT_ID`, `${prefix}_HU_EMAIL`, `${prefix}_HU_PASSWORD`];
+}
 
-const GLS_TEST_KEYS = [
-  "TEST_MYGLS_HU_ACCOUNT_ID",
-  "TEST_MYGLS_HU_EMAIL",
-  "TEST_MYGLS_HU_PASSWORD",
-] as const;
+const GLS_LIVE_KEYS = glsAccountKeys("MYGLS");
+
+const GLS_TEST_KEYS = glsAccountKeys("TEST_MYGLS");
+
+/** Exported for the drift guard in deploy-runtime-env.test.ts. */
+export const GLS_ACCOUNT_KEYS = [...GLS_LIVE_KEYS, ...GLS_TEST_KEYS] as const;
 
 const BARION_LIVE_KEYS = ["BARION_POS_KEY", "BARION_PAYEE_EMAIL"] as const;
 
@@ -52,10 +61,11 @@ export function withoutRuntimeKeys(
   return Object.fromEntries(Object.entries(source).filter(([key]) => !RUNTIME_ONLY_KEYS.has(key)));
 }
 
+// Only the Hungarian account is required: a prod deploy without it stops.
 const REQUIRED_KEYS = {
   prod: GLS_LIVE_KEYS,
   preview: [],
-} as const satisfies Record<DeployStack, readonly string[]>;
+} satisfies Record<DeployStack, readonly string[]>;
 
 /** The frontend Worker's runtime variables carried from the Cloudflare build environment. */
 const FRONTEND_CARRIED_KEYS = ["EUR_STOREFRONT_TOKEN"] as const;
