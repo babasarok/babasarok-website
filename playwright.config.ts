@@ -33,7 +33,9 @@ export default defineConfig({
     {
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
-      testIgnore: ["tests/tracking-domain.spec.ts"],
+      // Copied from the top-level testIgnore: a project-level testMatch
+      // elsewhere disables the config-level ignore.
+      testIgnore: ["tests/dashboard/**", "tests/checkout/**", "tests/tracking-domain.spec.ts"],
     },
     {
       // Maps bellacot.eu to 127.0.0.1 so the site really runs under that
