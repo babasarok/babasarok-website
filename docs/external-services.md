@@ -182,7 +182,10 @@ account (account id `b64cf6f65472d9a85a44d39f7a68c81a`).
   per [docs/specs/consent-tracking.md](specs/consent-tracking.md). Conversion
   tracking fires only on successful order submission (now the Vendure
   response, previously the Web3Forms submission).
-- **Meta Pixel** loaded via GTM; same consent rules.
+- **Meta Pixel** loaded directly (not via GTM); same consent rules. One build
+  serves babasarok.net and bellacot.eu, so the pixel id is picked by hostname
+  (`metaPixelId` in `src/lib/tracking.ts`): bellacot.eu has its own pixel,
+  everything else uses the babasarok.net pixel.
 - No other third-party scripts ship.
 
 ## GitHub

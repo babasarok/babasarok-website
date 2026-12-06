@@ -20,8 +20,18 @@ export type Choice = Pick<Consent, "analytics" | "marketing">;
 /** CustomEvent name: the user asks to make a fresh consent choice. */
 export const CONSENT_RESET_EVENT = "babasarok:consent-reset";
 
-/** The site's Meta (Facebook) pixel. */
-export const META_PIXEL_ID = "1683952989437942";
+/** The babasarok.net Meta (Facebook) pixel; the fallback for every other domain. */
+const DEFAULT_META_PIXEL_ID = "1683952989437942";
+
+/** One build serves babasarok.net and bellacot.eu, so the pixel is picked by hostname. */
+export function metaPixelId(hostname: string): string {
+  switch (hostname) {
+    case "bellacot.eu":
+      return "2252420048818889";
+    default:
+      return DEFAULT_META_PIXEL_ID;
+  }
+}
 
 type StoredConsent = { analytics?: boolean; marketing: boolean; at: string };
 
@@ -122,8 +132,12 @@ let metaPixelLoading = false;
  * takes over `callMethod` itself.
  */
 type MetaPixelStub = ((event: string, ...params: unknown[]) => void) & {
-  /** Receives the full argument list as a single array-like (fbevents.js reads `args[0]`). */
-  callMethod?: (args: [event: string, ...params: unknown[]]) => void;
+  /**
+   * Attached by fbevents.js when it adopts the stub; it takes the event and
+   * its params as positional arguments (the official snippet calls it with
+   * `callMethod.apply(fbq, arguments)`).
+   */
+  callMethod?: (event: string, ...params: unknown[]) => void;
   queue: unknown[][];
   push: MetaPixelStub;
   loaded: boolean;
@@ -137,7 +151,7 @@ function installMetaPixelStub(): void {
 
   const fbq: MetaPixelStub = function (event: string, ...params: unknown[]): void {
     if (fbq.callMethod) {
-      fbq.callMethod([event, ...params]);
+      fbq.callMethod.apply(fbq, [event, ...params]);
       return;
     }
 

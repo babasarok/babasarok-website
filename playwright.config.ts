@@ -29,7 +29,24 @@ export default defineConfig({
     baseURL: BASE_URL,
     trace: "on-first-retry",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    {
+      name: "chromium",
+      use: { ...devices["Desktop Chrome"] },
+      testIgnore: ["tests/tracking-domain.spec.ts"],
+    },
+    {
+      // Maps bellacot.eu to 127.0.0.1 so the site really runs under that
+      // hostname — the per-domain Meta pixel selection is driven by it
+      // (tests/tracking-domain.spec.ts).
+      name: "chromium-bellacot",
+      testMatch: ["tests/tracking-domain.spec.ts"],
+      use: {
+        ...devices["Desktop Chrome"],
+        launchOptions: { args: ["--host-resolver-rules=MAP bellacot.eu 127.0.0.1"] },
+      },
+    },
+  ],
   webServer: {
     command: `npx wrangler dev --config dist/server/wrangler.json --port ${PORT}`,
     url: BASE_URL,
