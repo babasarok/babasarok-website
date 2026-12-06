@@ -22,7 +22,7 @@ import { SZAMLAZZ_AGENT, SZAMLAZZ_CONFIG } from "./invoicing.service";
 import {
   correlateIpn,
   coveredTotal,
-  ipnCurrencyRefusal,
+  ipnCurrencyNote,
   parseIpnBody,
   reconcileDocument,
   type IpnNotification,
@@ -79,15 +79,24 @@ export class SzamlazzPaymentsService {
       return;
     }
 
-    const currencyRefusal = ipnCurrencyRefusal(order.currencyCode);
+    const covered = coveredTotal(order.payments);
+    const currencyNote = ipnCurrencyNote({
+      currencyCode: order.currencyCode,
+      documentNumber: notification.szlahu_szamlaszam,
+      covered,
+      total: order.totalWithTax,
+    });
 
-    if (currencyRefusal !== null) {
-      await this.flag(
-        ctx,
-        order,
-        null,
-        `${currencyRefusal} Dokumentum: ${notification.szlahu_szamlaszam}.`
-      );
+    if (currencyNote !== null) {
+      if (covered >= order.totalWithTax) {
+        Logger.info(
+          `A(z) ${order.code} rendelés (${order.currencyCode}) IPN-értesítése (${notification.szlahu_szamlaszam}) eldobva: a fizetése már rögzítve van, az értesítés nem hordozhat hírt.`,
+          LOG_CONTEXT
+        );
+        return;
+      }
+
+      await this.note(ctx, order, currencyNote);
       return;
     }
 
@@ -315,6 +324,20 @@ export class SzamlazzPaymentsService {
     );
   }
 
+  /** The non-HUF refusal: a private note only — no email (order-lifecycle spec). */
+  private async note(ctx: RequestContext, order: Order, detail: string): Promise<void> {
+    await this.orderService.addNoteToOrder(ctx, {
+      id: order.id,
+      isPublic: false,
+      note: detail,
+    });
+
+    Logger.info(
+      `A(z) ${order.code} rendelés IPN-jegyzetet kapott (email nélkül): ${detail}`,
+      LOG_CONTEXT
+    );
+  }
+
   private async resolveOrder(
     ctx: RequestContext,
     notification: IpnNotification
@@ -324,6 +347,7 @@ export class SzamlazzPaymentsService {
     if (orderNumber !== undefined) {
       return this.connection.getRepository(ctx, Order).findOne({
         where: { code: orderNumber },
+        relations: { payments: true },
       });
     }
 
@@ -335,7 +359,10 @@ export class SzamlazzPaymentsService {
       return null;
     }
 
-    return this.connection.getRepository(ctx, Order).findOne({ where: { code: row.orderCode } });
+    return this.connection.getRepository(ctx, Order).findOne({
+      where: { code: row.orderCode },
+      relations: { payments: true },
+    });
   }
 
   private queryDocument(

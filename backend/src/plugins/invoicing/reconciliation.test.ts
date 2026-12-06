@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   correlateIpn,
   coveredTotal,
-  ipnCurrencyRefusal,
+  ipnCurrencyNote,
   parseIpnBody,
   reconcileDocument,
   type IssuedDocumentSlice,
@@ -65,10 +65,43 @@ describe("parseIpnBody", () => {
   });
 });
 
-describe("ipnCurrencyRefusal", () => {
-  it("only accepts HUF because the IPN carries no currency field", () => {
-    expect(ipnCurrencyRefusal("HUF")).toBeNull();
-    expect(ipnCurrencyRefusal("EUR")).toContain("nem tartalmaz pénznemet");
+describe("ipnCurrencyNote", () => {
+  const covered = 1_500_000;
+
+  it("notes nothing for HUF: the IPN reconciles normally", () => {
+    expect(
+      ipnCurrencyNote({
+        currencyCode: "HUF",
+        documentNumber: "BAB-2026-1",
+        covered,
+        total: covered,
+      })
+    ).toBeNull();
+  });
+
+  it("explains the refusal and points at manual review for an uncovered order", () => {
+    const note = ipnCurrencyNote({
+      currencyCode: "EUR",
+      documentNumber: "BABW-2026-5",
+      covered: 0,
+      total: 1999,
+    });
+
+    expect(note).toContain("BABW-2026-5");
+    expect(note).toContain("nem tartalmaz pénznemet");
+    expect(note).toContain("ellenőrizd kézzel");
+  });
+
+  it("reads the recorded and owed amounts in the order's currency", () => {
+    const note = ipnCurrencyNote({
+      currencyCode: "EUR",
+      documentNumber: "BABW-2026-5",
+      covered: 100,
+      total: 1999,
+    });
+
+    expect(note).toContain("1,00");
+    expect(note).toContain("19,99");
   });
 });
 

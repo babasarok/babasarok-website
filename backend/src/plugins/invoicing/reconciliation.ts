@@ -8,6 +8,7 @@
  */
 import { z } from "zod";
 import type { PaymentArrangement } from "../../shared/arrangement";
+import { formatMoney } from "../../shared/currency";
 
 /** The form fields of the IPN POST (docs/szamlazz-api.md §6.1); absence tolerated. */
 export const IpnBodySchema = z.object({
@@ -63,12 +64,32 @@ export function parseIpnBody(raw: unknown): IpnNotification | null {
   return parsed.success ? parsed.data : null;
 }
 
-export function ipnCurrencyRefusal(currencyCode: string): string | null {
-  if (currencyCode === "HUF") {
+export interface IpnCurrencyNoteInput {
+  currencyCode: string;
+  documentNumber: string;
+  /** The order's settled/authorized payments total. */
+  covered: number;
+  total: number;
+}
+
+/**
+ * The private note a non-HUF order's IPN leaves (no email): the push carries
+ * no currency and bank transfer settles HUF orders only, so it is never
+ * reconciled — the caller reaches this only with an uncovered order, and the
+ * note says to check the order by hand.
+ */
+export function ipnCurrencyNote(input: IpnCurrencyNoteInput): string | null {
+  if (input.currencyCode === "HUF") {
     return null;
   }
 
-  return `A Számlázz.hu IPN nem tartalmaz pénznemet, ezért ${currencyCode} rendelés pénzállapota nem egyeztethető IPN alapján.`;
+  const recorded = `${formatMoney(input.covered, input.currencyCode, "hu-HU")} / ${formatMoney(
+    input.total,
+    input.currencyCode,
+    "hu-HU"
+  )}`;
+
+  return `Számlázz.hu fizetés-értesítés (IPN) érkezett a(z) ${input.documentNumber} dokumentumról, és nem lett egyeztetve: az IPN nem tartalmaz pénznemet, az átutalás pedig csak forint rendelésre jogosult, így egy ${input.currencyCode} rendelésen ez az értesítés nem hordozhat új fizetési információt. Hatás: ellenőrizd kézzel — a rendelésen nincs a teljes összegre rögzített fizetés (${recorded}); az IPN-ből fizetést nem rögzítettünk.`;
 }
 
 function integerOf(value: string): number | undefined {
