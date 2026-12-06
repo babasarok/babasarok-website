@@ -17,6 +17,7 @@ import {
 import { paymentLinkToken } from "../src/plugins/barion/payment-link";
 import { run, startServer, type IntegrationServer } from "./harness";
 import { startIntent } from "./barion-flow";
+import { eurShopper, placedEurOrder, seedEurReadyMade } from "./eur-storefront";
 import {
   addLine,
   chooseShipping,
@@ -45,7 +46,13 @@ let eurSku: string;
 
 beforeAll(async () => {
   server = await startServer({ eurChannelToken: EUR_CHANNEL_TOKEN });
-  eurSku = await seedEurReadyMade();
+  eurSku = await seedEurReadyMade(server, {
+    name: "M14 átutalás",
+    slug: "m14-atutalas",
+    sku: "m14-atutalas-a",
+    hufPrice: 15_000,
+    eurPrice: 1999,
+  });
 });
 
 afterAll(async () => {
@@ -54,7 +61,7 @@ afterAll(async () => {
 
 describe("The switch to bank transfer's currency rule", () => {
   it("refuses a EUR order through the placing session", async () => {
-    const { shopper, order } = await placedEurOrder();
+    const { shopper, order } = await placedEurOrder(server, EUR_CHANNEL_TOKEN, eurSku);
 
     await startIntent(shopper, order.code);
 
@@ -80,7 +87,7 @@ describe("The switch to bank transfer's currency rule", () => {
   });
 
   it("refuses a EUR order through the emailed link's token", async () => {
-    const { order } = await placedEurOrder();
+    const { order } = await placedEurOrder(server, EUR_CHANNEL_TOKEN, eurSku);
     const device = newShopper(server);
 
     const refused = await run(
@@ -118,7 +125,7 @@ describe("The switch to bank transfer's currency rule", () => {
 
 describe("The bank-transfer payment choice at placement", () => {
   it("refuses a EUR order before placement when the API choice is bank transfer", async () => {
-    const shopper = await eurOrderShopper("bank-transfer");
+    const shopper = await eurShopper(server, EUR_CHANNEL_TOKEN, eurSku, "bank-transfer");
     const result = await transitionTo(shopper, "ArrangingPayment");
 
     expect(result).toEqual({
@@ -339,7 +346,7 @@ describe("The payment menu's methods (ADR 0022 decision 10)", () => {
       isEligible: false,
     });
 
-    const placed = await placedEurOrder();
+    const placed = await placedEurOrder(server, EUR_CHANNEL_TOKEN, eurSku);
     await startIntent(placed.shopper, placed.order.code);
 
     const refused = await run(
@@ -353,27 +360,6 @@ describe("The payment menu's methods (ADR 0022 decision 10)", () => {
     expect((refused as Error).message).toContain("Bank transfer settles HUF orders only");
   });
 });
-
-async function placedEurOrder(): Promise<{ shopper: Shopper; order: Order }> {
-  return placed(await eurOrderShopper());
-}
-
-async function eurOrderShopper(paymentChoice?: "barion" | "bank-transfer"): Promise<Shopper> {
-  const shopper = newShopper(server);
-
-  shopper.client.setChannelToken(EUR_CHANNEL_TOKEN);
-  await addLine(shopper, { sku: eurSku, quantity: 1 });
-  await setCustomer(shopper);
-  await setSkAddress(shopper);
-  await chooseShipping(shopper, "gls-sk-home");
-  await setOrderNotes(shopper, {
-    message: "",
-    termsAccepted: true,
-    ...(paymentChoice === undefined ? {} : { paymentChoice }),
-  });
-
-  return shopper;
-}
 
 async function placedHufOrder(): Promise<{ shopper: Shopper; order: Order }> {
   return placed(await hufOrderShopper());
@@ -402,146 +388,6 @@ async function placed(shopper: Shopper): Promise<{ shopper: Shopper; order: Orde
   }
 
   return { shopper, order: result.order };
-}
-
-/** One ready-made variant, added to the EUR storefront through the dialog's
- * mutation at 1 999 (€19.99) — the product the EUR and HU orders buy. */
-async function seedEurReadyMade(): Promise<string> {
-  const sku = "m14-atutalas-a";
-
-  await createReadyMadeProduct("M14 átutalás", "m14-atutalas", [{ sku, price: 15_000 }]);
-
-  await run(
-    server.admin,
-    `mutation($input: AddProductToStorefrontInput!) {
-      addProductToStorefront(input: $input) { productAssigned }
-    }`,
-    {
-      input: {
-        productId: await productIdOf("M14 átutalás"),
-        storefrontCode: "eur",
-        prices: [{ variantId: await variantIdOf(sku), price: 1999 }],
-      },
-    },
-    z.unknown()
-  );
-
-  return sku;
-}
-
-async function createReadyMadeProduct(
-  name: string,
-  slug: string,
-  variants: Array<{ sku: string; price: number }>
-): Promise<void> {
-  const product = await run(
-    server.admin,
-    `mutation($input: CreateProductInput!) { createProduct(input: $input) { id } }`,
-    { input: { translations: [{ languageCode: "hu", name, slug, description: "" }] } },
-    z.object({ createProduct: z.object({ id: z.string() }) })
-  );
-
-  const group = await run(
-    server.admin,
-    `mutation($input: CreateProductOptionGroupInput!) {
-      createProductOptionGroup(input: $input) { id options { id } }
-    }`,
-    {
-      input: {
-        code: `${slug}-meret`,
-        translations: [{ languageCode: "hu", name: "Méret" }],
-        options: [{ code: `${slug}-o1`, translations: [{ languageCode: "hu", name: "egy" }] }],
-      },
-    },
-    z.object({
-      createProductOptionGroup: z.object({
-        id: z.string(),
-        options: z.array(z.object({ id: z.string() })).min(1),
-      }),
-    })
-  );
-
-  await run(
-    server.admin,
-    `mutation($productId: ID!, $optionGroupId: ID!) {
-      addOptionGroupToProduct(productId: $productId, optionGroupId: $optionGroupId) { id }
-    }`,
-    { productId: product.createProduct.id, optionGroupId: group.createProductOptionGroup.id },
-    z.unknown()
-  );
-
-  await run(
-    server.admin,
-    `mutation($input: [CreateProductVariantInput!]!) { createProductVariants(input: $input) { id } }`,
-    {
-      input: variants.map((variant, at) => ({
-        productId: product.createProduct.id,
-        translations: [{ languageCode: "hu", name: variant.sku }],
-        sku: variant.sku,
-        price: variant.price,
-        stockOnHand: 10,
-        optionIds: [group.createProductOptionGroup.options[at]?.id],
-      })),
-    },
-    z.unknown()
-  );
-}
-
-async function productIdOf(name: string): Promise<string> {
-  const { products } = await run(
-    server.admin,
-    `query($name: String!) {
-      products(options: { filter: { name: { eq: $name } } }) { items { id } }
-    }`,
-    { name },
-    z.object({ products: z.object({ items: z.array(z.object({ id: z.string() })).min(1) }) })
-  );
-
-  const id = products.items.at(0)?.id;
-
-  if (id === undefined) {
-    throw new Error(`No product named ${name}.`);
-  }
-
-  return id;
-}
-
-async function variantIdOf(sku: string): Promise<string> {
-  const { productVariants } = await run(
-    server.admin,
-    `query($sku: String!) {
-      productVariants(options: { filter: { sku: { eq: $sku } } }) { items { id } }
-    }`,
-    { sku },
-    z.object({
-      productVariants: z.object({ items: z.array(z.object({ id: z.string() })).min(1) }),
-    })
-  );
-
-  const id = productVariants.items.at(0)?.id;
-
-  if (id === undefined) {
-    throw new Error(`No variant with sku ${sku}.`);
-  }
-
-  return id;
-}
-
-async function setSkAddress(shopper: Shopper): Promise<void> {
-  await run(
-    shopper.client,
-    `mutation($input: CreateAddressInput!) { setOrderShippingAddress(input: $input) { ... on Order { code } } }`,
-    {
-      input: {
-        streetLine1: "Hlavná",
-        streetLine2: "1",
-        postalCode: "81101",
-        city: "Bratislava",
-        countryCode: "SK",
-      },
-    },
-    z.unknown()
-  );
 }
 
 function linkToken(orderCode: string): string {
