@@ -16,7 +16,7 @@ import { FakeSzamlazzAgent } from "../dist/plugins/invoicing/fake-szamlazz-agent
 import { IssuedDocument } from "../dist/plugins/invoicing/issued-document.entity";
 import { SZAMLAZZ_AGENT } from "../dist/plugins/invoicing/invoicing.service";
 import { SzamlazzSweepService } from "../dist/plugins/invoicing/szamlazz-sweep.service";
-import { run, startServer, type IntegrationServer } from "./harness";
+import { apiBaseUrl, run, startServer, type IntegrationServer } from "./harness";
 import { seedCatalog } from "./fixtures";
 import { szalag } from "./lines";
 import {
@@ -204,7 +204,7 @@ async function waitForState(code: string, state: string): Promise<void> {
 }
 
 async function postIpn(token: string, fields: Record<string, string>): Promise<Response> {
-  return fetch(`http://localhost:4010/payments/szamlazz/ipn/${token}`, {
+  return fetch(`${apiBaseUrl()}/payments/szamlazz/ipn/${token}`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams(fields).toString(),

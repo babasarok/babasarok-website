@@ -16,7 +16,7 @@ import { InvoicingService, SZAMLAZZ_AGENT } from "../dist/plugins/invoicing/invo
 import type { DocumentKind } from "../dist/plugins/invoicing/invoice-xml";
 import "../src/order-state-process";
 import { seedCatalog } from "./fixtures";
-import { run, startServer, type IntegrationServer } from "./harness";
+import { apiBaseUrl, run, startServer, type IntegrationServer } from "./harness";
 import { szalag } from "./lines";
 import {
   addLine,
@@ -226,7 +226,7 @@ async function settleBarion(
   ]);
 
   await fetch(
-    `http://localhost:4010/payments/barion/callback?paymentId=${intent.createBarionPaymentIntent.paymentId}`,
+    `${apiBaseUrl()}/payments/barion/callback?paymentId=${intent.createBarionPaymentIntent.paymentId}`,
     { method: "POST" }
   );
 

@@ -29,6 +29,11 @@ import { env } from "../dist/env";
 
 export const EMAIL_OUT_DIR = path.resolve(import.meta.dirname, "..", "email-out");
 
+/** The booted server's origin (its port is per-pool when files run in parallel). */
+export function apiBaseUrl(): string {
+  return `http://localhost:${config.apiOptions.port}`;
+}
+
 // The test clients want a fully defaulted config (auth header and channel
 // token names); bootstrap fills the same defaults in later.
 const config = mergeConfig(mergeConfig(defaultConfig, appConfig), {
@@ -49,8 +54,10 @@ async function recreateDatabase(databaseUrl: string): Promise<void> {
   const target = new URL(databaseUrl);
   const databaseName = target.pathname.slice(1);
 
-  if (!databaseName.endsWith("_int")) {
-    throw new Error(`Refusing to drop "${databaseName}": integration databases end in _int.`);
+  if (!/^babasarok_int(_[1-9]\d*)?$/.test(databaseName)) {
+    throw new Error(
+      `Refusing to drop "${databaseName}": integration databases are named babasarok_int (+ _<pool id> when the suite runs its files in parallel).`
+    );
   }
 
   target.pathname = "/postgres";
