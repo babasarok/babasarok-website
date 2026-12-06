@@ -1,6 +1,5 @@
 ---
 enable: true
-topTitle: Babasarok
 buttonName: Browse the products
 buttonURL: product
 readyMadeButtonName: Ready-made products

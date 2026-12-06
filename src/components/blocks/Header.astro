@@ -7,11 +7,13 @@ import SearchDialog from "@/components/blocks/SearchDialog.svelte";
 import LanguageDialog from "@/components/blocks/LanguageDialog.svelte";
 import { entryIdForLocale, localeFromPathname, localizedPath } from "@/lib/i18n";
 import { createI18n } from "@/lib/i18next";
+import { brandFromRequest, getBrand } from "@/lib/brand";
 
 const locale = localeFromPathname(Astro.url.pathname);
 // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
 const config = (await getEntry("config", entryIdForLocale(locale, "config"))!).data;
-const logo = config.logo;
+const brand = getBrand(brandFromRequest(Astro.request));
+const altBrand = getBrand(brand.id === "babasarok" ? "bellacot" : "babasarok");
 const contactLink = localizedPath(
   config.contactLink ? `/${config.contactLink}` : "/contact",
   locale
@@ -34,18 +36,16 @@ const t = i18n.t.bind(i18n);
   <div class="container">
     <div class="flex flex-wrap items-center justify-between">
       <a href={localizedPath("/", locale)} class="block shrink-0">
-        {
-          logo && (
-            <Image
-              src={logo}
-              alt={t("common.logoAlt")}
-              width={200}
-              loading="lazy"
-              decoding="async"
-              class="h-17.5 w-auto shrink-0 object-contain lg:w-25"
-            />
-          )
-        }
+        <Image
+          src={brand.logo}
+          alt={t("common.logoAlt", { brand: brand.name })}
+          width={200}
+          loading="lazy"
+          decoding="async"
+          class="h-17.5 w-auto shrink-0 object-contain lg:w-25"
+          data-brand-alt-src={altBrand.logo.src}
+          data-brand-alt-text={t("common.logoAlt", { brand: altBrand.name })}
+        />
       </a>
 
       <div class="flex items-center gap-2 lg:hidden">

@@ -15,6 +15,7 @@
   import type { DetailRow } from "@/lib/basket/summaryText";
   import { FIELD } from "@/lib/basket/checkoutValues";
   import { translateMessage } from "@/lib/i18next-client";
+  import { brandFromHost, getBrand } from "@/lib/brand";
 
   interface Props {
     locale: Locale;
@@ -85,9 +86,13 @@
     payment: "mdi:credit-card-outline",
   };
 
+  const problemReportSubject = $derived(
+    // eslint-disable-next-line site-language/no-hungarian-text -- the prefilled problem report goes to the Hungarian-speaking owner, not the buyer
+    `${getBrand(brandFromHost(typeof location === "undefined" ? null : location.hostname)).name} rendelési probléma`
+  );
   const problemReportHref = $derived(
     // eslint-disable-next-line site-language/no-hungarian-text -- the prefilled problem report goes to the Hungarian-speaking owner, not the buyer
-    `mailto:${supportEmail ?? ""}?subject=Babasarok rendelési probléma&body=Kérlek, írd le a problémát, ha lehet screenshot-tal együtt.&cc=attilagreguss@protonmail.com`
+    `mailto:${supportEmail ?? ""}?subject=${encodeURIComponent(problemReportSubject)}&body=${encodeURIComponent("Kérlek, írd le a problémát, ha lehet screenshot-tal együtt.")}&cc=attilagreguss@protonmail.com`
   );
 
   // Barion orders leave for the gateway right after the submit; the other

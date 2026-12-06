@@ -194,12 +194,16 @@ function depositItemDescription(orderCode: string, languageCode: string): string
  * cardinal rule is what-you-see-is-what-you-pay, so no itemized order
  * context may suggest the items are today's charge (ADR 0021 §2).
  */
-export function depositItemName(orderCode: string, languageCode: string): string {
+export function depositItemName(
+  orderCode: string,
+  languageCode: string,
+  brandName: string
+): string {
   if (barionLocale(languageCode) === "hu-HU") {
-    return `Előleg — Babasarok rendelés #${orderCode}`;
+    return `Előleg — ${brandName} rendelés #${orderCode}`;
   }
 
-  return `Deposit — Babasarok order #${orderCode}`;
+  return `Deposit — ${brandName} order #${orderCode}`;
 }
 
 /**
@@ -216,6 +220,7 @@ export function barionDepositStartRequest(
     payeeEmail: string;
     redirectUrl: string;
     callbackUrl: string;
+    brandName: string;
   }
 ): BarionStartPaymentRequest {
   const total = toMajorUnits(deposit, order.currencyCode);
@@ -231,7 +236,7 @@ export function barionDepositStartRequest(
     callbackUrl: options.callbackUrl,
     items: [
       {
-        name: depositItemName(order.code, order.languageCode),
+        name: depositItemName(order.code, order.languageCode, options.brandName),
         description: depositItemDescription(order.code, order.languageCode),
         quantity: 1,
         unit: itemUnit(order.languageCode),

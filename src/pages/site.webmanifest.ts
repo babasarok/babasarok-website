@@ -1,16 +1,17 @@
 import type { APIRoute } from "astro";
-import android192 from "../assets/favicons/android-chrome-192x192.png?url";
-import android512 from "../assets/favicons/android-chrome-512x512.png?url";
 
-export const prerender = true;
+import { brandFromRequest, getBrand } from "@/lib/brand";
 
-export const GET: APIRoute = () => {
+export const prerender = false;
+
+export const GET: APIRoute = (context) => {
+  const brand = getBrand(brandFromRequest(context.request));
   const manifest = {
-    name: "Babasarok",
-    short_name: "Babasarok",
+    name: brand.name,
+    short_name: brand.name,
     icons: [
-      { src: android192, sizes: "192x192", type: "image/png" },
-      { src: android512, sizes: "512x512", type: "image/png" },
+      { src: brand.favicons.android192, sizes: "192x192", type: "image/png" },
+      { src: brand.favicons.android512, sizes: "512x512", type: "image/png" },
     ],
     theme_color: "#ffffff",
     background_color: "#ffffff",

@@ -16,13 +16,13 @@
           <td style="background-color:#6f5447; padding:20px 24px; text-align:center;">
             <span
               style="font-family: Georgia, 'Times New Roman', serif; font-size:26px; color:#fbf7f4; letter-spacing:1px;"
-            >Babasarok</span>
+            >{{brand.name}}</span>
           </td>
         </tr>
         <tr>
           <td style="padding:28px 28px 8px 28px;">
             <p style="margin:0 0 12px 0;">Dear customer,</p>
-            <p style="margin:0 0 12px 0;">Thank you for choosing Babasarok products! 🥰</p>
+            <p style="margin:0 0 12px 0;">Thank you for choosing {{brand.name}} products! 🥰</p>
             {{#if madeToOrder}}
               <p style="margin:0 0 12px 0;">Your order has reached us – we will soon start crafting
                 it for you 🧵✂️</p>
@@ -113,12 +113,15 @@
                 <a href="{{paymentLink}}" style="color:#6f5447;">Continue the payment</a></p>
             {{/if}}
             <p style="margin:0 0 12px 0;">Thank you for your trust and patience! 🤍<br />
-              We hope you will soon hold your own, one-of-a-kind Babasarok products in your hands!
-              🥰</p>
+              We hope you will soon hold your own, one-of-a-kind
+              {{brand.name}}
+              products in your hands! 🥰</p>
             <p style="margin:0 0 12px 0;">If any questions come up in the meantime, feel free to
               reach out! 🫶</p>
             <p style="margin:0 0 12px 0;">Best regards,<br />
-              The Babasarok team 🤍</p>
+              The
+              {{brand.name}}
+              team 🤍</p>
           </td>
         </tr>
         <tr>
@@ -236,9 +239,9 @@
           <td style="background-color:#f3e7dc; padding:14px 28px; text-align:center;">
             <p style="margin:0; font-size:12px; color:#6f5447;">
               <a
-                href="https://babasarok.net"
+                href="{{brand.url}}"
                 style="color:#6f5447; text-decoration:none;"
-              >babasarok.net</a>
+              >{{brand.domain}}</a>
             </p>
           </td>
         </tr>

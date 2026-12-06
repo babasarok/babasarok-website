@@ -42,12 +42,17 @@ export interface OrderLineSlice {
   vat: InvoiceVat;
 }
 
-export function depositLineName(orderCode: string): string {
-  return `Előleg — Babasarok rendelés #${orderCode}`;
+export function depositLineName(orderCode: string, brandName: string): string {
+  return `Előleg — ${brandName} rendelés #${orderCode}`;
 }
 
-export function depositLine(orderCode: string, gross: number, vat: InvoiceVat): InvoiceLine {
-  return { name: depositLineName(orderCode), quantity: 1, gross, vat };
+export function depositLine(
+  orderCode: string,
+  gross: number,
+  vat: InvoiceVat,
+  brandName: string
+): InvoiceLine {
+  return { name: depositLineName(orderCode, brandName), quantity: 1, gross, vat };
 }
 
 export function orderInvoiceLines(

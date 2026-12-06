@@ -1,8 +1,6 @@
 {
-  "title": "Babasarok",
   "description": "Egyedi, kézzel készített babakelengye",
   "ogLocale": "hu_HU",
-  "themeColor": "#F1D3B2",
   "mainMenu": [
     {
       "name": "Főoldal",
@@ -68,10 +66,7 @@
   "titleSeparator": "-",
   "titleAddition": "Egyedi, kézzel készített babakelengye",
   "blogPageURL": "blog",
-  "logo": "/src/assets/images/site-navigation/logo.webp",
-  "footerLogo": "/src/assets/images/site-navigation/logo-dark.webp",
   "contactLink": "contact",
-  "copyright": "Babasarok 2026",
   "fabformURL": "1ffa9477-1db3-47f2-bc9e-1226e3a3b858",
   "footerContact": {
     "topTitle": "Kapcsolat",

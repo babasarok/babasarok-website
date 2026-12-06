@@ -57,7 +57,7 @@ describe("vatPercentOf", () => {
 
 describe("depositLine", () => {
   it("is one line carrying the deposit alone, under the order's VAT treatment", () => {
-    expect(depositLine("ABC123", 6000, AAM)).toEqual({
+    expect(depositLine("ABC123", 6000, AAM, "Babasarok")).toEqual({
       name: "Előleg — Babasarok rendelés #ABC123",
       quantity: 1,
       gross: 6000,

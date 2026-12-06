@@ -1,8 +1,6 @@
 {
-  "title": "Babasarok",
   "description": "Unique, handmade baby gear",
   "ogLocale": "en_GB",
-  "themeColor": "#F1D3B2",
   "mainMenu": [
     {
       "name": "Home",
@@ -68,10 +66,7 @@
   "titleSeparator": "-",
   "titleAddition": "Unique, handmade baby gear",
   "blogPageURL": "blog",
-  "logo": "/src/assets/images/site-navigation/logo.webp",
-  "footerLogo": "/src/assets/images/site-navigation/logo-dark.webp",
   "contactLink": "contact",
-  "copyright": "Babasarok 2026",
   "fabformURL": "1ffa9477-1db3-47f2-bc9e-1226e3a3b858",
   "footerContact": {
     "topTitle": "Contact",
