@@ -8,7 +8,7 @@ const INSTRUCTIONS = TransferInstructionsSchema.parse({
   swift: "MKKBHUHB",
   amount: 52_700,
   currencyCode: "HUF",
-  reference: "YFX3W648L2N9BVDK",
+  reference: "D-BABW-46",
   deadline: "2026-12-10",
 });
 
@@ -22,9 +22,18 @@ describe("transferRows", () => {
       beneficiary: "Koncsolné Halmi Noémi Mária",
       accountNumber: "10300002-10714839-49010016",
       amount: "52 700 Ft",
-      reference: "YFX3W648L2N9BVDK",
+      reference: "D-BABW-46",
       deadline: "2026. december 10.",
     });
+  });
+
+  it("leaves out the reference row before the díjbekérő exists", () => {
+    const rows = transferRows({ ...INSTRUCTIONS, reference: null }, "hu");
+
+    expect(rows.map((row) => row.key)).not.toContain("reference");
+    expect(TransferInstructionsSchema.safeParse({ ...INSTRUCTIONS, reference: null }).success).toBe(
+      true
+    );
   });
 
   it("adds the IBAN and SWIFT on the English page", () => {

@@ -20,6 +20,7 @@ import {
   forintText,
   run,
   startServer,
+  waitForIssued,
   type IntegrationServer,
 } from "./harness";
 import {
@@ -899,7 +900,7 @@ describe("The switch to bank transfer", () => {
 
   const InstructionsSchema = z.object({
     bankTransferInstructions: z
-      .object({ accountNumber: z.string(), amount: z.number(), reference: z.string() })
+      .object({ accountNumber: z.string(), amount: z.number(), reference: z.string().nullable() })
       .nullable(),
   });
 
@@ -933,7 +934,13 @@ describe("The switch to bank transfer", () => {
     expect(details?.subject).toBe(`Utalási adatok a rendelésedhez: ${order.code}`);
     expect(text).toContain(`Bankszámlaszám ${OWNER_ACCOUNT.transferAccountNumber}`);
     expect(text).toContain(`Összeg ${forintText(order.totalWithTax)}`);
-    expect(text).toContain(`Közlemény ${order.code}`);
+    expect(text).toMatch(/Közlemény (FAKE-2026-\d+|a díjbekérő száma)/);
+    expect(text).not.toContain(`Közlemény ${order.code}`);
+
+    const rows = await waitForIssued(server, order.code, (current) =>
+      current.some((row) => row.kind === "dijbekero")
+    );
+    const dijbekero = rows.find((row) => row.kind === "dijbekero");
 
     const served = await run(
       device.client,
@@ -945,7 +952,7 @@ describe("The switch to bank transfer", () => {
     expect(served.bankTransferInstructions).toEqual({
       accountNumber: OWNER_ACCOUNT.transferAccountNumber,
       amount: order.totalWithTax,
-      reference: order.code,
+      reference: dijbekero?.documentNumber,
     });
 
     const stranger = await run(

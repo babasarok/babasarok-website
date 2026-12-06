@@ -137,7 +137,7 @@ const translation = {
   checkout: {
     title: "Pénztár",
     success:
-      "Rendelésed sikeresen elküldve! A díjbekérőt e-mailben küldjük; ezt banki átutalással tudod rendezni, a közleményben a rendelésszámodra hivatkozva.",
+      "Rendelésed sikeresen elküldve! A díjbekérőt e-mailben küldjük; ezt banki átutalással tudod rendezni, a közleményben a díjbekérő számával hivatkozva.",
     orderNumber: "Rendelésszám:",
     backToProducts: "Vissza a termékekhez",
     basketUnavailable: "A kosár most nem érhető el.",
@@ -242,7 +242,7 @@ const translation = {
       "A visszaigazolás eltarthat egy ideig; az oldal automatikusan frissül, nem kell csinálnod semmit.",
     succeeded: "A fizetés sikeres!",
     succeededNote:
-      "Köszönjük a rendelést! A számlát — előleg esetén az előlegszámlát — e-mailben küldjük, a rendelésszámodra hivatkozva.",
+      "Köszönjük a rendelést! A számlát — előleg esetén az előlegszámlát — e-mailben küldjük; a közleménybe annak számát írd.",
     failed: "A fizetés nem fejeződött be",
     failedNote:
       "A fizetés most nem fejeződött be sikeresen. Újra megpróbálhatod, vagy átváltasz átutalásra.",
@@ -250,7 +250,7 @@ const translation = {
     switchToTransfer: "Fizetés átutalással",
     switched: "Átutalásra váltottál",
     switchedNote:
-      "A díjbekérőt e-mailben küldjük; ezt banki átutalással tudod rendezni, a közleményben a rendelésszámodra hivatkozva.",
+      "A díjbekérőt e-mailben küldjük; ezt banki átutalással tudod rendezni, a közleményben a díjbekérő számával hivatkozva.",
     stalledHint:
       "A feldolgozás a vártnál tovább tart. Ha nem érkezik meg a visszaigazoló email, írj nekünk:",
     backHome: "Vissza a főoldalra",
@@ -265,7 +265,7 @@ const translation = {
       reference: "Közlemény",
       deadline: "Fizetési határidő",
       referenceNote:
-        "A közleménybe csak a rendelésszámot írd, így a befizetésedet automatikusan azonosítjuk.",
+        "A közleménybe a díjbekérő számát írd, így a befizetésedet automatikusan azonosítjuk. A számot a díjbekérőt küldő e-mailben is megtalálod.",
     },
   },
   order: {
