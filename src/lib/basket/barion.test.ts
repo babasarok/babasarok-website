@@ -91,7 +91,9 @@ describe("parseConfirmationParams", () => {
 
 describe("paymentConfirmationUrl", () => {
   it("addresses the confirmation page with the order code, prefixed for non-default locales", () => {
-    expect(paymentConfirmationUrl("ABC123", "hu")).toBe("/hu/payment/confirmation?orderCode=ABC123");
+    expect(paymentConfirmationUrl("ABC123", "hu")).toBe(
+      "/hu/payment/confirmation?orderCode=ABC123"
+    );
     expect(paymentConfirmationUrl("ABC123", "en")).toBe("/payment/confirmation?orderCode=ABC123");
   });
 

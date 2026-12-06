@@ -7,9 +7,7 @@ import { entrySlugFromId, localeFromEntryId, localizedPath } from "@/lib/i18n";
 export const prerender = false;
 
 export const GET: APIRoute = async (context) => {
-  const blog = (await getCollection("blog")).filter(
-    (post) => localeFromEntryId(post.id) === "hu"
-  );
+  const blog = (await getCollection("blog")).filter((post) => localeFromEntryId(post.id) === "hu");
   return rss({
     title: getBrand(brandFromRequest(context.request)).name,
     description: "Egyedi, kézzel készített babatermékek.",

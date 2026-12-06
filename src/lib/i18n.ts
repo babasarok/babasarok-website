@@ -54,9 +54,7 @@ export function pagePath(pathname: string, target: Locale): string {
  * their bare URL, while /hu/ paths are their own canonical.
  */
 export function canonicalPath(pathname: string): string {
-  return localePrefixOf(pathname) === defaultLocale
-    ? withoutLocalePrefix(pathname)
-    : pathname;
+  return localePrefixOf(pathname) === defaultLocale ? withoutLocalePrefix(pathname) : pathname;
 }
 
 /**

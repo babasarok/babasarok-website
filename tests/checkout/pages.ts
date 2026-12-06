@@ -8,7 +8,7 @@ import {
 import { z } from "zod";
 
 export async function openProductFromList(page: Page, name: RegExp): Promise<void> {
-  await page.goto("/product/", { waitUntil: "domcontentloaded" });
+  await page.goto("/hu/product/", { waitUntil: "domcontentloaded" });
   await page.getByRole("link", { name }).first().click();
   await expect(page.getByRole("button", { name: /^Kosárba$/ })).toBeVisible();
 }
@@ -34,7 +34,7 @@ export async function goToCheckoutInApp(page: Page): Promise<void> {
 }
 
 export async function openCheckout(page: Page): Promise<void> {
-  await page.goto("/checkout", { waitUntil: "domcontentloaded" });
+  await page.goto("/hu/checkout", { waitUntil: "domcontentloaded" });
 }
 
 /** The desktop order summary; every step stays mounted, so lines also exist hidden elsewhere. */

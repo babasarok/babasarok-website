@@ -290,7 +290,7 @@ test("a pending Barion order pays again from the payment step", async ({ page })
   expect(paymentId).toContain("fake-payment-");
 
   // Coming back: the pending order is the basket, at the payment step only.
-  await page.goto("/checkout");
+  await page.goto("/hu/checkout");
   await expect(page).toHaveURL(/#payment$/);
   await expect(page.getByRole("radio", { name: /Átutalás/ })).toBeVisible();
   await expect(page.getByTestId("summary-column")).toContainText("E2E Párna");
@@ -315,7 +315,7 @@ test("a pending Barion order pays again from the payment step", async ({ page })
   await expect(page).toHaveURL(/secure\.test\.barion\.com/);
 
   // Closing the gateway again leaves the order pending once more.
-  await page.goto("/checkout");
+  await page.goto("/hu/checkout");
   await expect(page).toHaveURL(/#payment$/);
 
   // Bank transfer: the switch closes the Barion track on the server (the
@@ -326,7 +326,7 @@ test("a pending Barion order pays again from the payment step", async ({ page })
 
   // The switch is real: on reload the pending basket is gone — the checkout
   // starts fresh instead of resurrecting the order.
-  await page.goto("/checkout");
+  await page.goto("/hu/checkout");
   await expect(page).not.toHaveURL(/#payment$/);
   await expect(page.getByRole("radio", { name: /Átutalás/ })).toHaveCount(0);
 });
@@ -377,7 +377,7 @@ test("an abandoned Barion payment resumes from the emailed link on another devic
   }
 
   // The switch is real for the original session too: its pending basket ends.
-  await page.goto("/checkout");
+  await page.goto("/hu/checkout");
   await expect(page).not.toHaveURL(/#payment$/);
 });
 
