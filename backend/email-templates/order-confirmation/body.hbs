@@ -43,7 +43,7 @@
                   a rendelés leadása után oda irányítottunk.<br />
                 {{else if paidByTransfer}}
                   Az előlegről díjbekérőt küldünk e-mailben; ezt banki átutalással tudod rendezni, a
-                  közleményben a rendelésszámodra hivatkozva.<br />
+                  közleményben a díjbekérő számával hivatkozva.<br />
                 {{else}}
                   Az előleget a rendelés után megnyíló fizetési oldalon tudod rendezni: bankkártyás
                   fizetéssel vagy banki átutalással.<br />
@@ -58,8 +58,8 @@
                 A sikeres fizetés után a számlát e-mailben küldjük, a rendelésszámodra hivatkozva.</p>
             {{else if paidByTransfer}}
               <p style="margin:0 0 12px 0;">🏦 A rendelés teljes összegéről díjbekérőt küldünk
-                e-mailben; ezt banki átutalással tudod rendezni, a közleményben a rendelésszámodra
-                hivatkozva.<br />
+                e-mailben; ezt banki átutalással tudod rendezni, a közleményben a díjbekérő
+                számával hivatkozva.<br />
                 A befizetés beérkezése után a számlát is e-mailben küldjük.</p>
             {{else}}
               <p style="margin:0 0 12px 0;">💳 A rendelés teljes összegét a rendelés után megnyíló
@@ -90,14 +90,17 @@
                 </tr>
                 <tr>
                   <td style="padding:2px 16px 2px 0; color:#6f5447;">Közlemény</td>
-                  <td style="padding:2px 0;"><strong>{{reference}}</strong></td>
+                  <td style="padding:2px 0;">
+                    {{#if reference}}<strong>{{reference}}</strong>{{else}}a díjbekérő száma
+                    (kiemeljük a díjbekérőt küldő e-mailben){{/if}}
+                  </td>
                 </tr>
                 <tr>
                   <td style="padding:2px 16px 2px 0; color:#6f5447;">Fizetési határidő</td>
                   <td style="padding:2px 0;">{{deadline}}</td>
                 </tr>
               </table>
-              <p style="margin:0 0 12px 0; font-size:14px;">A közleménybe csak a rendelésszámot írd,
+              <p style="margin:0 0 12px 0; font-size:14px;">A közleménybe a díjbekérő számát írd,
                 így a befizetésedet automatikusan azonosítjuk.</p>
             {{/with}}
             {{#if paymentLink}}

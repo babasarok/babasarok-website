@@ -28,5 +28,10 @@ export async function loadTransferInstructions(
     order: { issuedAt: "DESC" },
   });
 
-  return transferInstructions(order, bankAccountOf(channel), dijbekero?.issuedAt ?? now);
+  return transferInstructions(
+    order,
+    bankAccountOf(channel),
+    dijbekero?.issuedAt ?? now,
+    dijbekero?.documentNumber ?? null
+  );
 }
