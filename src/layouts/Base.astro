@@ -69,7 +69,7 @@ const altTitle = title.replaceAll(brand.name, altBrand.name);
 ---
 
 <!doctype html>
-<html lang={locale} data-brand={brand.id} {...rest}>
+<html lang={locale} data-brand-baked={brand.id} {...rest}>
   <head>
     <meta charset="utf-8" />
     <meta http-equiv="x-ua-compatible" content="ie=edge" />
@@ -115,10 +115,12 @@ const altTitle = title.replaceAll(brand.name, altBrand.name);
     <link rel="manifest" href="/site.webmanifest" />
     <link rel="mask-icon" href="/safari-pinned-tab.svg" color="#5bbad5" />
 
-    <!-- Brand switch: prerendered pages bake the default brand, so set the
-         serving domain's brand on <html> and apply the data-brand-alt values
-         before first paint. No-op when the server already picked the right
-         brand (on-demand routes). Re-applied after ClientRouter swaps. -->
+    <!-- Brand switch: prerendered pages bake the default brand, so apply the
+         data-brand-alt values when the serving domain's brand differs from
+         the baked one (data-brand-baked never changes, so the guard is safe
+         across the DOMContentLoaded and ClientRouter re-runs the body needs).
+         No-op when the server already picked the right brand (on-demand
+         routes) or the page baked it (babasarok.net). -->
     <script is:inline define:vars={{ brandHosts: HOST_TO_BRAND }}>
       (function () {
         function hostBrand() {
@@ -129,7 +131,7 @@ const altTitle = title.replaceAll(brand.name, altBrand.name);
         function apply() {
           var html = document.documentElement;
           var next = hostBrand();
-          html.setAttribute("data-brand", next);
+          if (html.getAttribute("data-brand-baked") === next) return;
           document.querySelectorAll("[data-brand-alt]").forEach(function (el) {
             var alt = el.getAttribute("data-brand-alt");
             if (el instanceof HTMLMetaElement) {
