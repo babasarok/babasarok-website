@@ -113,7 +113,7 @@
       </div>
 
       {#if !countryHidden}
-        <CountrySelect {locale} {idPrefix} {section} initial={initial.country} />
+        <CountrySelect {locale} {idPrefix} initial={initial.country} />
       {/if}
     </div>
   {/snippet}

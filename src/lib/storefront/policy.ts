@@ -27,20 +27,16 @@ export type StorefrontState =
   | { status: "unavailable" }
   | { status: "ready"; selection: StorefrontSelection };
 
+export const STOREFRONT_CODES = ["hu", "eur"] as const satisfies readonly StorefrontCode[];
+
 /** The delivery countries each storefront's checkout offers — mirrors the
  * backend's STOREFRONTS.deliveryCountries. */
-export const DELIVERY_COUNTRIES: Record<StorefrontCode, readonly string[]> = {
+export const DELIVERY_COUNTRIES = {
   hu: ["HU"],
   eur: ["SK"],
-};
+} as const satisfies Record<StorefrontCode, readonly string[]>;
 
-export function deliveryCountries(state: StorefrontState): readonly string[] {
-  if (state.status !== "ready") {
-    return [...DELIVERY_COUNTRIES.hu, ...DELIVERY_COUNTRIES.eur];
-  }
-
-  return DELIVERY_COUNTRIES[state.selection.storefront];
-}
+export type DeliveryCountry = (typeof DELIVERY_COUNTRIES)[StorefrontCode][number];
 
 export function deliveryCountry(state: StorefrontState): string | undefined {
   if (state.status !== "ready") {
@@ -51,6 +47,37 @@ export function deliveryCountry(state: StorefrontState): string | undefined {
 }
 
 const CountryCodeSchema = z.string().regex(/^[A-Z]{2}$/);
+
+export interface RegionCountry {
+  country: DeliveryCountry;
+  storefront: StorefrontCode;
+}
+
+/** The countries a visitor can pick in the region dialog, each with the
+ * storefront it leads to. */
+export function regionCountries(): RegionCountry[] {
+  return STOREFRONT_CODES.flatMap((storefront) =>
+    DELIVERY_COUNTRIES[storefront].map((country) => ({ country, storefront }))
+  );
+}
+
+export function storefrontForCountry(country: string): StorefrontCode | undefined {
+  const parsed = CountryCodeSchema.safeParse(country.toUpperCase());
+
+  if (!parsed.success) {
+    return undefined;
+  }
+
+  for (const storefront of STOREFRONT_CODES) {
+    const countries: readonly string[] = DELIVERY_COUNTRIES[storefront];
+
+    if (countries.includes(parsed.data)) {
+      return storefront;
+    }
+  }
+
+  return undefined;
+}
 
 function selectionFor(
   storefront: StorefrontCode,
@@ -82,12 +109,11 @@ export function resolveStorefrontResponse(
     return { storefront: null };
   }
 
-  const countryCode = country.toUpperCase();
-  const parsedCountry = CountryCodeSchema.safeParse(countryCode);
+  const storefront = storefrontForCountry(country);
 
-  if (!parsedCountry.success || countryCode === "XX") {
+  if (storefront === undefined) {
     return { storefront: null };
   }
 
-  return selectionFor(countryCode === "HU" ? "hu" : "eur", eurToken);
+  return selectionFor(storefront, eurToken);
 }

@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   StorefrontOverrideCookieSchema,
   StorefrontResponseSchema,
+  regionCountries,
   resolveStorefrontResponse,
+  storefrontForCountry,
 } from "./policy";
 
 describe("storefront policy", () => {
@@ -30,7 +32,7 @@ describe("storefront policy", () => {
     });
   });
 
-  it.each([undefined, "", "XX", "T1", "USA"])(
+  it.each([undefined, "", "XX", "T1", "USA", "RO", "DE"])(
     "does not select a storefront for unknown country %s",
     (country) => {
       expect(resolveStorefrontResponse(country, undefined, "eur-channel-token")).toEqual({
@@ -38,6 +40,19 @@ describe("storefront policy", () => {
       });
     }
   );
+
+  it("maps each supported delivery country to its storefront", () => {
+    expect(storefrontForCountry("hu")).toBe("hu");
+    expect(storefrontForCountry("SK")).toBe("eur");
+    expect(storefrontForCountry("RO")).toBeUndefined();
+  });
+
+  it("lists one region option per supported delivery country", () => {
+    expect(regionCountries()).toEqual([
+      { country: "HU", storefront: "hu" },
+      { country: "SK", storefront: "eur" },
+    ]);
+  });
 
   it("does not expose the EUR storefront without its channel token", () => {
     expect(resolveStorefrontResponse("SK", "")).toEqual({ storefront: null });
