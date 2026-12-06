@@ -20,12 +20,14 @@ import path from "node:path";
 import type { INestApplication } from "@nestjs/common";
 import { setTimeout as sleep } from "node:timers/promises";
 import { defaultConfig, mergeConfig, runMigrations, NoopLogger } from "@vendure/core";
+import { TransactionalConnection } from "@vendure/core";
 import { createTestEnvironment, SimpleGraphQLClient } from "@vendure/testing";
 import { Pool } from "pg";
 import gql from "graphql-tag";
 import { z } from "zod";
 import { config as appConfig } from "../dist/vendure-config";
 import { env } from "../dist/env";
+import { IssuedDocument } from "../dist/plugins/invoicing/issued-document.entity";
 
 export const EMAIL_OUT_DIR = path.resolve(import.meta.dirname, "..", "email-out");
 
@@ -160,6 +162,32 @@ export function emailText(html: string): string {
 /** A forint amount as `emailText` reads it from an email (grouped, plain spaces). */
 export function forintText(amount: number): string {
   return `${new Intl.NumberFormat("hu-HU").format(amount).replaceAll(/\s/g, " ")} Ft`;
+}
+
+/**
+ * The jobs run in-process but asynchronously: the rows land within a second
+ * or two.
+ */
+export async function waitForIssued(
+  server: IntegrationServer,
+  code: string,
+  predicate: (rows: IssuedDocument[]) => boolean
+): Promise<IssuedDocument[]> {
+  const documents = server.app
+    .get(TransactionalConnection)
+    .rawConnection.getRepository(IssuedDocument);
+
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    const rows = await documents.find({ where: { orderCode: code } });
+
+    if (predicate(rows)) {
+      return rows;
+    }
+
+    await sleep(250);
+  }
+
+  throw new Error(`The issued documents of order ${code} did not land in time.`);
 }
 
 /** Runs one operation and parses its `data` through `schema`; GraphQL errors throw. */

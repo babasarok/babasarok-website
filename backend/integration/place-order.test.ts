@@ -20,6 +20,7 @@ import {
   forintText,
   run,
   startServer,
+  waitForIssued,
   type IntegrationServer,
 } from "./harness";
 import { feszek, parna, szalag } from "./lines";
@@ -402,7 +403,7 @@ const InstructionsSchema = z.object({
       swift: z.string().nullable(),
       amount: z.number(),
       currencyCode: z.string(),
-      reference: z.string(),
+      reference: z.string().nullable(),
       deadline: z.string(),
     })
     .nullable(),
@@ -423,14 +424,15 @@ describe("the bank transfer details", () => {
     return emailText(emails.find((email) => email.recipient === BUYER.emailAddress)?.body ?? "");
   }
 
-  it("gives the transfer buyer the account, the total and the order code as the reference", async () => {
+  it("gives the transfer buyer the account, the total and the díjbekérő's number as the reference", async () => {
     const order = await placeNativeOrder(0, undefined, "gls-elore-utalas", "bank-transfer");
     const text = await buyerText(order);
 
     expect(text).toContain("Utalási adatok");
     expect(text).toContain(`Kedvezményezett ${OWNER_ACCOUNT.transferBeneficiary}`);
     expect(text).toContain(`Bankszámlaszám ${OWNER_ACCOUNT.transferAccountNumber}`);
-    expect(text).toContain(`Közlemény ${order.code}`);
+    expect(text).toMatch(/Közlemény (FAKE-2026-\d+|a díjbekérő száma)/);
+    expect(text).not.toContain(`Közlemény ${order.code}`);
     expect(text).toContain(`Összeg ${forintText(order.totalWithTax)}`);
     expect(text).not.toContain(OWNER_ACCOUNT.transferIban);
   });
@@ -448,7 +450,8 @@ describe("the bank transfer details", () => {
     expect(text).toContain("Bank transfer details");
     expect(text).toContain(`IBAN ${OWNER_ACCOUNT.transferIban}`);
     expect(text).toContain(`SWIFT/BIC ${OWNER_ACCOUNT.transferSwift}`);
-    expect(text).toContain(`Payment reference ${order.code}`);
+    expect(text).toMatch(/Payment reference (FAKE-2026-\d+|the pro forma's number)/);
+    expect(text).not.toContain(`Payment reference ${order.code}`);
   });
 
   it("leaves the table out of a Barion buyer's confirmation", async () => {
@@ -465,6 +468,11 @@ describe("the bank transfer details", () => {
       "bank-transfer"
     );
 
+    const rows = await waitForIssued(server, order.code, (current) =>
+      current.some((row) => row.kind === "dijbekero")
+    );
+    const dijbekero = rows.find((row) => row.kind === "dijbekero");
+
     const own = await run(
       shopper.client,
       INSTRUCTIONS_QUERY,
@@ -477,7 +485,7 @@ describe("the bank transfer details", () => {
       accountNumber: OWNER_ACCOUNT.transferAccountNumber,
       amount: order.totalWithTax,
       currencyCode: "HUF",
-      reference: order.code,
+      reference: dijbekero?.documentNumber,
     });
     expect(own.bankTransferInstructions?.deadline).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 
