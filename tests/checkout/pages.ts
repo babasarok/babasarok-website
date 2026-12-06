@@ -218,17 +218,20 @@ export async function continueFromPayment(page: Page, name: RegExp): Promise<voi
 /** The account the e2e server seeds on the channel (backend/scripts/e2e-server.ts). */
 const E2E_ACCOUNT_NUMBER = "11111111-22222222-33333333";
 
-/** A transfer order's success card: the code, and the details to pay it with. */
+/** A transfer order's success card: the account, and the díjbekérő-based reference note. */
 export async function expectOrderPlaced(page: Page): Promise<void> {
+  const orderCode = (await page.getByTestId("order-code").textContent()) ?? "";
+
   await expect(page.getByTestId("order-code")).not.toBeEmpty();
-  await expectTransferDetails(page, (await page.getByTestId("order-code").textContent()) ?? "");
+  await expectTransferDetails(page, orderCode);
 }
 
 export async function expectTransferDetails(page: Page, orderCode: string): Promise<void> {
   const details = page.getByTestId("transfer-details");
 
   await expect(details).toContainText(E2E_ACCOUNT_NUMBER);
-  await expect(details).toContainText(orderCode);
+  await expect(details).toContainText("A közleménybe a díjbekérő számát írd");
+  await expect(details).not.toContainText(orderCode);
 }
 
 /**
