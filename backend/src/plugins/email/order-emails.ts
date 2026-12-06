@@ -28,6 +28,7 @@ import {
 } from "./order-email-view";
 import { paymentLinkToken, paymentLinkUrl } from "../barion/payment-link";
 import { loadTransferInstructions } from "../bank-transfer/load-transfer-instructions";
+import { awaitTransferInstructions } from "../bank-transfer/await-transfer-instructions";
 import { transferEmailView, type TransferEmailView } from "../bank-transfer/transfer-email-view";
 
 // Global email settings (the dashboard's global settings screen) — the
@@ -147,9 +148,12 @@ function onNativeOrderPlaced(
 
       const money = { currencyCode: order.currencyCode };
       const paymentPath = emailPaymentPath(order.customFields.paymentChoice);
+      const now = new Date();
       const instructions =
         paymentPath === "bank-transfer"
-          ? await loadTransferInstructions(connection, ctx, order, new Date())
+          ? await awaitTransferInstructions(() =>
+              loadTransferInstructions(connection, ctx, order, now)
+            )
           : null;
       const view = orderEmailView(
         order,

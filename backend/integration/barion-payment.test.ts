@@ -934,7 +934,8 @@ describe("The switch to bank transfer", () => {
     expect(details?.subject).toBe(`Utalási adatok a rendelésedhez: ${order.code}`);
     expect(text).toContain(`Bankszámlaszám ${OWNER_ACCOUNT.transferAccountNumber}`);
     expect(text).toContain(`Összeg ${forintText(order.totalWithTax)}`);
-    expect(text).toMatch(/Közlemény (FAKE-2026-\d+|a díjbekérő száma)/);
+    expect(text).toMatch(/Közlemény FAKE-2026-\d+/);
+    expect(text).not.toContain("kiemeljük a díjbekérőt küldő e-mailben");
     expect(text).not.toContain(`Közlemény ${order.code}`);
 
     const rows = await waitForIssued(server, order.code, (current) =>

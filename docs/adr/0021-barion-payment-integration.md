@@ -680,6 +680,15 @@ Two confirmation sources, one recording path into the order state:
   valid, lower-priority pairing key, and it keeps doing all of our own
   linking: the IPN names the document and the order code, and the
   customer's typed közlemény is never read by our side.
+  _Amended 2026-12-06 (one email):_ the buyer's email should not defer the
+  reference to another email — the confirmation and the switch-to-transfer
+  emails now wait bounded for the díjbekérő's issue (which lands seconds
+  after placement) and carry its number in the Utalási adatok table; the
+  null-reference fallback wording renders only when the issue has not
+  landed within the wait, a degraded state the owner is already alerted
+  about by the issue job's retry budget. Számlázz.hu's own document email
+  still follows with the PDF; it names the same number, so the two never
+  conflict.
 
 **Push is never the sole source of truth — but it is the fast path**
 (owner, 2026-11-22). The IPN is processed immediately on ack; the

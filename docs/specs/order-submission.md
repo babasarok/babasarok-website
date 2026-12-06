@@ -236,7 +236,7 @@ transfer (below and on the confirmation page) is likewise unavailable to it:
   [order-lifecycle spec](order-lifecycle.md)), whose email Számlázz.hu
   delivers to the buyer; the site shows the success panel, which tells the
   buyer the díjbekérő arrives by email and is paid by transfer with the
-  order code as the reference (the conversion tracking above fires at
+  díjbekérő's number as the reference (the conversion tracking above fires at
   placement, per [ADR 0021](../adr/0021-barion-payment-integration.md) §8 /
   issue #135). On a deferred variant the option's note names the deposit
   as the díjbekérő's amount.
@@ -345,8 +345,7 @@ placement, so a start the gateway refused can still be retried — this
 session's intent row, the order's registered buyer, or the session's
 not-yet-evicted placement pointer) or by the emailed link's
 token, from any device; anyone else is refused (`BARION_ORDER_STATE`), and
-the bare order code opens nothing (it is printed on the GLS label and is the
-bank-transfer reference). The rendered basket is cleared on a success or a
+the bare order code opens nothing (it is printed on the GLS label). The rendered basket is cleared on a success or a
 switch only when it is this order (on another device it is an unrelated
 basket). Polling stops after ~5 minutes and the page stays on the
 Processing copy with a hint to check the confirmation email or contact the
@@ -422,8 +421,9 @@ IBAN, SWIFT/BIC — `plugins/bank-transfer`); until the beneficiary and the
 account number are both entered, no transfer details are shown or sent. The
 instructions are built in one place on the server: the amount still to pay
 (the arrangement's payable — the deposit, or the full total — less the
-order's live payments), the reference (the order code alone, which
-AutoKassza pairs on), and the deadline (8 days, counted from the
+order's live payments), the reference (the díjbekérő's number once issued —
+AutoKassza's strongest pairing key, `docs/szamlazz-api.md` §6.4; null before
+it exists), and the deadline (8 days, counted from the
 díjbekérő's issue, or from now before it is issued). Hungarian surfaces
 show the domestic account; English ones add the IBAN and SWIFT for buyers
 paying from abroad. They appear in:
@@ -431,7 +431,10 @@ paying from abroad. They appear in:
 - the confirmation email of an order placed with Átutalás (an "Utalási
   adatok" table);
 - a separate "Utalási adatok a rendelésedhez" email after a switch to
-  transfer, since that order's confirmation carried the Barion wording;
+  transfer, since that order's confirmation carried the Barion wording —
+  both emails wait bounded for the díjbekérő's issue and carry its number
+  as the reference; the fallback wording (take the number from the
+  Számlázz.hu email) renders only when the wait runs out;
 - the wizard's success panel and the confirmation page's Switched view,
   through `bankTransferInstructions(orderCode, token)` — authorized like the
   payment page's actions (the placing session, its buyer, the emailed link's
@@ -442,7 +445,8 @@ paying from abroad. They appear in:
   - WHEN an order is placed with Átutalás and the owner's account is entered
   - THEN the confirmation email and the success panel show the beneficiary,
     the account number, the amount (the deposit for a deferred variant), the
-    order code as the reference and the deadline
+    díjbekérő's number as the reference (the fallback wording when the
+    díjbekérő has not issued within the email's wait) and the deadline
 - **Scenario: The switch to transfer**
   - WHEN the buyer switches a pending Barion order to bank transfer
   - THEN a transfer-details email follows, and the Switched view shows the

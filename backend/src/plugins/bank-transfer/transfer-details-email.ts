@@ -3,6 +3,7 @@ import { EmailEventListener } from "@vendure/email-plugin";
 import { messages } from "../../shared/messages";
 import { orderEmailSettings } from "../email/order-emails";
 import { loadTransferInstructions } from "./load-transfer-instructions";
+import { awaitTransferInstructions } from "./await-transfer-instructions";
 import { OrderSwitchedToTransferEvent } from "./order-switched-to-transfer-event";
 import { transferEmailView } from "./transfer-email-view";
 
@@ -18,7 +19,10 @@ export const transferDetailsHandler = new EmailEventListener("transfer-details")
       where: { id: event.orderId },
       relations: { customer: true, payments: true, shippingLines: { shippingMethod: true } },
     });
-    const instructions = await loadTransferInstructions(connection, event.ctx, order, new Date());
+    const now = new Date();
+    const instructions = await awaitTransferInstructions(() =>
+      loadTransferInstructions(connection, event.ctx, order, now)
+    );
 
     if (instructions === null) {
       throw new Error(`A(z) ${order.code} rendeléshez nincs elküldhető utalási adat.`);
