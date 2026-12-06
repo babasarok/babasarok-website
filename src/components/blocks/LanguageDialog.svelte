@@ -112,9 +112,7 @@
         <ul class="mt-2">
           {#each regionOptions as option (option.country)}
             <li>
-              {#if
-                storefront.status === "ready" &&
-                storefront.selection.storefront === option.storefront}
+              {#if storefront.status === "ready" && storefront.selection.storefront === option.storefront}
                 <span
                   aria-current="true"
                   class="flex items-center justify-between rounded-lg bg-sand-50 p-3 font-medium text-dark"
