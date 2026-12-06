@@ -5,6 +5,7 @@ import {
   CreatedDefinition,
   DEFINITION_STATE,
   DefinitionState,
+  currencyInputLabel,
   deleteDefinitionIfPresent,
   expandCard,
   fieldCardById,
@@ -96,7 +97,7 @@ test("a hand-edited variant shows as stale until the next save restores it", asy
   await test.step("a save re-syncs, clears the badge and restores the base price", async () => {
     const szin = fieldCardById(page, "szin");
     await expandCard(szin);
-    const pirosAr = szin.getByLabel("Ár (Ft)").nth(1);
+    const pirosAr = szin.getByLabel(currencyInputLabel("Ár")).nth(1);
     await pirosAr.fill("700");
     await pirosAr.blur();
 

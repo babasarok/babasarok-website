@@ -1,5 +1,12 @@
 import { canonicalJson } from "../../shared/product-definition/index";
-import type { LocalizedText, ProductDefinition } from "../../shared/product-definition/index";
+import {
+  definitionForStorefront,
+  type LocalizedText,
+  type ProductDefinition,
+  type StoredProductDefinition,
+} from "../../shared/product-definition/index";
+import { STOREFRONTS, type StorefrontCode } from "../../shared/storefront";
+import { formatMoney } from "../../shared/currency";
 
 /** The one native variant a generated product carries (ADR 0016). */
 export interface VariantState {
@@ -14,6 +21,46 @@ export interface VariantDrift {
   /** The changed values, display-ready; null for the presence kinds. */
   from: string | null;
   to: string | null;
+}
+
+export type StorefrontSyncPlan =
+  | { kind: "write-hu-price"; price: number }
+  | { kind: "write-eur-price"; channelCode: string; price: number }
+  | { kind: "skip" };
+
+/**
+ * What a sync would change. The HU storefront is every product's home: its
+ * price row is always written. A named storefront's membership is the owner's
+ * card act (ADR 0022 decision 9, revised) — the sync's only remaining duty
+ * there is the price write, and only for a definition whose storefront pricing
+ * is complete; anything else is skipped, never assigned and never removed.
+ */
+export function storefrontSyncPlan(
+  definition: StoredProductDefinition,
+  storefront: StorefrontCode,
+  channelExists: boolean
+): StorefrontSyncPlan {
+  if (storefront === "hu") {
+    const huDefinition = definitionForStorefront(definition, "hu");
+
+    return { kind: "write-hu-price", price: huDefinition.basePrice };
+  }
+
+  if (!channelExists) {
+    return { kind: "skip" };
+  }
+
+  const eurDefinition = definitionForStorefront(definition, "eur");
+
+  if (eurDefinition === null) {
+    return { kind: "skip" };
+  }
+
+  return {
+    kind: "write-eur-price",
+    channelCode: STOREFRONTS.eur.channel.code,
+    price: eurDefinition.basePrice,
+  };
 }
 
 /**
@@ -39,14 +86,11 @@ function textValue(text: LocalizedText): string {
         .join(" / ");
 }
 
-function ft(price: number): string {
-  return `${price} Ft`;
-}
-
 /** What a sync would change on the native variants: empty when they match the plan. */
 export function variantDrift(
   planned: VariantState,
-  current: readonly VariantState[]
+  current: readonly VariantState[],
+  currencyCode: string
 ): VariantDrift[] {
   const variant = current.at(0);
 
@@ -89,8 +133,8 @@ export function variantDrift(
     drift.push({
       kind: "price",
       label: `Ár eltér: ${variant.price} → ${planned.price}`,
-      from: ft(variant.price),
-      to: ft(planned.price),
+      from: formatMoney(variant.price, currencyCode, "hu-HU"),
+      to: formatMoney(planned.price, currencyCode, "hu-HU"),
     });
   }
 

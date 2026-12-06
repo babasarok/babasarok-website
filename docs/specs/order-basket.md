@@ -77,14 +77,15 @@ does not).
 
 The system SHALL keep the basket server-side as the active order, identified
 by the bearer session token the shop API returns (`vendure-auth-token`
-response header). The site SHALL store only that token in browser
-localStorage under a versioned key; selections and quantities are never
-persisted client-side, and contact details are never kept in the browser
-(they live on the active order, see the order-submission spec). The only
-other stored value is, per order line in sessionStorage, the unit price the
-product page showed when the line was added (used solely for the price-change
-notice). Client baskets from before the cutover are dropped (the old key is
-removed once), not migrated.
+response header). The site SHALL store one token per storefront in browser
+localStorage under storefront-specific versioned keys; switching storefronts
+shows that storefront's active order rather than moving or clearing the other
+basket. Selections and quantities are never persisted client-side, and contact
+details are never kept in the browser (they live on the active order, see the
+order-submission spec). The only other stored value is, per storefront and
+order line in sessionStorage, the unit price the product page showed when the
+line was added (used solely for the price-change notice). Client baskets from
+before the cutover are dropped (the old key is removed once), not migrated.
 
 - **Scenario: Reload restores the basket**
   - WHEN a buyer with a stored session token returns to the site
@@ -96,6 +97,10 @@ removed once), not migrated.
   - WHEN localStorage is unavailable (e.g. blocked by the browser)
   - THEN the basket still works in-session without persisting and without
     erroring
+- **Scenario: Switching storefronts**
+  - WHEN a buyer switches to another storefront and later switches back
+  - THEN each storefront restores its own active order and shown-price
+    snapshots without exposing the other storefront's basket
 
 ### Stale lines
 

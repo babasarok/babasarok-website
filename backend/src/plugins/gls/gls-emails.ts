@@ -3,7 +3,7 @@ import { EmailEventListener } from "@vendure/email-plugin";
 import { env } from "../../env";
 import { messages, orderLanguage } from "../../shared/messages";
 import { loadNativeLineContent } from "../email/native-line-content";
-import { loadChannelEmails } from "../email/order-emails";
+import { orderEmailSettings, orderOriginDomain } from "../email/order-emails";
 import { emailProducts } from "../email/order-email-view";
 import { GlsParcelProblemEvent } from "./gls-parcel-problem-event";
 import { GlsParcelShippedEvent } from "./gls-shipped-event";
@@ -37,7 +37,7 @@ export const glsShippedHandler = new EmailEventListener("gls-shipped")
       subject: messages(orderLanguage(order)).glsShippedSubject(order.code),
       parcelNumber: event.parcelNumber,
       products: emailProducts(order, await loadNativeLineContent(connection, event.ctx, order)),
-      ...(await loadChannelEmails(connection, event.ctx)),
+      ...(await orderEmailSettings(injector, event.ctx, order.customFields.originDomain ?? null)),
     };
   })
   .setRecipient((event) => event.data.buyerEmail)
@@ -54,11 +54,19 @@ export const glsShippedHandler = new EmailEventListener("gls-shipped")
 
 export const glsProblemHandler = new EmailEventListener("gls-parcel-problem")
   .on(GlsParcelProblemEvent)
-  .loadData(async ({ event, injector }) => ({
-    subject: messages(LanguageCode.hu).glsProblemSubject(event.orderCode),
-    adminOrderUrl: `${env.adminUrl.replace(/\/$/, "")}/orders/${event.orderId}`,
-    ...(await loadChannelEmails(injector.get(TransactionalConnection), event.ctx)),
-  }))
+  .loadData(async ({ event, injector }) => {
+    const connection = injector.get(TransactionalConnection);
+
+    return {
+      subject: messages(LanguageCode.hu).glsProblemSubject(event.orderCode),
+      adminOrderUrl: `${env.adminUrl.replace(/\/$/, "")}/orders/${event.orderId}`,
+      ...(await orderEmailSettings(
+        injector,
+        event.ctx,
+        await orderOriginDomain(connection, event.ctx, event.orderId)
+      )),
+    };
+  })
   .setRecipient((event) => event.data.ownerEmail)
   .setFrom("{{ fromAddress }}")
   .setSubject("{{ subject }}")

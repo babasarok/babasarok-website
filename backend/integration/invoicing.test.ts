@@ -217,7 +217,13 @@ async function settleBarion(
   const intent = await run(shopper.client, INTENT_QUERY, { orderCode: order.code }, IntentSchema);
 
   barion.setStatus(intent.createBarionPaymentIntent.paymentId, "Succeeded", [
-    { transactionId: "tx-1", posTransactionId: "pos-tx-1", total: amount, type: "CardPayment" },
+    {
+      transactionId: "tx-1",
+      posTransactionId: "pos-tx-1",
+      total: amount,
+      type: "CardPayment",
+      status: "Succeeded",
+    },
   ]);
 
   await fetch(
@@ -646,9 +652,9 @@ describe("The díjbekérő's withdrawal", () => {
     expect(agent.deletions.map((request) => request.documentNumber)).toContain(
       dijbekero.documentNumber
     );
-    expect(await privateNotes(placed.id)).toContainEqual(
-      expect.stringContaining(`${dijbekero.documentNumber} díjbekérőt a rendszer törölte`)
-    );
+    expect(
+      await waitForOwnerNote(placed.id, `${dijbekero.documentNumber} díjbekérőt a rendszer törölte`)
+    ).toBeDefined();
   });
 
   it("deletes the díjbekérő when the buyer pays by card after switching to transfer", async () => {
@@ -670,6 +676,7 @@ describe("The díjbekérő's withdrawal", () => {
         posTransactionId: "pos-tx-switched",
         total: order.totalWithTax,
         type: "CardPayment",
+        status: "Succeeded",
       },
     ]);
     await fetch(
@@ -707,6 +714,22 @@ describe("The díjbekérő's withdrawal", () => {
     );
   });
 });
+
+/** The order's owner notes polled until one contains `fragment` — a note
+ * lands in a later worker step than the document row the callers wait on. */
+async function waitForOwnerNote(orderId: string, fragment: string): Promise<string> {
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    const match = (await privateNotes(orderId)).find((note) => note.includes(fragment));
+
+    if (match !== undefined) {
+      return match;
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+
+  throw new Error(`The owner note containing "${fragment}" did not land in time.`);
+}
 
 /** The owner-only notes on the order's history. */
 async function privateNotes(orderId: string): Promise<string[]> {
@@ -796,7 +819,9 @@ describe("A document Számlázz.hu refuses", () => {
 
     expect(alert?.recipient).toBe(OWNER_EMAIL);
     expect(emailText(alert?.body ?? "")).toContain("Hiányzó adat: vevő címe (település)");
-    expect(await privateNotes(placed.id)).toContainEqual(
+    expect(
+      await waitForOwnerNote(placed.id, "A Számlázz.hu elutasította a(z) számla kiállítását")
+    ).toBe(
       "A Számlázz.hu elutasította a(z) számla kiállítását: Hiányzó adat: vevő címe (település) (hibakód 7). A művelet nem történt meg."
     );
     expect(await documents.find({ where: { orderCode: order.code } })).toEqual([]);

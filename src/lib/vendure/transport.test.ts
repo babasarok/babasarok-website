@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
+import type { StorefrontSelection } from "@/lib/storefront/policy";
 import { createShopQuery, ShopApiError } from "./transport";
 
 function transportReturning(
@@ -14,6 +15,7 @@ function transportReturning(
     calls,
     apiUrl: "http://api.test",
     languageCode: "hu",
+    getStorefront: () => Promise.resolve({ storefront: "hu", currency: "HUF" }),
     fetch: (input, init) => {
       if (typeof input !== "string" || typeof init?.body !== "string") {
         throw new TypeError("transport must send a string url and body");
@@ -71,6 +73,50 @@ describe("createShopQuery", () => {
     await createShopQuery(transport)({ ...request, languageCode: "en" });
     expect(transport.calls[0].url).toBe("http://api.test/shop-api?languageCode=en");
     expect(transport.calls[0].acceptLanguage).toBe("en");
+  });
+
+  it("waits for the selected storefront and sends its channel token", async () => {
+    let headers: Headers | undefined;
+    const query = createShopQuery({
+      apiUrl: "http://api.test",
+      languageCode: "hu",
+      getStorefront: () =>
+        Promise.resolve({ storefront: "eur", currency: "EUR", token: "eur-channel-token" }),
+      fetch: (_input, init) => {
+        headers = new Headers(init?.headers);
+
+        return Promise.resolve(Response.json({ data: { n: 3 } }));
+      },
+    });
+
+    await query(request);
+
+    expect(headers?.get("vendure-token")).toBe("eur-channel-token");
+  });
+
+  it("does not contact the shop API before the storefront selection resolves", async () => {
+    let resolveSelection = (_selection: StorefrontSelection): void => {};
+    const selection = new Promise<StorefrontSelection>((resolve) => {
+      resolveSelection = resolve;
+    });
+    const fetch = vi.fn<typeof globalThis.fetch>(() =>
+      Promise.resolve(Response.json({ data: { n: 3 } }))
+    );
+    const query = createShopQuery({
+      apiUrl: "http://api.test",
+      languageCode: "hu",
+      getStorefront: () => selection,
+      fetch,
+    });
+    const pending = query(request);
+
+    await Promise.resolve();
+    expect(fetch).not.toHaveBeenCalled();
+
+    resolveSelection({ storefront: "hu", currency: "HUF" });
+    await pending;
+
+    expect(fetch).toHaveBeenCalledOnce();
   });
 
   it("throws on an HTTP error status", async () => {

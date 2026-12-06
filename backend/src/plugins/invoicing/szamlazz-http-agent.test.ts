@@ -104,7 +104,11 @@ describe("queryDocument", () => {
     };
 
     const agent = createSzamlazzHttpAgent({ fetch: fetchImpl });
-    await agent.queryDocument({ agentKey: "KULCS", orderNumber: "BABASAROK-1" });
+    await agent.queryDocument({
+      agentKey: "KULCS",
+      orderNumber: "BABASAROK-1",
+      currencyCode: "HUF",
+    });
 
     expect(captured?.contentType).toMatch(/^multipart\/form-data/);
     expect(captured?.body).toContain(
@@ -116,19 +120,23 @@ describe("queryDocument", () => {
   });
 
   it("queries by document number when one is given", async () => {
-    expect(queryXmlOf({ agentKey: "KULCS", documentNumber: "BAB-2026-1" })).toContain(
-      "<szamlaszam>BAB-2026-1</szamlaszam>"
-    );
-    expect(queryXmlOf({ agentKey: "KULCS", documentNumber: "BAB-2026-1" })).toContain(
-      "<rendelesSzam></rendelesSzam>"
-    );
+    expect(
+      queryXmlOf({ agentKey: "KULCS", currencyCode: "HUF", documentNumber: "BAB-2026-1" })
+    ).toContain("<szamlaszam>BAB-2026-1</szamlaszam>");
+    expect(
+      queryXmlOf({ agentKey: "KULCS", currencyCode: "HUF", documentNumber: "BAB-2026-1" })
+    ).toContain("<rendelesSzam></rendelesSzam>");
   });
 
   it("parses the document XML response into the reconciliation state", async () => {
     const fetchImpl: FetchLike = async () => jsonResponse(QUERY_RESPONSE);
 
     const agent = createSzamlazzHttpAgent({ fetch: fetchImpl });
-    const result = await agent.queryDocument({ agentKey: "KULCS", orderNumber: "BABASAROK-1" });
+    const result = await agent.queryDocument({
+      agentKey: "KULCS",
+      orderNumber: "BABASAROK-1",
+      currencyCode: "HUF",
+    });
 
     if (!result.ok) {
       throw new Error(`expected a document state, got: ${result.message}`);
@@ -137,6 +145,7 @@ describe("queryDocument", () => {
     expect(result.state).toEqual({
       documentNumber: "BAB-2026-1",
       tipus: "D",
+      currencyCode: "HUF",
       gross: 15_000,
       paymentDeadline: "2026-11-29",
       payments: [
@@ -146,6 +155,50 @@ describe("queryDocument", () => {
     });
   });
 
+  it("converts EUR document and payment decimals to minor units", async () => {
+    const fetchImpl: FetchLike = async () => jsonResponse(EUR_QUERY_RESPONSE);
+
+    const agent = createSzamlazzHttpAgent({ fetch: fetchImpl });
+    const result = await agent.queryDocument({
+      agentKey: "KULCS",
+      orderNumber: "BABASAROK-1",
+      currencyCode: "EUR",
+    });
+
+    if (!result.ok) {
+      throw new Error(`expected a document state, got: ${result.message}`);
+    }
+
+    expect(result.state).toEqual({
+      documentNumber: "BAB-2026-1",
+      tipus: "D",
+      currencyCode: "EUR",
+      gross: 15_025,
+      paymentDeadline: "2026-11-29",
+      payments: [
+        { date: "2026-11-28", method: "átutalás", amount: 5050 },
+        { date: "2026-11-29", method: "átutalás", amount: 9975 },
+      ],
+    });
+  });
+
+  it("rejects a document-query currency that differs from the order currency", async () => {
+    const fetchImpl: FetchLike = async () => jsonResponse(EUR_QUERY_RESPONSE);
+
+    const agent = createSzamlazzHttpAgent({ fetch: fetchImpl });
+    const result = await agent.queryDocument({
+      agentKey: "KULCS",
+      orderNumber: "BABASAROK-1",
+      currencyCode: "HUF",
+    });
+
+    expect(result.ok).toBe(false);
+
+    if (!result.ok) {
+      expect(result.message).toContain("pénzneme");
+    }
+  });
+
   it("answers the Agent's error body, including the unknown-document code", async () => {
     const fetchImpl: FetchLike = async () =>
       jsonResponse(
@@ -153,13 +206,17 @@ describe("queryDocument", () => {
       );
 
     const agent = createSzamlazzHttpAgent({ fetch: fetchImpl });
-    const result = await agent.queryDocument({ agentKey: "KULCS", orderNumber: "NOPE" });
+    const result = await agent.queryDocument({
+      agentKey: "KULCS",
+      orderNumber: "NOPE",
+      currencyCode: "HUF",
+    });
 
     expect(result).toEqual({ ok: false, errorCode: 7, message: "Hiányzó adat: számla xml." });
   });
 
   it("answers a failure for a garbled response body", async () => {
-    const result = documentStateOf("<html>boom</html>");
+    const result = documentStateOf("<html>boom</html>", "HUF");
 
     if (result.ok) {
       throw new Error("expected a failure");
@@ -210,6 +267,13 @@ const QUERY_RESPONSE = `<?xml version="1.0" encoding="UTF-8"?>
         </kifizetes>
     </kifizetesek>
 </szamla>`;
+
+const EUR_QUERY_RESPONSE = QUERY_RESPONSE.replace("<devizanem>HUF", "<devizanem>EUR")
+  .replace("<netto>464</netto>", "<netto>118.31</netto>")
+  .replace("<afa>93</afa>", "<afa>31.94</afa>")
+  .replace("<brutto>15000</brutto>", "<brutto>150.25</brutto>")
+  .replace("<osszeg>6000</osszeg>", "<osszeg>50.50</osszeg>")
+  .replace("<osszeg>9000</osszeg>", "<osszeg>99.75</osszeg>");
 
 describe("deleteProForma", () => {
   it("posts the díjbekérő's number as the delete operation's field, never the order number", async () => {

@@ -7,15 +7,41 @@
     button: Snippet<[string]>;
     content: Snippet<[() => void]>;
     onClose?: () => void;
+    open?: boolean;
+    onOpenChange?: (open: boolean) => void;
   }
 
-  let { "aria-label": ariaLabel, button, content, onClose }: Props = $props();
+  let {
+    "aria-label": ariaLabel,
+    button,
+    content,
+    onClose,
+    open = false,
+    onOpenChange,
+  }: Props = $props();
 
   const id = randomUUID();
-  let dialogEl: HTMLDialogElement;
+  let dialogEl = $state<HTMLDialogElement | undefined>();
+
+  $effect.pre(() => {
+    if (!open || dialogEl === undefined || dialogEl.open) {
+      return;
+    }
+
+    dialogEl.showModal();
+  });
 
   function close(): void {
+    if (dialogEl === undefined) {
+      return;
+    }
+
     dialogEl.close();
+  }
+
+  function handleClose(): void {
+    onClose?.();
+    onOpenChange?.(false);
   }
 </script>
 
@@ -23,7 +49,7 @@
 
 <dialog
   bind:this={dialogEl}
-  onclose={onClose}
+  onclose={handleClose}
   {id}
   closedby="any"
   aria-label={ariaLabel}

@@ -11,7 +11,7 @@ const definitionSortSchema = z.record(z.string(), z.enum(["ASC", "DESC"]));
 interface SortableDefinitionRow {
   productId: string;
   label: string;
-  definition: { basePrice: number };
+  definition: { basePrice: { hu: number } };
 }
 
 function definitionValue(row: SortableDefinitionRow, key: string): string | number {
@@ -20,7 +20,7 @@ function definitionValue(row: SortableDefinitionRow, key: string): string | numb
   }
 
   if (key === "basePrice") {
-    return row.definition.basePrice;
+    return row.definition.basePrice.hu;
   }
 
   return row.productId;

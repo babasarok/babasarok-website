@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { PaymentMethodQuote } from "./schemas";
 import {
   barionRefusalKey,
   barionRetryErrorKey,
@@ -6,9 +7,33 @@ import {
   confirmationView,
   parseConfirmationParams,
   paymentConfirmationUrl,
+  paymentMethodsFor,
   POLL_BUDGET_MS,
   POLL_INTERVAL_MS,
 } from "./barion";
+
+describe("paymentMethodsFor", () => {
+  const quote = (code: string, isEligible = true): PaymentMethodQuote => ({ code, isEligible });
+
+  it("offers the eligible methods in the menu's order, whatever the API's", () => {
+    expect(paymentMethodsFor([quote("bank-transfer"), quote("barion")])).toEqual([
+      "barion",
+      "bank-transfer",
+    ]);
+  });
+
+  it("drops an ineligible method — the owner can attach a checker the buyer fails", () => {
+    expect(paymentMethodsFor([quote("barion"), quote("bank-transfer", false)])).toEqual(["barion"]);
+  });
+
+  it("drops a method the site cannot handle", () => {
+    expect(paymentMethodsFor([quote("barion"), quote("stripe")])).toEqual(["barion"]);
+  });
+
+  it("leaves the menu empty when the channel assigns nothing the site handles", () => {
+    expect(paymentMethodsFor([quote("stripe", false)])).toEqual([]);
+  });
+});
 
 describe("parseConfirmationParams", () => {
   it("reads the gateway redirect's order and payment ids", () => {

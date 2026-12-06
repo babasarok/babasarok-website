@@ -31,6 +31,8 @@
 
   let params = $state<ParsedParams>("pending");
   let status = $state<string>();
+  /** Whether the buyer may pay by transfer; null while no authorized answer has arrived. */
+  let bankTransfer = $state<boolean | null>(null);
   let elapsed = $state(0);
   let retrying = $state(false);
   let retryError = $state<BarionRefusalKey>();
@@ -124,6 +126,7 @@
         // was ever started (e.g. the wizard redirected here after a refused
         // intent) — the declined view is the honest rendering.
         status = result.value.paymentId === null ? "Failed" : result.value.status;
+        bankTransfer = result.value.bankTransfer;
 
         // The basket is only cleared once the payment is confirmed — the
         // order is truly on our end exactly here.
@@ -210,15 +213,17 @@
           >
             {i18n.t("payment.tryAgain")}
           </button>
-          <button
-            type="button"
-            onclick={switchToTransfer}
-            disabled={retrying}
-            class="flex h-11 cursor-pointer items-center justify-center rounded-md border border-brown-500 px-4 text-sm font-medium uppercase text-brown-700 transition-all hover:bg-brown-50 disabled:cursor-not-allowed disabled:opacity-60"
-            data-testid="confirmation-switch"
-          >
-            {i18n.t("payment.switchToTransfer")}
-          </button>
+          {#if bankTransfer === true}
+            <button
+              type="button"
+              onclick={switchToTransfer}
+              disabled={retrying}
+              class="flex h-11 cursor-pointer items-center justify-center rounded-md border border-brown-500 px-4 text-sm font-medium uppercase text-brown-700 transition-all hover:bg-brown-50 disabled:cursor-not-allowed disabled:opacity-60"
+              data-testid="confirmation-switch"
+            >
+              {i18n.t("payment.switchToTransfer")}
+            </button>
+          {/if}
         {/if}
         {#if retryError}
           <p class="text-sm text-danger-500">{i18n.t(retryError)}</p>

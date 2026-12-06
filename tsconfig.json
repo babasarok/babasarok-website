@@ -22,11 +22,13 @@
     "exactOptionalPropertyTypes": true,
     "paths": {
       "@/*": ["./src/*"],
-      // Shared schemas/pricing/asset presets as TypeScript source, so no CJS
-      // dist enters the browser graph.
+      // Shared schemas, pricing, asset presets and currency as TypeScript
+      // source, so no CJS dist enters the browser graph.
       "@babasarok/product-definition": ["./backend/src/shared/product-definition/index.ts"],
       "@babasarok/pricing": ["./backend/src/shared/pricing/index.ts"],
-      "@babasarok/asset-presets": ["./backend/src/shared/asset-presets.ts"]
+      "@babasarok/asset-presets": ["./backend/src/shared/asset-presets.ts"],
+      "@babasarok/currency": ["./backend/src/shared/currency.ts"],
+      "@babasarok/storefront": ["./backend/src/shared/storefront.ts"]
     }
   }
 }

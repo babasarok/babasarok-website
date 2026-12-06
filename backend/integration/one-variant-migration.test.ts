@@ -11,6 +11,10 @@ import { Pool } from "pg";
 import { z } from "zod";
 import { ONE_VARIANT_PER_PRODUCT_STATEMENTS } from "../dist/migrations/1794400000000-one-variant-per-product";
 import { env } from "../dist/env";
+import {
+  definitionForStorefront,
+  StoredProductDefinitionSchema,
+} from "../dist/shared/product-definition/index";
 import { seedCatalog } from "./fixtures";
 import { run, startServer, type IntegrationServer } from "./harness";
 import { elavulo } from "./lines";
@@ -68,6 +72,30 @@ async function runMigration(): Promise<void> {
 
   try {
     await client.query("BEGIN");
+    const definitionRows = z
+      .array(z.object({ definition: z.unknown() }))
+      .parse(
+        (
+          await client.query(`SELECT definition FROM product_definition WHERE "productId" = $1`, [
+            "int-elavulo",
+          ])
+        ).rows
+      );
+    const definitionRow = definitionRows[0];
+
+    if (definitionRow === undefined) {
+      throw new Error("The definition for int-elavulo must exist before its migration runs");
+    }
+
+    const legacyDefinition = definitionForStorefront(
+      StoredProductDefinitionSchema.parse(definitionRow.definition),
+      "hu"
+    );
+
+    await client.query(`UPDATE product_definition SET definition = $1 WHERE "productId" = $2`, [
+      JSON.stringify(legacyDefinition),
+      "int-elavulo",
+    ]);
 
     for (const statement of ONE_VARIANT_PER_PRODUCT_STATEMENTS) {
       await client.query(statement);

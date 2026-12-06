@@ -10,6 +10,7 @@ import type {
 } from "./szamlazz-agent";
 import { SZAMLAZZ_ACTIONS } from "./szamlazz-agent";
 import { z } from "zod";
+import { toMinorUnits } from "../../shared/currency";
 
 /**
  * The real Számla Agent: an HTTPS multipart POST to the one endpoint, the
@@ -73,7 +74,7 @@ export function createSzamlazzHttpAgent(options: { fetch?: FetchLike }): Szamlaz
         return headerError;
       }
 
-      return documentStateOf(text);
+      return documentStateOf(text, request.currencyCode);
     },
     async deleteProForma(request: AgentDeleteRequest): Promise<AgentDeleteResponse> {
       const body = new FormData();
@@ -235,7 +236,8 @@ function numberOrUndefined(value: string | undefined): number | undefined {
 export const AgentDocumentStateSchema = z.object({
   documentNumber: z.string().min(1),
   tipus: z.string().min(1).max(4),
-  gross: z.number().int().min(0),
+  currencyCode: z.string().regex(/^[A-Z]{3}$/),
+  gross: z.number().min(0),
   paymentDeadline: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -244,7 +246,7 @@ export const AgentDocumentStateSchema = z.object({
     z.object({
       date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
       method: z.string().min(1),
-      amount: z.number().int(),
+      amount: z.number(),
     })
   ),
 });
@@ -255,7 +257,7 @@ export const AgentDocumentStateSchema = z.object({
  * unknown document). The per-line and per-rate `<brutto>` values come before
  * the totals, so the gross is read inside the `<totalossz>` block.
  */
-export function documentStateOf(body: string): AgentDocumentQuery {
+export function documentStateOf(body: string, orderCurrencyCode: string): AgentDocumentQuery {
   if (!body.includes("<szamla")) {
     const errorCode = numberOrUndefined(elementText(body, "hibakod"));
 
@@ -274,6 +276,7 @@ export function documentStateOf(body: string): AgentDocumentQuery {
   const parsed = AgentDocumentStateSchema.safeParse({
     documentNumber: elementText(body, "szamlaszam"),
     tipus: elementText(body, "tipus"),
+    currencyCode: elementText(body, "devizanem"),
     gross,
     paymentDeadline: elementText(body, "fizh"),
     payments: paymentsOf(body),
@@ -286,7 +289,24 @@ export function documentStateOf(body: string): AgentDocumentQuery {
     };
   }
 
-  return { ok: true, state: parsed.data };
+  if (parsed.data.currencyCode !== orderCurrencyCode) {
+    return {
+      ok: false,
+      message: `A Számlázz.hu dokumentum pénzneme (${parsed.data.currencyCode}) eltér a rendelés pénznemétől (${orderCurrencyCode}).`,
+    };
+  }
+
+  return {
+    ok: true,
+    state: {
+      ...parsed.data,
+      gross: toMinorUnits(parsed.data.gross, orderCurrencyCode),
+      payments: parsed.data.payments.map((payment) => ({
+        ...payment,
+        amount: toMinorUnits(payment.amount, orderCurrencyCode),
+      })),
+    },
+  };
 }
 
 function paymentsOf(body: string): { date: string; method: string; amount: number }[] {

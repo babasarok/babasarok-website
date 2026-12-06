@@ -24,7 +24,9 @@ import type { PageContextValue } from "@vendure/dashboard";
 import { Switch } from "@/vdb/components/ui/switch.js";
 import { z } from "zod";
 import { ConfiguratorEditor } from "./product-definition-configurator";
+import { ConfiguratorStorefrontBlock } from "./configurator-storefront";
 import { ProductSaveActionBarItem } from "./product-save-action-bar-item";
+import { ReadyMadeStorefrontBlock } from "./ready-made-storefront";
 import {
   resetConfiguratorCreate,
   setConfiguratorCreate,
@@ -32,6 +34,8 @@ import {
 } from "./product-definition-create-store";
 
 import "../shared-markdown-editor/markdown-editor-extension";
+import "./product-definition-list";
+import { definitionIdOf, entityIdOf } from "./page-context";
 
 // The editor re-validates the definition client-side with the canonical zod
 // schema; its built-in messages are English, and the dashboard's UI language
@@ -131,6 +135,21 @@ defineDashboardExtension({
       component: EmptyBlock,
       shouldRender: isGeneratedProduct,
     },
+    // The storefront card replaces the stock channels card in the side
+    // column: channel assignment by hand (with its price factor) cannot
+    // express owner-set per-variant prices, so the product page has exactly
+    // one assignment path — this card. The replacement is unconditional on
+    // the page; the component branches by product kind.
+    {
+      id: "storefront-card",
+      title: "Áruházak",
+      location: {
+        pageId: "product-detail",
+        column: "side",
+        position: { blockId: "channels", order: "replace" },
+      },
+      component: StorefrontChannelsBlock,
+    },
     {
       id: "variant-parent-product",
       title: "Termék",
@@ -179,22 +198,25 @@ function VariantParentProductBlock({ context }: { context: PageContextValue }): 
   );
 }
 
+/** The sidebar card that replaces the stock channels block: both product
+ * kinds get their storefront membership card — ready-made products the
+ * per-variant price dialog, configurator products the definition-priced
+ * assign/remove card. The stock block's generic channel assignment (with its
+ * price factor) never renders on the product page. */
+function StorefrontChannelsBlock({ context }: { context: PageContextValue }): ReactElement {
+  if (isGeneratedProduct(context)) {
+    return <ConfiguratorStorefrontBlock context={context} />;
+  }
+
+  return <ReadyMadeStorefrontBlock context={context} />;
+}
+
 function isGeneratedProduct(context: PageContextValue): boolean {
   return definitionIdOf(context) !== null;
 }
 
 function isCreatingEntity(context: PageContextValue): boolean {
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access -- PageContextValue.entity is typed `any` by the dashboard's own contract (page-provider.tsx); there is no typed alternative for extension blocks
-  const entityId: unknown = context.entity?.id;
-
-  return typeof entityId !== "string";
-}
-
-function definitionIdOf(context: PageContextValue): string | null {
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access -- PageContextValue.entity is typed `any` by the dashboard's own contract (page-provider.tsx); there is no typed alternative for extension blocks
-  const productId: unknown = context.entity?.productDefinition?.productId;
-
-  return typeof productId === "string" ? productId : null;
+  return entityIdOf(context) === null;
 }
 
 /** The configurator card on the stock new-product page: the Konfigurátor

@@ -17,10 +17,12 @@ import type { AgentDocumentState, AgentDocumentQuery, SzamlazzAgent } from "./sz
 import type { SzamlazzConfig } from "./szamlazz-config";
 import { OrderLifecycleService } from "../order-lifecycle/order-lifecycle.service";
 import { paymentArrangement } from "../../shared/arrangement";
+import { formatMoney, toMinorUnits } from "../../shared/currency";
 import { SZAMLAZZ_AGENT, SZAMLAZZ_CONFIG } from "./invoicing.service";
 import {
   correlateIpn,
   coveredTotal,
+  ipnCurrencyRefusal,
   parseIpnBody,
   reconcileDocument,
   type IpnNotification,
@@ -59,7 +61,10 @@ export class SzamlazzPaymentsService {
     const notification = parseIpnBody(body);
 
     if (notification === null) {
-      Logger.warn("A Számlázz.hu IPN törzse nem volt értelmezhető — eldobva.", LOG_CONTEXT);
+      Logger.warn(
+        "A Számlázz.hu IPN törzse nem volt értelmezhető (az összegeknek egész HUF értéknek kell lenniük) — eldobva.",
+        LOG_CONTEXT
+      );
       return;
     }
 
@@ -74,6 +79,18 @@ export class SzamlazzPaymentsService {
       return;
     }
 
+    const currencyRefusal = ipnCurrencyRefusal(order.currencyCode);
+
+    if (currencyRefusal !== null) {
+      await this.flag(
+        ctx,
+        order,
+        null,
+        `${currencyRefusal} Dokumentum: ${notification.szlahu_szamlaszam}.`
+      );
+      return;
+    }
+
     const rows = await this.connection.getRepository(ctx, IssuedDocument).find({
       where: { orderCode: order.code },
     });
@@ -81,11 +98,21 @@ export class SzamlazzPaymentsService {
     const correlation = correlateIpn(notification, rows, new Set([order.code]));
 
     if (correlation.kind === "unissued-document") {
+      let notificationAmount = `? ${order.currencyCode}`;
+
+      if (notification.szlahu_kifizetettbrutto !== undefined) {
+        notificationAmount = formatMoney(
+          toMinorUnits(notification.szlahu_kifizetettbrutto, order.currencyCode),
+          order.currencyCode,
+          "hu-HU"
+        );
+      }
+
       await this.flag(
         ctx,
         order,
         null,
-        `Számlázz.hu fizetés-értesítés érkezett egy nem általunk kiállított dokumentumról (${notification.szlahu_szamlaszam}, ${notification.szlahu_kifizetettbrutto ?? "?"} Ft) — kezeld kézzel.`
+        `Számlázz.hu fizetés-értesítés érkezett egy nem általunk kiállított dokumentumról (${notification.szlahu_szamlaszam}, ${notificationAmount}) — kezeld kézzel.`
       );
       return;
     }
@@ -101,10 +128,10 @@ export class SzamlazzPaymentsService {
     // The re-query is the real check: never the pushed amounts. A deleted
     // díjbekérő (the account's auto-invoicing) falls back to the order
     // number — the auto-issued invoice inherited it.
-    let fresh = await this.queryDocument(correlation.documentNumber);
+    let fresh = await this.queryDocument(order.currencyCode, correlation.documentNumber);
 
     if (!fresh.ok && fresh.errorCode === 7) {
-      fresh = await this.queryDocument(undefined, order.code);
+      fresh = await this.queryDocument(order.currencyCode, undefined, order.code);
     }
 
     if (!fresh.ok) {
@@ -138,6 +165,18 @@ export class SzamlazzPaymentsService {
       Logger.error(
         `A(z) ${String(orderId)} azonosítójú rendelés eltűnt — a dokumentumállapot (${state.documentNumber}) nem egyeztethető.`,
         LOG_CONTEXT
+      );
+      return;
+    }
+
+    const orderCurrencyCode: string = order.currencyCode;
+
+    if (state.currencyCode !== orderCurrencyCode) {
+      await this.flag(
+        ctx,
+        order,
+        state,
+        `A(z) ${state.documentNumber} dokumentum pénzneme (${state.currencyCode}) eltér a rendelés pénznemétől (${order.currencyCode}) — fizetést nem rögzítettünk.`
       );
       return;
     }
@@ -190,7 +229,7 @@ export class SzamlazzPaymentsService {
 
     if (decision.excess > 0) {
       Logger.error(
-        `A(z) ${state.documentNumber} dokumentumon a rögzített állapot meghaladja a rendelés összegét (${decision.excess} Ft többlet) — a rendelés összegét rögzítettük, a többletet kézzel kell kezelni.`,
+        `A(z) ${state.documentNumber} dokumentumon a rögzített állapot meghaladja a rendelés összegét (${formatMoney(decision.excess, order.currencyCode, "hu-HU")} többlet) — a rendelés összegét rögzítettük, a többletet kézzel kell kezelni.`,
         LOG_CONTEXT
       );
     }
@@ -203,7 +242,7 @@ export class SzamlazzPaymentsService {
     });
 
     Logger.info(
-      `A(z) ${order.code} rendelésre ${decision.amount} Ft átutalás rögzítve (Számlázz.hu: ${state.documentNumber}).`,
+      `A(z) ${order.code} rendelésre ${formatMoney(decision.amount, order.currencyCode, "hu-HU")} átutalás rögzítve (Számlázz.hu: ${state.documentNumber}).`,
       LOG_CONTEXT
     );
   }
@@ -224,7 +263,7 @@ export class SzamlazzPaymentsService {
         ctx,
         order,
         state,
-        `A(z) ${state.documentNumber} díjbekérőn részleges átutalás látszik: ${cumulative} Ft a ${deposit} Ft előlegből — a rögzítés a teljes előleg beérkezésekor következik.`
+        `A(z) ${state.documentNumber} díjbekérőn részleges átutalás látszik: ${formatMoney(cumulative, order.currencyCode, "hu-HU")} a ${formatMoney(deposit, order.currencyCode, "hu-HU")} előlegből — a rögzítés a teljes előleg beérkezésekor következik.`
       );
       return;
     }
@@ -300,11 +339,13 @@ export class SzamlazzPaymentsService {
   }
 
   private queryDocument(
+    currencyCode: string,
     documentNumber?: string,
     orderNumber?: string
   ): Promise<AgentDocumentQuery> {
     return this.agent.queryDocument({
       agentKey: this.agentKey(),
+      currencyCode,
       documentNumber,
       orderNumber,
     });

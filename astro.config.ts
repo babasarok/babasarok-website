@@ -126,6 +126,12 @@ export default defineConfig({
         "@babasarok/asset-presets": fileURLToPath(
           new URL("backend/src/shared/asset-presets.ts", import.meta.url)
         ),
+        "@babasarok/currency": fileURLToPath(
+          new URL("backend/src/shared/currency.ts", import.meta.url)
+        ),
+        "@babasarok/storefront": fileURLToPath(
+          new URL("backend/src/shared/storefront.ts", import.meta.url)
+        ),
       },
     },
     // Bundle @tinacms/astro into the SSR build instead of resolving it
@@ -164,6 +170,11 @@ export default defineConfig({
             stack: process.env.DEPLOY_STACK,
             branch: process.env.WORKERS_CI_BRANCH,
           }) ?? "http://localhost:4000",
+      }),
+      EUR_STOREFRONT_TOKEN: envField.string({
+        context: "server",
+        access: "secret",
+        optional: true,
       }),
     },
   },

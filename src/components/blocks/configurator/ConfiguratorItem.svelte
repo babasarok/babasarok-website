@@ -17,6 +17,8 @@
     product: ConfiguratorItem;
     definition: ProductDefinition;
     threadColors: ConfiguratorThreadColor[];
+    /** The storefront currency the definition's prices are denominated in. */
+    currencyCode: string;
     onChange?: (product: ConfiguratorItem) => void;
     /** Drop the card chrome and title header so it reads as part of the page
      * (used on the product page, where the page already shows the title). */
@@ -29,6 +31,7 @@
     product,
     definition,
     threadColors,
+    currencyCode,
     onChange,
     bare = false,
     class: className,
@@ -71,8 +74,8 @@
         </div>
         <div class="w-full h-0.5 bg-brown-200"></div>
       {/if}
-      <ConfiguratorFields {product} {threadColors} {onChange} {locale} />
-      <ConfiguratorPrice {product} {definition} {locale} />
+      <ConfiguratorFields {product} {threadColors} {onChange} {locale} {currencyCode} />
+      <ConfiguratorPrice {product} {definition} {locale} {currencyCode} />
     </div>
   {/snippet}
 </I18nGate>

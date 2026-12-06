@@ -45,6 +45,9 @@ export class BarionPayment extends VendureEntity {
   @Column({ type: "integer" })
   amount!: number;
 
+  @Column({ type: "integer", default: 0 })
+  refundedMinorUnits = 0;
+
   @Column({ type: "varchar" })
   currencyCode!: string;
 

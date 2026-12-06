@@ -1,7 +1,7 @@
 import { Inject, Injectable, OnApplicationBootstrap } from "@nestjs/common";
 import {
   ChannelService,
-  ConfigService,
+  Channel,
   EventBus,
   isGraphQlErrorResult,
   JobQueueService,
@@ -21,16 +21,24 @@ import type { JobQueue } from "@vendure/core";
 import { Between, In, LessThan } from "typeorm";
 import type { FindOptionsWhere } from "typeorm";
 import type { ID } from "@vendure/core";
+import type { PaymentMethodQuote } from "@vendure/common/lib/generated-shop-types";
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import { paymentArrangement } from "../../shared/arrangement";
+import { formatMoney } from "../../shared/currency";
+import { barionRefundLimitMessage, barionRemainingRefundMinorUnits } from "./barion-refund";
 import { bankTransferDemand } from "../../bank-transfer-handler";
 import { OrderDemandChosenEvent } from "../invoicing/order-demand-chosen-event";
 import { loadTransferInstructions } from "../bank-transfer/load-transfer-instructions";
 import { OrderSwitchedToTransferEvent } from "../bank-transfer/order-switched-to-transfer-event";
 import type { TransferInstructions } from "../bank-transfer/transfer-instructions";
 import { encodeRefusal } from "../../shared/refusal";
-import { BarionError, type BarionClient, type BarionPaymentState } from "./barion-client";
+import {
+  BarionError,
+  BarionRefundAmountExceedsRemainingError,
+  type BarionClient,
+  type BarionPaymentState,
+} from "./barion-client";
 import {
   barionCallbackUrl,
   barionOriginFromRequest,
@@ -46,10 +54,16 @@ import {
   type BarionOrderSnapshot,
   type BarionStatus,
 } from "./barion-payment-items";
-import { formatMoney } from "../email/order-email-view";
 import { BarionAlertEvent } from "./barion-alert-event";
 import { BarionPayment } from "./barion-payment.entity";
 import { paymentLinkTokenMatches } from "./payment-link";
+import { eurChannelTokenFromEnvironment } from "../../env";
+import { STOREFRONTS } from "../../shared/storefront";
+import {
+  BANK_TRANSFER_UNAVAILABLE_MESSAGE,
+  bankTransferAllowed,
+} from "../../bank-transfer-handler";
+import { withSetupSeedLock } from "../setup/seed-lock";
 import {
   BARION_CLIENT,
   BARION_PAYMENT_METHOD_CODE,
@@ -57,6 +71,21 @@ import {
 } from "./barion-shared";
 
 export const BARION_CONFIG: symbol = Symbol("BARION_CONFIG");
+
+/** The status poll's answer, as far as the confirmation page cares. */
+export interface BarionPaymentStatusResult {
+  paymentId: string | null;
+  status: BarionStatus;
+  /** The placed order's currency once the caller may see the payment; null otherwise. */
+  currencyCode: string | null;
+  /**
+   * Whether the buyer may pay the order by transfer (the order channel's
+   * assignment, the method's enabled flag and the transfer pipeline's
+   * currency capability, ADR 0022 decision 10); null while the caller may
+   * not see the payment.
+   */
+  bankTransfer: boolean | null;
+}
 
 /** The secret the emailed payment link's token is signed with (payment-link.ts). */
 export const PAYMENT_LINK_SECRET: symbol = Symbol("PAYMENT_LINK_SECRET");
@@ -101,7 +130,6 @@ export class BarionService implements OnApplicationBootstrap {
     private readonly jobQueueService: JobQueueService,
     private readonly requestContextService: RequestContextService,
     private readonly channelService: ChannelService,
-    private readonly configService: ConfigService,
     private readonly translator: TranslatorService,
     @Inject(BARION_CLIENT) private readonly client: BarionClient,
     @Inject(BARION_CONFIG) private readonly config: BarionConfig,
@@ -118,6 +146,7 @@ export class BarionService implements OnApplicationBootstrap {
     });
 
     await this.seedPaymentMethod();
+    await this.assignPaymentMethodToEurChannel();
   }
 
   /**
@@ -200,13 +229,8 @@ export class BarionService implements OnApplicationBootstrap {
 
     const request =
       arrangement.kind === "deposit"
-        ? barionDepositStartRequest(
-            snapshot,
-            arrangement.deposit,
-            this.moneyPrecision(),
-            startOptions
-          )
-        : barionStartRequest(snapshot, this.moneyPrecision(), startOptions);
+        ? barionDepositStartRequest(snapshot, arrangement.deposit, startOptions)
+        : barionStartRequest(snapshot, startOptions);
 
     const started = await this.client.startPayment(request).catch((error: unknown) => {
       Logger.error(
@@ -231,6 +255,66 @@ export class BarionService implements OnApplicationBootstrap {
     );
 
     return { paymentId: started.paymentId, gatewayUrl: started.gatewayUrl };
+  }
+
+  async refundPayment(
+    ctx: RequestContext,
+    paymentId: string,
+    totalMinorUnits: number
+  ): Promise<void> {
+    await this.connection.withTransaction(ctx, async (txCtx) => {
+      const repository = this.connection.getRepository(txCtx, BarionPayment);
+      const row = await repository
+        .createQueryBuilder("barionPayment")
+        .setLock("pessimistic_write")
+        .where("barionPayment.paymentId = :paymentId", { paymentId })
+        .getOne();
+
+      if (row === null) {
+        throw new UserInputError("A Barion-fizetés visszatérítési adatai nem találhatók.");
+      }
+
+      const previouslyRefundedMinorUnits = z
+        .number()
+        .int()
+        .nonnegative()
+        .parse(row.refundedMinorUnits);
+      const remainingMinorUnits = barionRemainingRefundMinorUnits(
+        row.amount,
+        previouslyRefundedMinorUnits
+      );
+
+      if (totalMinorUnits > remainingMinorUnits) {
+        throw new UserInputError(
+          barionRefundLimitMessage(totalMinorUnits, remainingMinorUnits, row.currencyCode)
+        );
+      }
+
+      let cumulativeRefundedMinorUnits: number;
+
+      try {
+        const result = await this.client.refundPayment({
+          paymentId,
+          totalMinorUnits,
+          currencyCode: row.currencyCode,
+        });
+        cumulativeRefundedMinorUnits = z.number().int().positive().parse(result.refundedMinorUnits);
+      } catch (error) {
+        if (error instanceof BarionRefundAmountExceedsRemainingError) {
+          throw new UserInputError(
+            barionRefundLimitMessage(
+              error.requestedMinorUnits,
+              error.remainingMinorUnits,
+              row.currencyCode
+            )
+          );
+        }
+
+        throw error;
+      }
+
+      await repository.update({ id: row.id }, { refundedMinorUnits: cumulativeRefundedMinorUnits });
+    });
   }
 
   /**
@@ -265,6 +349,40 @@ export class BarionService implements OnApplicationBootstrap {
   }
 
   /**
+   * The pending order's payment methods, for the payment step's menu
+   * (decision 10). The quoting runs in the ORDER's own channel: the session
+   * may browse another storefront while its placed order is pending, and the
+   * menu must offer what the order's channel offers — the same source the
+   * placement and switch guards use.
+   */
+  async pendingOrderPaymentMethods(ctx: RequestContext): Promise<PaymentMethodQuote[]> {
+    const orderId = await this.pendingOrderId(ctx);
+
+    if (orderId === null) {
+      return [];
+    }
+
+    const order = await this.connection.getRepository(ctx, Order).findOne({
+      where: { id: orderId },
+      relations: { channels: true },
+    });
+
+    // An order belongs to one storefront channel (ADR 0022 decision 1).
+    const orderChannel = order?.channels.at(0);
+
+    if (order === null || orderChannel === undefined) {
+      return [];
+    }
+
+    const orderChannelCtx = await this.requestContextService.create({
+      apiType: "shop",
+      channelOrToken: orderChannel,
+    });
+
+    return this.paymentMethodService.getEligiblePaymentMethods(orderChannelCtx, order);
+  }
+
+  /**
    * Only the newest intent row decides pendingness: it carries the order's
    * payment verdict, so a Switched row retires the pending basket even when
    * older Failed rows exist.
@@ -293,6 +411,10 @@ export class BarionService implements OnApplicationBootstrap {
         payments: true,
         customer: { user: true },
         shippingLines: { shippingMethod: true },
+        // The guard reads the order's own channels: the emailed link's
+        // holder can act from another storefront's session (ADR 0022
+        // decision 10).
+        channels: true,
       },
     });
 
@@ -302,6 +424,14 @@ export class BarionService implements OnApplicationBootstrap {
 
     if (!(await this.authorizedForOrder(ctx, order, linkToken))) {
       throw barionOrderState();
+    }
+
+    // The method must be assigned to the order's own channel (the owner's
+    // dashboard decision) and the transfer pipeline must be able to settle
+    // the currency — one rule for the placement guard and this switch
+    // (bank-transfer-handler).
+    if (!(await bankTransferAllowed(this.connection, ctx, order))) {
+      throw new UserInputError(BANK_TRANSFER_UNAVAILABLE_MESSAGE);
     }
 
     const latest = await this.latestIntentRow(ctx, order.id);
@@ -320,7 +450,7 @@ export class BarionService implements OnApplicationBootstrap {
     const arrangement = paymentArrangement(order);
     const note =
       arrangement.kind === "deposit"
-        ? `A vevő lemondta a Barion-előleg fizetését, és átutalást választott: a ${arrangement.deposit} Ft előlegről díjbekérő megy ki automatikusan, a beérkező átutalást a Számlázz.hu értesítése rögzíti.`
+        ? `A vevő lemondta a Barion-előleg fizetését, és átutalást választott: a ${formatMoney(arrangement.deposit, order.currencyCode, "hu-HU")} előlegről díjbekérő megy ki automatikusan, a beérkező átutalást a Számlázz.hu értesítése rögzíti.`
         : "A vevő lemondta a Barion-fizetést, és átutalást választott: a díjbekérő automatikusan megy ki, a beérkező átutalást a Számlázz.hu értesítése rögzíti.";
 
     await this.orderService.addNoteToOrder(ctx, {
@@ -453,14 +583,14 @@ export class BarionService implements OnApplicationBootstrap {
     ctx: RequestContext,
     orderCode: string,
     linkToken?: string | null
-  ): Promise<{ paymentId: string | null; status: BarionStatus }> {
+  ): Promise<BarionPaymentStatusResult> {
     const order = await this.connection.getRepository(ctx, Order).findOne({
       where: { code: orderCode },
-      relations: { customer: { user: true }, payments: true },
+      relations: { customer: { user: true }, payments: true, channels: true },
     });
 
     if (!order) {
-      return { paymentId: null, status: "Processing" };
+      return { paymentId: null, status: "Processing", currencyCode: null, bankTransfer: null };
     }
 
     const row = await this.connection
@@ -470,10 +600,15 @@ export class BarionService implements OnApplicationBootstrap {
     const linked = paymentLinkTokenMatches(this.linkSecret, order.code, linkToken);
 
     if (!row || !(linked || accessible(ctx, order, row))) {
-      return { paymentId: null, status: "Processing" };
+      return { paymentId: null, status: "Processing", currencyCode: null, bankTransfer: null };
     }
 
-    return { paymentId: row.paymentId, status: row.status };
+    return {
+      paymentId: row.paymentId,
+      status: row.status,
+      currencyCode: order.currencyCode,
+      bankTransfer: await bankTransferAllowed(this.connection, ctx, order),
+    };
   }
 
   /**
@@ -752,11 +887,7 @@ export class BarionService implements OnApplicationBootstrap {
   }
 
   private amountText(row: BarionPayment): string {
-    return formatMoney(
-      row.amount,
-      { currencyCode: row.currencyCode, precision: this.moneyPrecision() },
-      "hu"
-    );
+    return formatMoney(row.amount, row.currencyCode, "hu-HU");
   }
 
   private async updateStatus(paymentId: string, status: BarionStatus): Promise<void> {
@@ -771,11 +902,6 @@ export class BarionService implements OnApplicationBootstrap {
     }
 
     return "bolt@babasarok.test";
-  }
-
-  /** Stored minor units (whole forints at precision 0) → Barion major-unit decimals. */
-  private moneyPrecision(): number {
-    return this.configService.entityOptions.moneyStrategy.precision ?? 0;
   }
 
   private async jobContext(): Promise<RequestContext> {
@@ -821,6 +947,39 @@ export class BarionService implements OnApplicationBootstrap {
       await runner.query("select pg_advisory_unlock($1)", [SEED_LOCK_KEY]);
       await runner.release();
     }
+  }
+
+  private async assignPaymentMethodToEurChannel(): Promise<void> {
+    if (eurChannelTokenFromEnvironment() === undefined) {
+      return;
+    }
+
+    await withSetupSeedLock(this.connection, async () => {
+      const ctx = await this.requestContextService.create({ apiType: "admin" });
+      const channel = await this.connection.getRepository(ctx, Channel).findOne({
+        where: { code: STOREFRONTS.eur.channel.code },
+      });
+
+      if (channel === null) {
+        return;
+      }
+
+      const paymentMethod = await this.connection.getRepository(ctx, PaymentMethod).findOne({
+        where: { code: BARION_PAYMENT_METHOD_CODE },
+        relations: { channels: true },
+      });
+
+      if (
+        paymentMethod === null ||
+        paymentMethod.channels.some((assigned) => assigned.id === channel.id)
+      ) {
+        return;
+      }
+
+      await this.channelService.assignToChannels(ctx, PaymentMethod, paymentMethod.id, [
+        channel.id,
+      ]);
+    });
   }
 }
 

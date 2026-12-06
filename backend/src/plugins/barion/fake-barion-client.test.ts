@@ -48,7 +48,13 @@ describe("FakeBarionClient", () => {
     const started = await client.startPayment(REQUEST);
 
     client.setStatus(started.paymentId, "Succeeded", [
-      { transactionId: "tx-1", posTransactionId: "ABCD1234-1", total: 26_500, type: "CardPayment" },
+      {
+        transactionId: "tx-1",
+        posTransactionId: "ABCD1234-1",
+        total: 26_500,
+        type: "CardPayment",
+        status: "Succeeded",
+      },
     ]);
     expect(await client.getPaymentState(started.paymentId)).toMatchObject({ status: "Succeeded" });
 
@@ -67,15 +73,41 @@ describe("FakeBarionClient", () => {
     const started = await client.startPayment(REQUEST);
 
     await expect(
-      client.refundPayment({ paymentId: started.paymentId, total: 26_500 })
+      client.refundPayment({
+        paymentId: started.paymentId,
+        totalMinorUnits: 26_500,
+        currencyCode: "HUF",
+      })
     ).rejects.toMatchObject({
       failure: { kind: "rejected" },
     });
 
     client.setStatus(started.paymentId, "Succeeded");
-    await client.refundPayment({ paymentId: started.paymentId, total: 26_500 });
+    const first = await client.refundPayment({
+      paymentId: started.paymentId,
+      totalMinorUnits: 26_500,
+      currencyCode: "HUF",
+    });
+    const second = await client.refundPayment({
+      paymentId: started.paymentId,
+      totalMinorUnits: 500,
+      currencyCode: "HUF",
+    });
 
-    expect(client.refundRequests).toEqual([{ paymentId: started.paymentId, total: 26_500 }]);
+    expect(first.refundedMinorUnits).toBe(26_500);
+    expect(second.refundedMinorUnits).toBe(27_000);
+    expect(client.refundRequests).toEqual([
+      {
+        paymentId: started.paymentId,
+        totalMinorUnits: 26_500,
+        currencyCode: "HUF",
+      },
+      {
+        paymentId: started.paymentId,
+        totalMinorUnits: 500,
+        currencyCode: "HUF",
+      },
+    ]);
   });
 
   it("answers a rejected state for an unknown payment", async () => {

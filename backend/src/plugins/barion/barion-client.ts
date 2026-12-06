@@ -54,6 +54,7 @@ export interface BarionPaymentTransaction {
   posTransactionId: string | null;
   total: number;
   type: string | null;
+  status: string | null;
 }
 
 export interface BarionPaymentState {
@@ -64,7 +65,24 @@ export interface BarionPaymentState {
 /** Full or partial refund amount against a Succeeded payment. */
 export interface BarionRefundRequest {
   paymentId: string;
-  total: number;
+  totalMinorUnits: number;
+  currencyCode: string;
+}
+
+/** Barion's own cumulative refunded total, read back from the payment state. */
+export interface BarionRefundResult {
+  refundedMinorUnits: number;
+}
+
+export class BarionRefundAmountExceedsRemainingError extends Error {
+  readonly name = "BarionRefundAmountExceedsRemainingError";
+
+  constructor(
+    readonly requestedMinorUnits: number,
+    readonly remainingMinorUnits: number
+  ) {
+    super("The Barion refund amount exceeds the remaining refundable amount.");
+  }
 }
 
 export type BarionOperation = "startPayment" | "getPaymentState" | "refundPayment";
@@ -132,10 +150,11 @@ function barionErrorMessage(operation: BarionError["operation"], failure: Barion
 /**
  * The gateway surface this slice uses: start an Immediate payment, query its
  * authoritative state (the callback is only a signal), refund a Succeeded
- * payment. Never poll: the 429 rule allows one query per payment per 5 s.
+ * payment. The client paces its state queries to Barion's 429 rule (one
+ * query per payment per 5 s) instead of failing on it.
  */
 export interface BarionClient {
   startPayment(request: BarionStartPaymentRequest): Promise<BarionStartResult>;
   getPaymentState(paymentId: string): Promise<BarionPaymentState>;
-  refundPayment(request: BarionRefundRequest): Promise<void>;
+  refundPayment(request: BarionRefundRequest): Promise<BarionRefundResult>;
 }

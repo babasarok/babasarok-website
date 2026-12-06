@@ -14,6 +14,7 @@ import {
   DefaultJobQueuePlugin,
   DefaultMoneyStrategy,
   DefaultSearchPlugin,
+  defaultShippingEligibilityChecker,
   defaultShippingCalculator,
   LanguageCode,
 } from "@vendure/core";
@@ -56,6 +57,7 @@ import {
 } from "./plugins/email/order-emails";
 import { MaterialPlugin } from "./plugins/material/material.plugin";
 import { CheckoutPlugin } from "./plugins/checkout/checkout.plugin";
+import { captureStorefrontOrigin } from "./plugins/checkout/storefront-origin";
 import { PricingPlugin } from "./plugins/pricing/pricing.plugin";
 import { MAX_LINE_LENGTH_CM } from "./shared/pricing/index";
 import { ServerPricingStrategy } from "./plugins/pricing/pricing-strategy";
@@ -70,6 +72,7 @@ import { TranslationDriftPlugin } from "./plugins/translation-drift/translation-
 import { hexColorError } from "./plugins/product/thread-color";
 import { ChannelSetupPlugin } from "./plugins/setup/channel-setup.plugin";
 import { bankTransferChecker, bankTransferHandler } from "./bank-transfer-handler";
+import { destinationCountryShippingChecker } from "./plugins/setup/destination-country-shipping-checker";
 
 // Zod's built-in validation messages surface to the owner (definition and
 // material validation); the Hungarian locale localizes them for every process
@@ -184,6 +187,7 @@ export const config: VendureConfig = {
     },
     csrfPrevention: true,
     middleware: [
+      { route: "*", handler: captureStorefrontOrigin() },
       {
         // Liveness endpoint the deploy chain gates on.
         route: "/health",
@@ -230,6 +234,10 @@ export const config: VendureConfig = {
   },
   shippingOptions: {
     shippingCalculators: [defaultShippingCalculator, vatModeShippingCalculator],
+    shippingEligibilityCheckers: [
+      defaultShippingEligibilityChecker,
+      destinationCountryShippingChecker,
+    ],
   },
   // Prices are whole Forints everywhere (definitions, seed, sync, order lines);
   // the default precision 2 would make the stock dashboard read a stored
@@ -361,6 +369,20 @@ export const config: VendureConfig = {
         ],
       },
       {
+        name: "originDomain",
+        type: "string",
+        nullable: true,
+        readonly: true,
+        label: [{ languageCode: LanguageCode.hu, value: "Rendelés domainje" }],
+        description: [
+          {
+            languageCode: LanguageCode.hu,
+            value:
+              "Annak a domainnek a neve, amelyen a vevő a rendelést leadta (babasarok.net vagy bellacot.eu) — a rendelés-e-mailek feladóját e szerint választja a rendszer, a csatornától függetlenül.",
+          },
+        ],
+      },
+      {
         // The shop session that placed the order: it may retry the Barion
         // payment or switch to transfer even when no gateway payment was
         // ever started. Internal — never exposed through either API.
@@ -404,8 +426,35 @@ export const config: VendureConfig = {
       },
       { name: "selections", type: "text" },
     ],
-    // Email addresses editable in the dashboard's channel settings; the env
-    // values are the fallback (and what exists before this field is filled).
+    GlobalSettings: [
+      {
+        name: "orderEmailFroms",
+        type: "string",
+        list: true,
+        label: [{ languageCode: LanguageCode.hu, value: "Rendelés-e-mail feladók" }],
+        description: [
+          {
+            languageCode: LanguageCode.hu,
+            value:
+              'A rendelés-e-mailek feladói, soronként egy-egy teljes From: fejléc, pl. "Babasarok <orders@babasarok.net>". A rendszer mindig azt a sort használja, amelynek címe tartalmazza a rendelés domainjét (a kiszolgáló API_ALLOWED_ORIGINS beállításából ismert domainek) — a többi rendelés a kiszolgálón beállított feladót kapja. Csak Cloudflare-ben hitelesített tartomány fér a címbe, idegen feladó sikertelen küldést okoz.',
+          },
+        ],
+        nullable: true,
+      },
+      {
+        name: "shopOwnerEmail",
+        type: "string",
+        label: [{ languageCode: LanguageCode.hu, value: "Értesítési e-mail cím (tulaj)" }],
+        description: [
+          {
+            languageCode: LanguageCode.hu,
+            value:
+              "Ide megy az értesítés minden új rendelésről, mindkét domainről. Üresen hagyva a kiszolgálón beállított cím marad érvényben.",
+          },
+        ],
+        nullable: true,
+      },
+    ],
     ShippingMethod: [
       {
         name: "requiresAddress",
@@ -423,7 +472,7 @@ export const config: VendureConfig = {
         name: "deposit",
         type: "int",
         defaultValue: 0,
-        label: [{ languageCode: LanguageCode.hu, value: "Előleg (Ft)" }],
+        label: [{ languageCode: LanguageCode.hu, value: "Előleg (bruttó)" }],
         description: [
           {
             languageCode: LanguageCode.hu,
@@ -434,32 +483,6 @@ export const config: VendureConfig = {
       },
     ],
     Channel: [
-      {
-        name: "orderEmailFrom",
-        type: "string",
-        label: [{ languageCode: LanguageCode.hu, value: "Rendelés-e-mail feladója" }],
-        description: [
-          {
-            languageCode: LanguageCode.hu,
-            value:
-              'A rendelés-e-mailek From: fejléce, pl. "Babasarok <orders@babasarok.net>". A tartomány (babasarok.net) a Cloudflare-ben hitelesített — idegen feladó cím sikertelen küldést okoz.',
-          },
-        ],
-        nullable: true,
-      },
-      {
-        name: "shopOwnerEmail",
-        type: "string",
-        label: [{ languageCode: LanguageCode.hu, value: "Értesítési e-mail cím (tulaj)" }],
-        description: [
-          {
-            languageCode: LanguageCode.hu,
-            value:
-              "Ide megy az értesítés minden új rendelésről. Üresen hagyva a kiszolgálón beállított cím marad érvényben.",
-          },
-        ],
-        nullable: true,
-      },
       {
         name: "configuratorProductionDays",
         type: "int",
