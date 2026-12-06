@@ -115,7 +115,7 @@ function accountKeys(prefix: string, country: MyGlsCountry): AccountKeys {
 
 /** The account's variable names in the boot-error messages (id, email, password). */
 function accountKeyNames(keys: AccountKeys): string[] {
-  return Object.values(keys);
+  return [keys.accountId, keys.email, keys.password];
 }
 
 function readCredentials(
