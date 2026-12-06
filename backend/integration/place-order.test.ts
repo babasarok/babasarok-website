@@ -310,14 +310,16 @@ describe("the order emails' payment path", () => {
     return { html, text: emailText(html) };
   }
 
-  function linkFor(code: string): string {
+  function linkFor(code: string, language: "hu" | "en"): string {
     const secret = process.env.TOKEN_SECRET;
 
     if (secret === undefined) {
       throw new Error("the integration env must carry TOKEN_SECRET");
     }
 
-    return `/payment/confirmation?orderCode=${code}&token=${paymentLinkToken(secret, code)}`;
+    const prefix = language === "en" ? "" : `/${language}`;
+
+    return `${prefix}/payment/confirmation?orderCode=${code}&token=${paymentLinkToken(secret, code)}`;
   }
 
   /** The payment link as a browser reads it: the href with its HTML entities decoded. */
@@ -339,7 +341,7 @@ describe("the order emails' payment path", () => {
     expect(text).toContain("számlát");
     expect(text).not.toContain("díjbekérő");
     expect(paymentHref(html)).toMatch(
-      new RegExp(`^https?://[^/]+${escapeRegExp(linkFor(order.code))}$`)
+      new RegExp(`^https?://[^/]+${escapeRegExp(linkFor(order.code, "hu"))}$`)
     );
   });
 
@@ -375,11 +377,13 @@ describe("the order emails' payment path", () => {
     expect(transfer.html).not.toContain("/payment/confirmation");
   });
 
-  it("links the English payment page from an English Barion order", async () => {
+  it("links the payment page without a prefix from an English Barion order", async () => {
     const order = await placeNativeOrder(0, "en", "gls-elore-utalas", "barion");
     const { html } = await buyerEmail(order);
 
-    expect(paymentHref(html)).toMatch(new RegExp(`/en${escapeRegExp(linkFor(order.code))}$`));
+    expect(paymentHref(html)).toMatch(
+      new RegExp(`^https?://[^/]+${escapeRegExp(linkFor(order.code, "en"))}$`)
+    );
   });
 });
 

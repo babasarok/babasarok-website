@@ -40,15 +40,15 @@ describe("paymentLinkTokenMatches", () => {
 });
 
 describe("paymentLinkUrl", () => {
-  it("addresses the confirmation page with the order code and the token", () => {
+  it("prefixes a non-default language's path", () => {
     expect(paymentLinkUrl("https://babasarok.net/", "ORDER1", "tok", "hu")).toBe(
-      "https://babasarok.net/payment/confirmation?orderCode=ORDER1&token=tok"
+      "https://babasarok.net/hu/payment/confirmation?orderCode=ORDER1&token=tok"
     );
   });
 
-  it("prefixes a non-default language's path", () => {
+  it("keeps the default language's path unprefixed", () => {
     expect(paymentLinkUrl("https://babasarok.net", "ORDER1", "tok", "en")).toBe(
-      "https://babasarok.net/en/payment/confirmation?orderCode=ORDER1&token=tok"
+      "https://babasarok.net/payment/confirmation?orderCode=ORDER1&token=tok"
     );
   });
 });

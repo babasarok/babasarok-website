@@ -148,7 +148,7 @@ describe("Barion full-prepay", () => {
       expect(item.total).toBeGreaterThan(0);
     }
     expect(started?.callbackUrl).toContain("/payments/barion/callback");
-    expect(started?.redirectUrl).toContain(`/payment/confirmation?orderCode=${order.code}`);
+    expect(started?.redirectUrl).toContain(`/hu/payment/confirmation?orderCode=${order.code}`);
 
     const status = await statusFor(shopper, order.code);
 
@@ -764,7 +764,7 @@ describe("An English buyer's gateway payment", () => {
     const request = barion.requestsFor(placed.order.code).at(0);
 
     expect(request?.redirectUrl).toMatch(
-      new RegExp(String.raw`/en/payment/confirmation\?orderCode=${placed.order.code}$`)
+      new RegExp(String.raw`/payment/confirmation\?orderCode=${placed.order.code}$`)
     );
   });
 });

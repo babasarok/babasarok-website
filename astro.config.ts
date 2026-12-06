@@ -37,10 +37,12 @@ export default defineConfig({
   redirects: { "/home": "/" },
   // Catalog HTML pages are static shells whose islands load the catalog in the
   // browser (ADR 0017); only these on-demand endpoints are edge-cached. Route
-  // rules support no globs, so every rule carries its /en/ mirror (ADR 0015).
+  // rules support no globs, so every rule carries its /hu/ and /en/ mirrors
+  // (ADR 0024).
   cache: { provider: cacheCloudflare() },
   routeRules: {
     "/search-index.json": { maxAge: 60, swr: 300 },
+    "/hu/search-index.json": { maxAge: 60, swr: 300 },
     "/en/search-index.json": { maxAge: 60, swr: 300 },
     "/sitemap-catalog.xml": { maxAge: 3600 },
   },
@@ -59,13 +61,17 @@ export default defineConfig({
     // Builds the vendure dashboard into dist/dashboard on every build.
     vendureDashboard(),
     // Catalog detail pages are on demand, so the integration cannot see their
-    // urls; the checkout is no landing page.
+    // urls; the checkout is no landing page and the /en/ tree is a live
+    // duplicate of the bare English canonical (ADR 0024) — neither is listed.
     // The i18n option emits xhtml:link alternates per URL (sitemap-method
-    // hreflang, ADR 0015): unprefixed urls get hu-HU, /en/ urls get en.
+    // hreflang, ADR 0015): unprefixed urls get en, /hu/ urls get hu-HU.
     sitemap({
       customSitemaps: [`${site}/sitemap-catalog.xml`],
       i18n: { defaultLocale, locales: { hu: "hu-HU", en: "en" } },
-      filter: (page) => !/\/checkout\/?$/.test(new URL(page).pathname),
+      filter: (page) => {
+        const { pathname } = new URL(page);
+        return !/\/checkout\/?$/.test(pathname) && !pathname.startsWith("/en/");
+      },
     }),
     icon(),
     tina(),

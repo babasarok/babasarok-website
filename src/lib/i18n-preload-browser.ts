@@ -1,4 +1,4 @@
-import { frontDoorRedirect, localizedPath } from "@/lib/i18n";
+import { frontDoorRedirect, pagePath } from "@/lib/i18n";
 import { detectNavigatorLocale, persistLocale, readStoredLocale } from "@/lib/browser-locale";
 import { initI18nBrowser } from "@/lib/i18n-store";
 
@@ -10,7 +10,7 @@ if (redirect) {
   if (!stored) {
     persistLocale(redirect);
   }
-  globalThis.location.replace(localizedPath("/", redirect));
+  globalThis.location.replace(pagePath("/", redirect));
 } else {
   initI18nBrowser();
 }

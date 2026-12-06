@@ -3,7 +3,7 @@ import { buildCatalogSitemap } from "./sitemap";
 import type { CatalogMaterial, CatalogProduct } from "./mappers";
 
 // Seam: the custom on-demand catalog sitemap vs. the sitemap integration's
-// hreflang values (astro.config i18n: hu-HU unprefixed, en under /en/).
+// hreflang values (astro.config i18n: en unprefixed, hu-HU under /hu/).
 const product = {
   slug: "p&l",
 } as CatalogProduct;
@@ -18,17 +18,17 @@ describe("buildCatalogSitemap", () => {
     expect(xml).toContain('xmlns:xhtml="http://www.w3.org/1999/xhtml"');
     expect(xml).toContain("<loc>https://example.com/product/p&amp;l/</loc>");
     expect(xml).toContain(
-      '<xhtml:link rel="alternate" hreflang="hu-HU" href="https://example.com/product/p&amp;l/"/>'
+      '<xhtml:link rel="alternate" hreflang="en" href="https://example.com/product/p&amp;l/"/>'
     );
     expect(xml).toContain(
-      '<xhtml:link rel="alternate" hreflang="en" href="https://example.com/en/product/p&amp;l/"/>'
+      '<xhtml:link rel="alternate" hreflang="hu-HU" href="https://example.com/hu/product/p&amp;l/"/>'
     );
     expect(xml).toContain("<loc>https://example.com/material/m/</loc>");
     expect(xml).toContain(
-      '<xhtml:link rel="alternate" hreflang="hu-HU" href="https://example.com/material/m/"/>'
+      '<xhtml:link rel="alternate" hreflang="en" href="https://example.com/material/m/"/>'
     );
     expect(xml).toContain(
-      '<xhtml:link rel="alternate" hreflang="en" href="https://example.com/en/material/m/"/>'
+      '<xhtml:link rel="alternate" hreflang="hu-HU" href="https://example.com/hu/material/m/"/>'
     );
   });
 });

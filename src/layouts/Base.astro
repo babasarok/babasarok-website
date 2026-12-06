@@ -4,6 +4,7 @@ import Footer from "../components/blocks/Footer.astro";
 import { Font } from "astro:assets";
 import {
   OG_LOCALE,
+  canonicalPath,
   defaultLocale,
   entryIdForLocale,
   localeFromEntryId,
@@ -55,7 +56,7 @@ if (!adatvedelemEntry) {
   throw new Error("Adatvedelem entry not found for locale");
 }
 const { cookieBannerHeading, cookieBannerText, cookieCategories } = adatvedelemEntry.data;
-const canonicalURL = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin);
+const canonicalURL = new URL(canonicalPath(Astro.url.pathname), Astro.site ?? Astro.url.origin);
 const ogLocale =
   locale === defaultLocale ? (config.ogLocale ?? OG_LOCALE[locale]) : OG_LOCALE[locale];
 

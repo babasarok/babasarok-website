@@ -106,7 +106,7 @@ describe("barionConfigFromEnv", () => {
 
   it("builds the redirect on the confirmation page and the callback on the API origin", () => {
     expect(barionRedirectUrl(BASES.BARION_REDIRECT_BASE, "ABCD1234", "hu")).toBe(
-      "https://babasarok.net/payment/confirmation?orderCode=ABCD1234"
+      "https://babasarok.net/hu/payment/confirmation?orderCode=ABCD1234"
     );
     expect(barionCallbackUrl(BASES.PUBLIC_API_URL)).toBe(
       "https://api.babasarok.net/payments/barion/callback"
@@ -115,11 +115,12 @@ describe("barionConfigFromEnv", () => {
 
   it("returns the buyer to the confirmation page in the language they paid in", () => {
     expect(barionRedirectUrl(BASES.BARION_REDIRECT_BASE, "ABCD1234", "en")).toBe(
-      "https://babasarok.net/en/payment/confirmation?orderCode=ABCD1234"
-    );
-    // A language the site has no pages for falls back to the default (unprefixed).
-    expect(barionRedirectUrl(BASES.BARION_REDIRECT_BASE, "ABCD1234", "de")).toBe(
       "https://babasarok.net/payment/confirmation?orderCode=ABCD1234"
+    );
+    // A language the site has no pages for falls back to Hungarian messages
+    // and the /hu/ page.
+    expect(barionRedirectUrl(BASES.BARION_REDIRECT_BASE, "ABCD1234", "de")).toBe(
+      "https://babasarok.net/hu/payment/confirmation?orderCode=ABCD1234"
     );
   });
 
