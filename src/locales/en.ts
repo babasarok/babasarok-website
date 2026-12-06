@@ -11,8 +11,8 @@ const translation = {
     close: "Close",
     language: "Language",
     region: "Region",
-    regionHu: "Hungary (Ft)",
-    regionEur: "Europe (€)",
+    countryHU: "Hungary (Ft)",
+    countrySK: "Slovakia (€)",
   },
   common: {
     logoAlt: "Babasarok logo",
@@ -213,6 +213,7 @@ const translation = {
     country: "Country *",
     countryHU: "Hungary",
     countrySK: "Slovakia",
+    countryFixed: "Set by your region choice",
     addressNote: "Your details are saved automatically; you can continue later.",
     phoneHint: "for GLS SMS notifications",
     sameAsShipping: "Same as the shipping address",

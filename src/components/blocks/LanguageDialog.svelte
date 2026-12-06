@@ -7,7 +7,11 @@
   import { persistLocale } from "@/lib/browser-locale";
   import { localizedPath, locales, type Locale } from "@/lib/i18n";
   import { chooseStorefront, getStorefront, storefrontState } from "@/lib/storefront/client";
-  import type { StorefrontState } from "@/lib/storefront/policy";
+  import {
+    regionCountries,
+    type DeliveryCountry,
+    type StorefrontState,
+  } from "@/lib/storefront/policy";
 
   interface Props {
     pathname: string;
@@ -18,10 +22,12 @@
   let storefront = $state<StorefrontState>(storefrontState.get());
   let dialogOpen = $state(false);
 
-  const storefrontOptions = [
-    { code: "hu", labelKey: "languageDialog.regionHu" },
-    { code: "eur", labelKey: "languageDialog.regionEur" },
-  ] as const;
+  const regionOptions = regionCountries();
+
+  const COUNTRY_LABEL_KEYS = {
+    HU: "languageDialog.countryHU",
+    SK: "languageDialog.countrySK",
+  } as const satisfies Record<DeliveryCountry, `languageDialog.country${string}`>;
 
   onMount(() => {
     const unsubscribe = storefrontState.subscribe((value) => {
@@ -104,23 +110,23 @@
           {i18n.t("languageDialog.region")}
         </p>
         <ul class="mt-2">
-          {#each storefrontOptions as option (option.code)}
+          {#each regionOptions as option (option.country)}
             <li>
-              {#if storefront.status === "ready" && storefront.selection.storefront === option.code}
+              {#if storefront.status === "ready" && storefront.selection.storefront === option.storefront}
                 <span
                   aria-current="true"
                   class="flex items-center justify-between rounded-lg bg-sand-50 p-3 font-medium text-dark"
                 >
-                  {i18n.t(option.labelKey)}
+                  {i18n.t(COUNTRY_LABEL_KEYS[option.country])}
                   <Icon icon="mdi:check" class="text-lg text-accent" />
                 </span>
               {:else}
                 <button
                   type="button"
-                  onclick={() => void chooseStorefront(option.code)}
+                  onclick={() => void chooseStorefront(option.storefront)}
                   class="flex w-full cursor-pointer items-center justify-between rounded-lg p-3 text-dark transition-colors hover:bg-sand-50"
                 >
-                  {i18n.t(option.labelKey)}
+                  {i18n.t(COUNTRY_LABEL_KEYS[option.country])}
                   <Icon icon="mdi:chevron-right" class="text-lg text-brown-500" />
                 </button>
               {/if}

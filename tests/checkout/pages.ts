@@ -516,14 +516,15 @@ export async function chooseRegion(page: Page, region: RegExp): Promise<void> {
 }
 
 /**
- * The Europe storefront's address-gated delivery: with no eligible method the
- * address form is already open; the SK address unlocks "GLS home delivery".
+ * The Europe storefront's address-gated delivery: the storefront's country is
+ * saved on arrival (the display-only select carries it), so filling any
+ * address field saves the shipping address — the SK address completes the
+ * destination that makes "GLS home delivery" eligible.
  */
 export async function fillSlovakAddress(page: Page): Promise<void> {
   const shipping = step(page, "shipping");
   const saved = shopMutation(page, "setOrderShippingAddress");
 
-  await shipping.getByLabel(/^Ország/).selectOption({ label: "Szlovákia" });
   await shipping.getByLabel(/^Utca/).fill("Hlavná");
   await shipping.getByLabel(/^Házszám/).fill("1");
   await shipping.getByLabel(/^Irányítószám/).fill("81101");

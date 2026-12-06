@@ -118,7 +118,7 @@
         onContinue(new FormData(event.currentTarget));
       }}
     >
-      <CountrySelect {locale} idPrefix="shipping" section="shipping" initial={initial.country} />
+      <CountrySelect {locale} idPrefix="shipping" initial={initial.country} />
 
       <div class="flex flex-col gap-2" role="radiogroup" aria-label={i18n.t("checkout.shipping")}>
         {#each methods as option (option.id)}

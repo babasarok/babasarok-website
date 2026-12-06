@@ -501,8 +501,13 @@ Owner:
    architecture.
 4. **Basket on a manual switch** — keep a separate basket per storefront
    (recommended) or empty the basket on switch?
-5. **Unknown country** — show no prices until the visitor picks a
-   storefront (recommended), or default unknowns to the EUR storefront?
+5. **Unknown country** — ~~show no prices until the visitor picks a
+   storefront (recommended), or default unknowns to the EUR storefront?~~
+   _Direction 2026-12-06: show no prices until the visitor picks. Only the
+   supported delivery countries (today HU, SK) resolve a storefront from
+   geography; every other country forces the region dialog, which offers
+   the supported delivery countries. The pick selects the channel and
+   preselects the checkout's delivery country, which becomes display-only._
 6. **Invoice language for EUR orders** — English (`szamlaNyelve` `en`)?
 7. **Barion funding sources** — card plus Google Pay, Apple Pay and Barion
    balance as today, for EUR too?

@@ -62,20 +62,20 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("LanguageDialog region selection", () => {
-  it("marks Hungary as current and lists Europe as an alternative", async () => {
+  it("marks Hungary as current and lists Slovakia as an alternative", async () => {
     render(LanguageDialog, { props: { pathname: "/", locale: "en" } });
 
     await screen.findByText("Region");
 
     expect(screen.getByText("Hungary (Ft)").closest('[aria-current="true"]')).not.toBeNull();
-    expect(screen.getByText("Europe (€)").closest("button")).not.toBeNull();
+    expect(screen.getByText("Slovakia (€)").closest("button")).not.toBeNull();
   });
 
   it("passes the selected alternative to chooseStorefront", async () => {
     render(LanguageDialog, { props: { pathname: "/", locale: "en" } });
-    await screen.findByText("Europe (€)");
+    await screen.findByText("Slovakia (€)");
 
-    await fireEvent.click(screen.getByText("Europe (€)"));
+    await fireEvent.click(screen.getByText("Slovakia (€)"));
 
     expect(storefrontClient.chooseStorefront).toHaveBeenCalledWith("eur");
   });
