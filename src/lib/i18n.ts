@@ -40,15 +40,6 @@ export function localizedPath(pathname: string, target: Locale): string {
 }
 
 /**
- * The page URL a human is sent to (ADR 0024): the always-prefixed twin of
- * `localizedPath` — English pages live at `/en/…` for visitors while the bare
- * URL serves the prerendered English page to crawlers.
- */
-export function pagePath(pathname: string, target: Locale): string {
-  return `/${target}${withoutLocalePrefix(pathname)}`;
-}
-
-/**
  * The canonical URL path of a page (ADR 0024): the bare path is the English
  * canonical, so /en/ pages — live duplicates of the default locale — point at
  * their bare URL, while /hu/ paths are their own canonical.
@@ -58,17 +49,16 @@ export function canonicalPath(pathname: string): string {
 }
 
 /**
- * First-visit language negotiation: the bare front door redirects once to the
- * visitor's stored or browser-detected preference — English to `/en/…`,
- * Hungarian to `/hu/…` — while the bare URL keeps serving the prerendered
- * English page to crawlers; the URL is authoritative everywhere else (deep
- * links, /hu/, /en/, the switcher).
+ * First-visit language negotiation: the bare front door redirects non-default
+ * (Hungarian) browsers once to `/hu/…`; English browsers stay on the bare
+ * URL, which is the English canonical itself (ADR 0024). The URL is
+ * authoritative everywhere else (deep links, /hu/, /en/, the switcher).
  */
 export function frontDoorRedirect(
   pathname: string,
   preferred: Locale | undefined
 ): Locale | undefined {
-  if (!preferred || pathname !== "/") {
+  if (preferred === undefined || preferred === defaultLocale || pathname !== "/") {
     return undefined;
   }
   return preferred;

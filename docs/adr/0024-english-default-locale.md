@@ -11,9 +11,9 @@ mechanism carries over unchanged.
 ADR 0015 made Hungarian the unprefixed default to spare the existing URLs an
 SEO reset when English arrived under `/en/`. The owner now wants the reverse
 emphasis: the bare front door must serve **English** for crawlers and
-indexers that don't run the site's client-side language negotiation, humans
-end up on `/en/…` or `/hu/…`, and Hungarian moves to `/hu/…`. The existing
-`/en/` tree stays reachable — old English links must keep working.
+indexers that don't run the site's client-side language negotiation, and
+Hungarian moves to `/hu/…`. The existing `/en/` tree stays reachable — old
+English links must keep working.
 
 Mechanical facts that shape the decision:
 
@@ -26,7 +26,7 @@ Mechanical facts that shape the decision:
   same path cannot both redirect and serve the new English page (redirect
   rules take precedence over prerendered assets on Cloudflare).
 - The language negotiation is client-side and front-door-only (ADR 0015): the
-  bare front door redirects once to a stored or browser-detected preference;
+  bare front door redirects non-default (Hungarian) browsers once to `/hu/…`;
   deep links are authoritative.
 - The backend's Barion integration builds the buyer's post-payment redirect
   URL and encodes the prefix scheme itself
@@ -82,8 +82,7 @@ Mechanical facts that shape the decision:
    `/hu/`. Known warts, mirroring today's `/en/` behavior: the single static
    `404`/`500` assets render English on `/hu/` misses, and a visitor landing
    directly on a bare deep link sees English unless they came through the
-   front door (which redirects once — English browsers to `/en/…`, Hungarian
-   browsers to `/hu/…`).
+   front door (which redirects Hungarian browsers once to `/hu/…`).
 4. **The Barion redirect flips with the site**: English buyers go to the
    bare confirmation page, Hungarian buyers to `/hu/payment/confirmation`,
    and unknown languages fall back to Hungarian (messages and page) — the
@@ -96,11 +95,11 @@ Mechanical facts that shape the decision:
    must not follow the default locale.
 7. **`localizedPath` strips any locale prefix**, not just the default's — a
    link from an `/en/` page to Hungarian must produce `/hu/…`, and links
-   inside the duplicate tree resolve to the bare canonical. The front door's
-   redirect targets use `pagePath`, its always-prefixed twin: humans land on
-   `/en/…` or `/hu/…` (never on the crawler-facing bare URL), while `pagePath`
-   is reserved for that negotiation — every content link keeps resolving to
-   the canonical URL.
+   inside the duplicate tree resolve to the bare canonical. The front door
+   redirects non-default (Hungarian) browsers once to `/hu/…` and leaves
+   English browsers on the bare canonical URL — every content link resolves
+   to the canonical URL, so no visitor bounces between the bare and `/en/`
+   spellings of the same page.
 
 ## Rollout
 

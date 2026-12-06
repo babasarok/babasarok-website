@@ -9,7 +9,6 @@ import {
   localeFromPathname,
   localizedPath,
   locales,
-  pagePath,
   type Locale,
 } from "./i18n";
 
@@ -38,7 +37,7 @@ describe("frontDoorRedirect", () => {
   const cases = [
     { pathname: "/", preferred: undefined, expected: undefined },
     { pathname: "/", preferred: "hu", expected: "hu" },
-    { pathname: "/", preferred: "en", expected: "en" },
+    { pathname: "/", preferred: "en", expected: undefined },
     { pathname: "/hu/", preferred: "en", expected: undefined },
     { pathname: "/hu/", preferred: "hu", expected: undefined },
     { pathname: "/blog/first-post/", preferred: "hu", expected: undefined },
@@ -71,27 +70,6 @@ describe("localizedPath", () => {
   for (const { pathname, target, expected } of cases) {
     it(`maps ${pathname} → ${target} as ${expected}`, () => {
       expect(localizedPath(pathname, target)).toBe(expected);
-    });
-  }
-});
-
-describe("pagePath", () => {
-  // Seam: the URL a human is sent to vs. the canonical URL search engines
-  // index — the bare path is the English canonical (ADR 0024), so the front
-  // door's redirect targets are always locale-prefixed while links and
-  // canonicals resolve to the bare URL.
-  const cases = [
-    { pathname: "/", target: "en", expected: "/en/" },
-    { pathname: "/", target: "hu", expected: "/hu/" },
-    { pathname: "/blog/first-post/", target: "hu", expected: "/hu/blog/first-post/" },
-    { pathname: "/hu/contact/", target: "en", expected: "/en/contact/" },
-    { pathname: "/en/contact/", target: "hu", expected: "/hu/contact/" },
-    { pathname: "/contact/", target: "en", expected: "/en/contact/" },
-  ] satisfies Array<{ pathname: string; target: Locale; expected: string }>;
-
-  for (const { pathname, target, expected } of cases) {
-    it(`maps ${pathname} → ${target} as ${expected}`, () => {
-      expect(pagePath(pathname, target)).toBe(expected);
     });
   }
 });
