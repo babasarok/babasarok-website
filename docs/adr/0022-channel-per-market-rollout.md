@@ -38,9 +38,9 @@ Stated by the owner (2026-12-03):
    - **brand and domain:** `bellacot.eu` with its own logo, picked **by
      domain** (the owner's plan); both domains serve the same site. Owned
      and attached 2026-12-04 (zone in the same Cloudflare account, the
-     Worker's custom domain, the prod CORS origins — the logo-by-domain
-     feature is deferred by the owner (2026-12-05); the domain serves the
-     Hungarian brand until it ships). **No www anywhere**: no www record or
+     Worker's custom domain, the prod CORS origins). The brand-by-domain
+     switch shipped 2026-12-06 (decision 12); the domain served the
+     Hungarian brand until then. **No www anywhere**: no www record or
      redirect on the new zone; www origins are likewise not in the CORS
      allowlist (the `www.babasarok.net` Caddy redirect predates this and
      only catches stray wildcard-DNS visitors);
@@ -322,6 +322,31 @@ extension points, each written when first needed:
     already entered into the global list). Bellacot's sender needs its
     Cloudflare Email Routing verification before the first bellacot.eu
     order mails.
+
+12. **Brand follows the domain, in one deployment** (2026-12-06, the
+    2026-12-05 deferral picked up). One build still serves both domains; the
+    brand switches at runtime, not at build time. The single source is
+    `backend/src/shared/brand.ts` (the site imports it as `@babasarok/brand`
+    and adds the asset imports in `src/lib/brand.ts`): per-brand name,
+    domain, site URL, theme color and copyright (the brand identity left the
+    Tina global config, so the Tina schema needs its Cloud push on the next
+    deploy). On the site, on-demand endpoints (the web manifest, RSS, five
+    favicon redirect endpoints) read the request's `Host` header; every page
+    renders the server-known brand with the other brand's values in
+    `data-brand-alt` attributes, which an inline pre-paint script in
+    `Base.astro` applies when the hostname differs (and re-applies after
+    ClientRouter swaps). The hero's top title, the checkout problem-report
+    mailto and the logo alt texts follow the brand the same way. In the
+    backend, an order's `originDomain` picks the brand beyond decision 11's
+    From header: the email templates' name, site URL and link texts
+    (`{{ brand.name }}`/`{{ brand.url }}`/`{{ brand.domain }}` in
+    `email-templates/`), the Barion gateway's deposit item name and the
+    Számlázz.hu deposit/refund line names. Known leaks, accepted: crawler-visible tags (title,
+    `og:site_name`) and the canonical/sitemap URLs of prerendered pages stay
+    Babasarok-branded on bellacot.eu (cross-domain canonical policy is its
+    own later work); no-JS visitors on bellacot.eu see the Babasarok brand;
+    the legal pages keep disclosing the Hungarian company on both domains
+    (requirement 5's legal floor).
 
 ## Verified mechanics (ground truth)
 

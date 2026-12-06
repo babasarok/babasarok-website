@@ -219,5 +219,7 @@ stack on the box:
 
 Once you've done §2–§7 and told me, I build and run: server bootstrap
 script, the prod compose stack, the `pnpm run ship` chain, a first
-end-to-end deploy, and preview stacks. Tina Cloud schema push is only
-needed when we remove the `fabformURL` field.
+end-to-end deploy, and preview stacks. Tina Cloud schema push is needed
+with the brand-field removal (title, logos, copyright, themeColor —
+decision 12 of ADR 0022, 2026-12-06); the `fabformURL` removal remains
+outstanding and will trigger another.

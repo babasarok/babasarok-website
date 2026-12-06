@@ -20,6 +20,7 @@ import type { JobQueue } from "@vendure/core";
 import { IsNull } from "typeorm";
 import { z } from "zod";
 import { paymentArrangement } from "../../shared/arrangement";
+import { brandNameForOrder } from "../../shared/brand";
 import { orderLanguage } from "../../shared/messages";
 import { OrderDemandChosenEvent } from "./order-demand-chosen-event";
 import { buildStornoXml } from "./storno-xml";
@@ -587,7 +588,14 @@ export class InvoicingService implements OnApplicationBootstrap {
       deadline: isoDate(now),
       buyer: this.buyerOf(order),
       language: orderLanguage(order),
-      lines: [refundCorrectionLine(order.code, refund.total, invoiceVat(mode, ratePercent))],
+      lines: [
+        refundCorrectionLine(
+          order.code,
+          refund.total,
+          invoiceVat(mode, ratePercent),
+          brandNameForOrder(order.customFields.originDomain)
+        ),
+      ],
       helyesbitettSzamlaszam: target.documentNumber,
       agentKey: this.agentKey(),
     };
@@ -702,7 +710,14 @@ export class InvoicingService implements OnApplicationBootstrap {
         fizmod,
         paid: true,
         deadline: isoDate(now),
-        lines: [depositLine(order.code, deposit.amount, invoiceVat(mode, standardRate))],
+        lines: [
+          depositLine(
+            order.code,
+            deposit.amount,
+            invoiceVat(mode, standardRate),
+            brandNameForOrder(order.customFields.originDomain)
+          ),
+        ],
       };
     }
 
@@ -734,7 +749,14 @@ export class InvoicingService implements OnApplicationBootstrap {
         deadline: deadlineIn(data.deadlineDays, now),
         lines:
           arrangement.kind === "deposit"
-            ? [depositLine(order.code, arrangement.deposit, invoiceVat(mode, standardRate))]
+            ? [
+                depositLine(
+                  order.code,
+                  arrangement.deposit,
+                  invoiceVat(mode, standardRate),
+                  brandNameForOrder(order.customFields.originDomain)
+                ),
+              ]
             : orderInvoiceLines(
                 this.lineSlices(ctx, order, standardRate),
                 this.shippingSlice(ctx, order, standardRate)

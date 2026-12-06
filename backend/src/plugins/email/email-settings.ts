@@ -1,6 +1,10 @@
+import type { BrandIdentity } from "../../shared/brand";
+
 export interface OrderEmailSettings {
   orderEmailFrom: string;
   ownerEmail: string;
+  /** The brand of the order's origin domain: the templates' name/URL source. */
+  brand: BrandIdentity;
 }
 
 /** The domain of a From entry ("Babasarok <orders@babasarok.net>" or a bare address). */

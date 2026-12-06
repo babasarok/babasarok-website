@@ -132,6 +132,7 @@ export default defineConfig({
         "@babasarok/storefront": fileURLToPath(
           new URL("backend/src/shared/storefront.ts", import.meta.url)
         ),
+        "@babasarok/brand": fileURLToPath(new URL("backend/src/shared/brand.ts", import.meta.url)),
       },
     },
     // Bundle @tinacms/astro into the SSR build instead of resolving it

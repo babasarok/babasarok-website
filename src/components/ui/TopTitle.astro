@@ -11,10 +11,10 @@ interface Props {
   class?: string;
 }
 
-const { class: className } = Astro.props;
+const { class: className, ...rest } = Astro.props;
 ---
 
-<span class:list={["top-title", className]}><slot /></span>
+<span class:list={["top-title", className]} {...rest}><slot /></span>
 
 <style>
   .top-title {

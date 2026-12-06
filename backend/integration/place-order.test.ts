@@ -149,6 +149,20 @@ describe("placing an order with the native sequence", () => {
     const order = await placeNativeOrderAs(shopper, 0, "gls-elore-utalas").then((r) => r.order);
 
     expect(order.customFields.originDomain).toBe("bellacot.eu");
+
+    // The order emails follow the origin domain beyond the sender (ADR 0022,
+    // decision 12): a bellacot.eu order's emails read BellaCot, and the
+    // buyer-facing ones link the bellacot.eu site (the owner notification
+    // carries the brand name only).
+    const bodies = (await emailsFor(order.code, 2)).map((email) => emailText(email.body));
+
+    for (const body of bodies) {
+      expect(body).toContain("BellaCot");
+      expect(body).not.toContain("Babasarok");
+      expect(body).not.toContain("babasarok.net");
+    }
+
+    expect(bodies.some((body) => body.includes("bellacot.eu"))).toBe(true);
   });
 
   it("stores the billing address and the tax number of a business buyer", async () => {

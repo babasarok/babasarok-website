@@ -31,11 +31,6 @@ export const HeroCollection: Collection = {
     },
     {
       type: "string",
-      name: "topTitle",
-      label: "Felső cím",
-    },
-    {
-      type: "string",
       name: "buttonName",
       label: "Gomb szöveg",
     },

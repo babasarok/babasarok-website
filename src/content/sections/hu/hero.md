@@ -1,6 +1,5 @@
 ---
 enable: true
-topTitle: Babasarok
 buttonName: Megnézem a termékeket
 buttonURL: product
 readyMadeButtonName: Termékek raktárról, azonnal

@@ -24,7 +24,6 @@ const heroBlock = defineCollection({
   loader: glob({ pattern: "**/hero.md", base: "src/content/sections" }),
   schema: ({ image }) =>
     z.object({
-      topTitle: z.string(),
       buttonName: z.string().optional(),
       buttonURL: z.string().optional(),
       readyMadeButtonName: z.string().optional(),
@@ -88,83 +87,77 @@ const blogSectionBlock = defineCollection({
 
 const config = defineCollection({
   loader: glob({ pattern: "**/config.json", base: "src/content/config" }),
-  schema: ({ image }) =>
-    z.object({
-      title: z.string(),
-      logo: image().optional().nullable(),
-      footerLogo: image().optional().nullable(),
-      description: z.string().optional().nullable(),
-      blogPageURL: z.string().optional().nullable(),
-      contactLink: z.string().optional().nullable(),
-      copyright: z.string().optional().nullable(),
-      fabformURL: z.string().optional().nullable(),
-      address: z
-        .object({
-          phone: z.string().optional().nullable(),
-          email: z.string().optional().nullable(),
-          address: z.string().optional().nullable(),
-          openingHours: z.string().optional().nullable(),
-        })
-        .optional()
-        .nullable(),
-      footerContact: z
-        .object({
-          title: z.string().optional().nullable(),
-          button: z.string().optional().nullable(),
-          topTitle: z.string().optional().nullable(),
-        })
-        .optional()
-        .nullable(),
-      social: z
-        .array(
-          z
-            .object({
-              icon: z.string().optional().nullable(),
-              url: z.string().optional().nullable(),
-              weight: z.number().optional().nullable(),
-            })
-            .optional()
-            .nullable()
-        )
-        .optional()
-        .nullable(),
-      themeColor: z.string().optional().nullable(),
-      titleAddition: z.string().optional().nullable(),
-      titleSeparator: z.string().optional().nullable(),
-      mainMenu: z
-        .array(
-          z
-            .object({
-              name: z.string().optional().nullable(),
-              url: z.string().optional().nullable(),
-              weight: z.number().optional().nullable(),
-            })
-            .optional()
-            .nullable()
-        )
-        .optional()
-        .nullable(),
-      sitemapMenu: z
-        .array(
-          z
-            .object({
-              name: z.string().optional().nullable(),
-              url: z.string().optional().nullable(),
-              weight: z.number().optional().nullable(),
-            })
-            .optional()
-            .nullable()
-        )
-        .optional()
-        .nullable(),
-      ogLocale: z.string().optional().nullable(),
-      pagination: z
-        .object({
-          pagerSize: z.number().optional().nullable(),
-        })
-        .optional()
-        .nullable(),
-    }),
+  schema: z.object({
+    description: z.string().optional().nullable(),
+    blogPageURL: z.string().optional().nullable(),
+    contactLink: z.string().optional().nullable(),
+    fabformURL: z.string().optional().nullable(),
+    address: z
+      .object({
+        phone: z.string().optional().nullable(),
+        email: z.string().optional().nullable(),
+        address: z.string().optional().nullable(),
+        openingHours: z.string().optional().nullable(),
+      })
+      .optional()
+      .nullable(),
+    footerContact: z
+      .object({
+        title: z.string().optional().nullable(),
+        button: z.string().optional().nullable(),
+        topTitle: z.string().optional().nullable(),
+      })
+      .optional()
+      .nullable(),
+    social: z
+      .array(
+        z
+          .object({
+            icon: z.string().optional().nullable(),
+            url: z.string().optional().nullable(),
+            weight: z.number().optional().nullable(),
+          })
+          .optional()
+          .nullable()
+      )
+      .optional()
+      .nullable(),
+    ogLocale: z.string().optional().nullable(),
+    mainMenu: z
+      .array(
+        z
+          .object({
+            name: z.string().optional().nullable(),
+            url: z.string().optional().nullable(),
+            weight: z.number().optional().nullable(),
+          })
+          .optional()
+          .nullable()
+      )
+      .optional()
+      .nullable(),
+    sitemapMenu: z
+      .array(
+        z
+          .object({
+            name: z.string().optional().nullable(),
+            url: z.string().optional().nullable(),
+            weight: z.number().optional().nullable(),
+          })
+          .optional()
+          .nullable()
+      )
+      .optional()
+      .nullable(),
+    pagination: z
+      .object({
+        pagerSize: z.number().optional().nullable(),
+      })
+      .optional()
+      .nullable(),
+    titleAddition: z.string().optional().nullable(),
+    titleSeparator: z.string().optional().nullable(),
+  }),
 });
 
 const blog = defineCollection({

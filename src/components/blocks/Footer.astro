@@ -5,6 +5,7 @@ import { Image } from "astro:assets";
 import { getEntry } from "astro:content";
 import { entryIdForLocale, localeFromPathname, localizedPath } from "@/lib/i18n";
 import { createI18n } from "@/lib/i18next";
+import { brandFromRequest, getBrand } from "@/lib/brand";
 
 interface Props {
   /** Leaves out the contact call-to-action and tightens the spacing. */
@@ -16,7 +17,8 @@ const { compact = false } = Astro.props;
 const config = // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
   (await getEntry("config", entryIdForLocale(localeFromPathname(Astro.url.pathname), "config"))!)
     .data;
-const footerLogo = config.footerLogo;
+const brand = getBrand(brandFromRequest(Astro.request));
+const altBrand = getBrand(brand.id === "babasarok" ? "bellacot" : "babasarok");
 const locale = localeFromPathname(Astro.url.pathname);
 const contactLink = localizedPath(
   config.contactLink ? `/${config.contactLink}` : "/contact",
@@ -64,18 +66,16 @@ const social = [...(config.social ?? [])]
     >
       <!-- Logo -->
       <div class="mb-5 w-full lg:mb-0 lg:w-1/3">
-        {
-          footerLogo && (
-            <Image
-              src={footerLogo}
-              alt={t("common.logoAlt")}
-              width={255}
-              loading="lazy"
-              decoding="async"
-              class="mx-auto h-42.5 w-auto object-contain lg:mx-0"
-            />
-          )
-        }
+        <Image
+          src={brand.footerLogo}
+          alt={t("common.logoAlt", { brand: brand.name })}
+          width={255}
+          loading="lazy"
+          decoding="async"
+          class="mx-auto h-42.5 w-auto object-contain lg:mx-0"
+          data-brand-alt-src={altBrand.footerLogo.src}
+          data-brand-alt-text={t("common.logoAlt", { brand: altBrand.name })}
+        />
       </div>
 
       <!-- Sitemap -->
@@ -142,11 +142,8 @@ const social = [...(config.social ?? [])]
     <!-- ── Bottom Bar ── -->
     <div class="flex flex-wrap items-center justify-between border-t border-white/10 py-6">
       <div class="text-light w-full text-center text-sm lg:w-2/3 lg:text-start">
-        <p class="m-0">
-          {
-            config.copyright ??
-              `Copyright ${new Date().getFullYear()} - Minden jog fenntartva - Babasarok`
-          }
+        <p class="m-0" data-brand-alt={altBrand.copyright}>
+          {brand.copyright}
         </p>
       </div>
       {

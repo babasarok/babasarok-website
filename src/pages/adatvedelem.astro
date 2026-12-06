@@ -5,6 +5,7 @@ import PageHeader from "../components/ui/PageHeader.astro";
 import { getConfig } from "../lib/config";
 import { localeFromPathname } from "../lib/i18n";
 import { createI18n } from "../lib/i18next";
+import { traderName } from "../lib/brand";
 
 const locale = localeFromPathname(Astro.url.pathname);
 const entry = (await getCollection("adatvedelem")).find(
@@ -35,7 +36,7 @@ const address = config.address ?? null;
             <>
               <h2>{t("privacy.controllerHeading")}</h2>
               <p>
-                {t("privacy.controller")}: <strong>{config.title}</strong> — {address.address}
+                {t("privacy.controller")}: <strong>{traderName}</strong> — {address.address}
                 <br />
                 {t("privacy.contact")}: {address.phone}
                 {address.email && (

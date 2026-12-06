@@ -170,7 +170,9 @@ account (account id `b64cf6f65472d9a85a44d39f7a68c81a`).
   `npm run build:local` (`--local --skip-cloud-checks`) to not require it.
 - `fabformURL` is a legacy CMS field (pre-Vendure form target) still present
   in the schema/content but unused by code; removing it is the noted trigger
-  for a Tina schema push.
+  for a Tina schema push. The 2026-12-06 brand-field removal (ADR 0022
+  decision 12) also changed the schema — its push is an owner step recorded
+  in that PR.
 
 ## Analytics / tracking (loaded client-side)
 

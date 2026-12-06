@@ -16,14 +16,15 @@
           <td style="background-color:#6f5447; padding:20px 24px; text-align:center;">
             <span
               style="font-family: Georgia, 'Times New Roman', serif; font-size:26px; color:#fbf7f4; letter-spacing:1px;"
-            >Babasarok</span>
+            >{{brand.name}}</span>
           </td>
         </tr>
         <tr>
           <td style="padding:28px 28px 8px 28px;">
             <p style="margin:0 0 12px 0;">Kedves vásárlónk!</p>
-            <p style="margin:0 0 12px 0;">Köszönjük szépen, hogy a Babasarok termékeit választottad!
-              🥰</p>
+            <p style="margin:0 0 12px 0;">Köszönjük szépen, hogy a
+              {{brand.name}}
+              termékeit választottad! 🥰</p>
             {{#if madeToOrder}}
               <p style="margin:0 0 12px 0;">Megrendelésed megérkezett hozzánk – hamarosan
                 nekilátunk, hogy elkészítsük neked 🧵✂️</p>
@@ -105,11 +106,15 @@
                 <a href="{{paymentLink}}" style="color:#6f5447;">Fizetés folytatása</a></p>
             {{/if}}
             <p style="margin:0 0 12px 0;">Köszönjük a bizalmadat és a türelmedet! 🤍<br />
-              Reméljük, hamarosan már a kezedben tarthatod a saját, egyedi Babasarok termékeidet! 🥰</p>
+              Reméljük, hamarosan már a kezedben tarthatod a saját, egyedi
+              {{brand.name}}
+              termékeidet! 🥰</p>
             <p style="margin:0 0 12px 0;">Hogyha időközben bármi kérdés merül fel benned, keress
               bátran! 🫶</p>
             <p style="margin:0 0 12px 0;">Üdvözlettel,<br />
-              A Babasarok csapata 🤍</p>
+              A
+              {{brand.name}}
+              csapata 🤍</p>
           </td>
         </tr>
         <tr>
@@ -230,9 +235,9 @@
           <td style="background-color:#f3e7dc; padding:14px 28px; text-align:center;">
             <p style="margin:0; font-size:12px; color:#6f5447;">
               <a
-                href="https://babasarok.net"
+                href="{{brand.url}}"
                 style="color:#6f5447; text-decoration:none;"
-              >babasarok.net</a>
+              >{{brand.domain}}</a>
             </p>
           </td>
         </tr>
