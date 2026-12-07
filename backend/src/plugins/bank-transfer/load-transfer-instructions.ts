@@ -1,6 +1,7 @@
 import type { Order, TransactionalConnection } from "@vendure/core";
 import { Channel, type RequestContext } from "@vendure/core";
 import { IssuedDocument } from "../invoicing/issued-document.entity";
+import { awaitTransferInstructions } from "./await-transfer-instructions";
 import { bankAccountOf } from "./bank-account";
 import { transferInstructions, type TransferInstructions } from "./transfer-instructions";
 
@@ -34,4 +35,18 @@ export async function loadTransferInstructions(
     dijbekero?.issuedAt ?? now,
     dijbekero?.documentNumber ?? null
   );
+}
+
+/**
+ * The transfer instructions an email sends: with the díjbekérő's number once
+ * issued, without it when the díjbekérő has not issued within the wait.
+ */
+export async function loadEmailTransferInstructions(
+  connection: TransactionalConnection,
+  ctx: RequestContext,
+  order: Order
+): Promise<TransferInstructions | null> {
+  const now = new Date();
+
+  return awaitTransferInstructions(() => loadTransferInstructions(connection, ctx, order, now));
 }

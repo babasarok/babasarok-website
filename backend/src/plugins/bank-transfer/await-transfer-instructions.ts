@@ -5,9 +5,8 @@ const DIJBEKERO_WAIT_MS = 60_000;
 const DIJBEKERO_POLL_MS = 500;
 
 /**
- * The email renders beside the díjbekérő's issue job, so the number is
- * missing at first load: poll the loader bounded and hand back whatever
- * arrived — the reference once issued, the fallback wording otherwise.
+ * The loaded instructions once they carry the díjbekérő's number, or the
+ * last load when the wait runs out.
  */
 export async function awaitTransferInstructions(
   load: () => Promise<TransferInstructions | null>,

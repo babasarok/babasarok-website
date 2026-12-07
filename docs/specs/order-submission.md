@@ -494,7 +494,8 @@ The confirmation's payment paragraph follows the saved payment choice and
 the arrangement: Barion — the card payment on Barion's page, then the
 számla (deposit: the előlegszámla) by email, plus the payment link (the
 payment confirmation section); Átutalás — the díjbekérő (deposit: for the
-deposit) by email, paid by transfer with the order code as the reference,
+deposit) by email, paid by transfer with the díjbekérő's number as the
+reference,
 then the számla (deposit: the előlegszámla); a deposit adds the remainder
 collected by the courier. An order placed without a saved choice keeps a
 neutral wording naming both methods.

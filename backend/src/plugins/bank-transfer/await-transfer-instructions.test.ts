@@ -27,7 +27,7 @@ describe("awaitTransferInstructions", () => {
     expect(await awaitTransferInstructions(load, 5000, 1)).toEqual(ISSUED);
   });
 
-  it("renders with the fallback wording when the wait runs out", async () => {
+  it("hands back the instructions without a reference when the wait runs out", async () => {
     const load = (): Promise<TransferInstructions | null> => Promise.resolve(BEFORE);
 
     expect(await awaitTransferInstructions(load, 30, 1)).toEqual(BEFORE);
