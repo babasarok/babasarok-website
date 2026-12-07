@@ -536,7 +536,7 @@ Slices; each lands on its own. Status as of 2026-12-03.
 | M16 | **Payment methods are Vendure data** (decision 10): the payment step's menu from the shop API's `eligiblePaymentMethods`; the checkout refusal and the switch-to-transfer guard test the order's channel's assigned methods; the bank-transfer checker becomes the capability gate; the shared `bankTransferAvailable` currency predicate is retired from all three call sites   | M13          | PR #163          |
 | M17 | **Explicit configurator storefront assignment** (decision 9 revision): the storefront card assigns and unassigns configurator products, gated on full EUR pricing (client hint + server check); the sync only writes the EUR price while assigned; the definition update refuses while assigned-incomplete, naming the missing amounts; the editor marks every missing EUR input | M9, M10, M11 | merged           |
 | M18 | **Storefront-scoped promotions and methods** (decision 13): promotions, shipping methods and payment methods created in a storefront channel leave the default channel; cross-currency promotion and shipping-method assignment refused                                                                                                                                          | M8           | merged (PR #181) |
-| M19 | **Order pricing in its own channel** (decision 14): `modifyOrder` and the draft-order mutations refused outside the order's storefront channel                                                                                                                                                                                                                                   | M18          | PR (pending)     |
+| M19 | **Order pricing in its own channel** (decision 14): `modifyOrder` and the draft-order mutations refused outside the order's storefront channel                                                                                                                                                                                                                                   | M18          | PR #182          |
 
 M4, M8 and M12's endpoint can start in parallel; M5–M7 follow M4.
 
@@ -638,7 +638,7 @@ Everything below needs a human; automated checks cover the rest. Each item names
 - [ ] With the HU channel active, select a promotion and run "Hozzárendelés csatornához" → EUR: the Hungarian refusal names the HUF/EUR mismatch; the same for a shipping method.
 - [ ] Assigning a payment method (e.g. Átutalás) to the EUR channel still works.
 
-### Order pricing in its own channel (M19) — dashboard, EUR channel provisioned
+### Order pricing in its own channel (#182) — dashboard, EUR channel provisioned
 
 - [ ] With the HU channel active, open an EUR order's Modify page: the Hungarian refusal names the „eur” channel; switch to the EUR channel and the modification works.
 - [ ] A draft order created in the EUR channel cannot be edited from the HU channel, and the reverse.
