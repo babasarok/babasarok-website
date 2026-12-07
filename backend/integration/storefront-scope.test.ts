@@ -9,11 +9,35 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { STOREFRONTS } from "../src/shared/storefront";
+import { seedEurReadyMade } from "./eur-storefront";
 import { run, startServer, type IntegrationServer } from "./harness";
 
 const EUR_CHANNEL_TOKEN = "storefront-scope-eur-token";
 
 const IdsSchema = z.object({ items: z.array(z.object({ id: z.string() })) });
+
+const SUPERSET_SKU = "superset-kesz";
+
+const UPDATE_VARIANT = `mutation($input: UpdateProductVariantInput!) {
+  updateProductVariant(input: $input) { id }
+}`;
+
+const UPDATE_CHANNEL = `mutation($input: UpdateChannelInput!) {
+  updateChannel(input: $input) { ... on Channel { id } }
+}`;
+
+const SupersetVariantSchema = z.object({
+  productVariants: z.object({
+    items: z.array(
+      z.object({
+        id: z.string(),
+        name: z.string(),
+        price: z.number(),
+        prices: z.array(z.object({ currencyCode: z.string(), price: z.number() })),
+      })
+    ),
+  }),
+});
 
 let server: IntegrationServer;
 let huChannelToken: string;
@@ -127,7 +151,112 @@ describe("the default channel, the admin superset", () => {
       )
     ).rejects.toThrow("Az alapértelmezett csatorna az áruházak közös nézete");
   });
+
+  it("saves a variant's other fields there and refuses a changed price", async () => {
+    await seedEurReadyMade(server, {
+      name: "Szuperhalmaz késztermék",
+      slug: "szuperhalmaz-kesztermek",
+      sku: SUPERSET_SKU,
+      hufPrice: 15_000,
+      eurPrice: 1999,
+    });
+
+    const variant = await supersetVariant();
+
+    await run(
+      server.supersetAdmin,
+      UPDATE_VARIANT,
+      {
+        input: {
+          id: variant.id,
+          price: variant.price,
+          prices: variant.prices,
+          translations: [{ languageCode: "hu", name: "Átnevezett szuperhalmaz" }],
+        },
+      },
+      z.unknown()
+    );
+
+    expect((await supersetVariant()).name).toBe("Átnevezett szuperhalmaz");
+
+    await expect(
+      run(
+        server.supersetAdmin,
+        UPDATE_VARIANT,
+        { input: { id: variant.id, price: 16_000 } },
+        z.unknown()
+      )
+    ).rejects.toThrow("az itt megadott ár egyik áruházban sem jelenik meg");
+    expect((await supersetVariant()).price).toBe(15_000);
+  });
+
+  it("saves the default channel's unchanged settings and refuses a storefront setting", async () => {
+    const { activeChannel } = await run(
+      server.supersetAdmin,
+      `query { activeChannel { id pricesIncludeTax customFields { vatMode } } }`,
+      {},
+      z.object({
+        activeChannel: z.object({
+          id: z.string(),
+          pricesIncludeTax: z.boolean(),
+          customFields: z.object({ vatMode: z.string().nullable() }),
+        }),
+      })
+    );
+
+    await run(
+      server.supersetAdmin,
+      UPDATE_CHANNEL,
+      {
+        input: {
+          id: activeChannel.id,
+          pricesIncludeTax: activeChannel.pricesIncludeTax,
+          customFields: { vatMode: activeChannel.customFields.vatMode },
+        },
+      },
+      z.unknown()
+    );
+
+    await expect(
+      run(
+        server.supersetAdmin,
+        UPDATE_CHANNEL,
+        { input: { id: activeChannel.id, customFields: { vatMode: "masik" } } },
+        z.unknown()
+      )
+    ).rejects.toThrow("egyik áruházra sem hat");
+    await expect(
+      run(
+        server.admin,
+        UPDATE_CHANNEL,
+        { input: { id: activeChannel.id, pricesIncludeTax: !activeChannel.pricesIncludeTax } },
+        z.unknown()
+      )
+    ).rejects.toThrow("egyik áruházra sem hat");
+  });
 });
+
+async function supersetVariant(): Promise<
+  z.output<typeof SupersetVariantSchema>["productVariants"]["items"][number]
+> {
+  const { productVariants } = await run(
+    server.supersetAdmin,
+    `query($sku: String!) {
+      productVariants(options: { filter: { sku: { eq: $sku } } }) {
+        items { id name price prices { currencyCode price } }
+      }
+    }`,
+    { sku: SUPERSET_SKU },
+    SupersetVariantSchema
+  );
+  const variant = productVariants.items.at(0);
+
+  if (variant === undefined) {
+    throw new Error(`No variant ${SUPERSET_SKU} in the default channel.`);
+  }
+
+  return variant;
+}
 
 describe("objects created in a storefront channel", () => {
   it("keeps a promotion created in the EUR channel out of the HU channel", async () => {

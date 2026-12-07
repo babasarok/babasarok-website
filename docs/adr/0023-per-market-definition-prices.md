@@ -134,7 +134,8 @@ data migration wraps the existing amounts.
      created later is not in the storefront (so not sold there) until added
      through the same dialog; the product page shows "1 variant not in
      <storefront>". Changing a storefront price later is the stock per-channel
-     price editor.
+     price editor. _Superseded in part by ADR 0025: the card also lists HU and
+     edits existing prices._
 6. **A guard makes the wrong paths impossible.** An admin-API interceptor
    (precedent: `set-promotion-guard.interceptor.ts`) refuses
    `assignProductsToChannel` and `assignProductVariantsToChannel` targeting

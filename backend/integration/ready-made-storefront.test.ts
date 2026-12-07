@@ -1,10 +1,11 @@
 /**
- * Seam: the "Add to storefront" dialog's one server call versus Vendure's
- * per-channel product membership and `ProductVariantPrice` rows — the typed
- * EUR cents must be the price the shop API sells at, the guarded stock
- * assignment paths must stay out of it, and a variant created later must stay
- * out of the storefront until the dialog adds it (ADR 0023 decision 5,
- * ready-made part).
+ * Seam: the storefront card's two dialogs' server calls (`addProductToStorefront`,
+ * `setStorefrontPrices`) versus Vendure's per-channel product membership and
+ * `ProductVariantPrice` rows — the typed prices must be the prices the shop
+ * APIs sell at in each storefront's currency, from any dashboard channel the
+ * mutation runs in, the guarded stock assignment paths must stay out of it,
+ * and a variant created later must stay out of the storefront until the
+ * dialog adds it (ADR 0023 decision 5, ready-made part).
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -48,6 +49,20 @@ const AddMutation = `
   }
 `;
 
+const SetMutation = `
+  mutation($input: SetStorefrontPricesInput!) {
+    setStorefrontPrices(input: $input) {
+      storefrontCode
+      productAssigned
+      variants { variantId name sku assigned price }
+    }
+  }
+`;
+
+const SetResultSchema = z.object({
+  setStorefrontPrices: MembershipSchema.shape.addProductToStorefront,
+});
+
 const MembershipsQuery = `
   query($productId: ID!) {
     storefrontMemberships(productId: $productId) {
@@ -63,6 +78,7 @@ let eurChannelId: number;
 let huChannelId: number;
 let productId: string;
 let variantIds: string[];
+let otherProductId: string;
 let otherProductVariantId: string;
 
 beforeAll(async () => {
@@ -98,6 +114,8 @@ beforeAll(async () => {
   const other = await createReadyMadeProduct("M11 másik", "m11-masik", [
     { sku: "m11-masik-a", option: "egy", price: 9900 },
   ]);
+
+  otherProductId = other.productId;
 
   const otherVariant = other.variantIds[0];
 
@@ -426,16 +444,172 @@ describe("addProductToStorefront", () => {
       `mutation($definition: JSON!, $name: String!) {
         createProductDefinition(definition: $definition, name: $name) { productId }
       }`,
-      { definition: definitionWithEurPrice(), name: "M11 definíció" },
+      { definition: definitionWithEurPrice("m11-definicio"), name: "M11 definíció" },
       z.unknown()
     );
 
-    const nativeProductId = await waitForDefinitionSync();
+    const nativeProductId = await waitForDefinitionSync("m11-definicio");
 
     await expect(
       run(
         server.admin,
         AddMutation,
+        {
+          input: {
+            productId: String(nativeProductId),
+            storefrontCode: "eur",
+            prices: [],
+          },
+        },
+        z.unknown()
+      )
+    ).rejects.toThrow("a definíció szerkesztőjében");
+  });
+});
+
+describe("setStorefrontPrices", () => {
+  it("lists the HU storefront first, with the born-in HU prices", async () => {
+    const memberships = await run(
+      server.admin,
+      MembershipsQuery,
+      { productId },
+      MembershipsResultSchema
+    );
+
+    expect(memberships.storefrontMemberships.map((entry) => entry.storefrontCode)).toEqual([
+      "hu",
+      "eur",
+    ]);
+
+    const hu = memberships.storefrontMemberships[0];
+
+    if (hu === undefined) {
+      throw new Error("The HU membership must be reported");
+    }
+
+    expect(hu.productAssigned).toBe(true);
+    expect(hu.variants).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ sku: "m11-kesz-a", assigned: true, price: 15_000 }),
+        expect.objectContaining({ sku: "m11-kesz-b", assigned: true, price: 22_500 }),
+        expect.objectContaining({ sku: "m11-kesz-c", assigned: true, price: 31_000 }),
+      ])
+    );
+  });
+
+  it("changes the HU price and the shop API sells at it, leaving the EUR price alone", async () => {
+    const result = await run(
+      server.admin,
+      SetMutation,
+      {
+        input: {
+          productId,
+          storefrontCode: "hu",
+          prices: [{ variantId: variantIds[0], price: 17_500 }],
+        },
+      },
+      SetResultSchema
+    );
+
+    expect(result.setStorefrontPrices.variants).toContainEqual(
+      expect.objectContaining({ sku: "m11-kesz-a", assigned: true, price: 17_500 })
+    );
+
+    const rows = await variantPriceRows(variantIds);
+
+    expect(rows).toContainEqual({ channelId: huChannelId, currencyCode: "HUF", price: 17_500 });
+    expect(rows).toContainEqual({ channelId: eurChannelId, currencyCode: "EUR", price: 1999 });
+
+    const shop = server.newShopSession();
+
+    const { product } = await run(
+      shop,
+      `query($id: ID!) {
+        product(id: $id) { variants { sku priceWithTax } }
+      }`,
+      { id: productId },
+      z.object({
+        product: z
+          .object({
+            variants: z.array(z.object({ sku: z.string(), priceWithTax: z.number() })),
+          })
+          .nullable(),
+      })
+    );
+
+    if (product === null) {
+      throw new Error("A terméknek el kell kelleni a HU áruházban.");
+    }
+
+    expect(product.variants).toContainEqual({ sku: "m11-kesz-a", priceWithTax: 17_500 });
+  });
+
+  it("changes the EUR price from the default channel, leaving the HU price alone", async () => {
+    const result = await run(
+      server.supersetAdmin,
+      SetMutation,
+      {
+        input: {
+          productId,
+          storefrontCode: "eur",
+          prices: [{ variantId: variantIds[0], price: 2499 }],
+        },
+      },
+      SetResultSchema
+    );
+
+    expect(result.setStorefrontPrices.variants).toContainEqual(
+      expect.objectContaining({ sku: "m11-kesz-a", assigned: true, price: 2499 })
+    );
+
+    const rows = await variantPriceRows(variantIds);
+
+    expect(rows).toContainEqual({ channelId: eurChannelId, currencyCode: "EUR", price: 2499 });
+    expect(rows).toContainEqual({ channelId: huChannelId, currencyCode: "HUF", price: 17_500 });
+  });
+
+  it("refuses a variant the storefront's channel does not carry, and an empty price list", async () => {
+    await expect(
+      run(
+        server.admin,
+        SetMutation,
+        {
+          input: {
+            productId: otherProductId,
+            storefrontCode: "eur",
+            prices: [{ variantId: otherProductVariantId, price: 2500 }],
+          },
+        },
+        z.unknown()
+      )
+    ).rejects.toThrow("nincs a(z) EUR áruházban");
+
+    await expect(
+      run(
+        server.admin,
+        SetMutation,
+        { input: { productId: otherProductId, storefrontCode: "eur", prices: [] } },
+        z.unknown()
+      )
+    ).rejects.toThrow("legalább egy árat");
+  });
+
+  it("refuses a definition product with a pointer to the editor", async () => {
+    await run(
+      server.admin,
+      `mutation($definition: JSON!, $name: String!) {
+        createProductDefinition(definition: $definition, name: $name) { productId }
+      }`,
+      { definition: definitionWithEurPrice("m11-definicio-k2"), name: "M11 definíció 2" },
+      z.unknown()
+    );
+
+    const nativeProductId = await waitForDefinitionSync("m11-definicio-k2");
+
+    await expect(
+      run(
+        server.admin,
+        SetMutation,
         {
           input: {
             productId: String(nativeProductId),
@@ -610,9 +784,9 @@ async function waitForStorefrontRemoval(variantId: string): Promise<void> {
   throw new Error("The created variant stayed in the EUR storefront — the listener did not run.");
 }
 
-function definitionWithEurPrice(): StoredProductDefinitionInput {
+function definitionWithEurPrice(id: string): StoredProductDefinitionInput {
   return {
-    id: "m11-definicio",
+    id,
     basePrice: { hu: 9000, eur: 650 },
     pricing: { kind: "unit" },
     fields: [],
@@ -620,14 +794,14 @@ function definitionWithEurPrice(): StoredProductDefinitionInput {
   };
 }
 
-async function waitForDefinitionSync(): Promise<number> {
+async function waitForDefinitionSync(definitionId: string): Promise<number> {
   for (let attempt = 0; attempt < 120; attempt += 1) {
     const { productDefinition } = await run(
       server.admin,
       `query($productId: String!) {
         productDefinition(productId: $productId) { nativeProductId syncState syncError }
       }`,
-      { productId: "m11-definicio" },
+      { productId: definitionId },
       z.object({
         productDefinition: z.object({
           nativeProductId: z.number().nullable(),

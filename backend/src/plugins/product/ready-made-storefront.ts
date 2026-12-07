@@ -17,20 +17,37 @@ export const AddToStorefrontInputSchema = z.object({
 
 export type AddToStorefrontInput = z.output<typeof AddToStorefrontInputSchema>;
 
+/** The price-edit dialog's server call, as the admin API delivers it — the
+ * same boundary rules as the addition one: GraphQL ids arrive as strings, the
+ * price is the storefront currency's minor units as a non-negative integer. */
+export const SetStorefrontPricesInputSchema = z.object({
+  productId: z.coerce.number().int().positive(),
+  storefrontCode: z.string(),
+  prices: z.array(
+    z.object({
+      variantId: z.coerce.number().int().positive(),
+      price: z.int().nonnegative(),
+    })
+  ),
+});
+
+export type SetStorefrontPricesInput = z.output<typeof SetStorefrontPricesInputSchema>;
+
+/** Every storefront code, in the record's order (HU first). */
+export function storefrontCodes(): StorefrontCode[] {
+  return Object.keys(STOREFRONTS).filter(isStorefrontCode);
+}
+
 /** The storefronts a ready-made product can be added to: every record entry
  * whose channel is a named one — the home channel (HU) needs no adding, its
  * products and variants are born into it. */
 export function namedStorefrontCodes(): StorefrontCode[] {
-  return Object.keys(STOREFRONTS)
-    .filter(isStorefrontCode)
-    .filter((code) => STOREFRONTS[code].channel.type === "named");
+  return storefrontCodes().filter((code) => STOREFRONTS[code].channel.type === "named");
 }
 
-/** The channel code behind a named storefront, null for the home one. */
-export function namedStorefrontChannelCode(code: StorefrontCode): string | null {
-  const channel = STOREFRONTS[code].channel;
-
-  return channel.type === "named" ? channel.code : null;
+/** The channel code behind a storefront — both channel kinds carry one. */
+export function storefrontChannelCode(code: StorefrontCode): string {
+  return STOREFRONTS[code].channel.code;
 }
 
 export interface StorefrontVariantMembership {
@@ -84,9 +101,9 @@ export type StorefrontPriceValidation =
 
 /** The typed prices must cover exactly the variants the addition plan is
  * missing: a price for a variant the storefront already has would change an
- * existing price through the wrong door (ADR 0023 decision 5 — that is the
- * stock per-channel price editor's job), and a missing variant without a
- * price would enter the storefront unpriced. */
+ * existing price through the wrong door (ADR 0023 decision 5 — the card's
+ * price editing is the door for that), and a missing variant without a price
+ * would enter the storefront unpriced. */
 export function validateStorefrontPrices(
   plan: Extract<StorefrontAdditionPlan, { kind: "add" }>,
   productVariantIds: ReadonlySet<number>,
@@ -114,6 +131,52 @@ export function validateStorefrontPrices(
     if (!typed.has(variantId)) {
       return { kind: "invalid", error: { kind: "missing-price", variantId } };
     }
+  }
+
+  return { kind: "valid", prices: typed };
+}
+
+export type StorefrontPriceEditError =
+  | { kind: "empty" }
+  | { kind: "foreign-variant"; variantId: number }
+  | { kind: "duplicate-variant"; variantId: number }
+  | { kind: "not-assigned"; variantId: number };
+
+export type StorefrontPriceEditValidation =
+  | { kind: "valid"; prices: Map<number, number> }
+  | { kind: "invalid"; error: StorefrontPriceEditError };
+
+/** The price edits must target variants the storefront already sells: at
+ * least one price, each from the product, listed once, in the storefront's
+ * channel. A variant the channel does not carry would either create a
+ * stray price row or fail the storefront-side update — the addition dialog
+ * is the way in. The price values themselves are the schema's non-negative
+ * integers. */
+export function validateStorefrontPriceEdits(
+  productVariantIds: ReadonlySet<number>,
+  assignedVariantIds: ReadonlySet<number>,
+  prices: readonly TypedVariantPrice[]
+): StorefrontPriceEditValidation {
+  if (prices.length === 0) {
+    return { kind: "invalid", error: { kind: "empty" } };
+  }
+
+  const typed = new Map<number, number>();
+
+  for (const entry of prices) {
+    if (!productVariantIds.has(entry.variantId)) {
+      return { kind: "invalid", error: { kind: "foreign-variant", variantId: entry.variantId } };
+    }
+
+    if (typed.has(entry.variantId)) {
+      return { kind: "invalid", error: { kind: "duplicate-variant", variantId: entry.variantId } };
+    }
+
+    if (!assignedVariantIds.has(entry.variantId)) {
+      return { kind: "invalid", error: { kind: "not-assigned", variantId: entry.variantId } };
+    }
+
+    typed.set(entry.variantId, entry.price);
   }
 
   return { kind: "valid", prices: typed };

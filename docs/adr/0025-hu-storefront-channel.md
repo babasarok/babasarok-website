@@ -6,8 +6,10 @@ Status: proposed (2026-12-07; the owner accepted the direction in
 
 Supersedes [ADR 0022](0022-channel-per-market-rollout.md) decision 1's "the
 HU storefront is the default channel" and decision 6 ("products and
-variants are created only in the default channel") once accepted. ADR 0022's
-other decisions carry over; decisions 13 and 14 change as stated below.
+variants are created only in the default channel"), and part of
+[ADR 0023](0023-per-market-definition-prices.md) decision 5, once accepted.
+ADR 0022's other decisions carry over; decisions 13 and 14 change as stated
+below.
 
 ## Context
 
@@ -76,17 +78,31 @@ not her intent. The owner has already been confused by those refusals.
    never dark). HUF, `pricesIncludeTax`, the `babasarok-default` zones and
    the HU settings (VAT mode, production days, bank account) live on `hu`.
    EUR stays the named channel `eur`.
-2. **The default channel is the admin superset.** It keeps everything
-   Vendure puts there and serves no storefront:
+2. **The default channel is the admin superset, where the owner manages
+   products and orders.** It keeps everything Vendure puts there and serves
+   no storefront. Edits to shared records — product and variant fields,
+   translations, stock, existing promotions and methods, orders, customers —
+   work there, since the shops read the same records. What would reach no
+   shop is refused, never silently accepted, and the refusal says why and
+   where to do it instead:
    - the shop API refuses requests in the default channel;
-   - the admin API refuses creating products, variants, option groups,
-     assets, facets, collections, promotions, shipping and payment methods,
-     stock locations and draft orders there (they would reach no storefront),
-     and ADR 0022 decision 14 already refuses pricing an order outside its
-     channel;
-   - its channel settings are not a storefront's: the VAT-mode rate listener
-     and the seeds ignore the default channel, so it cannot flip the shared
-     zone's rate.
+   - creating assets, facets and facet values, collections, promotions,
+     shipping and payment methods, stock locations, option groups and draft
+     orders, and duplicating — they would exist in the default channel only
+     (products and variants: decision 4);
+   - changing a variant's price there, since no shop reads the default
+     channel's prices. With the default channel active the variant page
+     shows no price; ready-made prices are set on the product page's
+     "Áruházak" card (decision 6), configurator prices in the definition
+     editor;
+   - changing the default channel's own storefront settings (currencies,
+     prices including tax, zones, stock settings, custom fields such as the
+     VAT mode, production days and bank account), since each shop reads its
+     own channel's. Its languages stay editable: catalog translations are
+     edited there;
+   - ADR 0022 decision 14 already refuses pricing an order outside its
+     channel, and the VAT-mode rate listener and the seeds ignore the
+     default channel, so it cannot flip the shared zone's rate.
 3. **Every order, job and email acts in the order's storefront channel**
    (`orderStorefrontChannel`: its non-default channel). Barion settlement,
    invoicing, the Számlázz.hu IPN and sweep, the GLS poll and the transfer
@@ -101,6 +117,12 @@ not her intent. The owner has already been confused by those refusals.
 5. **ADR 0022 decision 13's creation handler goes** — an EUR-created
    promotion or method in the superset sells nowhere. Its cross-currency
    assignment refusal stays.
+6. **The "Áruházak" card sets ready-made prices per storefront.** It lists
+   HU and EUR with each variant's price, adds a product to EUR with typed
+   prices (ADR 0023 decision 5) and changes existing prices in either
+   storefront, whichever channel is active. This supersedes ADR 0023
+   decision 5's "changing an existing price is the stock per-channel price
+   editor's job".
 
 ## Rollout
 
@@ -126,9 +148,10 @@ The PR contains:
   `hu`. On a fresh database it finds no default channel and does nothing;
   the boot seed creates `hu`.
 - **Backend**: the storefront mapping reads `hu`; the sync and seeds target
-  `hu`; the creation guard, the storefront dialog and the dashboard
+  `hu`; the creation guard, the storefront card and the dashboard
   extensions know `hu`; the VAT listener ignores the default channel; the
-  shop-API and admin authoring refusals; decision 13's handler removed.
+  default channel's refusals (decision 2) and the variant page's price block
+  there; decision 13's handler removed.
 - **Site**: both request builders and the server-side fetches (sitemap,
   search index, crawler meta) send the HU token; contract tests, checkout
   helpers and the integration harness's shop sessions too.
@@ -142,9 +165,11 @@ return the same prices before and after; a rehearsal on a production copy
 
 ## Consequences
 
-- The dashboard shows three channels; work happens in `hu` or `eur`. The
-  default channel is where every order and product is visible at once.
-- The owner switches channel to edit HU-only data, as she already does for
-  EUR.
+- The dashboard shows three channels. The owner manages products and
+  orders in the default channel, where every one is visible at once, and
+  sets ready-made prices there through the "Áruházak" card.
+- She switches to `hu` or `eur` to create things, to modify an order, or to
+  edit a storefront's settings; the refusal in the default channel tells her
+  where.
 - Remaining uses of the old layout are listed in
   [#183](https://github.com/babasarok/babasarok-website/issues/183).

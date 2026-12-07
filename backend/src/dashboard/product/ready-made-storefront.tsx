@@ -2,19 +2,22 @@
  * The ready-made products' storefront card in the product page's side column
  * (ADR 0023 decision 5, ready-made part), where it replaces the stock channels
  * card — generic channel assignment with a price factor cannot express
- * owner-set per-variant prices. Per storefront it reports the membership —
- * "nem szerepel az áruházban", "N változat nincs az áruházban" or the current
- * per-variant prices — and hosts the "Add to <storefront>" dialog, whose save
- * is one server call assigning the product and its missing variants and
- * writing the typed prices in the storefront's currency. The storefront names
- * and currencies come from the shared storefront record; definition products
- * never see this card (their prices are the sync's business — the editor's).
+ * owner-set per-variant prices. It is the one place ready-made prices are set:
+ * every storefront lists its membership — "nem szerepel az áruházban",
+ * "N változat nincs az áruházban" or the current per-variant prices — and
+ * hosts two dialogs. "Add to <storefront>" (named storefronts only; HU's
+ * products are born in it) assigns the product and its missing variants with
+ * typed prices; "Árak módosítása" edits the assigned variants' prices — both
+ * are one server call writing the storefront channel's price rows, working
+ * from any dashboard channel (ADR 0025). The storefront names and currencies
+ * come from the shared storefront record; definition products never see this
+ * card (their prices are the sync's business — the editor's).
  *
  * Type-checked by src/dashboard/tsconfig.json (`check:dashboard`); at build
  * time the dashboard's vite pipeline bundles this file. The typed graphql
  * documents come from the backend's generated schema (src/gql).
  */
-import { useEffect, useState, type ReactElement } from "react";
+import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 import {
   api,
   Button,
@@ -69,6 +72,22 @@ const addProductToStorefrontMutation = graphql(`
   }
 `);
 
+const setStorefrontPricesMutation = graphql(`
+  mutation SetStorefrontPrices($input: SetStorefrontPricesInput!) {
+    setStorefrontPrices(input: $input) {
+      storefrontCode
+      productAssigned
+      variants {
+        variantId
+        name
+        sku
+        assigned
+        price
+      }
+    }
+  }
+`);
+
 interface StorefrontMembership {
   storefrontCode: string;
   productAssigned: boolean;
@@ -86,6 +105,7 @@ export function ReadyMadeStorefrontBlock({ context }: { context: PageContextValu
   const [memberships, setMemberships] = useState<StorefrontMembership[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [adding, setAdding] = useState<StorefrontMembership | null>(null);
+  const [editing, setEditing] = useState<StorefrontMembership | null>(null);
 
   useEffect(() => {
     if (productId === null) {
@@ -126,6 +146,14 @@ export function ReadyMadeStorefrontBlock({ context }: { context: PageContextValu
     return <></>;
   }
 
+  function applyMembership(next: StorefrontMembership): void {
+    setMemberships((current) =>
+      current === null
+        ? null
+        : current.map((entry) => (entry.storefrontCode === next.storefrontCode ? next : entry))
+    );
+  }
+
   return (
     <div className="flex flex-col gap-3">
       {memberships.map((membership) => (
@@ -134,6 +162,9 @@ export function ReadyMadeStorefrontBlock({ context }: { context: PageContextValu
           membership={membership}
           onAdd={() => {
             setAdding(membership);
+          }}
+          onEditPrices={() => {
+            setEditing(membership);
           }}
         />
       ))}
@@ -145,15 +176,23 @@ export function ReadyMadeStorefrontBlock({ context }: { context: PageContextValu
             setAdding(null);
           }}
           onSaved={(next) => {
-            setMemberships((current) =>
-              current === null
-                ? null
-                : current.map((entry) =>
-                    entry.storefrontCode === next.storefrontCode ? next : entry
-                  )
-            );
+            applyMembership(next);
             setAdding(null);
             toast.success("Hozzáadva az áruházhoz.");
+          }}
+        />
+      )}
+      {editing !== null && (
+        <EditStorefrontPricesDialog
+          productId={productId}
+          membership={editing}
+          onClose={() => {
+            setEditing(null);
+          }}
+          onSaved={(next) => {
+            applyMembership(next);
+            setEditing(null);
+            toast.success("Árak mentve.");
           }}
         />
       )}
@@ -185,12 +224,18 @@ function missingVariants(membership: StorefrontMembership): StorefrontMembership
   return membership.variants.filter((variant) => !variant.assigned);
 }
 
+function assignedVariants(membership: StorefrontMembership): StorefrontMembership["variants"] {
+  return membership.variants.filter((variant) => variant.assigned);
+}
+
 function StorefrontRow({
   membership,
   onAdd,
+  onEditPrices,
 }: {
   membership: StorefrontMembership;
   onAdd: () => void;
+  onEditPrices: () => void;
 }): ReactElement {
   const storefront = storefrontOf(membership);
 
@@ -199,6 +244,7 @@ function StorefrontRow({
   }
 
   const missing = missingVariants(membership);
+  const assigned = assignedVariants(membership);
 
   if (missing.length > 0) {
     return (
@@ -213,16 +259,32 @@ function StorefrontRow({
               : "nem szerepel az áruházban"}
           </span>
         </span>
-        <Button type="button" variant="outline" onClick={onAdd}>
-          Hozzáadás…
-        </Button>
+        <div className="flex items-center gap-2">
+          {assigned.length > 0 && (
+            <Button type="button" variant="outline" onClick={onEditPrices}>
+              Árak módosítása…
+            </Button>
+          )}
+          {STOREFRONTS[storefront.code].channel.type === "named" && (
+            <Button type="button" variant="outline" onClick={onAdd}>
+              Hozzáadás…
+            </Button>
+          )}
+        </div>
       </div>
     );
   }
 
   return (
     <div className="flex flex-col gap-1" data-testid="storefront-row">
-      <span className="font-medium">{storefront.name}-áruház</span>
+      <div className="flex items-center justify-between gap-4">
+        <span className="font-medium">{storefront.name}-áruház</span>
+        {assigned.length > 0 && (
+          <Button type="button" variant="outline" onClick={onEditPrices}>
+            Árak módosítása…
+          </Button>
+        )}
+      </div>
       <ul className="text-sm text-gray-600">
         {membership.variants.map((variant) => (
           <li key={variant.variantId}>
@@ -234,6 +296,104 @@ function StorefrontRow({
         ))}
       </ul>
     </div>
+  );
+}
+
+function StorefrontDialog({
+  title,
+  description,
+  error,
+  pending,
+  saveLabel,
+  saveEnabled,
+  onCancel,
+  onSave,
+  children,
+}: {
+  title: string;
+  description: string;
+  error: string | null;
+  pending: boolean;
+  saveLabel: string;
+  saveEnabled: boolean;
+  onCancel: () => void;
+  onSave: () => void;
+  children: ReactNode;
+}): ReactElement {
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) {
+          onCancel();
+        }
+      }}
+    >
+      <DialogContent className="sm:max-w-[520px]">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col gap-2">{children}</div>
+        {error !== null && <ErrorNotice message={error} />}
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={onCancel} disabled={pending}>
+            Mégse
+          </Button>
+          <Button type="button" onClick={onSave} disabled={pending || !saveEnabled}>
+            {saveLabel}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function VariantRow({
+  variant,
+  children,
+}: {
+  variant: { name: string; sku: string };
+  children: ReactNode;
+}): ReactElement {
+  return (
+    <div className="flex items-center justify-between gap-4">
+      <span>
+        {variant.name || variant.sku}
+        <span className="text-sm text-gray-600"> ({variant.sku})</span>
+      </span>
+      {children}
+    </div>
+  );
+}
+
+function PriceField({
+  text,
+  currencyLabel,
+  currencyCode,
+  storefrontCode,
+  percent,
+  onText,
+}: {
+  text: string;
+  currencyLabel: string;
+  currencyCode: string;
+  storefrontCode: StorefrontCode;
+  percent: number | null;
+  onText: (text: string) => void;
+}): ReactElement {
+  return (
+    <label className="flex items-center gap-2 text-sm">
+      <span>Ár ({currencyLabel})</span>
+      <span className="flex flex-col items-end">
+        <PriceInput
+          text={text}
+          currencyCode={currencyCode}
+          counterpart={<VatCounterpart storefront={storefrontCode} percent={percent} text={text} />}
+          onText={onText}
+        />
+      </span>
+    </label>
   );
 }
 
@@ -272,11 +432,7 @@ function AddToStorefrontDialog({
   }));
   const complete = typed.every((entry) => entry.price !== null);
 
-  function savePayload(): {
-    productId: string;
-    storefrontCode: string;
-    prices: Array<{ variantId: string; price: number }>;
-  } | null {
+  function savePayload(): Array<{ variantId: string; price: number }> | null {
     const prices: Array<{ variantId: string; price: number }> = [];
 
     for (const entry of typed) {
@@ -287,13 +443,13 @@ function AddToStorefrontDialog({
       prices.push({ variantId: entry.variantId, price: entry.price });
     }
 
-    return { productId, storefrontCode: membership.storefrontCode, prices };
+    return prices;
   }
 
   async function save(): Promise<void> {
-    const payload = savePayload();
+    const prices = savePayload();
 
-    if (payload === null) {
+    if (prices === null) {
       return;
     }
 
@@ -301,7 +457,9 @@ function AddToStorefrontDialog({
     setError(null);
 
     try {
-      const result = await api.query(addProductToStorefrontMutation, { input: payload });
+      const result = await api.query(addProductToStorefrontMutation, {
+        input: { productId, storefrontCode: membership.storefrontCode, prices },
+      });
 
       onSaved(result.addProductToStorefront);
     } catch (err: unknown) {
@@ -311,70 +469,154 @@ function AddToStorefrontDialog({
   }
 
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) {
-          onClose();
-        }
+    <StorefrontDialog
+      title={`Hozzáadás a(z) ${storefront.name} áruházhoz`}
+      description="Minden hiányzó változathoz adj meg árat — a termék a megadott áron kel el az áruházban."
+      error={error}
+      pending={pending}
+      saveLabel="Hozzáadás"
+      saveEnabled={complete}
+      onCancel={onClose}
+      onSave={() => {
+        void save();
       }}
     >
-      <DialogContent className="sm:max-w-[520px]">
-        <DialogHeader>
-          <DialogTitle>Hozzáadás a(z) {storefront.name} áruházhoz</DialogTitle>
-          <DialogDescription>
-            Minden hiányzó változathoz adj meg árat — a termék a megadott áron kel el az áruházban.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="flex flex-col gap-2">
-          {membership.variants.map((variant) => (
-            <div key={variant.variantId} className="flex items-center justify-between gap-4">
-              <span>
-                {variant.name || variant.sku}
-                <span className="text-sm text-gray-600"> ({variant.sku})</span>
-              </span>
-              {variant.assigned ? (
-                <span className="text-sm text-gray-600">
-                  már az áruházban
-                  {variant.price === null
-                    ? ""
-                    : ` — ${formatMoney(variant.price, storefront.currencyCode, "hu-HU")}`}
-                </span>
-              ) : (
-                <label className="flex items-center gap-2 text-sm">
-                  <span>Ár ({currencyLabel})</span>
-                  <span className="flex flex-col items-end">
-                    <PriceInput
-                      text={texts[variant.variantId] ?? ""}
-                      currencyCode={storefront.currencyCode}
-                      counterpart={
-                        <VatCounterpart
-                          storefront={storefront.code}
-                          percent={percent}
-                          text={texts[variant.variantId] ?? ""}
-                        />
-                      }
-                      onText={(text) => {
-                        setTexts((current) => ({ ...current, [variant.variantId]: text }));
-                      }}
-                    />
-                  </span>
-                </label>
-              )}
-            </div>
-          ))}
-        </div>
-        {error !== null && <ErrorNotice message={error} />}
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
-            Mégse
-          </Button>
-          <Button type="button" onClick={() => void save()} disabled={pending || !complete}>
-            Hozzáadás
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      {membership.variants.map((variant) => (
+        <VariantRow key={variant.variantId} variant={variant}>
+          {variant.assigned ? (
+            <span className="text-sm text-gray-600">
+              már az áruházban
+              {variant.price === null
+                ? ""
+                : ` — ${formatMoney(variant.price, storefront.currencyCode, "hu-HU")}`}
+            </span>
+          ) : (
+            <PriceField
+              text={texts[variant.variantId] ?? ""}
+              currencyLabel={currencyLabel}
+              currencyCode={storefront.currencyCode}
+              storefrontCode={storefront.code}
+              percent={percent}
+              onText={(text) => {
+                setTexts((current) => ({ ...current, [variant.variantId]: text }));
+              }}
+            />
+          )}
+        </VariantRow>
+      ))}
+    </StorefrontDialog>
+  );
+}
+
+function EditStorefrontPricesDialog({
+  productId,
+  membership,
+  onClose,
+  onSaved,
+}: {
+  productId: string;
+  membership: StorefrontMembership;
+  onClose: () => void;
+  onSaved: (next: StorefrontMembership) => void;
+}): ReactElement {
+  const { formatCurrencyName } = useLocalFormat();
+  const storefront = storefrontOf(membership);
+  const storefrontCode = isStorefrontCode(membership.storefrontCode)
+    ? membership.storefrontCode
+    : null;
+  const percent = useStorefrontVatPercent(storefrontCode);
+  const [texts, setTexts] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      assignedVariants(membership).map((variant) => [
+        variant.variantId,
+        variant.price === null || storefront === null
+          ? ""
+          : formatDefinitionMoneyInput(variant.price, storefront.currencyCode),
+      ])
+    )
+  );
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (storefront === null) {
+    return <></>;
+  }
+
+  const currencyLabel = formatCurrencyName(storefront.currencyCode, "symbol");
+  const edited = assignedVariants(membership).map((variant) => ({
+    variantId: variant.variantId,
+    current: variant.price,
+    price: parseMoneyInput(texts[variant.variantId] ?? "", storefront.currencyCode),
+  }));
+  const valid = edited.every((entry) => entry.price !== null);
+  const changed = edited.some((entry) => entry.price !== null && entry.price !== entry.current);
+
+  function savePayload(): Array<{ variantId: string; price: number }> | null {
+    const prices: Array<{ variantId: string; price: number }> = [];
+
+    for (const entry of edited) {
+      if (entry.price === null) {
+        return null;
+      }
+
+      if (entry.price !== entry.current) {
+        prices.push({ variantId: entry.variantId, price: entry.price });
+      }
+    }
+
+    return prices.length > 0 ? prices : null;
+  }
+
+  async function save(): Promise<void> {
+    const prices = savePayload();
+
+    if (prices === null) {
+      return;
+    }
+
+    setPending(true);
+    setError(null);
+
+    try {
+      const result = await api.query(setStorefrontPricesMutation, {
+        input: { productId, storefrontCode: membership.storefrontCode, prices },
+      });
+
+      onSaved(result.setStorefrontPrices);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : String(err));
+      setPending(false);
+    }
+  }
+
+  return (
+    <StorefrontDialog
+      title={`Árak módosítása a(z) ${storefront.name} áruházban`}
+      description="A módosított árak a változatok mentésekor az áruház eladási árai lesznek."
+      error={error}
+      pending={pending}
+      saveLabel="Mentés"
+      saveEnabled={valid && changed}
+      onCancel={onClose}
+      onSave={() => {
+        void save();
+      }}
+    >
+      {assignedVariants(membership).map((variant) => (
+        <VariantRow key={variant.variantId} variant={variant}>
+          <PriceField
+            text={texts[variant.variantId] ?? ""}
+            currencyLabel={currencyLabel}
+            currencyCode={storefront.currencyCode}
+            storefrontCode={storefront.code}
+            percent={percent}
+            onText={(text) => {
+              setTexts((current) => ({ ...current, [variant.variantId]: text }));
+            }}
+          />
+        </VariantRow>
+      ))}
+    </StorefrontDialog>
   );
 }
 

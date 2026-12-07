@@ -5,8 +5,9 @@
  * every HU row sits in the default channel only — as production does before
  * the deploy — while the EUR storefront keeps its own rows. The migration
  * must give `hu` the default channel's settings, the HU catalog, prices,
- * methods, promotions, roles, open baskets and customers; leave EUR orders and
- * EUR promotions out; and change nothing when it runs again.
+ * methods, promotions, roles, open baskets, draft orders and customers;
+ * leave EUR orders and EUR promotions out; and change nothing when it runs
+ * again.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Pool } from "pg";
@@ -25,6 +26,7 @@ let pool: Pool;
 let huOrderCode: string;
 let eurOrderCode: string;
 let eurPromotionId: string;
+let draftOrderId: string;
 
 async function runMigration(): Promise<void> {
   const client = await pool.connect();
@@ -134,6 +136,14 @@ beforeAll(async () => {
   );
   eurOrderCode = activeOrder.code;
 
+  const { createDraftOrder } = await run(
+    server.admin,
+    `mutation { createDraftOrder { id } }`,
+    {},
+    z.object({ createDraftOrder: z.object({ id: z.string() }) })
+  );
+  draftOrderId = createDraftOrder.id;
+
   server.admin.setChannelToken(EUR_CHANNEL_TOKEN);
 
   try {
@@ -235,6 +245,13 @@ describe("the hu-storefront-channel migration", () => {
     expect(
       await inChannel("order_channels_channel", "orderId", await orderIdOf(eurOrderCode))
     ).toEqual(["__default_channel__", "eur"]);
+  });
+
+  it("moves an existing draft order into hu", async () => {
+    expect(await inChannel("order_channels_channel", "orderId", draftOrderId)).toEqual([
+      "__default_channel__",
+      "hu",
+    ]);
   });
 
   it("gives hu the HU promotions and methods but not the EUR ones", async () => {
