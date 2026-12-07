@@ -12,7 +12,7 @@ import {
 // under the bellacot.eu hostname, so metaPixelId() must pick the Bellacot
 // pixel (docs/specs/consent-tracking.md, "one build serves both shop domains").
 
-const BELLACOT_PIXEL = "2252420048818889";
+const BELLACOT_PIXEL = "1818721342502307";
 const SITE_PORT = 4321;
 
 test("the bellacot.eu domain loads the Bellacot pixel", async ({ page }) => {

@@ -5,7 +5,7 @@ import { metaPixelId } from "./tracking";
 
 describe("metaPixelId", () => {
   it("uses the Bellacot pixel on bellacot.eu", () => {
-    expect(metaPixelId("bellacot.eu")).toBe("2252420048818889");
+    expect(metaPixelId("bellacot.eu")).toBe("1818721342502307");
   });
 
   it("uses the Babasárok pixel on babasarok.net", () => {
