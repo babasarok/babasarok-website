@@ -101,17 +101,37 @@ not her intent. The owner has already been confused by those refusals.
 
 ## Rollout
 
-Each slice ships on its own; S2 and S3 ship in one deploy (the ship script
-deploys the backend and the Worker together).
+One PR, one deploy (the ship script deploys the backend, then the Worker).
+The site's cache turns over within 60 seconds, so no transitional code keeps
+the default channel serving: until the new Worker is live, and in tabs still
+running the old script, tokenless HU requests are refused. The refusal is not
+a 401/403 or `FORBIDDEN`/`UNAUTHORIZED` error, so an old basket client keeps
+its session token (`src/lib/basket/tokenRejection.ts`) and recovers on reload.
 
-| #   | Slice                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Depends on |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- |
-| S1  | **Jobs act in the order's channel** (decision 3): one `orderStorefrontChannel` helper (ADR 0022 decision 14's, replacing Barion's `order.channels.at(0)`); every job and email that reads channel settings or prices uses the order's channel. Correct in today's layout too.                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | #182       |
-| S2  | **Backend dual-running**: a migration creates `hu` (the default row's settings and custom fields, every role's and API key's membership) and copies the default channel's memberships for the catalog, assets, facets, collections, stock locations and payment methods, and its promotions and shipping methods not also in `eur` (EUR ones created before ADR 0022 decision 13), its HUF prices and search rows; orders and customers in no other storefront channel join `hu`. The storefront mapping reads both the default channel and `hu` as HU; the sync writes both rows; seeds create and target `hu`; the creation guard, the storefront dialog and the dashboard extensions know `hu`; the VAT listener ignores the default channel. | S1         |
-| S3  | **Site sends the HU token**: both request builders, server-side fetches (sitemap, search index, crawler meta), the contract tests, the checkout helpers; the integration harness's shop sessions.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | S2         |
-| S4  | **The default channel stops serving**: the shop-API refusal; the admin authoring refusals; the mapping drops the default channel; a re-run of S2's order/customer step for rows placed by stale tokenless clients; decision 13's handler removed; ADR 0022/0023 and specs updated.                                                                                                                                                                                                                                                                                                                                                                                                                                                               | S3 live    |
+The PR contains:
 
-**Guards for the migration** (S2): an integration test on a seeded catalog
+- **Jobs act in the order's channel** (decision 3): one
+  `orderStorefrontChannel` helper (ADR 0022 decision 14's, replacing
+  Barion's `order.channels.at(0)`); every job and email that reads channel
+  settings uses the order's channel.
+- **A migration** creates `hu` (the default row's settings and custom fields,
+  every role's and API key's membership) and copies the default channel's
+  memberships for the catalog, assets, facets, collections, stock locations
+  and payment methods, and its promotions and shipping methods not also in
+  another channel (EUR ones created before ADR 0022 decision 13), its HUF
+  prices and search rows; orders and customers in no other channel join
+  `hu`. On a fresh database it finds no default channel and does nothing;
+  the boot seed creates `hu`.
+- **Backend**: the storefront mapping reads `hu`; the sync and seeds target
+  `hu`; the creation guard, the storefront dialog and the dashboard
+  extensions know `hu`; the VAT listener ignores the default channel; the
+  shop-API and admin authoring refusals; decision 13's handler removed.
+- **Site**: both request builders and the server-side fetches (sitemap,
+  search index, crawler meta) send the HU token; contract tests, checkout
+  helpers and the integration harness's shop sessions too.
+- **Docs**: ADR 0022 and 0023, the specs.
+
+**Guards for the migration**: an integration test on a seeded catalog
 with HU and EUR orders, open baskets and EUR-only promotions asserting each
 lands where decision 1–2 say, re-runs are no-ops, and the HU and EUR shop APIs
 return the same prices before and after; a rehearsal on a production copy
@@ -124,5 +144,4 @@ return the same prices before and after; a rehearsal on a production copy
 - The owner switches channel to edit HU-only data, as she already does for
   EUR.
 - Remaining uses of the old layout are listed in
-  [#183](https://github.com/babasarok/babasarok-website/issues/183) and
-  shrink slice by slice.
+  [#183](https://github.com/babasarok/babasarok-website/issues/183).
