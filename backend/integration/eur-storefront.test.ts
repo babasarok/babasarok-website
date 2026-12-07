@@ -74,6 +74,7 @@ describe("EUR storefront provisioning", () => {
 
     expect(huChannel.defaultCurrencyCode).toBe(CurrencyCode.HUF);
     expect(huChannel.availableCurrencyCodes).toEqual([CurrencyCode.HUF]);
+    expect(huChannel.availableLanguageCodes).toEqual(expect.arrayContaining(["hu", "en", "sk"]));
     expect(huChannel.pricesIncludeTax).toBe(true);
     expect(huChannel.defaultTaxZone.name).toBe("babasarok-default");
     expect(huChannel.defaultShippingZone.name).toBe("babasarok-default");
@@ -86,7 +87,7 @@ describe("EUR storefront provisioning", () => {
 
     expect(eurChannel.defaultCurrencyCode).toBe(CurrencyCode.EUR);
     expect(eurChannel.availableCurrencyCodes).toEqual([CurrencyCode.EUR]);
-    expect(eurChannel.availableLanguageCodes).toEqual(["en", "hu"]);
+    expect(eurChannel.availableLanguageCodes).toEqual(["hu", "en", "sk"]);
     expect(eurChannel.pricesIncludeTax).toBe(false);
     expect(eurChannel.defaultTaxZone.name).toBe("babasarok-eur");
     expect(eurChannel.defaultShippingZone.name).toBe("babasarok-eur");
@@ -120,6 +121,7 @@ describe("EUR storefront provisioning", () => {
     expect(slovakia?.enabled).toBe(true);
     expect(slovakia?.translations.map((translation) => translation.name).toSorted()).toEqual([
       "Slovakia",
+      "Slovensko",
       "Szlovákia",
     ]);
     expect(eurZone).not.toBeNull();

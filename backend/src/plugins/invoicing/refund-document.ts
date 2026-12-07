@@ -7,6 +7,8 @@
  * = bruttó) holds for the negated amounts.
  */
 import type { InvoiceVat } from "../tax/vat-mode";
+import type { MessageLanguage } from "../../shared/messages";
+import { INVOICE_TEXT } from "./invoice-text";
 import type { InvoiceLine } from "./invoice-xml";
 
 export type RefundDocumentKind = "storno" | "helyesbito";
@@ -19,19 +21,16 @@ export function refundDocumentKind(
   return refundTotal >= documentAmount ? "storno" : "helyesbito";
 }
 
-export function refundLineName(orderCode: string, brandName: string): string {
-  return `Visszatérítés — ${brandName} rendelés #${orderCode}`;
-}
-
 /** The helyesbítő's one line: the refunded gross, negated. */
 export function refundCorrectionLine(
   orderCode: string,
   gross: number,
   vat: InvoiceVat,
-  brandName: string
+  brandName: string,
+  language: MessageLanguage
 ): InvoiceLine {
   return {
-    name: refundLineName(orderCode, brandName),
+    name: INVOICE_TEXT[language].refundLineName(orderCode, brandName),
     quantity: 1,
     gross: -gross,
     vat,

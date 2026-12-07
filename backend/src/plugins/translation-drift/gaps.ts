@@ -1,3 +1,4 @@
+import type { TranslationLanguage } from "../../shared/languages";
 import { isLocalizedTextShape } from "../../shared/product-definition/localized-text";
 
 export interface TranslationGap {
@@ -14,20 +15,23 @@ export interface DefinitionTextGap {
   hu: string;
 }
 
-/** A field needs its English translation when the Hungarian source has text
- * and the English value is missing or empty. */
-export function missingTranslation(hu?: string | null, en?: string | null): boolean {
-  return (hu ?? "").trim() !== "" && (en ?? "").trim() === "";
+/** A field needs its translation when the Hungarian source has text and the
+ * translated value is missing or empty. */
+export function missingTranslation(hu?: string | null, translated?: string | null): boolean {
+  return (hu ?? "").trim() !== "" && (translated ?? "").trim() === "";
 }
 
-/** Every LocalizedText object inside a definition JSON whose `en` is missing.
+/** Every LocalizedText object inside a definition JSON whose `language` text is missing.
  * Array items carrying a string `id` are addressed by that id (fields,
  * options), so paths survive reordering; id-less items fall back to their
  * index (suggestions). */
-export function definitionTextGaps(definition: unknown): DefinitionTextGap[] {
+export function definitionTextGaps(
+  definition: unknown,
+  language: TranslationLanguage
+): DefinitionTextGap[] {
   const gaps: DefinitionTextGap[] = [];
 
-  walkTexts(definition, [], gaps);
+  walkTexts(definition, [], language, gaps);
 
   return gaps;
 }
@@ -49,7 +53,7 @@ function arraySegment(item: unknown, index: number): string {
  * one matches, else by index. Throws when the path does not address a
  * localized text or when the Hungarian source changed since the gap was
  * listed (`expectedHu`). */
-export function withEnAtPath<T>(
+export function withTextAtPath<T>(
   definition: T,
   path: string,
   language: string,
@@ -109,17 +113,22 @@ function nodeAt(root: unknown, segments: string[], path: string): unknown {
   return node;
 }
 
-function walkTexts(node: unknown, path: string[], gaps: DefinitionTextGap[]): void {
+function walkTexts(
+  node: unknown,
+  path: string[],
+  language: TranslationLanguage,
+  gaps: DefinitionTextGap[]
+): void {
   if (Array.isArray(node)) {
     for (const [index, child] of node.entries()) {
-      walkTexts(child, [...path, arraySegment(child, index)], gaps);
+      walkTexts(child, [...path, arraySegment(child, index)], language, gaps);
     }
 
     return;
   }
 
   if (isLocalizedTextShape(node)) {
-    if (missingTranslation(node.hu, node.en)) {
+    if (missingTranslation(node.hu, node[language])) {
       gaps.push({ path: path.join("."), hu: node.hu });
     }
 
@@ -128,7 +137,7 @@ function walkTexts(node: unknown, path: string[], gaps: DefinitionTextGap[]): vo
 
   if (typeof node === "object" && node !== null) {
     for (const [key, child] of Object.entries(node)) {
-      walkTexts(child, [...path, key], gaps);
+      walkTexts(child, [...path, key], language, gaps);
     }
   }
 }

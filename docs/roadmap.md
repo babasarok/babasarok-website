@@ -213,7 +213,10 @@ Channels) and core source.
 
 **Owner decisions (2026-12-02):** Slovakia only, starting this month;
 prepaid only (no utánvét to Slovakia); English for Slovak buyers; EUR
-prices set by hand per product, independent of the HUF price.
+prices set by hand per product, independent of the HUF price. Revised
+2026-12-07: Slovak is a site and order language too (`/sk/`, ADR 0022
+requirement 6); the owner translates the catalog on the dashboard's
+Fordítások page.
 
 **The VAT side (2026-12-02):** the shop is alanyi adómentes (the channel's
 VAT mode, `plugins/tax`). Under AAM, sales to private buyers in other EU

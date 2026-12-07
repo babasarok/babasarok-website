@@ -1,4 +1,6 @@
-export const locales = ["hu", "en"] as const;
+import { LANGUAGES } from "@babasarok/languages";
+
+export const locales = LANGUAGES;
 
 export type Locale = (typeof locales)[number];
 
@@ -7,11 +9,27 @@ export const defaultLocale: Locale = "en";
 export const OG_LOCALE = {
   hu: "hu_HU",
   en: "en_GB",
+  sk: "sk_SK",
+} as const satisfies Record<Locale, string>;
+
+/** The BCP 47 tag dates and numbers are formatted with. */
+export const INTL_LOCALE = {
+  hu: "hu-HU",
+  en: "en-GB",
+  sk: "sk-SK",
+} as const satisfies Record<Locale, string>;
+
+/** The sitemap's hreflang per locale (ADR 0024): bare URLs are en, prefixed ones their region-tagged locale. */
+export const HREFLANG = {
+  hu: "hu-HU",
+  en: "en",
+  sk: "sk-SK",
 } as const satisfies Record<Locale, string>;
 
 export const VENDURE_LANGUAGE_CODE = {
   hu: "hu",
   en: "en",
+  sk: "sk",
 } as const satisfies Record<Locale, string>;
 
 export function isLocale(value: string): value is Locale {

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Locale } from "@/lib/i18n";
+import { INTL_LOCALE, type Locale } from "@/lib/i18n";
 import { formatMoney } from "./money";
 
 export const TransferInstructionsSchema = z.object({
@@ -24,12 +24,10 @@ export interface TransferRow {
   value: string;
 }
 
-const DATE_LOCALES: Record<Locale, string> = { hu: "hu-HU", en: "en-GB" };
-
 /**
- * The transfer table's rows: the IBAN and SWIFT only for the English page,
- * whose buyer may pay from abroad; no reference row before the díjbekérő
- * exists.
+ * The transfer table's rows: the IBAN and SWIFT only outside the Hungarian
+ * page, whose buyer may pay from abroad; no reference row before the
+ * díjbekérő exists.
  */
 export function transferRows(instructions: TransferInstructions, locale: Locale): TransferRow[] {
   const rows: TransferRow[] = [
@@ -37,11 +35,11 @@ export function transferRows(instructions: TransferInstructions, locale: Locale)
     { key: "accountNumber", value: instructions.accountNumber },
   ];
 
-  if (locale === "en" && instructions.iban !== null) {
+  if (locale !== "hu" && instructions.iban !== null) {
     rows.push({ key: "iban", value: instructions.iban });
   }
 
-  if (locale === "en" && instructions.swift !== null) {
+  if (locale !== "hu" && instructions.swift !== null) {
     rows.push({ key: "swift", value: instructions.swift });
   }
 
@@ -53,7 +51,7 @@ export function transferRows(instructions: TransferInstructions, locale: Locale)
 
   rows.push({
     key: "deadline",
-    value: new Intl.DateTimeFormat(DATE_LOCALES[locale], {
+    value: new Intl.DateTimeFormat(INTL_LOCALE[locale], {
       dateStyle: "long",
       timeZone: "UTC",
     }).format(new Date(`${instructions.deadline}T00:00:00Z`)),

@@ -5,6 +5,8 @@
  * never disagree with the order.
  */
 import type { DemandInstrument } from "../../shared/demand";
+import type { MessageLanguage } from "../../shared/messages";
+import { INVOICE_TEXT } from "./invoice-text";
 import type { InvoiceVat } from "../tax/vat-mode";
 import type { InvoiceBuyer, InvoiceKind, InvoiceLine } from "./invoice-xml";
 
@@ -13,7 +15,6 @@ export const COD_FIZMOD = "Utánvét";
 
 const BANK_CARD_FIZMOD = "Bankkártya";
 const TRANSFER_FIZMOD = "Átutalás";
-const SHIPPING_LINE_NAME = "Szállítás";
 /** A line's VAT rate as a percent (Vendure's TaxLine values: 27 = 27%). */
 export function vatPercentOf(taxLines?: readonly { taxRate: number }[]): number | undefined {
   if (taxLines === undefined || taxLines.length === 0) {
@@ -42,21 +43,24 @@ export interface OrderLineSlice {
   vat: InvoiceVat;
 }
 
-export function depositLineName(orderCode: string, brandName: string): string {
-  return `Előleg — ${brandName} rendelés #${orderCode}`;
-}
-
 export function depositLine(
   orderCode: string,
   gross: number,
   vat: InvoiceVat,
-  brandName: string
+  brandName: string,
+  language: MessageLanguage
 ): InvoiceLine {
-  return { name: depositLineName(orderCode, brandName), quantity: 1, gross, vat };
+  return {
+    name: INVOICE_TEXT[language].depositLineName(orderCode, brandName),
+    quantity: 1,
+    gross,
+    vat,
+  };
 }
 
 export function orderInvoiceLines(
   lines: readonly OrderLineSlice[],
+  language: MessageLanguage,
   shipping?: { gross: number; vat: InvoiceVat }
 ): InvoiceLine[] {
   const documentLines: InvoiceLine[] = lines.map((line) => ({
@@ -68,7 +72,7 @@ export function orderInvoiceLines(
 
   if (shipping !== undefined && shipping.gross > 0) {
     documentLines.push({
-      name: SHIPPING_LINE_NAME,
+      name: INVOICE_TEXT[language].shippingLineName,
       quantity: 1,
       gross: shipping.gross,
       vat: shipping.vat,

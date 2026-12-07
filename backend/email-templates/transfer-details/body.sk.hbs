@@ -1,0 +1,99 @@
+<html lang="sk">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  </head>
+  <body style="margin:0; padding:0; background-color:#fbf7f4;">
+    <div style="background-color:#fbf7f4; padding:24px 12px;">
+      <table
+        role="presentation"
+        width="100%"
+        cellpadding="0"
+        cellspacing="0"
+        style="max-width:600px; margin:0 auto; background-color:#ffffff; border-radius:8px; overflow:hidden; font-family: Arial, Helvetica, sans-serif; color:#444444;"
+      >
+        <tr>
+          <td style="background-color:#6f5447; padding:20px 24px; text-align:center;">
+            <span
+              style="font-family: Georgia, 'Times New Roman', serif; font-size:26px; color:#fbf7f4; letter-spacing:1px;"
+            >{{brand.name}}</span>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:28px 28px 8px 28px;">
+            <p style="margin:0 0 12px 0;">Dobrý deň,</p>
+            <p style="margin:0 0 12px 0;">Objednávku
+              <strong>{{orderCode}}</strong>
+              uhrádzate bankovým prevodom. Zálohovú faktúru vám pošleme samostatným e-mailom;
+              všetky údaje potrebné na prevod nájdete aj tu.</p>
+            {{#with transfer}}
+              <p style="margin:0 0 6px 0;"><strong>🏦 Údaje na bankový prevod</strong></p>
+              <table
+                role="presentation"
+                cellpadding="0"
+                cellspacing="0"
+                style="margin:0 0 8px 0; font-size:14px; border-collapse:collapse;"
+              >
+                <tr>
+                  <td style="padding:2px 16px 2px 0; color:#6f5447;">Príjemca</td>
+                  <td style="padding:2px 0;">{{beneficiary}}</td>
+                </tr>
+                <tr>
+                  <td style="padding:2px 16px 2px 0; color:#6f5447;">Číslo účtu (Maďarsko)</td>
+                  <td style="padding:2px 0;"><strong>{{accountNumber}}</strong></td>
+                </tr>
+                {{#if iban}}
+                  <tr>
+                    <td style="padding:2px 16px 2px 0; color:#6f5447;">IBAN</td>
+                    <td style="padding:2px 0;"><strong>{{iban}}</strong></td>
+                  </tr>
+                {{/if}}
+                {{#if swift}}
+                  <tr>
+                    <td style="padding:2px 16px 2px 0; color:#6f5447;">SWIFT/BIC</td>
+                    <td style="padding:2px 0;">{{swift}}</td>
+                  </tr>
+                {{/if}}
+                <tr>
+                  <td style="padding:2px 16px 2px 0; color:#6f5447;">Suma</td>
+                  <td style="padding:2px 0;"><strong>{{amount}}</strong></td>
+                </tr>
+                <tr>
+                  <td style="padding:2px 16px 2px 0; color:#6f5447;">Správa pre príjemcu</td>
+                  <td style="padding:2px 0;">
+                    {{#if reference}}<strong>{{reference}}</strong>{{else}}číslo zálohovej
+                      faktúry (zvýraznené v e-maile, ktorým ju posielame){{/if}}
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding:2px 16px 2px 0; color:#6f5447;">Zaplatiť do</td>
+                  <td style="padding:2px 0;">{{deadline}}</td>
+                </tr>
+              </table>
+              <p style="margin:0 0 12px 0; font-size:14px;">Do správy pre príjemcu uveďte číslo
+                zálohovej faktúry, aby sme vašu platbu mohli automaticky spárovať.</p>
+            {{/with}}
+            <p style="margin:0 0 12px 0;">Po pripísaní vašej platby vám e-mailom pošleme aj
+              faktúru.</p>
+            <p style="margin:0 0 12px 0;">Ak sa medzitým vyskytnú akékoľvek otázky, neváhajte sa
+              na nás obrátiť! 🫶</p>
+            <p style="margin:0 0 12px 0;">S pozdravom,<br />
+              Tím
+              {{brand.name}}
+              🤍</p>
+          </td>
+        </tr>
+        <tr>
+          <td style="background-color:#f3e7dc; padding:14px 28px; text-align:center;">
+            <p style="margin:0; font-size:12px; color:#6f5447;">
+              <a
+                href="{{brand.url}}"
+                style="color:#6f5447; text-decoration:none;"
+              >{{brand.domain}}</a>
+            </p>
+          </td>
+        </tr>
+      </table>
+    </div>
+  </body>
+</html>

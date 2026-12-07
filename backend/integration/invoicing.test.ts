@@ -27,7 +27,7 @@ import {
 } from "../dist/plugins/invoicing/invoicing.service";
 import { deadlineIn, isoDate } from "../src/plugins/invoicing/invoice-request";
 import "../src/order-state-process";
-import { seedCatalog } from "./fixtures";
+import { seedCatalog, type Catalog, type ProductId } from "./fixtures";
 import {
   apiBaseUrl,
   emailsFor,
@@ -57,6 +57,7 @@ let barion: FakeBarionClient;
 let agent: FakeSzamlazzAgent;
 let invoicing: InvoicingService;
 let documents: Repository<IssuedDocument>;
+let catalog: Catalog;
 
 const INTENT_QUERY = `mutation($orderCode: String!) { createBarionPaymentIntent(orderCode: $orderCode) { paymentId gatewayUrl } }`;
 
@@ -226,7 +227,7 @@ async function settleBarion(
 
 beforeAll(async () => {
   server = await startServer();
-  await seedCatalog(server);
+  catalog = await seedCatalog(server);
 
   const barionClient: unknown = server.app.get(BARION_CLIENT);
 
@@ -447,7 +448,7 @@ describe("The bank-transfer switch", () => {
 });
 
 describe("The document's language", () => {
-  it("records the placement's language on the order and issues its document bilingual (szamlaNyelve en)", async () => {
+  it("records the placement's language on the order and issues its document in it (szamlaNyelve en)", async () => {
     const { order } = await placedOrderWithChoice("gls-elore-utalas", "bank-transfer", "en");
 
     expect(order.customFields.languageCode).toBe("en");
@@ -474,7 +475,80 @@ describe("The document's language", () => {
 
     expect(request?.xml).toContain("<szamlaNyelve>hu</szamlaNyelve>");
   });
+
+  it("words a Slovak order's document and every line we send in Slovak", async () => {
+    await nameProductInSlovak("int-szalag", "Stuha");
+
+    const { order } = await placedOrderWithChoice("gls-elore-utalas", "bank-transfer", "sk");
+
+    expect(order.customFields.languageCode).toBe("sk");
+
+    await waitForIssued(server, order.code, (current) =>
+      current.some((row) => row.kind === "dijbekero")
+    );
+
+    const xml = agentRequests(order.code, "<dijbekero>true</dijbekero>").at(0)?.xml;
+
+    expect(xml).toContain("<szamlaNyelve>sk</szamlaNyelve>");
+    expect(xml).toContain("<megnevezes>Stuha</megnevezes>");
+    expect(xml).toContain("<megnevezes>Doprava</megnevezes>");
+    expect(xml).toContain("<mennyisegiEgyseg>ks</mennyisegiEgyseg>");
+    expect(xml).not.toContain("<mennyisegiEgyseg>db</mennyisegiEgyseg>");
+  });
 });
+
+const VariantNamesSchema = z.object({
+  product: z.object({
+    variants: z.array(
+      z.object({
+        translations: z.array(z.object({ languageCode: z.string(), name: z.string() })),
+      })
+    ),
+  }),
+});
+
+/** Names the product in Slovak and waits until the definition sync names its variant too. */
+async function nameProductInSlovak(sku: ProductId, name: string): Promise<void> {
+  const id = String(catalog.nativeIds.get(sku));
+
+  await run(
+    server.admin,
+    `mutation($input: SetTranslationInput!) { setTranslation(input: $input) }`,
+    {
+      input: {
+        entityType: "product",
+        entityKey: id,
+        field: "name",
+        languageCode: "sk",
+        value: name,
+      },
+    },
+    z.object({ setTranslation: z.boolean() })
+  );
+
+  for (let attempt = 0; attempt < 120; attempt += 1) {
+    const { product } = await run(
+      server.admin,
+      `query($id: ID!) { product(id: $id) { variants { translations { languageCode name } } } }`,
+      { id },
+      VariantNamesSchema
+    );
+
+    const named = product.variants.every((variant) =>
+      variant.translations.some(
+        (translation) => translation.languageCode === "sk" && translation.name === name
+      )
+    );
+
+    if (named) {
+      return;
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+
+  throw new Error(`the ${sku} variant never took its Slovak name`);
+}
 
 describe("The fresh Átutalás placement", () => {
   it("publishes the demand exactly once per placement", async () => {

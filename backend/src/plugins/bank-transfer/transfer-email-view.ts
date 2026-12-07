@@ -1,4 +1,4 @@
-import { messageLanguage } from "../../shared/messages";
+import { messageLanguage, type MessageLanguage } from "../../shared/messages";
 import { formatMoney, type EmailMoney } from "../email/order-email-view";
 import type { TransferInstructions } from "./transfer-instructions";
 
@@ -6,7 +6,7 @@ import type { TransferInstructions } from "./transfer-instructions";
 export interface TransferEmailView {
   beneficiary: string;
   accountNumber: string;
-  /** Only in English: the Hungarian buyer pays to the domestic number. */
+  /** Only outside Hungarian: the Hungarian buyer pays to the domestic number. */
   iban: string | undefined;
   swift: string | undefined;
   amount: string;
@@ -14,7 +14,11 @@ export interface TransferEmailView {
   deadline: string;
 }
 
-const DATE_LOCALES = { hu: "hu-HU", en: "en-GB" } as const;
+const DATE_LOCALES = {
+  hu: "hu-HU",
+  en: "en-GB",
+  sk: "sk-SK",
+} as const satisfies Record<MessageLanguage, string>;
 
 export function transferEmailView(
   instructions: TransferInstructions,
@@ -22,7 +26,7 @@ export function transferEmailView(
   languageCode: string
 ): TransferEmailView {
   const language = messageLanguage(languageCode);
-  const abroad = language === "en";
+  const abroad = language !== "hu";
 
   return {
     beneficiary: instructions.beneficiary,

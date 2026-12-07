@@ -24,6 +24,7 @@ import { env } from "../../env";
 import { seedDelivery } from "./delivery-seed";
 import type { ID } from "@vendure/common/lib/shared-types";
 import { seedEurStorefront } from "./eur-storefront-seed";
+import { seedDefaultChannelLanguages } from "./language-seed";
 import { seedBankTransferPaymentMethod } from "./payment-method-seed";
 import { seedStandardTaxRateForZone } from "./standard-tax-rate-seed";
 import { channelVatMode } from "../tax/vat-mode";
@@ -68,6 +69,7 @@ export class ChannelSetupPlugin implements OnApplicationBootstrap {
     }
 
     await this.ensureForint(ctx, channel);
+    await seedDefaultChannelLanguages(ctx, channel, this.channelService);
     await this.ensureZones(ctx, channel);
     await seedStandardTaxRateForZone(
       ctx,

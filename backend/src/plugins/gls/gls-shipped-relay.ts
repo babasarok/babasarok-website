@@ -2,26 +2,17 @@ import { Injectable, Logger, OnApplicationBootstrap } from "@nestjs/common";
 import {
   EventBus,
   FulfillmentStateTransitionEvent,
-  LanguageCode,
   Order,
   RequestContextService,
   TransactionalConnection,
 } from "@vendure/core";
-import { orderLanguage, type MessageLanguage } from "../../shared/messages";
+import { VENDURE_LANGUAGE_CODES } from "../../language-codes";
+import { orderLanguage } from "../../shared/messages";
 import { GLS_HANDLER_CODE } from "./gls-label-request";
 import { GlsParcel } from "./gls-parcel.entity";
 import { GlsParcelShippedEvent } from "./gls-shipped-event";
 
 const LOG_CONTEXT = "GlsShippedRelay";
-
-/** The request context's language for the order's language. */
-function requestLanguage(language: MessageLanguage): LanguageCode {
-  if (language === "en") {
-    return LanguageCode.en;
-  }
-
-  return LanguageCode.hu;
-}
 
 /**
  * Relays a GLS fulfillment's `Shipped` transition into the buyer's
@@ -87,7 +78,7 @@ export class GlsShippedRelayService implements OnApplicationBootstrap {
     const ctx = await this.requestContextService.create({
       apiType: event.ctx.apiType,
       channelOrToken: event.ctx.channel,
-      languageCode: requestLanguage(orderLanguage(order)),
+      languageCode: VENDURE_LANGUAGE_CODES[orderLanguage(order)],
     });
 
     await this.eventBus.publish(

@@ -54,8 +54,10 @@ Stated by the owner (2026-12-03):
      (Consumer Rights Directive Art. 6(1)(b)–(c): the trader's identity and
      geographical address).
 6. **Language stays independent of the storefront**: it follows the
-   browser locale as today (ADR 0015). There is no Slovak locale; Slovak
-   visitors are expected to land on English.
+   browser locale as today (ADR 0015). _Revised 2026-12-07 (owner
+   direction): Slovak is a site language (`/sk/`), so Slovak-preferring
+   visitors land on Slovak; the order's documents, emails and the Barion
+   gateway follow the order's language._
 
 Constraints carried from ADR 0021 §9: currency always comes from order or
 price data (never hardcoded HUF); EUR has two decimals; the market
