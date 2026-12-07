@@ -17,6 +17,13 @@ export const AddToStorefrontInputSchema = z.object({
 
 export type AddToStorefrontInput = z.output<typeof AddToStorefrontInputSchema>;
 
+/** A product and a storefront, as the admin API delivers them: the card's
+ * removal and the configurator product's addition. */
+export const ProductStorefrontInputSchema = z.object({
+  productId: z.coerce.number().int().positive(),
+  storefrontCode: z.string(),
+});
+
 /** The price-edit dialog's server call, as the admin API delivers it — the
  * same boundary rules as the addition one: GraphQL ids arrive as strings, the
  * price is the storefront currency's minor units as a non-negative integer. */
@@ -36,13 +43,6 @@ export type SetStorefrontPricesInput = z.output<typeof SetStorefrontPricesInputS
 /** Every storefront code, in the record's order (HU first). */
 export function storefrontCodes(): StorefrontCode[] {
   return Object.keys(STOREFRONTS).filter(isStorefrontCode);
-}
-
-/** The storefronts a ready-made product can be added to: every record entry
- * whose channel is a named one — the home channel (HU) needs no adding, its
- * products and variants are born into it. */
-export function namedStorefrontCodes(): StorefrontCode[] {
-  return storefrontCodes().filter((code) => STOREFRONTS[code].channel.type === "named");
 }
 
 /** The channel code behind a storefront — both channel kinds carry one. */

@@ -92,7 +92,7 @@ beforeAll(async () => {
   await seedCatalog(server);
 
   const created = await run(
-    server.admin,
+    server.supersetAdmin,
     `mutation($definition: JSON!, $name: String!) {
       createProductDefinition(definition: $definition, name: $name) { productId }
     }`,

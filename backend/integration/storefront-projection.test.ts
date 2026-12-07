@@ -12,6 +12,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { run, startServer, type IntegrationServer } from "./harness";
+import { addConfiguratorToStorefront } from "./storefront-membership";
 import { addLine, newShopper, type Shopper } from "./shop";
 
 const EUR_CHANNEL_TOKEN = "m14-projection-int-token";
@@ -44,10 +45,6 @@ let server: IntegrationServer;
 let fullProductId: string;
 let partlyProductId: string;
 
-const ASSIGN_MUTATION = `mutation($input: ConfiguratorStorefrontInput!) {
-  assignConfiguratorToStorefront(input: $input) { productAssigned }
-}`;
-
 beforeAll(async () => {
   server = await startServer({ eurChannelToken: EUR_CHANNEL_TOKEN });
 
@@ -71,12 +68,7 @@ beforeAll(async () => {
     ],
   });
 
-  await run(
-    server.admin,
-    ASSIGN_MUTATION,
-    { input: { productId: fullProductId, storefrontCode: "eur" } },
-    z.unknown()
-  );
+  await addConfiguratorToStorefront(server, fullProductId, "eur");
 
   partlyProductId = await seedDefinition(PARTLY_PRICED_ID, {
     id: PARTLY_PRICED_ID,
@@ -290,7 +282,7 @@ async function seedDefinition(
 ): Promise<string> {
   try {
     await run(
-      server.admin,
+      server.supersetAdmin,
       `mutation($definition: JSON!, $name: String!) {
         createProductDefinition(definition: $definition, name: $name) { productId }
       }`,
@@ -323,6 +315,8 @@ async function seedDefinition(
     }
 
     if (productDefinition.syncState === "synced" && productDefinition.nativeProductId !== null) {
+      await addConfiguratorToStorefront(server, productDefinition.nativeProductId, "hu");
+
       return String(productDefinition.nativeProductId);
     }
 

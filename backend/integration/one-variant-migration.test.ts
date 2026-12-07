@@ -122,7 +122,7 @@ async function nativeProduct(): Promise<z.infer<typeof ProductSchema>["product"]
 /** Recreates the pre-ADR-0016 shape: an option group and a variant per size. */
 async function giveProductAMatrix(): Promise<void> {
   const { createProductOptionGroup } = await run(
-    server.admin,
+    server.supersetAdmin,
     `mutation($input: CreateProductOptionGroupInput!) {
       createProductOptionGroup(input: $input) { id options { id code } }
     }`,
@@ -140,7 +140,7 @@ async function giveProductAMatrix(): Promise<void> {
   );
 
   await run(
-    server.admin,
+    server.supersetAdmin,
     `mutation($productId: ID!, $optionGroupId: ID!) {
       addOptionGroupToProduct(productId: $productId, optionGroupId: $optionGroupId) { id }
     }`,
@@ -152,7 +152,7 @@ async function giveProductAMatrix(): Promise<void> {
     createProductOptionGroup.options.find((option) => option.code === code)?.id ?? "";
 
   await run(
-    server.admin,
+    server.supersetAdmin,
     `mutation($input: [CreateProductVariantInput!]!) { createProductVariants(input: $input) { id } }`,
     {
       input: ["kicsi", "nagy"].map((code) => ({

@@ -1,17 +1,18 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { z } from "zod";
-import { adminApi, login, switchChannel, waitForMutation } from "./helpers";
+import { STOREFRONTS } from "@babasarok/storefront";
+import { adminApi, DEFAULT_CHANNEL_LABEL, login, switchChannel, waitForMutation } from "./helpers";
 
 /**
  * Browser-level e2e for the ready-made products' storefront card (ADR 0023
- * decision 5, the M11 card): the product page lists every storefront's row —
- * HU with its born-in prices, EUR until the owner adds it — the add dialog
- * demands a price per missing variant in the storefront's currency before the
- * save enables, and the price-edit dialog changes an existing storefront
- * price. Both saves are one server call landing the typed price the shop API
- * sells at. The server-side seam (transaction, refusals, the later-created
- * variant, the default-channel path) is the integration suite's
- * ready-made-storefront.test.ts; this proves the dashboard wiring.
+ * decision 5, ADR 0025): a new product is in no storefront, the card lists a
+ * row per storefront, the add dialog demands a price per missing variant in
+ * the storefront's currency before the save enables — HU and EUR alike — the
+ * price-edit dialog changes an existing storefront price, and removal goes
+ * through a confirmation. Each save is one server call landing the typed
+ * price the shop API sells at. The server-side seam (transaction, refusals,
+ * the later-created variant, the default-channel path) is the integration
+ * suite's ready-made-storefront.test.ts; this proves the dashboard wiring.
  */
 
 const EUR_CHANNEL_TOKEN = "e2e-eur-storefront-token";
@@ -54,66 +55,36 @@ function storefrontRow(page: Page, label: string): Locator {
   return page.getByTestId("storefront-row").filter({ hasText: label });
 }
 
-test("the add-to-storefront dialog adds the product at the typed EUR prices", async ({ page }) => {
+test("the storefront card adds the product to HU and EUR at typed prices, edits and removes", async ({
+  page,
+}) => {
   await test.step("login and create the ready-made fixture", async () => {
     await login(page, "/products");
   });
 
   const productId = await createReadyMade(page, "e2e-kesztermek", "E2E Késztermék");
 
-  await test.step("the product page shows the HU row born in and the EUR row not yet a member", async () => {
+  await test.step("the product page shows both storefronts without the product", async () => {
     await page.goto(`/dashboard/products/${productId}`);
-    await expect(storefrontRow(page, "HU-áruház")).toContainText("E2E Késztermék 1");
-    await expect(storefrontRow(page, "HU-áruház")).toContainText(/15\s000\sFt/);
+    await expect(storefrontRow(page, "HU-áruház")).toContainText("nem szerepel az áruházban");
     await expect(storefrontRow(page, "EUR-áruház")).toContainText("nem szerepel az áruházban");
   });
 
-  await test.step("the dialog demands a price for every variant", async () => {
-    await page.getByRole("button", { name: "Hozzáadás…" }).click();
-
-    const dialog = page.getByRole("dialog");
-    const save = dialog.getByRole("button", { name: "Hozzáadás", exact: true });
-
-    await expect(save).toBeDisabled();
-
-    const prices = dialog.getByLabel("Ár (€)");
-    const saved = waitForMutation(page, "AddProductToStorefront");
-
-    await prices.nth(0).fill("19,99");
-    await prices.nth(0).blur();
-    await prices.nth(1).fill("42");
-    await prices.nth(1).blur();
-
-    // The committed values re-render in the currency's digits (cents).
-    await expect(prices.nth(0)).toHaveValue("19.99");
-    await expect(prices.nth(1)).toHaveValue("42.00");
-    await expect(save).toBeEnabled();
-
-    await save.click();
-    await saved;
+  await test.step("the HU dialog demands a forint price for every variant", async () => {
+    await addThroughDialog(page, "HU-áruház", "Ár (HUF)", ["15000", "22500"], ["15000", "22500"]);
+    await expect(storefrontRow(page, "HU-áruház")).toContainText(/15\s000\sFt/);
+    await expect(storefrontRow(page, "HU-áruház")).toContainText(/22\s500\sFt/);
   });
 
-  await test.step("the row reports the typed prices and the shop API sells at them", async () => {
-    await expect(page.getByText("Hozzáadva az áruházhoz.")).toBeVisible();
+  await test.step("the EUR dialog demands a euro price for every variant", async () => {
+    await addThroughDialog(page, "EUR-áruház", "Ár (€)", ["19,99", "42"], ["19.99", "42.00"]);
     await expect(storefrontRow(page, "EUR-áruház")).toContainText(/19,99\sEUR/);
     await expect(storefrontRow(page, "EUR-áruház")).toContainText(/42,00\sEUR/);
 
-    const shopApi = await page.request.post("http://localhost:4000/shop-api", {
-      data: {
-        query: SHOP_PRODUCT,
-        variables: { id: productId },
-      },
-      headers: { "vendure-token": EUR_CHANNEL_TOKEN },
-    });
-    const body: unknown = await shopApi.json();
-    const data = z.object({ data: ShopProductSchema }).parse(body).data;
-
-    if (data.product === null) {
-      throw new Error("A terméknek el kell kelleni az EUR áruházban.");
-    }
+    const product = await shopProduct(page, productId, EUR_CHANNEL_TOKEN);
 
     expect(
-      data.product.variants.map((variant) => ({ sku: variant.sku, price: variant.price }))
+      product?.variants.map((variant) => ({ sku: variant.sku, price: variant.price }))
     ).toEqual([
       { sku: "e2e-kesztermek-a", price: 1999 },
       { sku: "e2e-kesztermek-b", price: 4200 },
@@ -149,26 +120,35 @@ test("the add-to-storefront dialog adds the product at the typed EUR prices", as
     await expect(page.getByText("Árak mentve.")).toBeVisible();
     await expect(huRow).toContainText(/18\s500\sFt/);
     await expect(huRow).toContainText(/22\s500\sFt/);
-    const shopApi = await page.request.post("http://localhost:4000/shop-api", {
-      data: {
-        query: SHOP_PRODUCT,
-        variables: { id: productId },
-      },
-      headers: { "vendure-token": "babasarok-hu" },
-    });
-    const body: unknown = await shopApi.json();
-    const data = z.object({ data: ShopProductSchema }).parse(body).data;
 
-    if (data.product === null) {
-      throw new Error("A terméknek el kell kelleni a HU áruházban.");
-    }
+    const product = await shopProduct(page, productId, STOREFRONTS.hu.channel.token);
 
     expect(
-      data.product.variants.map((variant) => ({
+      product?.variants.map((variant) => ({
         sku: variant.sku,
         priceWithTax: variant.priceWithTax,
       }))
     ).toContainEqual({ sku: "e2e-kesztermek-a", priceWithTax: 18_500 });
+  });
+
+  await test.step("removing from EUR asks first and takes the product out of that shop", async () => {
+    const eurRow = storefrontRow(page, "EUR-áruház");
+
+    await eurRow.getByRole("button", { name: "Eltávolítás…" }).click();
+
+    const dialog = page.getByRole("dialog");
+
+    await expect(dialog).toContainText("árai is törlődnek");
+
+    const removed = waitForMutation(page, "RemoveProductFromStorefront");
+
+    await dialog.getByRole("button", { name: "Eltávolítás", exact: true }).click();
+    await removed;
+
+    await expect(page.getByText("Eltávolítva az áruházból.")).toBeVisible();
+    await expect(eurRow).toContainText("nem szerepel az áruházban");
+    expect(await shopProduct(page, productId, EUR_CHANNEL_TOKEN)).toBeNull();
+    expect(await shopProduct(page, productId, STOREFRONTS.hu.channel.token)).not.toBeNull();
   });
 });
 
@@ -182,6 +162,20 @@ test("the variant page shows no price with the default channel active", async ({
     { id: productId },
     z.object({ product: z.object({ variants: z.array(z.object({ id: z.string() })).min(1) }) })
   );
+
+  await adminApi(
+    page,
+    ADD_TO_STOREFRONT,
+    {
+      input: {
+        productId,
+        storefrontCode: "hu",
+        prices: product.variants.map((variant) => ({ variantId: variant.id, price: 15_000 })),
+      },
+    },
+    z.unknown()
+  );
+
   const variantId = product.variants.at(0)?.id;
 
   if (variantId === undefined) {
@@ -192,19 +186,71 @@ test("the variant page shows no price with the default channel active", async ({
   const priceInput = page.getByLabel("Price", { exact: true });
 
   await test.step("the hu channel edits the price", async () => {
+    await switchChannel(page, STOREFRONTS.hu.channel.code);
     await page.goto(`/dashboard/product-variants/${variantId}`);
     await expect(priceInput).toBeVisible();
     await expect(note).toHaveCount(0);
   });
 
   await test.step("the default channel points to the storefront card instead", async () => {
-    await switchChannel(page, "Default channel");
+    await switchChannel(page, DEFAULT_CHANNEL_LABEL);
     await page.goto(`/dashboard/product-variants/${variantId}`);
     await expect(note).toContainText("„Áruházak” kártyán");
     await expect(priceInput).toHaveCount(0);
     await expect(page.getByText("Adókategória")).toBeVisible();
   });
 });
+
+const ADD_TO_STOREFRONT = `mutation AddToStorefrontE2E($input: AddProductToStorefrontInput!) {
+  addProductToStorefront(input: $input) { productAssigned }
+}`;
+
+async function addThroughDialog(
+  page: Page,
+  storefrontLabel: string,
+  priceLabel: string,
+  typed: readonly string[],
+  committed: readonly string[]
+): Promise<void> {
+  await storefrontRow(page, storefrontLabel).getByRole("button", { name: "Hozzáadás…" }).click();
+
+  const dialog = page.getByRole("dialog");
+  const save = dialog.getByRole("button", { name: "Hozzáadás", exact: true });
+
+  await expect(save).toBeDisabled();
+
+  const prices = dialog.getByLabel(priceLabel);
+  const saved = waitForMutation(page, "AddProductToStorefront");
+
+  for (const [at, text] of typed.entries()) {
+    await prices.nth(at).fill(text);
+    await prices.nth(at).blur();
+  }
+
+  // The committed values re-render in the currency's digits.
+  for (const [at, text] of committed.entries()) {
+    await expect(prices.nth(at)).toHaveValue(text);
+  }
+
+  await expect(save).toBeEnabled();
+  await save.click();
+  await saved;
+  await expect(dialog).toHaveCount(0);
+}
+
+async function shopProduct(
+  page: Page,
+  productId: string,
+  channelToken: string
+): Promise<z.output<typeof ShopProductSchema>["product"]> {
+  const response = await page.request.post("http://localhost:4000/shop-api", {
+    data: { query: SHOP_PRODUCT, variables: { id: productId } },
+    headers: { "vendure-token": channelToken },
+  });
+  const body: unknown = await response.json();
+
+  return z.object({ data: ShopProductSchema }).parse(body).data.product;
+}
 
 async function createReadyMade(page: Page, slug: string, name: string): Promise<string> {
   const product = await adminApi(

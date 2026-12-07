@@ -148,11 +148,53 @@ export async function createManualProduct(
     CreatedVariants
   );
 
-  if (variants.createProductVariants.length !== 1) {
+  const variant = variants.createProductVariants.at(0);
+
+  if (variants.createProductVariants.length !== 1 || variant === undefined) {
     throw new Error("A manuális terméket nem sikerült változattal ellátni.");
   }
 
+  await adminApi(
+    page,
+    ADD_PRODUCT_TO_STOREFRONT,
+    {
+      input: {
+        productId: product.createProduct.id,
+        storefrontCode: "hu",
+        prices: [{ variantId: variant.id, price: 15_400 }],
+      },
+    },
+    z.unknown()
+  );
+
   return product.createProduct.id;
+}
+
+const ADD_PRODUCT_TO_STOREFRONT = `mutation AddProductToStorefrontE2E($input: AddProductToStorefrontInput!) {
+  addProductToStorefront(input: $input) {
+    productAssigned
+  }
+}`;
+
+const ADD_CONFIGURATOR_TO_STOREFRONT = `mutation AddConfiguratorToStorefrontE2E($input: ProductStorefrontInput!) {
+  assignConfiguratorToStorefront(input: $input) {
+    productAssigned
+  }
+}`;
+
+/** Adds a configurator product to a storefront at its definition's prices,
+ * as the owner does on the product page's storefront card. */
+export async function addConfiguratorToStorefront(
+  page: Page,
+  nativeProductId: number,
+  storefrontCode: "hu" | "eur"
+): Promise<void> {
+  await adminApi(
+    page,
+    ADD_CONFIGURATOR_TO_STOREFRONT,
+    { input: { productId: String(nativeProductId), storefrontCode } },
+    z.object({ assignConfiguratorToStorefront: z.object({ productAssigned: z.literal(true) }) })
+  );
 }
 
 const CREATE_COLLECTION = `mutation CreateCollectionE2E($input: CreateCollectionInput!) {
@@ -161,7 +203,7 @@ const CREATE_COLLECTION = `mutation CreateCollectionE2E($input: CreateCollection
   }
 }`;
 
-/** Creates a top-level collection without filters. */
+/** Creates a top-level collection without filters, in the HU storefront. */
 export async function createCollection(page: Page, name: string, slug: string): Promise<void> {
   await adminApi(
     page,
@@ -172,7 +214,8 @@ export async function createCollection(page: Page, name: string, slug: string): 
         filters: [],
       },
     },
-    z.object({ createCollection: z.object({ id: z.string() }) })
+    z.object({ createCollection: z.object({ id: z.string() }) }),
+    STOREFRONTS.hu.channel.token
   );
 }
 
@@ -245,7 +288,8 @@ export const DEFINITION_STATE = `query ProductDefinitionE2E($productId: String!)
 /** The generated product's native option groups and live variants (ADR 0016: none and one). */
 export async function nativeVariants(
   page: Page,
-  nativeProductId: number
+  nativeProductId: number,
+  channelToken?: string
 ): Promise<{
   optionGroups: string[];
   variants: Array<{ id: string; sku: string; priceWithTax: number }>;
@@ -254,7 +298,8 @@ export async function nativeVariants(
     page,
     NATIVE_VARIANTS,
     { id: nativeProductId },
-    NativeVariants
+    NativeVariants,
+    channelToken
   );
 
   if (product === null) {
@@ -388,11 +433,24 @@ export async function login(page: Page, path: string): Promise<void> {
       localStorage.setItem("vendure-user-settings", JSON.stringify({ contentLanguage: "hu" }));
     }
   });
+  await resetStoredActiveChannel(page);
   await page.goto(`${DASHBOARD}${path}`);
   await page.locator("#field-username").fill(EMAIL);
   await page.locator("#field-password").fill(PASSWORD);
+
+  // The dashboard stores the active channel server-side and applies it once
+  // read: a channel switch before that read would be overwritten by it.
+  const settingsRead = page.waitForResponse(async (response) => {
+    if (!(response.request().postData() ?? "").includes("GetSettingsStoreValue")) {
+      return false;
+    }
+
+    return GqlEnvelope.parse(await response.json()).errors === undefined;
+  });
+
   await page.locator("form").getByRole("button", { name: "Sign in" }).click();
   await page.waitForURL(`**${DASHBOARD}${path}`);
+  await settingsRead;
 
   const tokenHandle = await page.waitForFunction(
     (key) => localStorage.getItem(key),
@@ -405,15 +463,93 @@ export async function login(page: Page, path: string): Promise<void> {
   }
 
   sessionTokensReadAtLogin.set(page, token);
-  await switchChannel(page, STOREFRONTS.hu.channel.code);
+  await switchChannel(page, DEFAULT_CHANNEL_LABEL);
 }
 
+const USER_SETTINGS_KEY = "vendure.dashboard.userSettings";
+
+const StoredUserSettings = z.object({
+  activeChannel: z.object({ id: z.string() }),
+  getSettingsStoreValue: z.record(z.string(), z.unknown()).nullable(),
+});
+
+/** The dashboard keeps the administrator's settings server-side and applies
+ * them on every page load: a test that switched channels would leave the next
+ * one there. Every login starts in the default channel, editing Hungarian. */
+async function resetStoredActiveChannel(page: Page): Promise<void> {
+  const signIn = await page.request.post(ADMIN_API_URL, {
+    data: {
+      query: `mutation SignInE2E($username: String!, $password: String!) {
+        login(username: $username, password: $password) { __typename }
+      }`,
+      variables: { username: EMAIL, password: PASSWORD },
+    },
+  });
+  const token = z
+    .string({ message: "Az admin API bejelentkezés nem adott munkamenet-tokent." })
+    .parse(signIn.headers()["vendure-auth-token"]);
+
+  const headers = { Authorization: `Bearer ${token}` };
+  const stored = StoredUserSettings.parse(
+    await adminRequest(page, headers, {
+      query: `query StoredUserSettingsE2E($key: String!) {
+        activeChannel { id }
+        getSettingsStoreValue(key: $key)
+      }`,
+      variables: { key: USER_SETTINGS_KEY },
+    })
+  );
+
+  await adminRequest(page, headers, {
+    query: `mutation ResetUserSettingsE2E($input: SettingsStoreInput!) {
+      setSettingsStoreValue(input: $input) { result error }
+    }`,
+    variables: {
+      input: {
+        key: USER_SETTINGS_KEY,
+        value: {
+          ...stored.getSettingsStoreValue,
+          contentLanguage: "hu",
+          activeChannelId: stored.activeChannel.id,
+        },
+      },
+    },
+  });
+  // The sign-in above shares the page's cookie jar; the dashboard signs in
+  // through its own form.
+  await page.context().clearCookies();
+}
+
+async function adminRequest(
+  page: Page,
+  headers: Record<string, string>,
+  data: { query: string; variables: Record<string, unknown> }
+): Promise<unknown> {
+  const response = await page.request.post(ADMIN_API_URL, { data, headers });
+  const envelope = GqlEnvelope.parse(await response.json());
+
+  if (envelope.errors !== undefined && envelope.errors.length > 0) {
+    throw new Error(envelope.errors.map((error) => error.message).join("\n"));
+  }
+
+  return envelope.data;
+}
+
+/** The channel switcher's label of the default channel, where the owner
+ * creates and manages products (ADR 0025). */
+export const DEFAULT_CHANNEL_LABEL = "Default channel";
+
 /** Switches the dashboard's active channel through the sidebar's channel
- * switcher; the dashboard remembers the choice. Authoring happens in a
- * storefront channel — the default channel is the admin superset (ADR 0025). */
-export async function switchChannel(page: Page, code: string): Promise<void> {
+ * switcher; the dashboard remembers the choice. */
+export async function switchChannel(page: Page, label: string): Promise<void> {
   const sidebarToggle = page.locator("[data-sidebar=trigger]");
   const trigger = page.getByRole("button", { name: /Language:/ });
+  const tokens = await channelTokensByLabel(page);
+  const targetToken = tokens.get(label);
+
+  if (targetToken === undefined) {
+    throw new Error(`Nincs ilyen csatorna: ${label}`);
+  }
 
   await expect(sidebarToggle).toBeVisible();
 
@@ -423,19 +559,61 @@ export async function switchChannel(page: Page, code: string): Promise<void> {
     await sidebarToggle.click();
   }
 
-  if ((await trigger.textContent())?.startsWith(code) !== true) {
+  // The label and the request token settle separately after a login: decide
+  // only once they name the same channel.
+  await expect
+    .poll(async () => {
+      const shown = (await trigger.textContent()) ?? "";
+      const shownToken = [...tokens].find(([name]) => shown.startsWith(name))?.[1];
+
+      return shownToken !== undefined && shownToken === (await selectedChannelToken(page));
+    })
+    .toBe(true);
+
+  if ((await trigger.textContent())?.startsWith(label) !== true) {
     await trigger.click();
     await page
       .getByRole("menuitem")
-      .filter({ hasText: new RegExp(`^${code}`) })
+      .filter({ hasText: new RegExp(`^${label}`) })
       .click();
-    await expect(trigger).toContainText(code);
+    await expect(trigger).toContainText(label);
   }
+
+  await expect.poll(() => selectedChannelToken(page)).toBe(targetToken);
 
   if (sidebarCollapsed) {
     await page.keyboard.press("Escape");
     await expect(trigger).toBeHidden();
   }
+}
+
+const DEFAULT_CHANNEL_CODE = "__default_channel__";
+
+const ChannelTokens = z.object({
+  channels: z.object({ items: z.array(z.object({ code: z.string(), token: z.string() })) }),
+});
+
+async function channelTokensByLabel(page: Page): Promise<Map<string, string>> {
+  const { channels } = await adminApi(
+    page,
+    `query ChannelTokensE2E { channels { items { code token } } }`,
+    {},
+    ChannelTokens
+  );
+
+  return new Map(
+    channels.items.map((channel) => {
+      if (channel.code === DEFAULT_CHANNEL_CODE) {
+        return [DEFAULT_CHANNEL_LABEL, channel.token];
+      }
+
+      return [channel.code, channel.token];
+    })
+  );
+}
+
+async function selectedChannelToken(page: Page): Promise<string | null> {
+  return page.evaluate(() => localStorage.getItem("vendure-selected-channel-token"));
 }
 
 /** Resolves with the admin-api response that carries the named GraphQL
@@ -483,7 +661,8 @@ export async function adminApi<S extends z.ZodType>(
   page: Page,
   query: string,
   variables: Record<string, unknown>,
-  dataSchema: S
+  dataSchema: S,
+  channelToken?: string
 ): Promise<z.output<S>> {
   const token = sessionTokensReadAtLogin.get(page);
 
@@ -491,9 +670,15 @@ export async function adminApi<S extends z.ZodType>(
     throw new Error("Nincs bejelentkezési token — a login helper előbb fusson.");
   }
 
+  const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+
+  if (channelToken !== undefined) {
+    headers["vendure-token"] = channelToken;
+  }
+
   const response = await page.request.post(ADMIN_API_URL, {
     data: { query, variables },
-    headers: { Authorization: `Bearer ${token}`, "vendure-token": STOREFRONTS.hu.channel.token },
+    headers,
   });
 
   if (!response.ok()) {

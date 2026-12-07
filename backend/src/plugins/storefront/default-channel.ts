@@ -10,14 +10,11 @@ const STOREFRONT_CHANNEL_CODES = Object.values(STOREFRONTS).map(
 const STOREFRONT_CHANNEL_LIST = STOREFRONT_CHANNEL_CODES.map((code) => `„${code}”`).join(" vagy ");
 
 const DEFAULT_CHANNEL_CREATIONS = new Set([
-  "createAssets",
   "createCollection",
   "createDraftOrder",
   "createFacet",
   "createFacetValues",
   "createPaymentMethod",
-  "createProductOption",
-  "createProductOptionGroup",
   "createPromotion",
   "createShippingMethod",
   "createStockLocation",
@@ -42,12 +39,15 @@ export interface ChannelRequest {
   operation: string;
   fieldName: string;
   storefront: StorefrontCode | null;
+  /** `duplicateEntity`'s entity name; products are created here (ADR 0025). */
+  duplicatedEntityName: string | null;
 }
 
 /**
  * The default channel is the admin superset no storefront sells from (ADR
  * 0025): the shop API refuses it, and the admin API refuses creating there
- * what would reach no storefront.
+ * what would reach no storefront. Products, their media and option groups
+ * are created here and reach the storefronts through the storefront card.
  */
 export function defaultChannelRefusal(request: ChannelRequest): string | undefined {
   if (request.storefront !== null) {
@@ -65,8 +65,14 @@ export function defaultChannelRefusal(request: ChannelRequest): string | undefin
     return undefined;
   }
 
+  if (request.fieldName === "duplicateEntity" && request.duplicatedEntityName === "Product") {
+    return undefined;
+  }
+
   return DEFAULT_CHANNEL_CREATION_REFUSAL;
 }
+
+export const DuplicateEntityArgsSchema = z.object({ input: z.object({ entityName: z.string() }) });
 
 const IdSchema = z.union([z.string(), z.number()]).transform(String);
 

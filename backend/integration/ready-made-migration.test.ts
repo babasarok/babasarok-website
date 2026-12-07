@@ -12,6 +12,7 @@ import { z } from "zod";
 import { READY_MADE_BABAFESZEK_SZETT_STATEMENTS } from "../dist/migrations/1794800000000-ready-made-babafeszek-szett";
 import { env } from "../dist/env";
 import { run, startServer, type IntegrationServer } from "./harness";
+import { addConfiguratorToStorefront } from "./storefront-membership";
 import { addLine, newShopper } from "./shop";
 
 const DEFINITION_ID = "babafeszek-szett";
@@ -117,7 +118,7 @@ beforeAll(async () => {
   server = await startServer();
 
   await run(
-    server.admin,
+    server.supersetAdmin,
     `mutation($definition: JSON!, $name: String!) {
       createProductDefinition(definition: $definition, name: $name) { productId }
     }`,
@@ -141,6 +142,7 @@ beforeAll(async () => {
       data.productDefinition.syncState === "synced" &&
       data.productDefinition.nativeProductId !== null
     ) {
+      await addConfiguratorToStorefront(server, data.productDefinition.nativeProductId, "hu");
       return;
     }
 

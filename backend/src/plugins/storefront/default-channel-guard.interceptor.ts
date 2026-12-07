@@ -20,6 +20,7 @@ import {
   DEFAULT_CHANNEL_PRICE_REFUSAL,
   DEFAULT_CHANNEL_SETTINGS_REFUSAL,
   defaultChannelRefusal,
+  DuplicateEntityArgsSchema,
   UpdateChannelArgsSchema,
   UpdateVariantArgsSchema,
   UpdateVariantsArgsSchema,
@@ -61,6 +62,10 @@ export class DefaultChannelGuardInterceptor implements NestInterceptor {
       operation: info.parentType.name,
       fieldName: info.fieldName,
       storefront,
+      duplicatedEntityName:
+        info.fieldName === "duplicateEntity"
+          ? DuplicateEntityArgsSchema.parse(gqlContext.getArgs()).input.entityName
+          : null,
     });
 
     if (refusal !== undefined) {

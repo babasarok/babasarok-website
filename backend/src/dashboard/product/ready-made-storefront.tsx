@@ -5,11 +5,12 @@
  * owner-set per-variant prices. It is the one place ready-made prices are set:
  * every storefront lists its membership — "nem szerepel az áruházban",
  * "N változat nincs az áruházban" or the current per-variant prices — and
- * hosts two dialogs. "Add to <storefront>" (named storefronts only; HU's
- * products are born in it) assigns the product and its missing variants with
- * typed prices; "Árak módosítása" edits the assigned variants' prices — both
- * are one server call writing the storefront channel's price rows, working
- * from any dashboard channel (ADR 0025). The storefront names and currencies
+ * hosts three dialogs. "Hozzáadás" assigns the product and its missing
+ * variants with typed prices, HU and EUR alike (products are created in the
+ * default channel and reach a storefront only from here); "Árak módosítása"
+ * edits the assigned variants' prices — both are one server call writing the
+ * storefront channel's price rows, working from any dashboard channel (ADR
+ * 0025); "Eltávolítás" takes the product out. The storefront names and currencies
  * come from the shared storefront record; definition products never see this
  * card (their prices are the sync's business — the editor's).
  *
@@ -37,6 +38,7 @@ import { graphql } from "@/gql";
 import { useLocalFormat } from "@/vdb/hooks/use-local-format.js";
 import { ErrorNotice } from "../shared";
 import { entityIdOf } from "./page-context";
+import { RemoveFromStorefrontDialog, type StorefrontMembership } from "./storefront-removal";
 import { formatDefinitionMoneyInput, parseMoneyInput } from "./product-definition-editor";
 import { useStorefrontVatPercent, VatCounterpart } from "./vat-counterpart";
 
@@ -88,24 +90,13 @@ const setStorefrontPricesMutation = graphql(`
   }
 `);
 
-interface StorefrontMembership {
-  storefrontCode: string;
-  productAssigned: boolean;
-  variants: Array<{
-    variantId: string;
-    name: string;
-    sku: string;
-    assigned: boolean;
-    price: number | null;
-  }>;
-}
-
 export function ReadyMadeStorefrontBlock({ context }: { context: PageContextValue }): ReactElement {
   const productId = entityIdOf(context);
   const [memberships, setMemberships] = useState<StorefrontMembership[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [adding, setAdding] = useState<StorefrontMembership | null>(null);
   const [editing, setEditing] = useState<StorefrontMembership | null>(null);
+  const [removing, setRemoving] = useState<StorefrontRecord | null>(null);
 
   useEffect(() => {
     if (productId === null) {
@@ -166,6 +157,9 @@ export function ReadyMadeStorefrontBlock({ context }: { context: PageContextValu
           onEditPrices={() => {
             setEditing(membership);
           }}
+          onRemove={(storefront) => {
+            setRemoving(storefront);
+          }}
         />
       ))}
       {adding !== null && (
@@ -193,6 +187,22 @@ export function ReadyMadeStorefrontBlock({ context }: { context: PageContextValu
             applyMembership(next);
             setEditing(null);
             toast.success("Árak mentve.");
+          }}
+        />
+      )}
+      {removing !== null && (
+        <RemoveFromStorefrontDialog
+          productId={productId}
+          storefrontCode={removing.code}
+          storefrontName={removing.name}
+          pricesGoWithIt
+          onClose={() => {
+            setRemoving(null);
+          }}
+          onRemoved={(next) => {
+            applyMembership(next);
+            setRemoving(null);
+            toast.success("Eltávolítva az áruházból.");
           }}
         />
       )}
@@ -232,10 +242,12 @@ function StorefrontRow({
   membership,
   onAdd,
   onEditPrices,
+  onRemove,
 }: {
   membership: StorefrontMembership;
   onAdd: () => void;
   onEditPrices: () => void;
+  onRemove: (storefront: StorefrontRecord) => void;
 }): ReactElement {
   const storefront = storefrontOf(membership);
 
@@ -259,15 +271,24 @@ function StorefrontRow({
               : "nem szerepel az áruházban"}
           </span>
         </span>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
           {assigned.length > 0 && (
             <Button type="button" variant="outline" onClick={onEditPrices}>
               Árak módosítása…
             </Button>
           )}
-          {STOREFRONTS[storefront.code].channel.type === "named" && (
-            <Button type="button" variant="outline" onClick={onAdd}>
-              Hozzáadás…
+          <Button type="button" variant="outline" onClick={onAdd}>
+            Hozzáadás…
+          </Button>
+          {membership.productAssigned && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                onRemove(storefront);
+              }}
+            >
+              Eltávolítás…
             </Button>
           )}
         </div>
@@ -279,11 +300,24 @@ function StorefrontRow({
     <div className="flex flex-col gap-1" data-testid="storefront-row">
       <div className="flex items-center justify-between gap-4">
         <span className="font-medium">{storefront.name}-áruház</span>
-        {assigned.length > 0 && (
-          <Button type="button" variant="outline" onClick={onEditPrices}>
-            Árak módosítása…
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {assigned.length > 0 && (
+            <Button type="button" variant="outline" onClick={onEditPrices}>
+              Árak módosítása…
+            </Button>
+          )}
+          {membership.productAssigned && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                onRemove(storefront);
+              }}
+            >
+              Eltávolítás…
+            </Button>
+          )}
+        </div>
       </div>
       <ul className="text-sm text-gray-600">
         {membership.variants.map((variant) => (

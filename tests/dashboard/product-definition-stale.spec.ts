@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { STOREFRONTS } from "@babasarok/storefront";
 import {
+  addConfiguratorToStorefront,
   adminApi,
   CREATE_DEFINITION,
   CreatedDefinition,
@@ -68,10 +70,13 @@ test("a hand-edited variant shows as stale until the next save restores it", asy
 
     await page.goto(`/dashboard/products/${nativeProductId}`);
     await expect(page.getByText("Szinkronizálva")).toBeVisible({ timeout: 60_000 });
+    await addConfiguratorToStorefront(page, nativeProductId, "hu");
+    await page.reload();
+    await expect(page.getByText("Szinkronizálva")).toBeVisible();
     await expect(page.getByText(STALE_BADGE)).toHaveCount(0);
   });
 
-  await test.step("hand-edit the variant price through the admin API", async () => {
+  await test.step("hand-edit the variant's HU price through the admin API in the hu channel", async () => {
     const { variants } = await nativeVariants(page, nativeProductId);
     const variant = variants.at(0);
 
@@ -83,7 +88,8 @@ test("a hand-edited variant shows as stale until the next save restores it", asy
       page,
       HAND_EDIT_VARIANT,
       { input: { id: variant.id, price: 999 } },
-      UpdatedVariant
+      UpdatedVariant,
+      STOREFRONTS.hu.channel.token
     );
   });
 
@@ -91,7 +97,7 @@ test("a hand-edited variant shows as stale until the next save restores it", asy
     await page.goto(`/dashboard/products/${nativeProductId}`);
     await expect(page.getByText("Szinkronizálva")).toBeVisible();
     await expect(page.getByText(STALE_BADGE)).toBeVisible();
-    await expect(page.getByText("Ár eltér: 999 → 15000")).toBeVisible();
+    await expect(page.getByText("HU ár eltér: 999 → 15000")).toBeVisible();
   });
 
   await test.step("a save re-syncs, clears the badge and restores the base price", async () => {
@@ -109,8 +115,8 @@ test("a hand-edited variant shows as stale until the next save restores it", asy
     await expect(page.getByText("Szinkronizálva")).toBeVisible({ timeout: 60_000 });
     await expect(page.getByText(STALE_BADGE)).toHaveCount(0);
 
-    expect((await nativeVariants(page, nativeProductId)).variants).toEqual([
-      expect.objectContaining({ sku: "e2e-d1", priceWithTax: 15_000 }),
-    ]);
+    expect(
+      (await nativeVariants(page, nativeProductId, STOREFRONTS.hu.channel.token)).variants
+    ).toEqual([expect.objectContaining({ sku: "e2e-d1", priceWithTax: 15_000 })]);
   });
 });

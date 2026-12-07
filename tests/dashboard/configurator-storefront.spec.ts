@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
   adminApi,
   CREATE_DEFINITION,
@@ -12,13 +12,13 @@ import {
 
 /**
  * Browser-level e2e for the configurator products' storefront card (ADR 0022
- * decision 9, revised 2026-12-05): the product page's Áruházak card replaces
- * the sync-manages-it note with the real membership — assignment is the
- * owner's act, disabled while the definition's EUR pricing is incomplete (the
- * reason names the missing amounts), and removal is always available. The
- * server-side seam (refusals, the transaction, the sync's price-write-only
- * duty) is the integration suite's configurator-storefront.test.ts; this
- * proves the dashboard wiring.
+ * decision 9, ADR 0025): a new product is in no storefront, the card lists a
+ * row per storefront, adding is the owner's act — disabled while the
+ * definition's EUR pricing is incomplete (the reason names the missing
+ * amounts) — and removal goes through a confirmation. The server-side seam
+ * (refusals, the transaction, the sync's price-write-only duty) is the
+ * integration suite's configurator-storefront.test.ts; this proves the
+ * dashboard wiring.
  */
 
 interface StorefrontFixture {
@@ -77,7 +77,7 @@ const COMPLETE_EUR_FIXTURE: StorefrontFixture = {
   },
 };
 
-test("the configurator storefront card gates assignment on complete EUR prices", async ({
+test("the configurator storefront card adds to and removes from each storefront", async ({
   page,
 }) => {
   await test.step("login and create the partly priced fixture", async () => {
@@ -86,61 +86,72 @@ test("the configurator storefront card gates assignment on complete EUR prices",
 
   const incompleteProductId = await createFixture(page, PARTLY_EUR_FIXTURE);
 
-  await test.step("the partly priced product's card disables the assignment", async () => {
+  await test.step("the partly priced product can join HU but not EUR", async () => {
     await openProductPage(page, incompleteProductId);
 
-    const row = page.getByTestId("configurator-storefront-row");
+    const hu = storefrontRow(page, "HU-áruház");
+    const eur = storefrontRow(page, "EUR-áruház");
 
-    await expect(row).toContainText("EUR-áruház");
-    await expect(row).toContainText("nem szerepel az áruházban");
-    await expect(row.getByRole("button", { name: "Hozzáadás" })).toBeDisabled();
-    await expect(page.getByTestId("configurator-storefront-missing")).toContainText("alapár");
-    await expect(page.getByTestId("configurator-storefront-missing")).toContainText("Szín (piros)");
+    await expect(hu).toContainText("nem szerepel az áruházban");
+    await expect(hu.getByRole("button", { name: "Hozzáadás" })).toBeEnabled();
+    await expect(eur).toContainText("nem szerepel az áruházban");
+    await expect(eur.getByRole("button", { name: "Hozzáadás" })).toBeDisabled();
+    await expect(eur.getByTestId("configurator-storefront-missing")).toContainText("alapár");
+    await expect(eur.getByTestId("configurator-storefront-missing")).toContainText("Szín (piros)");
   });
 
   const completeProductId = await createFixture(page, COMPLETE_EUR_FIXTURE);
 
-  await test.step("the fully priced product's card enables the assignment", async () => {
+  await test.step("the fully priced product starts in no storefront", async () => {
     await openProductPage(page, completeProductId);
 
-    const row = page.getByTestId("configurator-storefront-row");
-
-    await expect(row).toContainText("nem szerepel az áruházban");
+    await expect(storefrontRow(page, "HU-áruház")).toContainText("nem szerepel az áruházban");
+    await expect(storefrontRow(page, "EUR-áruház")).toContainText("nem szerepel az áruházban");
     await expect(page.getByTestId("configurator-storefront-missing")).toHaveCount(0);
-    await expect(row.getByRole("button", { name: "Hozzáadás" })).toBeEnabled();
   });
 
-  await test.step("assigning flips the card to the EUR price", async () => {
-    const saved = waitForMutation(page, "AssignConfiguratorToStorefront");
-    await page
-      .getByTestId("configurator-storefront-row")
-      .getByRole("button", { name: "Hozzáadás" })
-      .click();
-    await saved;
+  for (const [label, price] of [
+    ["HU-áruház", /15\s000\sFt/],
+    ["EUR-áruház", /5,00\sEUR/],
+  ] as const) {
+    await test.step(`adding to the ${label} shows its price`, async () => {
+      const row = storefrontRow(page, label);
+      const saved = waitForMutation(page, "AssignConfiguratorToStorefront");
 
-    await expect(page.getByText("Hozzáadva az áruházhoz.")).toBeVisible();
-    await expect(page.getByTestId("configurator-storefront-row")).toContainText("5,00 EUR");
-    await expect(page.getByTestId("configurator-storefront-row")).not.toContainText(
-      "nem szerepel az áruházban"
-    );
-  });
+      await row.getByRole("button", { name: "Hozzáadás" }).click();
+      await saved;
 
-  await test.step("removing returns the card to the unassigned state", async () => {
-    const saved = waitForMutation(page, "RemoveConfiguratorFromStorefront");
-    await page
-      .getByTestId("configurator-storefront-row")
-      .getByRole("button", { name: "Eltávolítás" })
-      .click();
-    await saved;
+      await expect(page.getByText("Hozzáadva az áruházhoz.").first()).toBeVisible();
+      await expect(row).toContainText(price);
+      await expect(row).not.toContainText("nem szerepel az áruházban");
+    });
+  }
 
-    await expect(page.getByText("Eltávolítva az áruházból.")).toBeVisible();
+  for (const label of ["EUR-áruház", "HU-áruház"]) {
+    await test.step(`removing from the ${label} asks first`, async () => {
+      const row = storefrontRow(page, label);
 
-    const row = page.getByTestId("configurator-storefront-row");
+      await row.getByRole("button", { name: "Eltávolítás…" }).click();
 
-    await expect(row).toContainText("nem szerepel az áruházban");
-    await expect(row.getByRole("button", { name: "Hozzáadás" })).toBeEnabled();
-  });
+      const dialog = page.getByRole("dialog");
+
+      await expect(dialog).toContainText("kikerül az áruházból");
+
+      const removed = waitForMutation(page, "RemoveProductFromStorefront");
+
+      await dialog.getByRole("button", { name: "Eltávolítás", exact: true }).click();
+      await removed;
+
+      await expect(dialog).toHaveCount(0);
+      await expect(row).toContainText("nem szerepel az áruházban");
+      await expect(row.getByRole("button", { name: "Hozzáadás" })).toBeEnabled();
+    });
+  }
 });
+
+function storefrontRow(page: Page, label: string): Locator {
+  return page.getByTestId("configurator-storefront-row").filter({ hasText: label });
+}
 
 async function createFixture(page: Page, fixture: StorefrontFixture): Promise<number> {
   await deleteDefinitionIfPresent(page, fixture.id);

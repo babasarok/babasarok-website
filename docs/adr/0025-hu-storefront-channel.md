@@ -5,11 +5,12 @@ Status: proposed (2026-12-07; the owner accepted the direction in
 `accepted` once this text is reviewed)
 
 Supersedes [ADR 0022](0022-channel-per-market-rollout.md) decision 1's "the
-HU storefront is the default channel" and decision 6 ("products and
-variants are created only in the default channel"), and part of
+HU storefront is the default channel", amends decision 9 (the storefront
+card manages the HU membership too, for both product kinds) and part of
 [ADR 0023](0023-per-market-definition-prices.md) decision 5, once accepted.
-ADR 0022's other decisions carry over; decisions 13 and 14 change as stated
-below.
+ADR 0022 decision 6 stands: products and variants are created only in the
+default channel. ADR 0022's other decisions carry over; decisions 13 and 14
+change as stated below.
 
 ## Context
 
@@ -86,10 +87,15 @@ not her intent. The owner has already been confused by those refusals.
    shop is refused, never silently accepted, and the refusal says why and
    where to do it instead:
    - the shop API refuses requests in the default channel;
-   - creating assets, facets and facet values, collections, promotions,
-     shipping and payment methods, stock locations, option groups and draft
-     orders, and duplicating — they would exist in the default channel only
-     (products and variants: decision 4);
+   - creating collections, facets and facet values, promotions, shipping
+     and payment methods, stock locations and draft orders, and duplicating
+     anything other than a product — they would exist in the default
+     channel only. Products of both kinds, their variants, assets, option
+     groups and product duplication are created there (decision 4), and
+     adding a product to a storefront brings its assets and option groups
+     along. A library asset joins every storefront channel when it is
+     created, since the shop API shows a product's photos only in the
+     channels the asset is in;
    - changing a variant's price there, since no shop reads the default
      channel's prices. With the default channel active the variant page
      shows no price; ready-made prices are set on the product page's
@@ -107,22 +113,43 @@ not her intent. The owner has already been confused by those refusals.
    (`orderStorefrontChannel`: its non-default channel). Barion settlement,
    invoicing, the Számlázz.hu IPN and sweep, the GLS poll and the transfer
    details read the order's channel settings, never the job context's.
-4. **Products are created in `hu`**; Vendure mirrors them, and every
-   variant price, into the default channel when they are created. ADR 0022
-   decision 6's guard flips from "only the default channel" to "only `hu`" —
-   creating in `eur` stays refused, and adding to EUR stays the storefront
-   card's (ADR 0023). The definition sync and the generated products work in
-   `hu`; the default channel's price rows are not kept in step afterwards,
-   since nothing sells from them.
+4. **Products of both kinds are created only in the default channel.** A
+   guard refuses `createProduct`, `createProductVariants`,
+   `createProductDefinition` and product duplication in every other
+   channel, pointing to the default channel; the stock
+   `assignProductsToChannel` / `assignProductVariantsToChannel` mutations
+   stay refused for every target channel except the default one. A new
+   product is in no storefront: it joins HU and EUR only through the
+   product page's "Áruházak" card (decision 6), and a variant created later
+   on a product already in storefronts joins no storefront until the owner
+   adds it there — a listener removes Vendure's automatic copies from every
+   storefront channel. The definition sync runs in the default channel: it
+   writes the generated variant's default-channel price row with the HU
+   price (the reference row) and rewrites the price row of every storefront
+   the product and its variant are in from the definition, never adding or
+   removing memberships. The staleness check compares the default-channel
+   row plus every storefront price row the variant has, so a hand-edited HU
+   or EUR price shows as drift.
 5. **ADR 0022 decision 13's creation handler goes** — an EUR-created
    promotion or method in the superset sells nowhere. Its cross-currency
    assignment refusal stays.
-6. **The "Áruházak" card sets ready-made prices per storefront.** It lists
-   HU and EUR with each variant's price, adds a product to EUR with typed
-   prices (ADR 0023 decision 5) and changes existing prices in either
-   storefront, whichever channel is active. This supersedes ADR 0023
-   decision 5's "changing an existing price is the stock per-channel price
-   editor's job".
+6. **The "Áruházak" card manages both storefronts for both product kinds.**
+   It lists one row per storefront (HU and EUR), and its actions work
+   whichever dashboard channel is active — they run in the default
+   channel's context internally, because Vendure only assigns entities the
+   active channel can see. On a ready-made product "Hozzáadás…" asks for a
+   price per missing variant in that storefront's currency
+   (`addProductToStorefront`), "Árak módosítása…" edits the existing prices
+   per storefront, and "Eltávolítás…" — behind a confirmation dialog —
+   takes the product and its variants out of that storefront, deleting its
+   price rows. On a configurator product "Hozzáadás" adds the product at
+   the definition's own prices (`assignConfiguratorToStorefront`; HU is
+   always complete, EUR stays disabled while any EUR amount is missing,
+   naming them), and "Eltávolítás…" takes it out behind the same
+   confirmation. Removal is one kind-agnostic mutation,
+   `removeProductFromStorefront`. This supersedes ADR 0023 decision 5's
+   "changing an existing price is the stock per-channel price editor's
+   job".
 
 ## Rollout
 
@@ -147,11 +174,13 @@ The PR contains:
   prices and search rows; orders and customers in no other channel join
   `hu`. On a fresh database it finds no default channel and does nothing;
   the boot seed creates `hu`.
-- **Backend**: the storefront mapping reads `hu`; the sync and seeds target
-  `hu`; the creation guard, the storefront card and the dashboard
-  extensions know `hu`; the VAT listener ignores the default channel; the
-  default channel's refusals (decision 2) and the variant page's price block
-  there; decision 13's handler removed.
+- **Backend**: the storefront mapping reads `hu`; the definition sync runs
+  in the default channel and writes the storefront rows of every storefront
+  the product is in; the creation guard allows only the default channel;
+  the storefront card and the dashboard extensions handle HU like EUR; the
+  VAT listener ignores the default channel; the default channel's refusals
+  (decision 2) and the variant page's price block there; decision 13's
+  handler removed.
 - **Site**: both request builders and the server-side fetches (sitemap,
   search index, crawler meta) send the HU token; contract tests, checkout
   helpers and the integration harness's shop sessions too.
@@ -165,11 +194,12 @@ return the same prices before and after; a rehearsal on a production copy
 
 ## Consequences
 
-- The dashboard shows three channels. The owner manages products and
-  orders in the default channel, where every one is visible at once, and
-  sets ready-made prices there through the "Áruházak" card.
-- She switches to `hu` or `eur` to create things, to modify an order, or to
-  edit a storefront's settings; the refusal in the default channel tells her
+- The dashboard shows three channels. The owner creates products in the
+  default channel, where every one is visible at once, and adds each one to
+  its shops on the "Áruházak" card, which also sets the ready-made prices.
+- She switches to `hu` or `eur` to create the remaining types (collections,
+  facets, promotions, methods…), to modify an order, or to edit a
+  storefront's settings; the refusal in the default channel tells her
   where.
 - Remaining uses of the old layout are listed in
   [#183](https://github.com/babasarok/babasarok-website/issues/183).

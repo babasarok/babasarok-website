@@ -82,7 +82,7 @@ async function settled(): Promise<z.infer<typeof SyncStateSchema>["productDefini
 
 async function nativeProduct(id: number): Promise<z.infer<typeof ProductSchema>["product"]> {
   const { product } = await run(
-    server.admin,
+    server.supersetAdmin,
     `query($id: ID!) { product(id: $id) { optionGroups { code } variants { id sku name priceWithTax } } }`,
     { id },
     ProductSchema
@@ -106,7 +106,7 @@ beforeAll(async () => {
   server = await startServer();
   await seedCatalog(server);
   await run(
-    server.admin,
+    server.supersetAdmin,
     `mutation($definition: JSON!, $name: String!) {
       createProductDefinition(definition: $definition, name: $name) { productId }
     }`,
@@ -150,7 +150,7 @@ describe("one variant per configurable product", () => {
 
     await expect(
       run(
-        server.admin,
+        server.supersetAdmin,
         `mutation($input: [CreateProductVariantInput!]!) { createProductVariants(input: $input) { id } }`,
         {
           input: [
@@ -164,6 +164,6 @@ describe("one variant per configurable product", () => {
         },
         z.unknown()
       )
-    ).rejects.toThrow();
+    ).rejects.toThrow("A ProductVariant with the selected options already exists");
   });
 });

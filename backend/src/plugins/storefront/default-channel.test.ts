@@ -19,6 +19,7 @@ describe("default channel refusal", () => {
         operation: "Query",
         fieldName: "activeOrder",
         storefront: null,
+        duplicatedEntityName: null,
       })
     ).toBe(
       "This request names no storefront channel: send the vendure-token header of a storefront channel (hu, eur)."
@@ -32,11 +33,12 @@ describe("default channel refusal", () => {
         operation: "Query",
         fieldName: "activeOrder",
         storefront,
+        duplicatedEntityName: null,
       })
     ).toBeUndefined();
   });
 
-  it.each(["createPromotion", "createAssets", "createDraftOrder", "duplicateEntity"])(
+  it.each(["createPromotion", "createFacet", "createDraftOrder", "duplicateEntity"])(
     "refuses %s in the default channel, naming the storefront channels",
     (fieldName) => {
       expect(
@@ -45,6 +47,7 @@ describe("default channel refusal", () => {
           operation: "Mutation",
           fieldName,
           storefront: null,
+          duplicatedEntityName: null,
         })
       ).toBe(DEFAULT_CHANNEL_CREATION_REFUSAL);
       expect(DEFAULT_CHANNEL_CREATION_REFUSAL).toContain("„hu” vagy „eur”");
@@ -59,9 +62,44 @@ describe("default channel refusal", () => {
       ["Mutation", "updateProductVariants"],
     ]) {
       expect(
-        defaultChannelRefusal({ apiType: "admin", operation, fieldName, storefront: null })
+        defaultChannelRefusal({
+          apiType: "admin",
+          operation,
+          fieldName,
+          storefront: null,
+          duplicatedEntityName: null,
+        })
       ).toBeUndefined();
     }
+  });
+
+  it.each(["createAssets", "createProductOptionGroup", "createProductOption"])(
+    "allows %s in the default channel, where products are created",
+    (fieldName) => {
+      expect(
+        defaultChannelRefusal({
+          apiType: "admin",
+          operation: "Mutation",
+          fieldName,
+          storefront: null,
+          duplicatedEntityName: null,
+        })
+      ).toBeUndefined();
+    }
+  );
+
+  it("allows duplicating a product in the default channel and refuses any other entity", () => {
+    const duplicate = (duplicatedEntityName: string): string | undefined =>
+      defaultChannelRefusal({
+        apiType: "admin",
+        operation: "Mutation",
+        fieldName: "duplicateEntity",
+        storefront: null,
+        duplicatedEntityName,
+      });
+
+    expect(duplicate("Product")).toBeUndefined();
+    expect(duplicate("Promotion")).toBe(DEFAULT_CHANNEL_CREATION_REFUSAL);
   });
 
   it("allows creating in a storefront channel", () => {
@@ -71,6 +109,7 @@ describe("default channel refusal", () => {
         operation: "Mutation",
         fieldName: "createPromotion",
         storefront: "eur",
+        duplicatedEntityName: null,
       })
     ).toBeUndefined();
   });

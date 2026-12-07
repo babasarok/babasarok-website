@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   AddToStorefrontInputSchema,
   SetStorefrontPricesInputSchema,
-  namedStorefrontCodes,
   storefrontChannelCode,
   storefrontCodes,
   storefrontAdditionPlan,
@@ -14,7 +13,6 @@ import {
 describe("storefrontCodes", () => {
   it("lists every storefront in the record's order, HU first", () => {
     expect(storefrontCodes()).toEqual(["hu", "eur"]);
-    expect(namedStorefrontCodes()).toEqual(["eur"]);
   });
 
   it("resolves the channel code behind both channel kinds", () => {

@@ -1,6 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { z } from "zod";
-import { adminApi, createManualProduct, login, shopApi } from "./helpers";
+import { STOREFRONTS } from "@babasarok/storefront";
+import { adminApi, createManualProduct, login, shopApi, switchChannel } from "./helpers";
 
 /**
  * Browser-level e2e for the stock dashboard's fulfillment gate on the
@@ -372,6 +373,8 @@ test("a DepositPaid order's decrease within the unpaid remainder needs no refund
 
     const before = (await adminApi(page, ORDER_STATE, { id: orderId }, OrderState)).order;
 
+    // An order is modified in its own storefront channel (ADR 0022 decision 14).
+    await switchChannel(page, STOREFRONTS.hu.channel.code);
     await page.goto(`/dashboard/orders/${orderId}`);
     await page.getByTestId("action-bar-dropdown-trigger").click();
     await page.getByRole("menuitem", { name: "Modify" }).click();

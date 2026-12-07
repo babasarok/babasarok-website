@@ -7,39 +7,51 @@ import type {
 } from "@vendure/common/lib/generated-types";
 import type { Observable } from "rxjs";
 import { isRestContext } from "../../shared/rest-guard";
-import { STOREFRONTS } from "../../shared/storefront";
+import { DEFAULT_CHANNEL_CODE } from "@vendure/common/lib/shared-constants";
+import { DuplicateEntityArgsSchema } from "../storefront/default-channel";
 
 const GUARDED_MUTATIONS = new Set([
   "assignProductsToChannel",
   "assignProductVariantsToChannel",
   "createProduct",
+  "createProductDefinition",
   "createProductVariants",
+  "duplicateEntity",
 ]);
 
 type ChannelAssignmentArgs =
   MutationAssignProductsToChannelArgs | MutationAssignProductVariantsToChannelArgs;
 
+export const PRODUCT_ASSIGNMENT_REFUSAL =
+  "A csatornához rendelés a forintárat változatlan számmal másolná át az áruház eladási áraként. " +
+  "Ne ezt a műveletet használd: a terméket a termék oldalán, az „Áruházak” kártyán add hozzá az áruházhoz, az áruház áraival.";
+
+export const PRODUCT_CREATION_REFUSAL =
+  "Terméket és változatot az alapértelmezett csatornában hozz létre: onnan a termék oldalán, " +
+  "az „Áruházak” kártyán kerül az áruházakba, az áruház áraival. " +
+  "Válts a dashboardban az alapértelmezett csatornára.";
+
+/** Products are created in the default channel and reach any other channel
+ * only through the storefront card (ADR 0025). */
 export function storefrontChannelRefusal(
   mutation: string,
-  channelIsHome: boolean
+  channelIsDefault: boolean
 ): string | undefined {
-  if (channelIsHome) {
+  if (channelIsDefault) {
     return undefined;
   }
 
   if (mutation === "assignProductsToChannel" || mutation === "assignProductVariantsToChannel") {
-    return (
-      "A csatornához rendelés a forintárat változatlan számmal másolná át az áruház eladási áraként. " +
-      "Ne ezt a műveletet használd: az árat a termék oldalán, az áruház árainak megadásával add meg."
-    );
+    return PRODUCT_ASSIGNMENT_REFUSAL;
   }
 
-  if (mutation === "createProduct" || mutation === "createProductVariants") {
-    return (
-      `Terméket és variánst csak a(z) „${STOREFRONTS.hu.channel.code}” csatornában hozz létre: ott születik minden termék, ` +
-      "a többi áruházba a termék oldaláról kerül, a saját áraival. " +
-      `Válts a dashboardban a(z) „${STOREFRONTS.hu.channel.code}” csatornára.`
-    );
+  if (
+    mutation === "createProduct" ||
+    mutation === "createProductDefinition" ||
+    mutation === "createProductVariants" ||
+    mutation === "duplicateEntity"
+  ) {
+    return PRODUCT_CREATION_REFUSAL;
   }
 
   return undefined;
@@ -70,6 +82,13 @@ export class StorefrontChannelGuardInterceptor implements NestInterceptor {
     let channelCode: string;
 
     if (
+      info.fieldName === "duplicateEntity" &&
+      DuplicateEntityArgsSchema.parse(gqlContext.getArgs()).input.entityName !== "Product"
+    ) {
+      return next.handle();
+    }
+
+    if (
       info.fieldName === "assignProductsToChannel" ||
       info.fieldName === "assignProductVariantsToChannel"
     ) {
@@ -85,10 +104,7 @@ export class StorefrontChannelGuardInterceptor implements NestInterceptor {
       channelCode = ctx.channel.code;
     }
 
-    const refusal = storefrontChannelRefusal(
-      info.fieldName,
-      channelCode === STOREFRONTS.hu.channel.code
-    );
+    const refusal = storefrontChannelRefusal(info.fieldName, channelCode === DEFAULT_CHANNEL_CODE);
 
     if (refusal !== undefined) {
       throw new UserInputError(refusal);

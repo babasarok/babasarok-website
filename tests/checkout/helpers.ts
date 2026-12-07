@@ -52,16 +52,22 @@ export async function setStorefrontOverride(
   ]);
 }
 
+/** One admin-API call, in the default channel where products are created
+ * (ADR 0025) unless a storefront channel's token is given. */
 async function gql<Schema extends z.ZodType>(
   query: string,
   variables: Record<string, unknown>,
-  schema: Schema
+  schema: Schema,
+  channelToken?: string
 ): Promise<z.output<Schema>> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     "Apollo-Require-Preflight": "true",
-    "vendure-token": HU_SELECTION.token,
   };
+
+  if (channelToken !== undefined) {
+    headers["vendure-token"] = channelToken;
+  }
 
   if (adminToken !== null) {
     headers.Authorization = `Bearer ${adminToken}`;
@@ -158,6 +164,8 @@ async function findShopProduct(
   throw new Error(`A(z) ${productId} fixture termék nem szinkronizálódott.`);
 }
 
+/** Creates the definition and adds its product to the HU storefront, as the
+ * owner does on the product page's storefront card (ADR 0025). */
 async function createDefinition(
   productDefinition: Record<string, unknown>,
   name: string
@@ -174,40 +182,32 @@ async function createDefinition(
       throw error;
     }
   }
+
+  await addToStorefront(z.object({ id: z.string() }).parse(productDefinition).id, "hu");
+}
+
+async function addToStorefront(productId: string, storefrontCode: StorefrontCode): Promise<void> {
+  const nativeId = await syncedNativeProductId(productId);
+
+  try {
+    await gql(
+      `mutation A($input: ProductStorefrontInput!) { assignConfiguratorToStorefront(input: $input) { storefrontCode } }`,
+      { input: { productId: String(nativeId), storefrontCode } },
+      z.unknown()
+    );
+  } catch (error) {
+    if (!(error instanceof Error) || !error.message.includes("áruházban van")) {
+      throw error;
+    }
+  }
 }
 
 export async function createProduct(): Promise<string> {
   await createDefinition(definition(true), "E2E Párna");
   const slug = await findShopProduct(PRODUCT_ID, () => true);
-  await addToEurStorefront();
+  await addToStorefront(PRODUCT_ID, "eur");
 
   return slug;
-}
-
-const NativeProductIdSchema = z.object({
-  productDefinition: z.object({
-    nativeProductId: z.number().int().positive(),
-  }),
-});
-
-async function addToEurStorefront(): Promise<void> {
-  const { productDefinition } = await gql(
-    `query D($productId: String!) { productDefinition(productId: $productId) { nativeProductId } }`,
-    { productId: PRODUCT_ID },
-    NativeProductIdSchema
-  );
-
-  try {
-    await gql(
-      `mutation A($input: ConfiguratorStorefrontInput!) { assignConfiguratorToStorefront(input: $input) { storefrontCode } }`,
-      { input: { productId: String(productDefinition.nativeProductId), storefrontCode: "eur" } },
-      z.unknown()
-    );
-  } catch (error) {
-    if (!(error instanceof Error) || !error.message.includes("már az EUR áruházban")) {
-      throw error;
-    }
-  }
 }
 
 function plainDefinition(id: string, basePrice: number): Record<string, unknown> {
@@ -269,19 +269,31 @@ function setMemberDefinition(id: string, basePrice: number): Record<string, unkn
   };
 }
 
-const SetMemberSyncSchema = z.object({
-  productDefinition: z.object({ nativeProductId: z.number().nullable() }),
+const SyncedSchema = z.object({
+  productDefinition: z.object({
+    nativeProductId: z.number().nullable(),
+    syncState: z.string(),
+    syncError: z.string().nullable(),
+  }),
 });
 
-async function nativeProductId(productId: string): Promise<number> {
+/** The native product once the sync wrote its variant: a storefront takes the
+ * product only with its variant. */
+async function syncedNativeProductId(productId: string): Promise<number> {
   for (let attempt = 0; attempt < 120; attempt += 1) {
     const { productDefinition } = await gql(
-      `query($productId: String!) { productDefinition(productId: $productId) { nativeProductId } }`,
+      `query($productId: String!) { productDefinition(productId: $productId) { nativeProductId syncState syncError } }`,
       { productId },
-      SetMemberSyncSchema
+      SyncedSchema
     );
 
-    if (productDefinition.nativeProductId !== null) {
+    if (productDefinition.syncState === "failed") {
+      throw new Error(
+        `A(z) ${productId} szinkronizálása meghiúsult: ${productDefinition.syncError}`
+      );
+    }
+
+    if (productDefinition.syncState === "synced" && productDefinition.nativeProductId !== null) {
       return productDefinition.nativeProductId;
     }
 
@@ -322,8 +334,8 @@ export async function createSet(): Promise<void> {
   await createDefinition(setMemberDefinition("e2e-szett-fej", 3000), "E2E Szett Fej");
   await createDefinition(setMemberDefinition("e2e-szett-lab", 4000), "E2E Szett Láb");
 
-  const fej = await nativeProductId("e2e-szett-fej");
-  const lab = await nativeProductId("e2e-szett-lab");
+  const fej = await syncedNativeProductId("e2e-szett-fej");
+  const lab = await syncedNativeProductId("e2e-szett-lab");
 
   // A set is one promotion: members on the condition, the flat Ft amount on
   // the action, the Hungarian name as the set label (ADR 0014). Idempotent:
@@ -349,7 +361,8 @@ export async function createSet(): Promise<void> {
         translations: [{ languageCode: "hu", name: SET_TITLE }],
       },
     },
-    z.unknown()
+    z.unknown(),
+    HU_SELECTION.token
   ).catch((error: unknown) => {
     if (!(error instanceof Error) || !error.message.includes("szett-promóció már tartalmazza")) {
       throw error;

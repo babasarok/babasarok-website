@@ -1,6 +1,8 @@
 /**
  * Seam: the admin GraphQL resolver must run the global interceptor before
- * Vendure's product services can assign products or create them in a channel.
+ * Vendure's product services can assign products or create them in a channel:
+ * products are created in the default channel and reach any other channel
+ * only through the storefront card (ADR 0025).
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -13,6 +15,7 @@ const CreatedChannelSchema = z.discriminatedUnion("__typename", [
 
 let server: IntegrationServer;
 let huChannelToken: string;
+let huChannelId: string;
 let storefrontChannelId: string;
 let storefrontChannelToken: string;
 let productId: string;
@@ -25,6 +28,7 @@ beforeAll(async () => {
     server.admin,
     `query {
       activeChannel {
+        id
         token
         defaultTaxZone { id }
         defaultShippingZone { id }
@@ -33,6 +37,7 @@ beforeAll(async () => {
     {},
     z.object({
       activeChannel: z.object({
+        id: z.string(),
         token: z.string(),
         defaultTaxZone: z.object({ id: z.string() }),
         defaultShippingZone: z.object({ id: z.string() }),
@@ -40,6 +45,7 @@ beforeAll(async () => {
     })
   );
   huChannelToken = activeChannel.token;
+  huChannelId = activeChannel.id;
   const { createChannel } = await run(
     server.admin,
     `mutation($input: CreateChannelInput!) {
@@ -72,7 +78,7 @@ beforeAll(async () => {
   storefrontChannelToken = createChannel.token;
 
   const product = await run(
-    server.admin,
+    server.supersetAdmin,
     `mutation($input: CreateProductInput!) {
       createProduct(input: $input) { id }
     }`,
@@ -94,7 +100,7 @@ beforeAll(async () => {
   productId = product.createProduct.id;
 
   const variant = await run(
-    server.admin,
+    server.supersetAdmin,
     `mutation($input: [CreateProductVariantInput!]!) {
       createProductVariants(input: $input) { id }
     }`,
@@ -119,7 +125,7 @@ afterAll(async () => {
 });
 
 describe("the storefront channel guard at the admin API boundary", () => {
-  it("refuses both stock product assignment mutations to a storefront", async () => {
+  it("refuses both stock product assignment mutations to another channel", async () => {
     await expect(
       run(
         server.admin,
@@ -141,6 +147,118 @@ describe("the storefront channel guard at the admin API boundary", () => {
         z.unknown()
       )
     ).rejects.toThrow("A csatornához rendelés");
+
+    await expect(
+      run(
+        server.supersetAdmin,
+        `mutation($input: AssignProductsToChannelInput!) {
+          assignProductsToChannel(input: $input) { id }
+        }`,
+        { input: { productIds: [productId], channelId: huChannelId } },
+        z.unknown()
+      )
+    ).rejects.toThrow("„Áruházak” kártyán");
+  });
+
+  it("refuses product, configurator product and variant creation and product duplication in the hu channel", async () => {
+    await expect(
+      run(
+        server.admin,
+        `mutation($input: CreateProductInput!) {
+          createProduct(input: $input) { id }
+        }`,
+        {
+          input: {
+            translations: [
+              {
+                languageCode: "hu",
+                name: "Blocked hu product",
+                slug: "blocked-hu-product",
+                description: "",
+              },
+            ],
+          },
+        },
+        z.unknown()
+      )
+    ).rejects.toThrow("az alapértelmezett csatornában hozz létre");
+
+    await expect(
+      run(
+        server.admin,
+        `mutation($definition: JSON!, $name: String!) {
+          createProductDefinition(definition: $definition, name: $name) { productId }
+        }`,
+        {
+          definition: {
+            id: "blocked-hu-definition",
+            basePrice: { hu: 1000 },
+            pricing: { kind: "unit" },
+            fields: [],
+            forbiddenMaterialCombinations: [],
+          },
+          name: "Blocked hu definition",
+        },
+        z.unknown()
+      )
+    ).rejects.toThrow("az alapértelmezett csatornában hozz létre");
+
+    await expect(
+      run(
+        server.admin,
+        `mutation($input: DuplicateEntityInput!) {
+          duplicateEntity(input: $input) {
+            __typename
+            ... on DuplicateEntitySuccess { newEntityId }
+          }
+        }`,
+        {
+          input: {
+            entityName: "Product",
+            entityId: productId,
+            duplicatorInput: { code: "product-duplicator", arguments: [] },
+          },
+        },
+        z.unknown()
+      )
+    ).rejects.toThrow("az alapértelmezett csatornában hozz létre");
+  });
+
+  it("duplicates a product in the default channel, into no storefront", async () => {
+    const { duplicateEntity } = await run(
+      server.supersetAdmin,
+      `mutation($input: DuplicateEntityInput!) {
+        duplicateEntity(input: $input) {
+          __typename
+          ... on DuplicateEntitySuccess { newEntityId }
+        }
+      }`,
+      {
+        input: {
+          entityName: "Product",
+          entityId: productId,
+          duplicatorInput: {
+            code: "product-duplicator",
+            arguments: [{ name: "includeVariants", value: "true" }],
+          },
+        },
+      },
+      z.object({
+        duplicateEntity: z.object({
+          __typename: z.literal("DuplicateEntitySuccess"),
+          newEntityId: z.string(),
+        }),
+      })
+    );
+
+    const { product } = await run(
+      server.admin,
+      `query($id: ID!) { product(id: $id) { id } }`,
+      { id: duplicateEntity.newEntityId },
+      z.object({ product: z.null() })
+    );
+
+    expect(product).toBeNull();
   });
 
   it("refuses product and variant creation in a storefront context", async () => {
@@ -167,7 +285,7 @@ describe("the storefront channel guard at the admin API boundary", () => {
           },
           z.unknown()
         )
-      ).rejects.toThrow("csak a(z) „hu” csatornában");
+      ).rejects.toThrow("az alapértelmezett csatornában hozz létre");
 
       await expect(
         run(
@@ -187,7 +305,7 @@ describe("the storefront channel guard at the admin API boundary", () => {
           },
           z.unknown()
         )
-      ).rejects.toThrow("csak a(z) „hu” csatornában");
+      ).rejects.toThrow("az alapértelmezett csatornában hozz létre");
     } finally {
       server.admin.setChannelToken(huChannelToken);
     }
