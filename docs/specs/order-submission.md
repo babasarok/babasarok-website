@@ -552,7 +552,9 @@ fields. No code re-resolves or re-prices a placed order line.
 
 The dashboard order-detail table shows each line's product (linked to the
 product page) with its configuration (`configText`) — a configurable product
-has one variant, its choices live on the line (ADR 0016). The server computes
+has one variant, its choices live on the line (ADR 0016). `configText` is the
+owner's summary and always Hungarian, whatever language the buyer shops in.
+The server computes
 and stores `configText` in a background write shortly after the line's
 transaction commits, never inside the buyer's request, so a read that races
 it can still see the field empty. Lines of orders

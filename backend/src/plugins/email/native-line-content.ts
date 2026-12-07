@@ -30,7 +30,7 @@ export async function loadNativeLineContent(
     .find({ where: { nativeProductId: In(productIds) } });
   const definitions = new Map(rows.map((row) => [row.nativeProductId, row.definition]));
   const selections = order.lines.map((line) => selectionsOf(line.customFields.selections));
-  const labels = await selectionLabels(connection, ctx, selections);
+  const labels = await selectionLabels(connection, ctx, selections, ctx.languageCode);
   const variantIds = order.lines.map((line) => Number(line.productVariant.id));
   const optionDetails = await loadVariantOptionDetails(connection, ctx, variantIds);
   const defaults = productionDefaults(

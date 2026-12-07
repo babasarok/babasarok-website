@@ -4,7 +4,9 @@ Status: proposed (2026-11-29; revised 2026-12-03 after the pricing and
 money audits and the owner's storefront requirements; revised 2026-12-05 —
 payment method availability is an owner decision made in Vendure
 (decision 10), and storefront assignment became an explicit owner act for
-configurator products too (decision 9))
+configurator products too (decision 9); revised 2026-12-07 — promotions,
+shipping methods and payment methods stay in their storefront channel
+(decision 13), and an order is priced only in its own channel (decision 14))
 
 Part of epic 9 (expand to Slovakia). The owner's earlier decisions are
 recorded in [ADR 0021 §9](0021-barion-payment-integration.md) (2026-11-22)
@@ -187,7 +189,8 @@ extension points, each written when first needed:
      `ProductVariantPrice` rows, entered when the product is added to a
      storefront — ADR 0023.
    - **Shipping fees, deposits, set promotions, the free-shipping
-     threshold:** one number per Vendure object, scoped by channel.
+     threshold:** one number per Vendure object, scoped by channel
+     (decision 13 keeps each object out of the other storefront).
 
    `syncPricesAcrossChannels` stays off. The definition sync writes only
    the default channel's row and leaves storefront rows alone (verified:
@@ -348,6 +351,38 @@ extension points, each written when first needed:
     the legal pages keep disclosing the Hungarian company on both domains
     (requirement 5's legal floor).
 
+13. **Promotions, shipping methods and payment methods stay in the storefront
+    channel they belong to** (2026-12-07). Vendure assigns every entity created
+    in a channel to the default channel as well
+    (`ChannelService.assignToCurrentChannel`), and the default channel is the
+    HU storefront — so an EUR promotion would apply to HU orders with its cent
+    amounts read as forints, and an EUR set promotion sharing members with a HU
+    one would switch off every HU set discount (overlapping set promotions
+    apply none). Vendure refuses removing a promotion from the default channel
+    through the admin API (`removePromotionsFromChannel`), so the owner cannot
+    undo it. A blocking event handler (`plugins/storefront`) removes the default
+    channel inside the creating transaction whenever a promotion, shipping
+    method or payment method is created in another channel. The stock
+    `assignPromotionsToChannel` and `assignShippingMethodsToChannel` mutations
+    are refused when the target channel's currency differs from the active
+    channel's — their amounts are bare numbers; each storefront gets its own
+    promotion or method in its own currency. Payment-method assignment stays
+    open (decision 10: it is the owner's availability decision, and a payment
+    method carries no amount). Facets and collections carry no amounts and
+    follow Vendure's default.
+
+14. **An order is priced only in its own storefront channel** (2026-12-07).
+    Vendure reprices draft-order mutations and order modifications with the
+    admin request's active channel — its promotions, prices and tax
+    (`getActivePromotionsInChannel(ctx)`, `order-modifier.js:539-556`) — and
+    every order is also in the default channel, so the dashboard's HU view
+    opens EUR orders too. The admin API refuses `modifyOrder` and the
+    draft-order mutations unless the active channel is the order's storefront
+    channel (its non-default channel, else the default), naming the channel
+    to switch to (`plugins/storefront`). Other order actions — states,
+    payments, refunds, fulfillments, notes — price nothing and stay open from
+    any channel.
+
 ## Verified mechanics (ground truth)
 
 - `ProductVariantPrice` is `(variant, channelId, currencyCode)`.
@@ -361,10 +396,17 @@ extension points, each written when first needed:
   row of 15 000. ADR 0023 guards this path.
 - Channel selection is per request: `RequestContextService.getChannelToken`
   reads the header or query named by `apiOptions.channelTokenKey`
-  (default `vendure-token`); an unknown or absent token falls back to the
-  default channel.
+  (default `vendure-token`); an absent token resolves to the default
+  channel, an unknown one throws `ChannelNotFoundError`
+  (`channel.service.js:198-213`).
 - Prices are not synchronized across channels by default
   (`ProductVariantPriceUpdateStrategy`).
+- Every service that creates a channel-aware entity assigns it to the
+  active channel and the default channel (`ChannelService.assignToCurrentChannel`,
+  `channel.service.js:94-99`); `removePromotionsFromChannel` refuses the
+  default channel (`promotion.service.js:176-179`). Order calculation and
+  admin order modification read the promotions of the request's channel
+  (`getActivePromotionsInChannel`, `promotion.service.js:226-238`).
 - The default `TaxZoneStrategy` uses the channel's default tax zone;
   `AddressBasedTaxZoneStrategy` is the documented opt-in.
 - The stock dashboard formats and parses every amount with the global
@@ -493,6 +535,8 @@ Slices; each lands on its own. Status as of 2026-12-03.
 | M15 | **Go-live**: Barion EUR wallet + sandbox run, Számlázz.hu test-account run, GLS contract, deployed geo probe on both domains, prices and promotions entered, preview rehearsal on a production copy, then enable selection                                                                                                                                                       | all          | owner + ops      |
 | M16 | **Payment methods are Vendure data** (decision 10): the payment step's menu from the shop API's `eligiblePaymentMethods`; the checkout refusal and the switch-to-transfer guard test the order's channel's assigned methods; the bank-transfer checker becomes the capability gate; the shared `bankTransferAvailable` currency predicate is retired from all three call sites   | M13          | PR #163          |
 | M17 | **Explicit configurator storefront assignment** (decision 9 revision): the storefront card assigns and unassigns configurator products, gated on full EUR pricing (client hint + server check); the sync only writes the EUR price while assigned; the definition update refuses while assigned-incomplete, naming the missing amounts; the editor marks every missing EUR input | M9, M10, M11 | merged           |
+| M18 | **Storefront-scoped promotions and methods** (decision 13): promotions, shipping methods and payment methods created in a storefront channel leave the default channel; cross-currency promotion and shipping-method assignment refused                                                                                                                                          | M8           | merged (PR #181) |
+| M19 | **Order pricing in its own channel** (decision 14): `modifyOrder` and the draft-order mutations refused outside the order's storefront channel                                                                                                                                                                                                                                   | M18          | PR #182          |
 
 M4, M8 and M12's endpoint can start in parallel; M5–M7 follow M4.
 
@@ -586,6 +630,19 @@ Everything below needs a human; automated checks cover the rest. Each item names
 
 - [ ] Set `EUR_CHANNEL_TOKEN` (backend) and boot: the EUR channel, SK country/zone/rate, Barion-only payment, and the SK home-delivery method exist; HU is unchanged.
 - [ ] Without the token set, boot logs that the EUR storefront stays unprovisioned and nothing changes.
+
+### Storefront-scoped promotions and methods (#181) — dashboard, EUR channel provisioned
+
+- [ ] With the EUR channel active, create a promotion: it shows in the EUR channel's promotion list and not in the HU (default) channel's.
+- [ ] Same for a shipping method and a payment method.
+- [ ] With the HU channel active, select a promotion and run "Hozzárendelés csatornához" → EUR: the Hungarian refusal names the HUF/EUR mismatch; the same for a shipping method.
+- [ ] Assigning a payment method (e.g. Átutalás) to the EUR channel still works.
+
+### Order pricing in its own channel (#182) — dashboard, EUR channel provisioned
+
+- [ ] With the HU channel active, open an EUR order's Modify page: the Hungarian refusal names the „eur” channel; switch to the EUR channel and the modification works.
+- [ ] A draft order created in the EUR channel cannot be edited from the HU channel, and the reverse.
+- [ ] HU orders modify from the HU channel as before.
 
 ### Per-storefront stored prices (#156)
 

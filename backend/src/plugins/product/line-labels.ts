@@ -36,14 +36,16 @@ export function selectionsOf(raw: unknown): LineSelections {
 }
 
 /**
- * Label lookups for the selections referenced by the given records: material
- * labels and their colours from the Material entities, and embroidery thread
- * colours from the thread-colour facet values.
+ * Label lookups for the selections referenced by the given records, in the
+ * given language (Hungarian where a translation is missing): material labels
+ * and their colours from the Material entities, and embroidery thread colours
+ * from the thread-colour facet values.
  */
 export async function selectionLabels(
   connection: TransactionalConnection,
   ctx: RequestContext,
-  selections: readonly LineSelections[]
+  selections: readonly LineSelections[],
+  languageCode: LanguageCode
 ): Promise<SelectionLabels> {
   const slugs = new Set(selections.flatMap((one) => referencedMaterialIds(one)));
   const colorIds = new Set(
@@ -53,7 +55,6 @@ export async function selectionLabels(
       )
     )
   );
-  const lang = ctx.languageCode;
   const materials =
     slugs.size === 0
       ? []
@@ -71,11 +72,11 @@ export async function selectionLabels(
       materials.map((material) => [
         material.slug,
         {
-          label: labelIn(material.translations, lang, (t) => t.label, material.slug),
+          label: labelIn(material.translations, languageCode, (t) => t.label, material.slug),
           colors: new Map(
             material.colors.map((color) => [
               color.colorId,
-              labelIn(color.translations, lang, (t) => t.label, color.colorId),
+              labelIn(color.translations, languageCode, (t) => t.label, color.colorId),
             ])
           ),
         },
@@ -84,7 +85,7 @@ export async function selectionLabels(
     threadColors: new Map(
       threadColors.map((value) => [
         value.code,
-        labelIn(value.translations, lang, (t) => t.name, value.code),
+        labelIn(value.translations, languageCode, (t) => t.name, value.code),
       ])
     ),
   };

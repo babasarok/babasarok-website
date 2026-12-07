@@ -71,6 +71,7 @@ import { AuditPlugin } from "./plugins/audit/audit.plugin";
 import { TranslationDriftPlugin } from "./plugins/translation-drift/translation-drift.plugin";
 import { hexColorError } from "./plugins/product/thread-color";
 import { ChannelSetupPlugin } from "./plugins/setup/channel-setup.plugin";
+import { StorefrontScopePlugin } from "./plugins/storefront/storefront-scope.plugin";
 import { bankTransferChecker, bankTransferHandler } from "./bank-transfer-handler";
 import { destinationCountryShippingChecker } from "./plugins/setup/destination-country-shipping-checker";
 
@@ -270,6 +271,7 @@ export const config: VendureConfig = {
     DefaultSchedulerPlugin.init(),
     MaterialPlugin,
     ProductPlugin,
+    StorefrontScopePlugin,
     ProductSetPlugin,
     AuditPlugin,
     TranslationDriftPlugin,
@@ -409,9 +411,10 @@ export const config: VendureConfig = {
         ],
       },
     ],
-    // configText is the dashboard-visible line summary (written server-side
-    // by LineSummaryService from the selections). lengthCm and selections
-    // carry what the server's own pricing needs (ADR 0010 delivery step 5).
+    // configText is the dashboard-visible line summary, always Hungarian
+    // (written server-side by LineSummaryService from the selections).
+    // lengthCm and selections carry what the server's own pricing needs
+    // (ADR 0010 delivery step 5).
     // Legacy snapshot fields (title, detailsJson, quotedUnitPrice,
     // quotedLineTotal) were archived into private order notes by the
     // archive-legacy-order-snapshots migration and their columns dropped.
