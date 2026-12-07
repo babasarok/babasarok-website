@@ -11,6 +11,7 @@ import type {
 import { SZAMLAZZ_ACTIONS } from "./szamlazz-agent";
 import { z } from "zod";
 import { toMinorUnits } from "../../shared/currency";
+import { currencyCodeOfSzamlazz } from "./szamlazz-currency";
 
 /**
  * The real Számla Agent: an HTTPS multipart POST to the one endpoint, the
@@ -272,11 +273,12 @@ export function documentStateOf(body: string, orderCurrencyCode: string): AgentD
 
   const totals = sectionText(body, "totalossz");
   const gross = totals === undefined ? undefined : numberOrUndefined(elementText(totals, "brutto"));
+  const devizanem = elementText(body, "devizanem");
 
   const parsed = AgentDocumentStateSchema.safeParse({
     documentNumber: elementText(body, "szamlaszam"),
     tipus: elementText(body, "tipus"),
-    currencyCode: elementText(body, "devizanem"),
+    currencyCode: devizanem === undefined ? undefined : currencyCodeOfSzamlazz(devizanem),
     gross,
     paymentDeadline: elementText(body, "fizh"),
     payments: paymentsOf(body),

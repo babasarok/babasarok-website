@@ -173,9 +173,11 @@ Invoice line amounts stay in the order's stored minor units until XML
 serialization. HUF documents keep `penznem` = `Ft` and no exchange-rate
 fields; a foreign-currency document uses the order's ISO currency code and
 the Agent's automatic MNB rate (`arfolyamBank` without `arfolyam`). Each
-serialized amount uses that currency's decimal digits. A queried document's
-major-unit amounts are converted back to minor units only when its
-`devizanem` matches the order; a mismatch is rejected rather than converted.
+serialized amount uses that currency's decimal digits. A queried document
+names its currency the same way (`devizanem` `Ft` for HUF, the ISO code
+otherwise); its major-unit amounts are converted back to minor units only
+when that currency matches the order; a mismatch is rejected rather than
+converted.
 For rate-based lines, net is extracted from gross in minor units, unit net is
 rounded over the quantity, and VAT absorbs the remaining rounding so gross
 stays equal to the order line. Számlázz.hu documents error 260/263 as
