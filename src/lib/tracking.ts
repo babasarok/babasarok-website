@@ -27,7 +27,7 @@ const DEFAULT_META_PIXEL_ID = "1683952989437942";
 export function metaPixelId(hostname: string): string {
   switch (hostname) {
     case "bellacot.eu":
-      return "2252420048818889";
+      return "1818721342502307";
     default:
       return DEFAULT_META_PIXEL_ID;
   }
