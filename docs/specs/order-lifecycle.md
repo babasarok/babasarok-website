@@ -399,6 +399,18 @@ back.
     the order's current total
   - THEN it is refused with both totals named, and the order is unchanged
 
+A modification or a draft-order edit prices the order with the dashboard's
+active channel, so it is allowed only in the order's own storefront channel
+(ADR 0022 decision 14). Every order is also visible from the default
+channel, the HU storefront; an EUR order is modified only with the EUR
+channel active.
+
+- **Scenario: An order is modified only in its own channel**
+  - WHEN the owner previews or saves a modification, or edits a draft order,
+    while the dashboard's active channel is not the order's storefront channel
+  - THEN it is refused, naming the channel to switch to, and the order is
+    unchanged
+
 A **settled payment is never cancelled**: the payment process
 (`backend/src/payment-state-process.ts`) closes Vendure's `Settled →
 Cancelled`, so the dashboard offers no "Cancel payment" on it and
