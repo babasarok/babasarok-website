@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { BrowserContext } from "@playwright/test";
 import {
+  HU_SELECTION,
   STOREFRONT_OVERRIDE_COOKIE,
   StorefrontOverrideCookieSchema,
   type StorefrontCode,
@@ -23,7 +24,7 @@ const shopQuery = createShopQuery({
   fetch,
   apiUrl: API,
   languageCode: "hu",
-  getStorefront: () => Promise.resolve({ storefront: "hu", currency: "HUF" }),
+  getStorefront: () => Promise.resolve(HU_SELECTION),
 });
 
 export async function setHuStorefrontOverride(
@@ -59,6 +60,7 @@ async function gql<Schema extends z.ZodType>(
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     "Apollo-Require-Preflight": "true",
+    "vendure-token": HU_SELECTION.token,
   };
 
   if (adminToken !== null) {

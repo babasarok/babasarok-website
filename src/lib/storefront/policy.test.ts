@@ -17,6 +17,7 @@ describe("storefront policy", () => {
     expect(resolveStorefrontResponse("SK", "hu", "eur-channel-token")).toEqual({
       storefront: "hu",
       currency: "HUF",
+      token: "babasarok-hu",
     });
   });
 
@@ -24,6 +25,7 @@ describe("storefront policy", () => {
     expect(resolveStorefrontResponse("HU", undefined, "eur-channel-token")).toEqual({
       storefront: "hu",
       currency: "HUF",
+      token: "babasarok-hu",
     });
     expect(resolveStorefrontResponse("SK", undefined, "eur-channel-token")).toEqual({
       storefront: "eur",
@@ -61,6 +63,9 @@ describe("storefront policy", () => {
 
   it("validates endpoint responses and allow-listed override values", () => {
     expect(StorefrontResponseSchema.safeParse({ storefront: "eur", currency: "EUR" }).success).toBe(
+      false
+    );
+    expect(StorefrontResponseSchema.safeParse({ storefront: "hu", currency: "HUF" }).success).toBe(
       false
     );
     expect(StorefrontOverrideCookieSchema.safeParse("hu").success).toBe(true);

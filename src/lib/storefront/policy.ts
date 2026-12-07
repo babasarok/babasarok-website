@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { STOREFRONTS } from "@babasarok/storefront";
 
 export const STOREFRONT_OVERRIDE_COOKIE = "babasarok-storefront";
 export const StorefrontOverrideCookieSchema = z.enum(["hu", "eur"]);
@@ -7,7 +8,11 @@ export const StorefrontCodeSchema = StorefrontOverrideCookieSchema;
 export type StorefrontCode = z.output<typeof StorefrontCodeSchema>;
 
 export const StorefrontSelectionSchema = z.discriminatedUnion("storefront", [
-  z.object({ storefront: z.literal("hu"), currency: z.literal("HUF") }),
+  z.object({
+    storefront: z.literal("hu"),
+    currency: z.literal("HUF"),
+    token: z.string().min(1),
+  }),
   z.object({
     storefront: z.literal("eur"),
     currency: z.literal("EUR"),
@@ -22,6 +27,13 @@ export const StorefrontResponseSchema = z.union([
 
 export type StorefrontSelection = z.output<typeof StorefrontSelectionSchema>;
 export type StorefrontResponse = z.output<typeof StorefrontResponseSchema>;
+
+export const HU_SELECTION: StorefrontSelection = {
+  storefront: "hu",
+  currency: "HUF",
+  token: STOREFRONTS.hu.channel.token,
+};
+
 export type StorefrontState =
   | { status: "loading" }
   | { status: "unavailable" }
@@ -84,7 +96,7 @@ function selectionFor(
   eurToken: string | undefined
 ): StorefrontResponse {
   if (storefront === "hu") {
-    return { storefront, currency: "HUF" };
+    return HU_SELECTION;
   }
 
   if (eurToken === undefined || eurToken.trim().length === 0) {

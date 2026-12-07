@@ -9,7 +9,6 @@
  * per-storefront money in each currency's minor units, and input scaling
  * follows the edited storefront's storage digits.
  */
-import { DEFAULT_CHANNEL_CODE } from "@vendure/common/lib/shared-constants";
 import {
   DEFAULT_TEXT_LANGUAGE,
   canonicalJson,
@@ -19,6 +18,7 @@ import {
   type StoredFieldInput,
 } from "../../shared/product-definition/index";
 import { currencyDigits, toMajorUnits, toMinorUnits } from "../../shared/currency";
+import { STOREFRONTS } from "../../shared/storefront";
 import { MAX_LINE_LENGTH_CM } from "../../shared/pricing/selection-validation";
 
 export type FieldInput = StoredFieldInput;
@@ -65,7 +65,8 @@ export type TextInput = FieldInput["label"];
 export function definitionCurrencyCode(
   channels: ReadonlyArray<{ code: string; defaultCurrencyCode: string }>
 ): string | undefined {
-  return channels.find((channel) => channel.code === DEFAULT_CHANNEL_CODE)?.defaultCurrencyCode;
+  return channels.find((channel) => channel.code === STOREFRONTS.hu.channel.code)
+    ?.defaultCurrencyCode;
 }
 
 /** The storefront whose amounts the editor edits; `undefined` amounts (a

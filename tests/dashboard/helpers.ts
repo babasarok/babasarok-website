@@ -1,5 +1,6 @@
-import type { APIRequestContext, Locator, Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { z } from "zod";
+import { STOREFRONTS } from "@babasarok/storefront";
 
 /**
  * Shared helpers for the dashboard e2e specs. materials.spec.ts predates this
@@ -404,6 +405,37 @@ export async function login(page: Page, path: string): Promise<void> {
   }
 
   sessionTokensReadAtLogin.set(page, token);
+  await switchChannel(page, STOREFRONTS.hu.channel.code);
+}
+
+/** Switches the dashboard's active channel through the sidebar's channel
+ * switcher; the dashboard remembers the choice. Authoring happens in a
+ * storefront channel — the default channel is the admin superset (ADR 0025). */
+export async function switchChannel(page: Page, code: string): Promise<void> {
+  const sidebarToggle = page.locator("[data-sidebar=trigger]");
+  const trigger = page.getByRole("button", { name: /Language:/ });
+
+  await expect(sidebarToggle).toBeVisible();
+
+  const sidebarCollapsed = !(await trigger.isVisible());
+
+  if (sidebarCollapsed) {
+    await sidebarToggle.click();
+  }
+
+  if ((await trigger.textContent())?.startsWith(code) !== true) {
+    await trigger.click();
+    await page
+      .getByRole("menuitem")
+      .filter({ hasText: new RegExp(`^${code}`) })
+      .click();
+    await expect(trigger).toContainText(code);
+  }
+
+  if (sidebarCollapsed) {
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeHidden();
+  }
 }
 
 /** Resolves with the admin-api response that carries the named GraphQL
@@ -428,6 +460,7 @@ export async function shopApi<S extends z.ZodType>(
 ): Promise<z.output<S>> {
   const response = await context.post(SHOP_API_URL, {
     data: { query, variables },
+    headers: { "vendure-token": STOREFRONTS.hu.channel.token },
   });
 
   if (!response.ok()) {
@@ -460,7 +493,7 @@ export async function adminApi<S extends z.ZodType>(
 
   const response = await page.request.post(ADMIN_API_URL, {
     data: { query, variables },
-    headers: { Authorization: `Bearer ${token}` },
+    headers: { Authorization: `Bearer ${token}`, "vendure-token": STOREFRONTS.hu.channel.token },
   });
 
   if (!response.ok()) {

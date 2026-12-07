@@ -1,21 +1,31 @@
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import type { StorefrontSelection } from "@/lib/storefront/policy";
+import { HU_SELECTION, type StorefrontSelection } from "@/lib/storefront/policy";
 import { createShopQuery, ShopApiError } from "./transport";
 
 function transportReturning(
   body: unknown,
   status = 200
 ): Parameters<typeof createShopQuery>[0] & {
-  calls: Array<{ url: string; body: unknown; acceptLanguage: string | null }>;
+  calls: Array<{
+    url: string;
+    body: unknown;
+    acceptLanguage: string | null;
+    vendureToken: string | null;
+  }>;
 } {
-  const calls: Array<{ url: string; body: unknown; acceptLanguage: string | null }> = [];
+  const calls: Array<{
+    url: string;
+    body: unknown;
+    acceptLanguage: string | null;
+    vendureToken: string | null;
+  }> = [];
 
   return {
     calls,
     apiUrl: "http://api.test",
     languageCode: "hu",
-    getStorefront: () => Promise.resolve({ storefront: "hu", currency: "HUF" }),
+    getStorefront: () => Promise.resolve(HU_SELECTION),
     fetch: (input, init) => {
       if (typeof input !== "string" || typeof init?.body !== "string") {
         throw new TypeError("transport must send a string url and body");
@@ -27,6 +37,7 @@ function transportReturning(
         url: input,
         body: JSON.parse(init.body),
         acceptLanguage: headers.get("Accept-Language"),
+        vendureToken: headers.get("vendure-token"),
       });
 
       return Promise.resolve(Response.json(body, { status }));
@@ -50,6 +61,7 @@ describe("createShopQuery", () => {
         url: "http://api.test/shop-api?languageCode=hu",
         body: { query: "{ n }", variables: { a: 1 } },
         acceptLanguage: "hu",
+        vendureToken: "babasarok-hu",
       },
     ]);
   });
@@ -113,7 +125,7 @@ describe("createShopQuery", () => {
     await Promise.resolve();
     expect(fetch).not.toHaveBeenCalled();
 
-    resolveSelection({ storefront: "hu", currency: "HUF" });
+    resolveSelection(HU_SELECTION);
     await pending;
 
     expect(fetch).toHaveBeenCalledOnce();

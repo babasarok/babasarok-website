@@ -6,7 +6,7 @@ const creationMutations = ["createProduct", "createProductVariants"];
 
 describe("storefront channel guard decisions", () => {
   it.each([...assignmentMutations, ...creationMutations])(
-    "allows %s in the default channel",
+    "allows %s in the HU channel",
     (mutation) => {
       expect(storefrontChannelRefusal(mutation, true)).toBeUndefined();
     }
@@ -19,11 +19,11 @@ describe("storefront channel guard decisions", () => {
     );
   });
 
-  it.each(creationMutations)("refuses %s in a storefront context", (mutation) => {
+  it.each(creationMutations)("refuses %s outside the HU channel", (mutation) => {
     expect(storefrontChannelRefusal(mutation, false)).toBe(
-      "Terméket és variánst csak az alapértelmezett csatornában hozz létre. " +
-        "Más csatornában a Vendure a megadott ár számát az alapértelmezett csatorna áraként is rögzíti. " +
-        "Válts az alapértelmezett csatornára a dashboardban."
+      "Terméket és variánst csak a(z) „hu” csatornában hozz létre: ott születik minden termék, " +
+        "a többi áruházba a termék oldaláról kerül, a saját áraival. " +
+        "Válts a dashboardban a(z) „hu” csatornára."
     );
   });
 

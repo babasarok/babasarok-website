@@ -9,9 +9,9 @@ export interface OrderChannel {
  * The storefront channel an order was placed or drafted in: Vendure also
  * assigns every order to the default channel, so the other channel wins.
  */
-export function orderStorefrontChannel(
-  channels: readonly OrderChannel[]
-): OrderChannel | undefined {
+export function orderStorefrontChannel<T extends { code: string }>(
+  channels: readonly T[]
+): T | undefined {
   return (
     channels.find((channel) => channel.code !== DEFAULT_CHANNEL_CODE) ??
     channels.find((channel) => channel.code === DEFAULT_CHANNEL_CODE)

@@ -1,5 +1,4 @@
 import {
-  type ChannelService,
   type ConfigService,
   type RequestContext,
   type RequestContextService,
@@ -7,17 +6,18 @@ import {
   User,
 } from "@vendure/core";
 
+import { STOREFRONTS } from "../../shared/storefront";
+
 export interface SystemContextServices {
   connection: TransactionalConnection;
-  channelService: ChannelService;
   requestContextService: RequestContextService;
   configService: ConfigService;
 }
 
-/** The superadmin's admin context for background work that must act on every
- * channel regardless of who triggered it (the sync's jobs, event listeners). */
+/** The superadmin's admin context in the catalog's home channel (HU, where
+ * products are born — ADR 0025) for background work regardless of who
+ * triggered it (the sync's jobs, event listeners). */
 export async function superadminContext(services: SystemContextServices): Promise<RequestContext> {
-  const defaultChannel = await services.channelService.getDefaultChannel();
   const identifier = services.configService.authOptions.superadminCredentials.identifier;
   const superAdmin = await services.connection.rawConnection.getRepository(User).findOne({
     where: { identifier },
@@ -30,7 +30,7 @@ export async function superadminContext(services: SystemContextServices): Promis
 
   return services.requestContextService.create({
     apiType: "admin",
-    channelOrToken: defaultChannel,
+    channelOrToken: STOREFRONTS.hu.channel.token,
     user: superAdmin,
   });
 }

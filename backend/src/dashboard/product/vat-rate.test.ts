@@ -5,11 +5,10 @@
  * follow the edited storefront, never the dashboard's active channel.
  */
 import { describe, expect, it } from "vitest";
-import { DEFAULT_CHANNEL_CODE } from "@vendure/common/lib/shared-constants";
-import { STOREFRONT_AUTHORED_SIDE, storefrontChannelCode, storefrontVatPercent } from "./vat-rate";
+import { STOREFRONT_AUTHORED_SIDE, storefrontVatPercent } from "./vat-rate";
 
 const huChannel = {
-  code: DEFAULT_CHANNEL_CODE,
+  code: "hu",
   defaultTaxZone: { id: "1" },
   customFields: { vatMode: "standard" },
 };
@@ -42,13 +41,6 @@ const disabledRate = {
   zone: { id: "1" },
   category: { name: "Standard Tax" },
 };
-
-describe("storefrontChannelCode", () => {
-  it("maps the HU storefront to the default channel and EUR to its named one", () => {
-    expect(storefrontChannelCode("hu")).toBe(DEFAULT_CHANNEL_CODE);
-    expect(storefrontChannelCode("eur")).toBe("eur");
-  });
-});
 
 describe("STOREFRONT_AUTHORED_SIDE", () => {
   it("authors gross on HU and net on EUR", () => {

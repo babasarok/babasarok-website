@@ -28,6 +28,7 @@ import { z } from "zod";
 import { config as appConfig } from "../dist/vendure-config";
 import { env } from "../dist/env";
 import { IssuedDocument } from "../dist/plugins/invoicing/issued-document.entity";
+import { STOREFRONTS } from "../dist/shared/storefront";
 
 export const EMAIL_OUT_DIR = path.resolve(import.meta.dirname, "..", "email-out");
 
@@ -44,7 +45,10 @@ const config = mergeConfig(mergeConfig(defaultConfig, appConfig), {
 });
 
 export interface IntegrationServer {
+  /** The dashboard in the HU storefront channel. */
   admin: SimpleGraphQLClient;
+  /** The dashboard in the default channel, the admin superset: every channel's orders. */
+  supersetAdmin: SimpleGraphQLClient;
   /** A shop-API session; `languageCode` sets the request language as the site does. */
   newShopSession(languageCode?: string): SimpleGraphQLClient;
   /** The booted Nest application, for plugin providers and direct task runs. */
@@ -94,9 +98,19 @@ export async function startServer(
     process.env.EUR_CHANNEL_TOKEN = options.eurChannelToken;
   }
 
+  // The dashboard works in a storefront channel (ADR 0025): the default
+  // channel is the admin superset and refuses storefront traffic and authoring.
+  adminClient.setChannelToken(STOREFRONTS.hu.channel.token);
+
+  const supersetAdmin = new SimpleGraphQLClient(
+    config,
+    `http://localhost:${config.apiOptions.port}/${config.apiOptions.adminApiPath}`
+  );
+
   try {
     await server.bootstrap();
     await adminClient.asSuperAdmin();
+    await supersetAdmin.asSuperAdmin();
   } finally {
     if (previousEurChannelToken === undefined) {
       Reflect.deleteProperty(process.env, "EUR_CHANNEL_TOKEN");
@@ -107,6 +121,7 @@ export async function startServer(
 
   return {
     admin: adminClient,
+    supersetAdmin,
     app: server.app,
     newShopSession: (languageCode) => {
       const url = new URL(
@@ -117,7 +132,11 @@ export async function startServer(
         url.searchParams.set("languageCode", languageCode);
       }
 
-      return new SimpleGraphQLClient(config, url.toString());
+      const client = new SimpleGraphQLClient(config, url.toString());
+
+      client.setChannelToken(STOREFRONTS.hu.channel.token);
+
+      return client;
     },
     stop: () => server.destroy(),
   };

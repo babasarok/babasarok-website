@@ -16,7 +16,6 @@ import {
   RequestContextService,
   TransactionalConnection,
 } from "@vendure/core";
-import { DEFAULT_CHANNEL_CODE } from "@vendure/common/lib/shared-constants";
 import type { StoredProductDefinitionInput } from "../src/shared/product-definition/stored";
 import { STOREFRONTS } from "../src/shared/storefront";
 import { run, startServer, type IntegrationServer } from "./harness";
@@ -61,7 +60,7 @@ const MembershipsQuery = `
 
 let server: IntegrationServer;
 let eurChannelId: number;
-let defaultChannelId: number;
+let huChannelId: number;
 let productId: string;
 let variantIds: string[];
 let otherProductVariantId: string;
@@ -74,14 +73,14 @@ beforeAll(async () => {
   const adminCtx = await requestContextService.create({ apiType: "admin" });
   const channels = await connection.getRepository(adminCtx, Channel).find();
   const eurChannel = channels.find((channel) => channel.code === STOREFRONTS.eur.channel.code);
-  const defaultChannel = channels.find((channel) => codeIsDefault(channel.code));
+  const huChannel = channels.find((channel) => channel.code === STOREFRONTS.hu.channel.code);
 
-  if (eurChannel === undefined || defaultChannel === undefined) {
-    throw new Error("The EUR storefront must be provisioned for this test");
+  if (eurChannel === undefined || huChannel === undefined) {
+    throw new Error("Both storefronts must be provisioned for this test");
   }
 
   eurChannelId = Number(eurChannel.id);
-  defaultChannelId = Number(defaultChannel.id);
+  huChannelId = Number(huChannel.id);
 
   const created = await createReadyMadeProduct(
     "M11 késztermék",
@@ -144,12 +143,12 @@ describe("addProductToStorefront", () => {
     expect(rows).toContainEqual({ channelId: eurChannelId, currencyCode: "EUR", price: 1999 });
     expect(rows).toContainEqual({ channelId: eurChannelId, currencyCode: "EUR", price: 4500 });
     expect(rows).toContainEqual({
-      channelId: defaultChannelId,
+      channelId: huChannelId,
       currencyCode: "HUF",
       price: 15_000,
     });
     expect(rows).toContainEqual({
-      channelId: defaultChannelId,
+      channelId: huChannelId,
       currencyCode: "HUF",
       price: 22_500,
     });
@@ -349,7 +348,7 @@ describe("addProductToStorefront", () => {
     ).rejects.toThrow("Ismeretlen áruház");
   });
 
-  it("refuses the default-channel storefront", async () => {
+  it("refuses the home storefront, where every product is born", async () => {
     await expect(
       run(
         server.admin,
@@ -357,7 +356,7 @@ describe("addProductToStorefront", () => {
         { input: { productId, storefrontCode: "hu", prices: [] } },
         z.unknown()
       )
-    ).rejects.toThrow("alapértelmezett csatorna");
+    ).rejects.toThrow("A HU áruház a termékek otthona");
   });
 
   it("refuses a missing price and a foreign variant id", async () => {
@@ -466,10 +465,6 @@ const MembershipsResultSchema = z.object({
     })
   ),
 });
-
-function codeIsDefault(code: string): boolean {
-  return code === DEFAULT_CHANNEL_CODE;
-}
 
 async function createReadyMadeProduct(
   name: string,

@@ -64,7 +64,7 @@ const ADMIN_ORDER_QUERY = `query($code: String!) {
 }`;
 
 export async function paymentsOf(server: IntegrationServer, code: string): Promise<OrderPayments> {
-  const data = await run(server.admin, ADMIN_ORDER_QUERY, { code }, AdminOrderSchema);
+  const data = await run(server.supersetAdmin, ADMIN_ORDER_QUERY, { code }, AdminOrderSchema);
   const order = data.orders.items.at(0);
 
   if (!order) {

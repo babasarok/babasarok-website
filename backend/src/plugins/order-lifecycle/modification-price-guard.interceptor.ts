@@ -48,11 +48,9 @@ export class ModificationPriceGuardInterceptor implements NestInterceptor {
     }>().req;
     const ctx = internal_getRequestContext(req);
     const input = gqlContext.getArgs<{ input: ModifyOrderInput }>().input;
-    const order = await this.connection.getRepository(ctx, Order).findOne({
-      where: { id: input.orderId },
-    });
+    const order = await this.orderService.findOne(ctx, input.orderId);
 
-    if (order === null) {
+    if (order === undefined) {
       return next.handle();
     }
 

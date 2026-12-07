@@ -120,7 +120,7 @@ export class ReadyMadeStorefrontService implements OnApplicationBootstrap {
 
     if (STOREFRONTS[storefrontCode].channel.type !== "named") {
       throw new UserInputError(
-        "Ez az áruház az alapértelmezett csatorna: minden termék már elérhető benne."
+        "A HU áruház a termékek otthona: minden termék ott jön létre, hozzáadni nem kell."
       );
     }
 
@@ -239,7 +239,6 @@ export class ReadyMadeStorefrontService implements OnApplicationBootstrap {
     try {
       const ctx = await superadminContext({
         connection: this.connection,
-        channelService: this.channelService,
         requestContextService: this.requestContextService,
         configService: this.configService,
       });

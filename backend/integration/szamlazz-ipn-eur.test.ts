@@ -89,7 +89,7 @@ afterAll(async () => {
 });
 
 async function notesOf(orderId: string): Promise<string[]> {
-  const data = await run(server.admin, HISTORY_QUERY, { id: orderId }, HistorySchema);
+  const data = await run(server.supersetAdmin, HISTORY_QUERY, { id: orderId }, HistorySchema);
 
   return data.order.history.items
     .filter((item) => item.type === "ORDER_NOTE" && !item.isPublic)

@@ -18,7 +18,7 @@ export const AddToStorefrontInputSchema = z.object({
 export type AddToStorefrontInput = z.output<typeof AddToStorefrontInputSchema>;
 
 /** The storefronts a ready-made product can be added to: every record entry
- * whose channel is a named one — the default channel needs no adding, its
+ * whose channel is a named one — the home channel (HU) needs no adding, its
  * products and variants are born into it. */
 export function namedStorefrontCodes(): StorefrontCode[] {
   return Object.keys(STOREFRONTS)
@@ -26,7 +26,7 @@ export function namedStorefrontCodes(): StorefrontCode[] {
     .filter((code) => STOREFRONTS[code].channel.type === "named");
 }
 
-/** The channel code behind a named storefront, null for the default one. */
+/** The channel code behind a named storefront, null for the home one. */
 export function namedStorefrontChannelCode(code: StorefrontCode): string | null {
   const channel = STOREFRONTS[code].channel;
 

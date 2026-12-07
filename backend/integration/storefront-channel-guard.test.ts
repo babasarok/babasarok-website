@@ -12,7 +12,7 @@ const CreatedChannelSchema = z.discriminatedUnion("__typename", [
 ]);
 
 let server: IntegrationServer;
-let defaultChannelToken: string;
+let huChannelToken: string;
 let storefrontChannelId: string;
 let storefrontChannelToken: string;
 let productId: string;
@@ -39,7 +39,7 @@ beforeAll(async () => {
       }),
     })
   );
-  defaultChannelToken = activeChannel.token;
+  huChannelToken = activeChannel.token;
   const { createChannel } = await run(
     server.admin,
     `mutation($input: CreateChannelInput!) {
@@ -167,7 +167,7 @@ describe("the storefront channel guard at the admin API boundary", () => {
           },
           z.unknown()
         )
-      ).rejects.toThrow("csak az alapértelmezett csatornában");
+      ).rejects.toThrow("csak a(z) „hu” csatornában");
 
       await expect(
         run(
@@ -187,9 +187,9 @@ describe("the storefront channel guard at the admin API boundary", () => {
           },
           z.unknown()
         )
-      ).rejects.toThrow("csak az alapértelmezett csatornában");
+      ).rejects.toThrow("csak a(z) „hu” csatornában");
     } finally {
-      server.admin.setChannelToken(defaultChannelToken);
+      server.admin.setChannelToken(huChannelToken);
     }
   });
 });

@@ -466,8 +466,8 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
     return this.storefrontMembership(ctx, parsed.productId, storefrontCode);
   }
 
-  /** The assignment mutations manage the named storefronts only; the default
-   * one needs no assignment and an unknown code names nothing. */
+  /** The assignment mutations manage the named storefronts only; the home
+   * one (HU) needs no assignment and an unknown code names nothing. */
   private namedStorefrontCode(code: string): StorefrontCode {
     if (!isStorefrontCode(code)) {
       throw new UserInputError(`Ismeretlen áruház: ${code}.`);
@@ -475,7 +475,7 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
 
     if (STOREFRONTS[code].channel.type !== "named") {
       throw new UserInputError(
-        "Ez az áruház az alapértelmezett csatorna: minden termék már elérhető benne."
+        "A HU áruház a termékek otthona: minden termék ott jön létre, hozzáadni nem kell."
       );
     }
 
@@ -880,21 +880,25 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
   private async jobContext(): Promise<RequestContext> {
     return superadminContext({
       connection: this.connection,
-      channelService: this.channelService,
       requestContextService: this.requestContextService,
       configService: this.configService,
     });
   }
 
-  /** Creates the native Vendure Product the definition generates. The slug is
-   * seeded from the definition id at creation only (ADR 0011 decision 1) —
-   * afterwards the stock form owns name and slug. */
+  /** Creates the native Vendure Product the definition generates, in the
+   * catalog's home channel whatever channel the editor is in (ADR 0025). The
+   * slug is seeded from the definition id at creation only (ADR 0011
+   * decision 1) — afterwards the stock form owns name and slug. */
   private async createNativeProduct(
     ctx: RequestContext,
     id: string,
     name: string
   ): Promise<number> {
-    const product = await this.productService.create(ctx, {
+    const homeChannel = await this.channelService.getChannelFromToken(
+      ctx,
+      STOREFRONTS.hu.channel.token
+    );
+    const product = await this.productService.create(ctx.copy(homeChannel), {
       // description: "" — the column is NOT NULL and the admin UI always
       // sends the empty string; CreateProductInput leaves it optional.
       translations: [

@@ -11,7 +11,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
   Channel,
-  ChannelService,
   ConfigService,
   CurrencyCode,
   idsAreEqual,
@@ -101,7 +100,7 @@ const RENAME_PRODUCT = `mutation($id: ID!, $name: String!) {
 
 let server: IntegrationServer;
 let eurChannelId: number;
-let defaultChannelId: number;
+let huChannelId: number;
 
 beforeAll(async () => {
   server = await startServer({ eurChannelToken: "m17-configurator-int-token" });
@@ -111,14 +110,14 @@ beforeAll(async () => {
   const adminCtx = await requestContextService.create({ apiType: "admin" });
   const channels = await connection.getRepository(adminCtx, Channel).find();
   const eurChannel = channels.find((channel) => channel.code === STOREFRONTS.eur.channel.code);
-  const defaultChannel = channels.find((channel) => channel.code === "__default_channel__");
+  const huChannel = channels.find((channel) => channel.code === STOREFRONTS.hu.channel.code);
 
-  if (eurChannel === undefined || defaultChannel === undefined) {
-    throw new Error("The EUR storefront must be provisioned for this test");
+  if (eurChannel === undefined || huChannel === undefined) {
+    throw new Error("Both storefronts must be provisioned for this test");
   }
 
   eurChannelId = Number(eurChannel.id);
-  defaultChannelId = Number(defaultChannel.id);
+  huChannelId = Number(huChannel.id);
 });
 
 afterAll(async () => {
@@ -259,7 +258,6 @@ describe("configurator storefront assignment", () => {
     const productService = server.app.get(ProductService);
     const adminCtx = await superadminContext({
       connection: server.app.get(TransactionalConnection),
-      channelService: server.app.get(ChannelService),
       requestContextService: server.app.get(RequestContextService),
       configService: server.app.get(ConfigService),
     });
@@ -424,7 +422,7 @@ function huPriceOf(product: Product): number | null {
       .at(0)
       ?.productVariantPrices.find(
         (price) =>
-          idsAreEqual(price.channelId, defaultChannelId) && price.currencyCode === CurrencyCode.HUF
+          idsAreEqual(price.channelId, huChannelId) && price.currencyCode === CurrencyCode.HUF
       )?.price ?? null
   );
 }

@@ -7,6 +7,7 @@ import type {
 } from "@vendure/common/lib/generated-types";
 import type { Observable } from "rxjs";
 import { isRestContext } from "../../shared/rest-guard";
+import { STOREFRONTS } from "../../shared/storefront";
 
 const GUARDED_MUTATIONS = new Set([
   "assignProductsToChannel",
@@ -20,9 +21,9 @@ type ChannelAssignmentArgs =
 
 export function storefrontChannelRefusal(
   mutation: string,
-  channelIsDefault: boolean
+  channelIsHome: boolean
 ): string | undefined {
-  if (channelIsDefault) {
+  if (channelIsHome) {
     return undefined;
   }
 
@@ -35,9 +36,9 @@ export function storefrontChannelRefusal(
 
   if (mutation === "createProduct" || mutation === "createProductVariants") {
     return (
-      "Terméket és variánst csak az alapértelmezett csatornában hozz létre. " +
-      "Más csatornában a Vendure a megadott ár számát az alapértelmezett csatorna áraként is rögzíti. " +
-      "Válts az alapértelmezett csatornára a dashboardban."
+      `Terméket és variánst csak a(z) „${STOREFRONTS.hu.channel.code}” csatornában hozz létre: ott születik minden termék, ` +
+      "a többi áruházba a termék oldaláról kerül, a saját áraival. " +
+      `Válts a dashboardban a(z) „${STOREFRONTS.hu.channel.code}” csatornára.`
     );
   }
 
@@ -66,8 +67,7 @@ export class StorefrontChannelGuardInterceptor implements NestInterceptor {
       req: Parameters<typeof internal_getRequestContext>[0];
     }>().req;
     const ctx = internal_getRequestContext(req);
-    const defaultChannel = await this.channelService.getDefaultChannel(ctx);
-    let channelIsDefault: boolean;
+    let channelCode: string;
 
     if (
       info.fieldName === "assignProductsToChannel" ||
@@ -80,12 +80,15 @@ export class StorefrontChannelGuardInterceptor implements NestInterceptor {
         return next.handle();
       }
 
-      channelIsDefault = String(targetChannel.id) === String(defaultChannel.id);
+      channelCode = targetChannel.code;
     } else {
-      channelIsDefault = String(ctx.channel.id) === String(defaultChannel.id);
+      channelCode = ctx.channel.code;
     }
 
-    const refusal = storefrontChannelRefusal(info.fieldName, channelIsDefault);
+    const refusal = storefrontChannelRefusal(
+      info.fieldName,
+      channelCode === STOREFRONTS.hu.channel.code
+    );
 
     if (refusal !== undefined) {
       throw new UserInputError(refusal);

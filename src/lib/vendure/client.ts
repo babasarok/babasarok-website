@@ -1,7 +1,7 @@
 import { PUBLIC_VENDURE_API_URL } from "astro:env/client";
 import { VENDURE_LANGUAGE_CODE, localeFromPathname } from "@/lib/i18n";
 import { waitForStorefrontSelection } from "@/lib/storefront/client";
-import type { StorefrontSelection } from "@/lib/storefront/policy";
+import { HU_SELECTION, type StorefrontSelection } from "@/lib/storefront/policy";
 import { createShopQuery } from "./transport";
 
 const FETCH_TIMEOUT_MS = 5000;
@@ -18,7 +18,7 @@ function requestStorefront(): Promise<StorefrontSelection> {
     return waitForStorefrontSelection();
   }
 
-  return Promise.resolve({ storefront: "hu", currency: "HUF" });
+  return Promise.resolve(HU_SELECTION);
 }
 
 export const shopQuery = createShopQuery({

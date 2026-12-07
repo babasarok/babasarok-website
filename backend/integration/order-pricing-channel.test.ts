@@ -10,7 +10,7 @@ import { run, startServer, type IntegrationServer } from "./harness";
 const EUR_CHANNEL_TOKEN = "order-pricing-channel-eur-token";
 
 let server: IntegrationServer;
-let defaultChannelToken: string;
+let huChannelToken: string;
 
 beforeAll(async () => {
   server = await startServer({ eurChannelToken: EUR_CHANNEL_TOKEN });
@@ -22,7 +22,7 @@ beforeAll(async () => {
     z.object({ activeChannel: z.object({ token: z.string() }) })
   );
 
-  defaultChannelToken = activeChannel.token;
+  huChannelToken = activeChannel.token;
 });
 
 afterAll(async () => {
@@ -35,7 +35,7 @@ async function inChannel<T>(token: string, action: () => Promise<T>): Promise<T>
   try {
     return await action();
   } finally {
-    server.admin.setChannelToken(defaultChannelToken);
+    server.admin.setChannelToken(huChannelToken);
   }
 }
 
@@ -93,16 +93,16 @@ describe("pricing an order outside its storefront channel", () => {
   });
 
   it("refuses a HU draft order's mutations from the EUR channel", async () => {
-    const orderId = await draftOrderIn(defaultChannelToken);
+    const orderId = await draftOrderIn(huChannelToken);
 
     await expect(inChannel(EUR_CHANNEL_TOKEN, () => unsetShippingAddress(orderId))).rejects.toThrow(
-      "Válts a dashboardban az alapértelmezett csatornára"
+      "Válts a dashboardban a(z) „hu” csatornára"
     );
   });
 
   it("allows each draft order's mutations in its own channel", async () => {
     const eurOrderId = await draftOrderIn(EUR_CHANNEL_TOKEN);
-    const huOrderId = await draftOrderIn(defaultChannelToken);
+    const huOrderId = await draftOrderIn(huChannelToken);
 
     await expect(
       inChannel(EUR_CHANNEL_TOKEN, () => unsetShippingAddress(eurOrderId))

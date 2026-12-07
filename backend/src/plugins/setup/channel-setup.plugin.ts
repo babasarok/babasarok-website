@@ -27,6 +27,7 @@ import { seedEurStorefront } from "./eur-storefront-seed";
 import { seedBankTransferPaymentMethod } from "./payment-method-seed";
 import { seedStandardTaxRateForZone } from "./standard-tax-rate-seed";
 import { channelVatMode } from "../tax/vat-mode";
+import { seedHuStorefront } from "./hu-storefront-seed";
 
 // Vendure refuses price calculations without channel default tax/shipping
 // zones, and ships with none configured. Give the default channel an HU zone
@@ -69,18 +70,31 @@ export class ChannelSetupPlugin implements OnApplicationBootstrap {
 
     await this.ensureForint(ctx, channel);
     await this.ensureZones(ctx, channel);
+
+    // The default channel is the admin superset (ADR 0025); the HU storefront
+    // is its own channel, and the HU seeds run there.
+    const configured = await this.connection.getRepository(ctx, Channel).findOneOrFail({
+      where: { id: channel.id },
+      relations: { defaultShippingZone: true, defaultTaxZone: true },
+    });
+    const huChannel = await seedHuStorefront(ctx, configured, this.connection, this.channelService);
+    const huCtx = await this.requestContextService.create({
+      apiType: "admin",
+      channelOrToken: huChannel,
+    });
+
     await seedStandardTaxRateForZone(
-      ctx,
+      huCtx,
       this.connection,
       this.taxCategoryService,
       this.taxRateService,
       env.shopCountryCode,
       ZONE_NAME,
-      channelVatMode(channel)
+      channelVatMode(huChannel)
     );
-    await seedDelivery(this.connection, this.shippingMethodService, this.promotionService, ctx);
-    await seedBankTransferPaymentMethod(this.connection, this.paymentMethodService, ctx);
-    await seedEurStorefront(ctx, channel, {
+    await seedDelivery(this.connection, this.shippingMethodService, this.promotionService, huCtx);
+    await seedBankTransferPaymentMethod(this.connection, this.paymentMethodService, huCtx);
+    await seedEurStorefront(ctx, configured, {
       connection: this.connection,
       channelService: this.channelService,
       countryService: this.countryService,
