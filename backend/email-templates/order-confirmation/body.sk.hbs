@@ -22,49 +22,49 @@
         <tr>
           <td style="padding:28px 28px 8px 28px;">
             <p style="margin:0 0 12px 0;">Dobrý deň,</p>
-            <p style="margin:0 0 12px 0;">Ďakujeme, že ste si vybrali produkty {{brand.name}}! 🥰</p>
+            <p style="margin:0 0 12px 0;">Ďakujeme, že ste si vybrali produkty
+              {{brand.name}}! 🥰</p>
             {{#if madeToOrder}}
-              <p style="margin:0 0 12px 0;">Vašu objednávku sme prijali – čoskoro sa pustíme
-                do jej výroby špeciálne pre vás 🧵✂️</p>
+              <p style="margin:0 0 12px 0;">Vašu objednávku sme prijali – čoskoro sa pustíme do jej
+                výroby špeciálne pre vás 🧵✂️</p>
             {{else}}
               <p style="margin:0 0 12px 0;">Vašu objednávku sme prijali.</p>
             {{/if}}
             <p style="margin:0 0 12px 0;">Výroba trvá približne
               {{productionTime}}, pričom túto lehotu počítame od prijatia vašej platby.</p>
             {{#if deposit}}
-              <p style="margin:0 0 12px 0;">📦 Keďže naše produkty vyrábame individuálne,
-                špeciálne na základe vašej objednávky, vaša objednávka zahŕňa zálohu vo výške
+              <p style="margin:0 0 12px 0;">📦 Keďže naše produkty vyrábame individuálne, špeciálne
+                na základe vašej objednávky, vaša objednávka zahŕňa zálohu vo výške
                 {{deposit}}.<br />
                 {{#if paidByBarion}}
-                  Zálohu môžete uhradiť kartou na bezpečnej platobnej stránke Barion — po
-                  odoslaní objednávky sme vás tam presmerovali.<br />
+                  Zálohu môžete uhradiť kartou na bezpečnej platobnej stránke Barion — po odoslaní
+                  objednávky sme vás tam presmerovali.<br />
                 {{else if paidByTransfer}}
-                  Na zálohu vám e-mailom pošleme zálohovú faktúru; uhraďte ju bankovým
-                  prevodom a do správy pre príjemcu uveďte jej číslo.<br />
+                  Na zálohu vám e-mailom pošleme zálohovú faktúru; uhraďte ju bankovým prevodom a do
+                  správy pre príjemcu uveďte jej číslo.<br />
                 {{else}}
                   Zálohu môžete uhradiť na platobnej stránke, ktorá sa otvorí po odoslaní
                   objednávky, platbou kartou alebo bankovým prevodom.<br />
                 {{/if}}
-                Zaplatenie zálohy potvrdí faktúra na zálohu, ktorú vám pošleme e-mailom
-                s číslom vašej objednávky.<br />
+                Zaplatenie zálohy potvrdí faktúra na zálohu, ktorú vám pošleme e-mailom s číslom
+                vašej objednávky.<br />
                 Zostávajúcu sumu môžete zaplatiť kuriérovi pri prevzatí zásielky.</p>
             {{else if paidByBarion}}
-              <p style="margin:0 0 12px 0;">💳 Celkovú sumu objednávky môžete uhradiť kartou
-                na bezpečnej platobnej stránke Barion — po odoslaní objednávky sme vás tam
+              <p style="margin:0 0 12px 0;">💳 Celkovú sumu objednávky môžete uhradiť kartou na
+                bezpečnej platobnej stránke Barion — po odoslaní objednávky sme vás tam
                 presmerovali.<br />
-                Po úspešnej platbe vám e-mailom pošleme faktúru s číslom vašej
-                objednávky.</p>
+                Po úspešnej platbe vám e-mailom pošleme faktúru s číslom vašej objednávky.</p>
             {{else if paidByTransfer}}
-              <p style="margin:0 0 12px 0;">🏦 Na celkovú sumu objednávky vám e-mailom
-                pošleme zálohovú faktúru; uhraďte ju bankovým prevodom a do správy pre príjemcu
-                uveďte jej číslo.<br />
+              <p style="margin:0 0 12px 0;">🏦 Na celkovú sumu objednávky vám e-mailom pošleme
+                zálohovú faktúru; uhraďte ju bankovým prevodom a do správy pre príjemcu uveďte jej
+                číslo.<br />
                 Po pripísaní vašej platby vám e-mailom pošleme aj faktúru.</p>
             {{else}}
-              <p style="margin:0 0 12px 0;">💳 Celkovú sumu objednávky môžete uhradiť na
-                platobnej stránke, ktorá sa otvorí po odoslaní objednávky: platbou kartou alebo
-                bankovým prevodom.<br />
-                Potvrdzujúci doklad – podľa zvoleného spôsobu platby zálohovú faktúru alebo
-                faktúru – vám pošleme e-mailom s číslom vašej objednávky.</p>
+              <p style="margin:0 0 12px 0;">💳 Celkovú sumu objednávky môžete uhradiť na platobnej
+                stránke, ktorá sa otvorí po odoslaní objednávky: platbou kartou alebo bankovým
+                prevodom.<br />
+                Potvrdzujúci doklad – podľa zvoleného spôsobu platby zálohovú faktúru alebo faktúru
+                – vám pošleme e-mailom s číslom vašej objednávky.</p>
             {{/if}}
             {{#with transfer}}
               <p style="margin:0 0 6px 0;"><strong>🏦 Údaje na bankový prevod</strong></p>
@@ -101,8 +101,8 @@
                 <tr>
                   <td style="padding:2px 16px 2px 0; color:#6f5447;">Správa pre príjemcu</td>
                   <td style="padding:2px 0;">
-                    {{#if reference}}<strong>{{reference}}</strong>{{else}}číslo zálohovej
-                      faktúry (zvýraznené v e-maile, ktorým ju posielame){{/if}}
+                    {{#if reference}}<strong>{{reference}}</strong>{{else}}číslo zálohovej faktúry
+                      (zvýraznené v e-maile, ktorým ju posielame){{/if}}
                   </td>
                 </tr>
                 <tr>
@@ -114,16 +114,16 @@
                 zálohovej faktúry, aby sme vašu platbu mohli automaticky spárovať.</p>
             {{/with}}
             {{#if paymentLink}}
-              <p style="margin:0 0 12px 0;">Ak bola platba prerušená alebo sa nepodarila,
-                môžete v nej pokračovať tu — opäť kartou, alebo prechodom na bankový prevod:
+              <p style="margin:0 0 12px 0;">Ak bola platba prerušená alebo sa nepodarila, môžete v
+                nej pokračovať tu — opäť kartou, alebo prechodom na bankový prevod:
                 <a href="{{paymentLink}}" style="color:#6f5447;">Pokračovať v platbe</a></p>
             {{/if}}
             <p style="margin:0 0 12px 0;">Ďakujeme za vašu dôveru a trpezlivosť! 🤍<br />
               Veríme, že čoskoro budete mať v rukách svoje vlastné, jedinečné
               {{brand.name}}
               produkty! 🥰</p>
-            <p style="margin:0 0 12px 0;">Ak sa medzitým vyskytnú akékoľvek otázky, neváhajte sa
-              na nás obrátiť! 🫶</p>
+            <p style="margin:0 0 12px 0;">Ak sa medzitým vyskytnú akékoľvek otázky, neváhajte sa na
+              nás obrátiť! 🫶</p>
             <p style="margin:0 0 12px 0;">S pozdravom,<br />
               Tím
               {{brand.name}}
@@ -139,7 +139,8 @@
         </tr>
         <tr>
           <td style="padding:0 28px;">
-            <p style="margin:0 0 6px 0; font-size:13px; color:#28341d; font-weight:bold;">Vaša objednávka</p>
+            <p style="margin:0 0 6px 0; font-size:13px; color:#28341d; font-weight:bold;">Vaša
+              objednávka</p>
             {{#each products}}
               <table
                 role="presentation"
@@ -209,8 +210,9 @@
         {{#if deliveryAddress}}
           <tr>
             <td style="padding:8px 28px 8px 28px;">
-              <p style="margin:0 0 4px 0; font-size:13px; color:#28341d; font-weight:bold;">Doručovacia
-                adresa</p>
+              <p
+                style="margin:0 0 4px 0; font-size:13px; color:#28341d; font-weight:bold;"
+              >Doručovacia adresa</p>
               {{#each deliveryAddress}}
                 <p style="margin:0; font-size:13px; line-height:1.5;">{{this}}</p>
               {{/each}}
@@ -220,8 +222,9 @@
         {{#if billing}}
           <tr>
             <td style="padding:8px 28px 8px 28px;">
-              <p style="margin:0 0 4px 0; font-size:13px; color:#28341d; font-weight:bold;">Fakturačné
-                údaje</p>
+              <p
+                style="margin:0 0 4px 0; font-size:13px; color:#28341d; font-weight:bold;"
+              >Fakturačné údaje</p>
               {{#if billing.sameAsDelivery}}
                 <p style="margin:0; font-size:13px; line-height:1.5;">Rovnaká ako doručovacia adresa</p>
               {{/if}}
