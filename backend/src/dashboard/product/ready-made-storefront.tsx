@@ -37,7 +37,7 @@ import { STOREFRONTS, isStorefrontCode, type StorefrontCode } from "../../shared
 import { graphql } from "@/gql";
 import { useLocalFormat } from "@/vdb/hooks/use-local-format.js";
 import { ErrorNotice } from "../shared";
-import { entityIdOf } from "./page-context";
+import { entityIdOf, loadedEntityOf } from "./page-context";
 import { RemoveFromStorefrontDialog, type StorefrontMembership } from "./storefront-removal";
 import { formatDefinitionMoneyInput, parseMoneyInput } from "./product-definition-editor";
 import { useStorefrontVatPercent, VatCounterpart } from "./vat-counterpart";
@@ -92,6 +92,7 @@ const setStorefrontPricesMutation = graphql(`
 
 export function ReadyMadeStorefrontBlock({ context }: { context: PageContextValue }): ReactElement {
   const productId = entityIdOf(context);
+  const loadedEntity = loadedEntityOf(context);
   const [memberships, setMemberships] = useState<StorefrontMembership[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [adding, setAdding] = useState<StorefrontMembership | null>(null);
@@ -123,7 +124,7 @@ export function ReadyMadeStorefrontBlock({ context }: { context: PageContextValu
     return () => {
       current = false;
     };
-  }, [productId]);
+  }, [productId, loadedEntity]);
 
   if (productId === null) {
     return <></>;

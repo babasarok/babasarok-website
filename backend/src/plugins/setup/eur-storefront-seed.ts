@@ -302,8 +302,10 @@ async function seedEurShippingMethod(
   });
 
   if (method !== null) {
-    await channelService.removeFromChannels(ctx, ShippingMethod, method.id, [defaultChannelId]);
-    await channelService.assignToChannels(ctx, ShippingMethod, method.id, [eurChannelId]);
+    await channelService.assignToChannels(ctx, ShippingMethod, method.id, [
+      eurChannelId,
+      defaultChannelId,
+    ]);
   }
 }
 

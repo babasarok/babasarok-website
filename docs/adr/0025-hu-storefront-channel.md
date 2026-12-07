@@ -87,15 +87,17 @@ not her intent. The owner has already been confused by those refusals.
    shop is refused, never silently accepted, and the refusal says why and
    where to do it instead:
    - the shop API refuses requests in the default channel;
-   - creating collections, facets and facet values, promotions, shipping
-     and payment methods, stock locations and draft orders, and duplicating
-     anything other than a product — they would exist in the default
-     channel only. Products of both kinds, their variants, assets, option
-     groups and product duplication are created there (decision 4), and
-     adding a product to a storefront brings its assets and option groups
-     along. A library asset joins every storefront channel when it is
-     created, since the shop API shows a product's photos only in the
-     channels the asset is in;
+   - creating promotions, shipping and payment methods, stock locations and
+     draft orders, and duplicating them — they would exist in the default
+     channel only. The catalog is created there instead: products of both
+     kinds, their variants, assets and option groups (decision 4), facets,
+     facet values and collections, and their duplicates. Adding a product
+     to a storefront brings its assets and option groups along; facets and
+     collections reach a storefront through the stock "assign to channel"
+     action, and the shop API shows a product's facet values only in the
+     channels they are in. A library asset joins every storefront channel
+     when it is created, since the shop API shows a product's photos only
+     in the channels the asset is in;
    - changing a variant's price there, since no shop reads the default
      channel's prices. With the default channel active the variant page
      shows no price; ready-made prices are set on the product page's
@@ -194,12 +196,13 @@ return the same prices before and after; a rehearsal on a production copy
 
 ## Consequences
 
-- The dashboard shows three channels. The owner creates products in the
-  default channel, where every one is visible at once, and adds each one to
-  its shops on the "Áruházak" card, which also sets the ready-made prices.
-- She switches to `hu` or `eur` to create the remaining types (collections,
-  facets, promotions, methods…), to modify an order, or to edit a
-  storefront's settings; the refusal in the default channel tells her
-  where.
+- The dashboard shows three channels. The owner creates the catalog in the
+  default channel, where everything is visible at once: she adds each
+  product to its shops on the "Áruházak" card, which also sets the
+  ready-made prices, and assigns facets and collections to the shops with
+  the stock "assign to channel" action.
+- She switches to `hu` or `eur` to create promotions and methods, to modify
+  an order, or to edit a storefront's settings; the refusal in the default
+  channel tells her where.
 - Remaining uses of the old layout are listed in
   [#183](https://github.com/babasarok/babasarok-website/issues/183).

@@ -28,7 +28,8 @@ import { STOREFRONTS, isStorefrontCode, type StorefrontCode } from "../../shared
 import { formatMoney } from "../../shared/currency";
 import { graphql } from "@/gql";
 import { ErrorNotice } from "../shared";
-import { definitionIdOf, entityIdOf } from "./page-context";
+import { definitionIdOf, entityIdOf, loadedEntityOf } from "./page-context";
+import { useConfiguratorSavedRevision } from "./product-definition-save-store";
 import { RemoveFromStorefrontDialog, type StorefrontMembership } from "./storefront-removal";
 
 const membershipsQuery = graphql(`
@@ -84,6 +85,8 @@ export function ConfiguratorStorefrontBlock({
 }): ReactElement {
   const productId = entityIdOf(context);
   const definitionId = definitionIdOf(context);
+  const loadedEntity = loadedEntityOf(context);
+  const savedRevision = useConfiguratorSavedRevision(definitionId);
   const [rows, setRows] = useState<StorefrontRowState[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<StorefrontCode | null>(null);
@@ -135,7 +138,7 @@ export function ConfiguratorStorefrontBlock({
     return () => {
       current = false;
     };
-  }, [productId, definitionId]);
+  }, [productId, definitionId, loadedEntity, savedRevision]);
 
   if (loadError !== null) {
     return <ErrorNotice message={loadError} />;

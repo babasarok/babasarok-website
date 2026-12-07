@@ -38,7 +38,7 @@ describe("default channel refusal", () => {
     ).toBeUndefined();
   });
 
-  it.each(["createPromotion", "createFacet", "createDraftOrder", "duplicateEntity"])(
+  it.each(["createPromotion", "createShippingMethod", "createDraftOrder", "duplicateEntity"])(
     "refuses %s in the default channel, naming the storefront channels",
     (fieldName) => {
       expect(
@@ -73,22 +73,26 @@ describe("default channel refusal", () => {
     }
   });
 
-  it.each(["createAssets", "createProductOptionGroup", "createProductOption"])(
-    "allows %s in the default channel, where products are created",
-    (fieldName) => {
-      expect(
-        defaultChannelRefusal({
-          apiType: "admin",
-          operation: "Mutation",
-          fieldName,
-          storefront: null,
-          duplicatedEntityName: null,
-        })
-      ).toBeUndefined();
-    }
-  );
+  it.each([
+    "createAssets",
+    "createProductOptionGroup",
+    "createProductOption",
+    "createFacet",
+    "createFacetValues",
+    "createCollection",
+  ])("allows %s in the default channel, where the catalog is created", (fieldName) => {
+    expect(
+      defaultChannelRefusal({
+        apiType: "admin",
+        operation: "Mutation",
+        fieldName,
+        storefront: null,
+        duplicatedEntityName: null,
+      })
+    ).toBeUndefined();
+  });
 
-  it("allows duplicating a product in the default channel and refuses any other entity", () => {
+  it("allows duplicating a catalog entity in the default channel and refuses any other", () => {
     const duplicate = (duplicatedEntityName: string): string | undefined =>
       defaultChannelRefusal({
         apiType: "admin",
@@ -99,6 +103,8 @@ describe("default channel refusal", () => {
       });
 
     expect(duplicate("Product")).toBeUndefined();
+    expect(duplicate("Facet")).toBeUndefined();
+    expect(duplicate("Collection")).toBeUndefined();
     expect(duplicate("Promotion")).toBe(DEFAULT_CHANNEL_CREATION_REFUSAL);
   });
 

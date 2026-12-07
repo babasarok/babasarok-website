@@ -1,6 +1,9 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
   adminApi,
+  currencyInputLabel,
+  expandCard,
+  fieldCardById,
   CREATE_DEFINITION,
   CreatedDefinition,
   DEFINITION_STATE,
@@ -98,6 +101,29 @@ test("the configurator storefront card adds to and removes from each storefront"
     await expect(eur.getByRole("button", { name: "Hozzáadás" })).toBeDisabled();
     await expect(eur.getByTestId("configurator-storefront-missing")).toContainText("alapár");
     await expect(eur.getByTestId("configurator-storefront-missing")).toContainText("Szín (piros)");
+  });
+
+  await test.step("completing the EUR prices in the editor enables the EUR add without a reload", async () => {
+    await page.getByLabel("Árak szerkesztése").selectOption({ label: "Euró (€)" });
+
+    const piros = fieldCardById(page, "szin").getByLabel(currencyInputLabel("Ár")).nth(1);
+    const alapar = page.getByLabel(currencyInputLabel("Alapár"));
+
+    await expandCard(fieldCardById(page, "szin"));
+    await alapar.fill("5");
+    await alapar.blur();
+    await piros.fill("2,5");
+    await piros.blur();
+
+    const saved = waitForMutation(page, "UpdateProductDefinition");
+
+    await page.getByRole("button", { name: "Frissítés", exact: true }).click();
+    await saved;
+
+    const eur = storefrontRow(page, "EUR-áruház");
+
+    await expect(eur.getByRole("button", { name: "Hozzáadás" })).toBeEnabled();
+    await expect(eur.getByTestId("configurator-storefront-missing")).toHaveCount(0);
   });
 
   const completeProductId = await createFixture(page, COMPLETE_EUR_FIXTURE);

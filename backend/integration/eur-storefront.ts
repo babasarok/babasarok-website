@@ -83,6 +83,7 @@ async function setSkAddress(shopper: Shopper): Promise<void> {
     `mutation($input: CreateAddressInput!) { setOrderShippingAddress(input: $input) { ... on Order { code } } }`,
     {
       input: {
+        fullName: "Ján Novák",
         streetLine1: "Hlavná",
         streetLine2: "1",
         postalCode: "81101",

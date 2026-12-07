@@ -270,7 +270,8 @@ describe("the hu-storefront-channel migration", () => {
     );
 
     for (const method of methods.rows) {
-      const expected = method.code === "gls-sk-home" ? "eur" : "__default_channel__,hu";
+      const expected =
+        method.code === "gls-sk-home" ? "__default_channel__,eur" : "__default_channel__,hu";
 
       expect({ code: method.code, channels: method.channels }).toEqual({
         code: method.code,

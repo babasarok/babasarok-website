@@ -10,10 +10,7 @@ const STOREFRONT_CHANNEL_CODES = Object.values(STOREFRONTS).map(
 const STOREFRONT_CHANNEL_LIST = STOREFRONT_CHANNEL_CODES.map((code) => `„${code}”`).join(" vagy ");
 
 const DEFAULT_CHANNEL_CREATIONS = new Set([
-  "createCollection",
   "createDraftOrder",
-  "createFacet",
-  "createFacetValues",
   "createPaymentMethod",
   "createPromotion",
   "createShippingMethod",
@@ -34,20 +31,26 @@ export const DEFAULT_CHANNEL_SETTINGS_REFUSAL =
   "beállítása itt egyik áruházra sem hat. " +
   `Ezeket a(z) ${STOREFRONT_CHANNEL_LIST} csatorna beállításainál add meg; itt csak a nyelvek módosíthatók.`;
 
+/** Created in the default channel and assigned to the storefronts from
+ * there: products through the storefront card, facets and collections
+ * through the stock "assign to channel" action (ADR 0025). */
+const CATALOG_ENTITIES = new Set(["Product", "Facet", "Collection"]);
+
 export interface ChannelRequest {
   apiType: ApiType;
   operation: string;
   fieldName: string;
   storefront: StorefrontCode | null;
-  /** `duplicateEntity`'s entity name; products are created here (ADR 0025). */
+  /** `duplicateEntity`'s entity name; catalog entities are created here (ADR 0025). */
   duplicatedEntityName: string | null;
 }
 
 /**
  * The default channel is the admin superset no storefront sells from (ADR
  * 0025): the shop API refuses it, and the admin API refuses creating there
- * what would reach no storefront. Products, their media and option groups
- * are created here and reach the storefronts through the storefront card.
+ * what would reach no storefront. The catalog — products, their media and
+ * option groups, facets and collections — is created here and assigned to
+ * the storefronts from here.
  */
 export function defaultChannelRefusal(request: ChannelRequest): string | undefined {
   if (request.storefront !== null) {
@@ -65,7 +68,11 @@ export function defaultChannelRefusal(request: ChannelRequest): string | undefin
     return undefined;
   }
 
-  if (request.fieldName === "duplicateEntity" && request.duplicatedEntityName === "Product") {
+  if (
+    request.fieldName === "duplicateEntity" &&
+    request.duplicatedEntityName !== null &&
+    CATALOG_ENTITIES.has(request.duplicatedEntityName)
+  ) {
     return undefined;
   }
 

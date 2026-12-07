@@ -152,6 +152,42 @@ test("the storefront card adds the product to HU and EUR at typed prices, edits 
   });
 });
 
+test("the storefront card offers adding once the product page creates its first variant", async ({
+  page,
+}) => {
+  await login(page, "/products");
+
+  const product = await adminApi(
+    page,
+    CREATE_PRODUCT,
+    {
+      input: {
+        translations: [
+          { languageCode: "hu", name: "E2E Új késztermék", slug: "e2e-kesz-uj", description: "" },
+        ],
+      },
+    },
+    CreatedProduct
+  );
+  const huRow = storefrontRow(page, "HU-áruház");
+
+  await test.step("a product without variants has nothing to add", async () => {
+    await page.goto(`/dashboard/products/${product.createProduct.id}`);
+    await expect(huRow).toBeVisible();
+    await expect(huRow.getByRole("button", { name: "Hozzáadás…" })).toHaveCount(0);
+  });
+
+  await test.step("the variant created on the page enables adding without a reload", async () => {
+    const created = waitForMutation(page, "CreateProductVariants");
+
+    await page.getByTestId("variant-sku-input").fill("e2e-kesz-uj-a");
+    await page.getByRole("button", { name: "Create variant" }).click();
+    await created;
+
+    await expect(huRow.getByRole("button", { name: "Hozzáadás…" })).toBeEnabled();
+  });
+});
+
 test("the variant page shows no price with the default channel active", async ({ page }) => {
   await login(page, "/products");
 

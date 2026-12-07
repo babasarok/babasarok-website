@@ -16,3 +16,11 @@ export function definitionIdOf(context: PageContextValue): string | null {
 
   return typeof productId === "string" ? productId : null;
 }
+
+/** The page's loaded entity: a new value whenever the page refetches it
+ * (after a save, a variant change or a finished sync). */
+export function loadedEntityOf(context: PageContextValue): unknown {
+  const entity: unknown = context.entity;
+
+  return entity;
+}

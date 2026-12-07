@@ -49,6 +49,7 @@ import { ErrorNotice, rowKey } from "../shared";
 import "./stock-image-sizes.css";
 import { FieldEditor, StorefrontMoneyInput } from "./product-definition-fields";
 import {
+  markConfiguratorSaved,
   publishConfiguratorSave,
   unpublishConfiguratorSave,
 } from "./product-definition-save-store";
@@ -879,6 +880,7 @@ export function ConfiguratorEditor({
         setSavedStored(validated);
         setBaseline(snapshotOf(definition, validated.fields, banned));
         setSaved(true);
+        markConfiguratorSaved(definitionId);
         void pollSync(definitionId);
       }
     } catch (err: unknown) {
