@@ -10,7 +10,8 @@ shipping methods and payment methods stay in their storefront channel
 
 [ADR 0025](0025-hu-storefront-channel.md) (proposed) moves the HU storefront
 to its own channel, superseding decision 1's "the HU storefront is the
-default channel" and decision 6 once accepted.
+default channel", decision 6 and decision 13's creation handler once
+accepted.
 
 Part of epic 9 (expand to Slovakia). The owner's earlier decisions are
 recorded in [ADR 0021 §9](0021-barion-payment-integration.md) (2026-11-22)

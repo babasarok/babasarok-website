@@ -79,9 +79,11 @@ not her intent. The owner has already been confused by those refusals.
 2. **The default channel is the admin superset.** It keeps everything
    Vendure puts there and serves no storefront:
    - the shop API refuses requests in the default channel;
-   - the admin API refuses creating products, variants, promotions, shipping
-     and payment methods there (they would reach no storefront), and ADR
-     0022 decision 14 already refuses pricing an order outside its channel;
+   - the admin API refuses creating products, variants, option groups,
+     assets, facets, collections, promotions, shipping and payment methods,
+     stock locations and draft orders there (they would reach no storefront),
+     and ADR 0022 decision 14 already refuses pricing an order outside its
+     channel;
    - its channel settings are not a storefront's: the VAT-mode rate listener
      and the seeds ignore the default channel, so it cannot flip the shared
      zone's rate.
@@ -90,11 +92,12 @@ not her intent. The owner has already been confused by those refusals.
    invoicing, the Számlázz.hu IPN and sweep, the GLS poll and the transfer
    details read the order's channel settings, never the job context's.
 4. **Products are created in `hu`**; Vendure mirrors them, and every
-   variant price, into the default channel. ADR 0022 decision 6's guard flips
-   from "only the default channel" to "only `hu`" — creating in `eur` stays
-   refused, and adding to EUR stays the storefront card's (ADR 0023). The
-   definition sync writes the HU price to `hu` and mirrors it to the default
-   channel's row Vendure requires.
+   variant price, into the default channel when they are created. ADR 0022
+   decision 6's guard flips from "only the default channel" to "only `hu`" —
+   creating in `eur` stays refused, and adding to EUR stays the storefront
+   card's (ADR 0023). The definition sync and the generated products work in
+   `hu`; the default channel's price rows are not kept in step afterwards,
+   since nothing sells from them.
 5. **ADR 0022 decision 13's creation handler goes** — an EUR-created
    promotion or method in the superset sells nowhere. Its cross-currency
    assignment refusal stays.
