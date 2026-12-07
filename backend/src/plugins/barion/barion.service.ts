@@ -58,6 +58,7 @@ import {
 import { BarionAlertEvent } from "./barion-alert-event";
 import { BarionPayment } from "./barion-payment.entity";
 import { paymentLinkTokenMatches } from "./payment-link";
+import { lineConfigurationText } from "../product/line-configuration";
 import { eurChannelTokenFromEnvironment } from "../../env";
 import { STOREFRONTS } from "../../shared/storefront";
 import {
@@ -201,14 +202,18 @@ export class BarionService implements OnApplicationBootstrap {
 
     // Unique per attempt: a retried payment after a failure gets its own id;
     // the client derives the gateway request id from the order code + attempt.
-    const lines = order.lines.map((line) => ({
-      // The entity load carries no translations: the variant name column is
-      // on the translation row, so resolve it for the request's language.
-      name: this.translator.translate(line.productVariant, ctx).name,
-      description: line.customFields.configText ?? null,
-      quantity: line.quantity,
-      proratedLinePriceWithTax: line.proratedLinePriceWithTax,
-    }));
+    // The line's configText is the owner's Hungarian summary; the gateway
+    // describes each line in the buyer's language.
+    const lines = await Promise.all(
+      order.lines.map(async (line) => ({
+        // The entity load carries no translations: the variant name column is
+        // on the translation row, so resolve it for the request's language.
+        name: this.translator.translate(line.productVariant, ctx).name,
+        description: await lineConfigurationText(this.connection, ctx, line, ctx.languageCode),
+        quantity: line.quantity,
+        proratedLinePriceWithTax: line.proratedLinePriceWithTax,
+      }))
+    );
 
     const snapshot = orderSnapshot(order, lines, ctx.languageCode);
     const amount = arrangement.kind === "deposit" ? arrangement.deposit : order.totalWithTax;

@@ -165,12 +165,12 @@ function itemUnit(languageCode: string): string {
  * ready-made product with none — the order reference (Barion requires one).
  */
 function lineItemDescription(
-  configText: string | null,
+  configuration: string | null,
   orderCode: string,
   languageCode: string
 ): string {
-  if (configText) {
-    return configText.slice(0, MAX_ITEM_DESCRIPTION_LENGTH);
+  if (configuration) {
+    return configuration.slice(0, MAX_ITEM_DESCRIPTION_LENGTH);
   }
 
   if (barionLocale(languageCode) === "hu-HU") {

@@ -33,7 +33,7 @@ import {
   statusFor,
   waitFor,
 } from "./barion-flow";
-import { kendo, szalag } from "./lines";
+import { kendo, parna, szalag } from "./lines";
 import {
   activeOrder,
   addLine,
@@ -44,6 +44,7 @@ import {
   setChannelBankAccount,
   setCustomer,
   setOrderNotes,
+  settledLineSummaries,
   transitionTo,
 } from "./shop";
 
@@ -768,6 +769,36 @@ describe("An English buyer's gateway payment", () => {
       new RegExp(String.raw`/payment/confirmation\?orderCode=${placed.order.code}$`)
     );
   });
+
+  it.each([
+    { languageCode: "en", expected: "Szegély: Yes" },
+    { languageCode: "hu", expected: "Szegély: Igen" },
+  ])(
+    "describes the configured line in the buyer's language ($languageCode)",
+    async ({ languageCode, expected }) => {
+      const shopper = newShopper(server, languageCode);
+
+      await addLine(shopper, parna({ material: "int-pamut" }, { szegely: true }));
+      await setCustomer(shopper);
+      await setAddress(shopper);
+      await chooseShipping(shopper, "gls-elore-utalas");
+      await setOrderNotes(shopper, { message: "", termsAccepted: true, paymentChoice: "barion" });
+
+      const placed = await transitionTo(shopper, "ArrangingPayment");
+
+      if (!("order" in placed)) {
+        throw new Error(JSON.stringify(placed.refusal));
+      }
+
+      // The owner's Hungarian configText has landed, so leaking it would show.
+      await settledLineSummaries(server, placed.order.code);
+      await startIntent(shopper, placed.order.code);
+
+      const items = barion.requestsFor(placed.order.code).at(0)?.items ?? [];
+
+      expect(items.at(0)?.description).toContain(expected);
+    }
+  );
 });
 
 describe("Barion money the order cannot take as-is", () => {

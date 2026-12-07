@@ -54,7 +54,8 @@ deposit payment). `gls-utanvet` carries the 6 000 Ft deposit.
   promotion) plus a shipping line in the order's language ("Szállítás" /
   "Shipping"), summing to the charged total. Barion
   refuses an item without a description, so every line carries one: its
-  configuration summary, or for a ready-made product without configuration
+  configuration summary in the buyer's language (not the owner's Hungarian
+  `configText`), or for a ready-made product without configuration
   the order reference ("A(z) #<order code> rendelés tétele" / "Item of order #<order code>").
 - **The deposit leaves `ArrangingPayment`** — once a deposit-role payment is
   settled (whatever method recorded it), the order moves to `DepositPaid`.
