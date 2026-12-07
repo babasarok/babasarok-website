@@ -6,7 +6,7 @@ payment method availability is an owner decision made in Vendure
 (decision 10), and storefront assignment became an explicit owner act for
 configurator products too (decision 9); revised 2026-12-07 — promotions,
 shipping methods and payment methods stay in their storefront channel
-(decision 13))
+(decision 13), and an order is priced only in its own channel (decision 14))
 
 Part of epic 9 (expand to Slovakia). The owner's earlier decisions are
 recorded in [ADR 0021 §9](0021-barion-payment-integration.md) (2026-11-22)
@@ -371,6 +371,18 @@ extension points, each written when first needed:
     method carries no amount). Facets and collections carry no amounts and
     follow Vendure's default.
 
+14. **An order is priced only in its own storefront channel** (2026-12-07).
+    Vendure reprices draft-order mutations and order modifications with the
+    admin request's active channel — its promotions, prices and tax
+    (`getActivePromotionsInChannel(ctx)`, `order-modifier.js:539-556`) — and
+    every order is also in the default channel, so the dashboard's HU view
+    opens EUR orders too. The admin API refuses `modifyOrder` and the
+    draft-order mutations unless the active channel is the order's storefront
+    channel (its non-default channel, else the default), naming the channel
+    to switch to (`plugins/storefront`). Other order actions — states,
+    payments, refunds, fulfillments, notes — price nothing and stay open from
+    any channel.
+
 ## Verified mechanics (ground truth)
 
 - `ProductVariantPrice` is `(variant, channelId, currencyCode)`.
@@ -384,8 +396,9 @@ extension points, each written when first needed:
   row of 15 000. ADR 0023 guards this path.
 - Channel selection is per request: `RequestContextService.getChannelToken`
   reads the header or query named by `apiOptions.channelTokenKey`
-  (default `vendure-token`); an unknown or absent token falls back to the
-  default channel.
+  (default `vendure-token`); an absent token resolves to the default
+  channel, an unknown one throws `ChannelNotFoundError`
+  (`channel.service.js:198-213`).
 - Prices are not synchronized across channels by default
   (`ProductVariantPriceUpdateStrategy`).
 - Every service that creates a channel-aware entity assigns it to the
@@ -523,6 +536,7 @@ Slices; each lands on its own. Status as of 2026-12-03.
 | M16 | **Payment methods are Vendure data** (decision 10): the payment step's menu from the shop API's `eligiblePaymentMethods`; the checkout refusal and the switch-to-transfer guard test the order's channel's assigned methods; the bank-transfer checker becomes the capability gate; the shared `bankTransferAvailable` currency predicate is retired from all three call sites   | M13          | PR #163          |
 | M17 | **Explicit configurator storefront assignment** (decision 9 revision): the storefront card assigns and unassigns configurator products, gated on full EUR pricing (client hint + server check); the sync only writes the EUR price while assigned; the definition update refuses while assigned-incomplete, naming the missing amounts; the editor marks every missing EUR input | M9, M10, M11 | merged           |
 | M18 | **Storefront-scoped promotions and methods** (decision 13): promotions, shipping methods and payment methods created in a storefront channel leave the default channel; cross-currency promotion and shipping-method assignment refused                                                                                                                                          | M8           | PR #181          |
+| M19 | **Order pricing in its own channel** (decision 14): `modifyOrder` and the draft-order mutations refused outside the order's storefront channel                                                                                                                                                                                                                                   | M18          | PR (pending)     |
 
 M4, M8 and M12's endpoint can start in parallel; M5–M7 follow M4.
 
@@ -623,6 +637,12 @@ Everything below needs a human; automated checks cover the rest. Each item names
 - [ ] Same for a shipping method and a payment method.
 - [ ] With the HU channel active, select a promotion and run "Hozzárendelés csatornához" → EUR: the Hungarian refusal names the HUF/EUR mismatch; the same for a shipping method.
 - [ ] Assigning a payment method (e.g. Átutalás) to the EUR channel still works.
+
+### Order pricing in its own channel (M19) — dashboard, EUR channel provisioned
+
+- [ ] With the HU channel active, open an EUR order's Modify page: the Hungarian refusal names the „eur” channel; switch to the EUR channel and the modification works.
+- [ ] A draft order created in the EUR channel cannot be edited from the HU channel, and the reverse.
+- [ ] HU orders modify from the HU channel as before.
 
 ### Per-storefront stored prices (#156)
 
