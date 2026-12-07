@@ -669,6 +669,7 @@ Everything below needs a human; automated checks cover the rest. Each item names
 - [ ] The Agent accepts the cent-exact EUR lines (errors 259–264 stay silent).
 - [ ] An EUR correction (helyesbítő) issues correctly against an EUR invoice.
 - [x] The document query returns `devizanem` and decimal amounts that parse into minor units (2026-12-05, live test account against `BAB-2026-19`: `devizanem` `EUR`, totals come back as plain `15`, `documentStateOf` parses them to 1500 minor units and one `Bankkártya` 1500 payment; the method string arrives HTML-entity-escaped (`Bankk&#225;rtya`) — parsed as-is, harmless today, unescape if it is ever shown).
+- [x] A HUF document's query answers `devizanem` `Ft`, not `HUF` (2026-12-07, live account against `D-BABW-47`); the parser reads it back as `HUF`.
 - [ ] One standard-rate (27%) invoice settles the VAT-tolerance question (open question 8 — affects HUF today too).
 
 ### Environment / ops (spans the PRs)

@@ -128,7 +128,7 @@ describe("queryDocument", () => {
     ).toContain("<rendelesSzam></rendelesSzam>");
   });
 
-  it("parses the document XML response into the reconciliation state", async () => {
+  it("parses a HUF document (devizanem Ft) into the reconciliation state", async () => {
     const fetchImpl: FetchLike = async () => jsonResponse(QUERY_RESPONSE);
 
     const agent = createSzamlazzHttpAgent({ fetch: fetchImpl });
@@ -226,7 +226,10 @@ describe("queryDocument", () => {
   });
 });
 
-/** The docs page's success shape: the document XML with the payment block (line bruttos before the totals). */
+/**
+ * The docs page's success shape: the document XML with the payment block (line bruttos before the
+ * totals). A HUF document answers `devizanem` `Ft`, as the live account does.
+ */
 const QUERY_RESPONSE = `<?xml version="1.0" encoding="UTF-8"?>
 <szamla xmlns="http://www.szamlazz.hu/szamla" xsi:schemaLocation="http://www.szamlazz.hu/szamla szamla.xsd">
     <alap>
@@ -234,7 +237,7 @@ const QUERY_RESPONSE = `<?xml version="1.0" encoding="UTF-8"?>
         <tipus>D</tipus>
         <fizh>2026-11-29</fizh>
         <fizmod>credit_card</fizmod>
-        <devizanem>HUF</devizanem>
+        <devizanem>Ft</devizanem>
     </alap>
     <tetelek>
         <tetel>
@@ -268,7 +271,7 @@ const QUERY_RESPONSE = `<?xml version="1.0" encoding="UTF-8"?>
     </kifizetesek>
 </szamla>`;
 
-const EUR_QUERY_RESPONSE = QUERY_RESPONSE.replace("<devizanem>HUF", "<devizanem>EUR")
+const EUR_QUERY_RESPONSE = QUERY_RESPONSE.replace("<devizanem>Ft", "<devizanem>EUR")
   .replace("<netto>464</netto>", "<netto>118.31</netto>")
   .replace("<afa>93</afa>", "<afa>31.94</afa>")
   .replace("<brutto>15000</brutto>", "<brutto>150.25</brutto>")

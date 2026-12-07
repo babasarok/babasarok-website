@@ -11,6 +11,7 @@ import type { InvoiceVat } from "../tax/vat-mode";
 import type { MessageLanguage } from "../../shared/messages";
 import { currencyDigits, toMajorUnits } from "../../shared/currency";
 import { INVOICE_TEXT } from "./invoice-text";
+import { szamlazzCurrencyOf } from "./szamlazz-currency";
 
 export type InvoiceKind = "szamla" | "dijbekero" | "elolegszamla" | "vegszamla" | "helyesbito";
 
@@ -100,7 +101,7 @@ export function buildInvoiceXml(request: InvoiceRequest): string {
     unit: INVOICE_TEXT[request.language].unit,
   };
   const lines = request.lines.map((line) => invoiceLineXml(line, format)).join("\n");
-  const currency = request.currencyCode === "HUF" ? "Ft" : request.currencyCode;
+  const currency = szamlazzCurrencyOf(request.currencyCode);
   // XSD: xmlszamla.xsd says MNB is automatic; omit <arfolyam>.
   const exchangeRateBank =
     request.currencyCode === "HUF" ? "" : "\n    <arfolyamBank>MNB</arfolyamBank>";

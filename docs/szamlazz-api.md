@@ -531,7 +531,9 @@ invoice must show?
   the full document XML, including the document type code (`<alap><tipus>`:
   `SZ` számla, `ES` előlegszámla, `VS` végszámla, `HS` helyesbítő, `SS`
   sztornó, `JS` jóváíró számla, `D` díjbekérő, `SL` szállítólevél), the
-  payment deadline, `fizmod`, and the `<kifizetesek>` block (each recorded
+  payment deadline, `fizmod`, the currency (`<alap><devizanem>`: `Ft` for a
+  forint document — observed 2026-12-07 on the live account — and the ISO
+  code, e.g. `EUR`, otherwise), and the `<kifizetesek>` block (each recorded
   payment with date, method, amount). Lookup is by invoice number, order
   number, or the `szamlaKulsoAzon` external ID set at creation (error 7 if
   unknown). **No list/search endpoint exists** — polling is per known
