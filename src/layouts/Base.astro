@@ -162,7 +162,8 @@ const altTitle = title.replaceAll(brand.name, altBrand.name);
     <ClientRouter />
     <!-- Language negotiation (ADR 0024): on full loads and ClientRouter
          navigations alike, a bare URL sends a Hungarian visitor to its /hu/
-         twin. -->
+         twin. History traversals are left alone: the browser has already
+         committed the entry's URL, and the router swaps without a new one. -->
     <script>
       import { preferredLocale } from "@/lib/browser-locale";
       import { negotiatedUrl } from "@/lib/i18n";
@@ -174,6 +175,10 @@ const altTitle = title.replaceAll(brand.name, altBrand.name);
       }
 
       document.addEventListener("astro:before-preparation", (event) => {
+        if (event.navigationType === "traverse") {
+          return;
+        }
+
         event.to = negotiatedUrl(event.to, preferredLocale()) ?? event.to;
       });
     </script>

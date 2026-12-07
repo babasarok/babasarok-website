@@ -99,7 +99,8 @@ Mechanical facts that shape the decision:
    whose switcher choice — or, without one, first matching browser language
    — is Hungarian is sent to the `/hu/` twin, keeping query and hash.
    English and unmatched visitors stay on the bare canonical; `/hu/…` and
-   `/en/…` URLs are authoritative. The English page may flash before the
+   `/en/…` URLs are authoritative, and so are history traversals (back and
+   forward restore the page as it was). The English page may flash before the
    redirect.
 
 ## Rollout

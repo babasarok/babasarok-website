@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import type { Locale } from "@/lib/i18n";
 import { LOCALE_STORAGE_KEY } from "@/lib/browser-locale";
+import { REGION_DIALOG } from "./tracking-helpers";
 
 /**
  * Seam: the inline language negotiation in Base.astro vs. the browser it runs
@@ -30,4 +31,17 @@ export async function expectPage(page: Page, path: string, lang: Locale): Promis
 
 export async function clickHeaderLogo(page: Page): Promise<void> {
   await page.locator("#navbar a").first().click();
+}
+
+/** Picks a language in the "Language and region" dialog, opening it unless it auto-opened. */
+export async function switchLanguage(page: Page, language: RegExp): Promise<void> {
+  const dialog = page.getByRole("dialog", { name: REGION_DIALOG });
+
+  try {
+    await dialog.waitFor({ state: "visible", timeout: 5000 });
+  } catch {
+    await page.getByRole("button", { name: REGION_DIALOG }).first().click();
+  }
+
+  await dialog.getByRole("link", { name: language }).click();
 }

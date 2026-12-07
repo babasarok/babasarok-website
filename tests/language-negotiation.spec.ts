@@ -3,6 +3,7 @@ import { dismissRegionDialog } from "./tracking-helpers";
 import {
   clickHeaderLogo,
   expectPage,
+  switchLanguage,
   useBrowserLanguages,
   useStoredLocale,
 } from "./language-helpers";
@@ -60,4 +61,15 @@ test("an in-app navigation to a bare URL lands on its /hu/ twin", async ({ page 
   await clickHeaderLogo(page);
 
   await expectPage(page, "/hu/", "hu");
+});
+
+test("Back after switching to Hungarian shows the English page it left", async ({ page }) => {
+  await useBrowserLanguages(page, ["en-US"]);
+  await page.goto("/contact/");
+  await switchLanguage(page, /magyar/i);
+  await expectPage(page, "/hu/contact/", "hu");
+
+  await page.goBack();
+
+  await expectPage(page, "/contact/", "en");
 });
