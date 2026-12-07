@@ -57,26 +57,37 @@ describe("vatPercentOf", () => {
 
 describe("depositLine", () => {
   it("is one line carrying the deposit alone, under the order's VAT treatment", () => {
-    expect(depositLine("ABC123", 6000, AAM, "Babasarok")).toEqual({
+    expect(depositLine("ABC123", 6000, AAM, "Babasarok", "hu")).toEqual({
       name: "Előleg — Babasarok rendelés #ABC123",
       quantity: 1,
       gross: 6000,
       vat: AAM,
     });
   });
+
+  it("is worded in the document's language", () => {
+    expect(depositLine("ABC123", 6000, AAM, "Bellacot", "sk").name).toBe(
+      "Záloha — Bellacot objednávka #ABC123"
+    );
+  });
 });
 
 describe("orderInvoiceLines", () => {
   it("carries the product lines and the shipping line when shipping is charged", () => {
-    const lines = orderInvoiceLines(LINES, { gross: 2500, vat: AAM });
+    const lines = orderInvoiceLines(LINES, "hu", { gross: 2500, vat: AAM });
 
     expect(lines).toHaveLength(3);
     expect(lines.at(-1)).toEqual({ name: "Szállítás", quantity: 1, gross: 2500, vat: AAM });
   });
 
+  it("names the shipping line in the document's language", () => {
+    expect(orderInvoiceLines(LINES, "en", { gross: 2500, vat: AAM }).at(-1)?.name).toBe("Shipping");
+    expect(orderInvoiceLines(LINES, "sk", { gross: 2500, vat: AAM }).at(-1)?.name).toBe("Doprava");
+  });
+
   it("omits the shipping line when nothing is charged for shipping", () => {
-    expect(orderInvoiceLines(LINES)).toHaveLength(2);
-    expect(orderInvoiceLines(LINES, { gross: 0, vat: AAM })).toHaveLength(2);
+    expect(orderInvoiceLines(LINES, "hu")).toHaveLength(2);
+    expect(orderInvoiceLines(LINES, "hu", { gross: 0, vat: AAM })).toHaveLength(2);
   });
 });
 

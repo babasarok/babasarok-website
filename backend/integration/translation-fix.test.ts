@@ -72,11 +72,13 @@ const DriftsSchema = z.object({
 let server: IntegrationServer;
 let catalog: Catalog;
 
-async function gaps(): Promise<z.output<typeof GapsSchema>["translationGaps"]["items"]> {
+async function gaps(
+  languageCode = "en"
+): Promise<z.output<typeof GapsSchema>["translationGaps"]["items"]> {
   const { translationGaps } = await run(
     server.admin,
-    `query { translationGaps(options: { take: 100 }) { items { entityType entityKey field huValue } } }`,
-    {},
+    `query($languageCode: String!) { translationGaps(languageCode: $languageCode, options: { take: 100 }) { items { entityType entityKey field huValue } } }`,
+    { languageCode },
     GapsSchema
   );
 
@@ -89,11 +91,12 @@ async function setTranslation(input: {
   field: string;
   value: string;
   expectedHu?: string;
+  languageCode?: string;
 }): Promise<boolean> {
   const { setTranslation } = await run(
     server.admin,
     `mutation($input: SetTranslationInput!) { setTranslation(input: $input) }`,
-    { input: { ...input, languageCode: "en" } },
+    { input: { languageCode: "en", ...input } },
     SetResultSchema
   );
 
@@ -228,6 +231,40 @@ describe("translation gap fixing", () => {
       value: "Hand-embroidered pillow",
     });
     expect(gapOf(await gaps(), "product", String(kendoId), "description")).toBe(false);
+  });
+
+  it("lists and fixes Slovak gaps independently of English", async () => {
+    const szalagId = String(catalog.nativeIds.get("int-szalag"));
+
+    expect(gapOf(await gaps("sk"), "product", szalagId, "name")).toBe(true);
+
+    await setTranslation({
+      entityType: "product",
+      entityKey: szalagId,
+      field: "name",
+      value: "Stuha",
+      languageCode: "sk",
+    });
+
+    const product = await productOf(Number(szalagId));
+    const sk = product?.translations.find((translation) => translation.languageCode === "sk");
+
+    expect(sk?.name).toBe("Stuha");
+    expect(gapOf(await gaps("sk"), "product", szalagId, "name")).toBe(false);
+    expect(gapOf(await gaps("en"), "product", szalagId, "name")).toBe(true);
+  });
+
+  it("refuses a language the shop does not translate into", async () => {
+    await expect(gaps("de")).rejects.toThrow(/Ismeretlen fordítási nyelv/);
+    await expect(
+      setTranslation({
+        entityType: "product",
+        entityKey: String(catalog.nativeIds.get("int-szalag")),
+        field: "name",
+        value: "Band",
+        languageCode: "de",
+      })
+    ).rejects.toThrow(/Ismeretlen fordítási nyelv/);
   });
 
   it("fixes material and color labels without losing the stored state", async () => {

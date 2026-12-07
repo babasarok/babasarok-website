@@ -37,6 +37,14 @@ describe("transferEmailView", () => {
     expect(view.deadline).toBe("10 December 2026");
   });
 
+  it("adds the IBAN and SWIFT for the Slovak buyer, who pays from abroad", () => {
+    const view = transferEmailView(INSTRUCTIONS, HUF, "sk");
+
+    expect(view.iban).toBe("HU91 1030 0002 1071 4839 4901 0016");
+    expect(view.swift).toBe("MKKBHUHB");
+    expect(view.deadline).toBe("10. decembra 2026");
+  });
+
   it("formats EUR cents with two digits", () => {
     const view = transferEmailView(
       { ...INSTRUCTIONS, amount: 1999 },

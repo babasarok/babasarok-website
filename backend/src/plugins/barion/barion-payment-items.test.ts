@@ -7,6 +7,7 @@ import {
   barionSettlePlan,
   barionStartRequest,
   coveredByPayments,
+  depositItemName,
 } from "./barion-payment-items";
 
 describe("barionReconcilePlan", () => {
@@ -414,6 +415,13 @@ describe("barionLocale", () => {
   it("maps the order language to Barion's accepted locales", () => {
     expect(barionLocale("hu")).toBe("hu-HU");
     expect(barionLocale("en")).toBe("en-US");
+    expect(barionLocale("sk")).toBe("sk-SK");
     expect(barionLocale("de")).toBe("en-US");
+  });
+
+  it("words the gateway's own lines in Slovak for a Slovak order", () => {
+    expect(depositItemName("ABC123", "sk", "Bellacot")).toBe(
+      "Záloha — Bellacot objednávka #ABC123"
+    );
   });
 });

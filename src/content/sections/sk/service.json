@@ -1,0 +1,27 @@
+{
+  "enable": true,
+  "topTitle": "Typy produktov",
+  "title": "## Krátky sprievodca produktmi\n",
+  "service": [
+    {
+      "content": "#### Pletený mantinel\nPletený mantinel nie je len štýlovým doplnkom detskej postieľky, ale aj praktickou ochranou. Jeho mäkký, nadýchaný materiál chráni hlavičku bábätka pred narážaním do priečok – najmä keď sa drobček začne pretáčať.\n",
+      "image": "/src/assets/Noémi-11.webp"
+    },
+    {
+      "content": "#### Set s hniezdom pre bábätko\nÚtulný, obopínajúci tvar hniezda vytvára prostredie podobné maternici, ktoré bábätko upokojuje a podporuje pokojný spánok. Set obsahuje hniezdo, vankúšik a deku – všetko, čo treba na pohodlný odpočinok.\n",
+      "image": "/src/assets/671B3D9F-107D-4217-A99F-36C49B3AFF46.png"
+    },
+    {
+      "content": "#### Letná deka\nLetná deka z dvojitej gázy je ideálnou voľbou počas letných horúčav, keď sa v teple necítia dobre ani tí najmenší. Môžete ju používať ako dvojvrstvovú deku alebo ako jednovrstvovú bavlnenú obliečku na paplón – a mnohé bábätká si ju obľúbia aj ako „mojkáčik“.\n",
+      "image": "/src/assets/IMG_4006.jpeg"
+    },
+    {
+      "content": "#### Tehotenský vankúš\nTento všestranný vankúš poskytuje pohodlie nielen pri dojčení, ale počas tehotenstva aj dokonale podopiera rastúce bruško. Pri dojčení uľavuje chrbtu a šiji a zároveň pomáha udržať bábätko v správnej polohe.\n",
+      "image": "/src/assets/IMG_6927.webp"
+    },
+    {
+      "content": "#### Retiazky na cumlík a hryzátko\nSilikónové retiazky na cumlík a hryzátko zaistia, že bábätko má cumlík vždy na dosah – a ak spadne, nemusíte sa obávať. Navyše pomáhajú zmierniť nepríjemnosti pri prerezávaní zúbkov. Štýlové a praktické!\n",
+      "image": "/src/assets/IMG_7060.webp"
+    }
+  ]
+}

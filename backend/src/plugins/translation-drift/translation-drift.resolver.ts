@@ -25,9 +25,10 @@ export class TranslationDriftResolver {
   @Query()
   @Allow(Permission.ReadCatalog)
   translationGaps(
+    @Args("languageCode") languageCode: string,
     @Args("options", { nullable: true }) options: TranslationGapOptions | null
   ): Promise<TranslationGapList> {
-    return this.gapService.gaps(options);
+    return this.gapService.gaps(languageCode, options);
   }
 
   @Query()
@@ -121,7 +122,7 @@ export const translationDriftSchema = gql`
   }
 
   extend type Query {
-    translationGaps(options: TranslationGapOptions): TranslationGapList!
+    translationGaps(languageCode: String!, options: TranslationGapOptions): TranslationGapList!
     translationDrifts(options: TranslationDriftOptions): TranslationDriftList!
   }
 

@@ -366,7 +366,7 @@ export const config: VendureConfig = {
           {
             languageCode: LanguageCode.hu,
             value:
-              "A nyelv (hu vagy en), amelyen a vevő a rendelést leadta — a szerver rögzíti a rendelés leadásakor. Ezen a nyelven készülnek a számlák (angol esetén kétnyelvűen) és a „csomagod úton van” e-mail.",
+              "A nyelv (hu, en vagy sk), amelyen a vevő a rendelést leadta — a szerver rögzíti a rendelés leadásakor. Ezen a nyelven készülnek a számlák (nem magyar nyelv esetén kétnyelvűen) és a „csomagod úton van” e-mail.",
           },
         ],
       },

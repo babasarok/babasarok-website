@@ -6,6 +6,11 @@ Supersedes [ADR 0015](0015-multi-language-site-architecture.md) decision 1
 (Hungarian unprefixed) once accepted; decision 6's hreflang-by-sitemap
 mechanism carries over unchanged.
 
+Slovak (added 2026-12-07) follows the Hungarian pattern throughout: `/sk/…`
+is its own canonical tree, annotated `sk-SK` in the sitemaps, negotiated
+from the bare URLs like Hungarian, and the Barion redirect sends Slovak
+buyers to `/sk/payment/confirmation`.
+
 ## Context
 
 ADR 0015 made Hungarian the unprefixed default to spare the existing URLs an

@@ -3,6 +3,7 @@ import {
   ChannelService,
   EventBus,
   JobQueueService,
+  LanguageCode,
   Logger,
   Order,
   OrderService,
@@ -13,13 +14,14 @@ import {
   RequestContext,
   RequestContextService,
   TransactionalConnection,
-  TranslatorService,
+  translateEntity,
 } from "@vendure/core";
 import type { InjectionToken } from "@nestjs/common";
 import type { JobQueue } from "@vendure/core";
 import { IsNull } from "typeorm";
 import { z } from "zod";
 import { paymentArrangement } from "../../shared/arrangement";
+import { VENDURE_LANGUAGE_CODES } from "../../language-codes";
 import { brandNameForOrder } from "../../shared/brand";
 import { orderLanguage } from "../../shared/messages";
 import { OrderDemandChosenEvent } from "./order-demand-chosen-event";
@@ -180,7 +182,6 @@ export class InvoicingService implements OnApplicationBootstrap {
     private readonly jobQueueService: JobQueueService,
     private readonly requestContextService: RequestContextService,
     private readonly channelService: ChannelService,
-    private readonly translator: TranslatorService,
     private readonly orderService: OrderService,
     @Inject(SZAMLAZZ_AGENT) private readonly agent: SzamlazzAgent,
     @Inject(SZAMLAZZ_CONFIG) private readonly config: SzamlazzConfig,
@@ -593,7 +594,8 @@ export class InvoicingService implements OnApplicationBootstrap {
           order.code,
           refund.total,
           invoiceVat(mode, ratePercent),
-          brandNameForOrder(order.customFields.originDomain)
+          brandNameForOrder(order.customFields.originDomain),
+          orderLanguage(order)
         ),
       ],
       helyesbitettSzamlaszam: target.documentNumber,
@@ -714,7 +716,8 @@ export class InvoicingService implements OnApplicationBootstrap {
             order.code,
             deposit.amount,
             invoiceVat(mode, standardRate),
-            brandNameForOrder(order.customFields.originDomain)
+            brandNameForOrder(order.customFields.originDomain),
+            base.language
           ),
         ],
       };
@@ -753,11 +756,13 @@ export class InvoicingService implements OnApplicationBootstrap {
                   order.code,
                   arrangement.deposit,
                   invoiceVat(mode, standardRate),
-                  brandNameForOrder(order.customFields.originDomain)
+                  brandNameForOrder(order.customFields.originDomain),
+                  base.language
                 ),
               ]
             : orderInvoiceLines(
                 this.lineSlices(ctx, order, mode, standardRate),
+                base.language,
                 this.shippingSlice(order, mode, standardRate)
               ),
       };
@@ -772,6 +777,7 @@ export class InvoicingService implements OnApplicationBootstrap {
         deadline: isoDate(now),
         lines: orderInvoiceLines(
           this.lineSlices(ctx, order, mode, standardRate),
+          base.language,
           this.shippingSlice(order, mode, standardRate)
         ),
         elolegszamlaNumber: resolved.elolegszamlaNumber,
@@ -804,6 +810,7 @@ export class InvoicingService implements OnApplicationBootstrap {
       deadline: isoDate(now),
       lines: orderInvoiceLines(
         this.lineSlices(ctx, order, mode, standardRate),
+        base.language,
         this.shippingSlice(order, mode, standardRate)
       ),
     };
@@ -857,8 +864,13 @@ export class InvoicingService implements OnApplicationBootstrap {
     mode: VatMode,
     standardRate: number
   ): OrderLineSlice[] {
+    const languages: [LanguageCode, LanguageCode] = [
+      VENDURE_LANGUAGE_CODES[orderLanguage(order)],
+      ctx.channel.defaultLanguageCode,
+    ];
+
     return order.lines.map((line) => ({
-      name: this.translator.translate(line.productVariant, ctx).name,
+      name: translateEntity(line.productVariant, languages).name,
       quantity: line.quantity,
       gross: line.proratedLinePriceWithTax,
       vat: invoiceVat(mode, vatPercentOf(line.taxLines) ?? standardRate),

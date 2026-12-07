@@ -12,7 +12,7 @@ const material = {
 } as CatalogMaterial;
 
 describe("buildCatalogSitemap", () => {
-  it("lists hu and en alternates on every url, matching the integration hreflang", () => {
+  it("lists every locale's alternate on every url, matching the integration hreflang", () => {
     const xml = buildCatalogSitemap("https://example.com", [product], [material]);
 
     expect(xml).toContain('xmlns:xhtml="http://www.w3.org/1999/xhtml"');
@@ -22,6 +22,9 @@ describe("buildCatalogSitemap", () => {
     );
     expect(xml).toContain(
       '<xhtml:link rel="alternate" hreflang="hu-HU" href="https://example.com/hu/product/p&amp;l/"/>'
+    );
+    expect(xml).toContain(
+      '<xhtml:link rel="alternate" hreflang="sk-SK" href="https://example.com/sk/product/p&amp;l/"/>'
     );
     expect(xml).toContain("<loc>https://example.com/material/m/</loc>");
     expect(xml).toContain(

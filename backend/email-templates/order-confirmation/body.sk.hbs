@@ -1,0 +1,260 @@
+<html lang="sk">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  </head>
+  <body style="margin:0; padding:0; background-color:#fbf7f4;">
+    <div style="background-color:#fbf7f4; padding:24px 12px;">
+      <table
+        role="presentation"
+        width="100%"
+        cellpadding="0"
+        cellspacing="0"
+        style="max-width:600px; margin:0 auto; background-color:#ffffff; border-radius:8px; overflow:hidden; font-family: Arial, Helvetica, sans-serif; color:#444444;"
+      >
+        <tr>
+          <td style="background-color:#6f5447; padding:20px 24px; text-align:center;">
+            <span
+              style="font-family: Georgia, 'Times New Roman', serif; font-size:26px; color:#fbf7f4; letter-spacing:1px;"
+            >{{brand.name}}</span>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:28px 28px 8px 28px;">
+            <p style="margin:0 0 12px 0;">Dobrý deň,</p>
+            <p style="margin:0 0 12px 0;">Ďakujeme, že ste si vybrali produkty
+              {{brand.name}}! 🥰</p>
+            {{#if madeToOrder}}
+              <p style="margin:0 0 12px 0;">Vašu objednávku sme prijali – čoskoro sa pustíme do jej
+                výroby špeciálne pre vás 🧵✂️</p>
+            {{else}}
+              <p style="margin:0 0 12px 0;">Vašu objednávku sme prijali.</p>
+            {{/if}}
+            <p style="margin:0 0 12px 0;">Výroba trvá približne
+              {{productionTime}}, pričom túto lehotu počítame od prijatia vašej platby.</p>
+            {{#if deposit}}
+              <p style="margin:0 0 12px 0;">📦 Keďže naše produkty vyrábame individuálne, špeciálne
+                na základe vašej objednávky, vaša objednávka zahŕňa zálohu vo výške
+                {{deposit}}.<br />
+                {{#if paidByBarion}}
+                  Zálohu môžete uhradiť kartou na bezpečnej platobnej stránke Barion — po odoslaní
+                  objednávky sme vás tam presmerovali.<br />
+                {{else if paidByTransfer}}
+                  Na zálohu vám e-mailom pošleme zálohovú faktúru; uhraďte ju bankovým prevodom a do
+                  správy pre príjemcu uveďte jej číslo.<br />
+                {{else}}
+                  Zálohu môžete uhradiť na platobnej stránke, ktorá sa otvorí po odoslaní
+                  objednávky, platbou kartou alebo bankovým prevodom.<br />
+                {{/if}}
+                Zaplatenie zálohy potvrdí faktúra na zálohu, ktorú vám pošleme e-mailom s číslom
+                vašej objednávky.<br />
+                Zostávajúcu sumu môžete zaplatiť kuriérovi pri prevzatí zásielky.</p>
+            {{else if paidByBarion}}
+              <p style="margin:0 0 12px 0;">💳 Celkovú sumu objednávky môžete uhradiť kartou na
+                bezpečnej platobnej stránke Barion — po odoslaní objednávky sme vás tam
+                presmerovali.<br />
+                Po úspešnej platbe vám e-mailom pošleme faktúru s číslom vašej objednávky.</p>
+            {{else if paidByTransfer}}
+              <p style="margin:0 0 12px 0;">🏦 Na celkovú sumu objednávky vám e-mailom pošleme
+                zálohovú faktúru; uhraďte ju bankovým prevodom a do správy pre príjemcu uveďte jej
+                číslo.<br />
+                Po pripísaní vašej platby vám e-mailom pošleme aj faktúru.</p>
+            {{else}}
+              <p style="margin:0 0 12px 0;">💳 Celkovú sumu objednávky môžete uhradiť na platobnej
+                stránke, ktorá sa otvorí po odoslaní objednávky: platbou kartou alebo bankovým
+                prevodom.<br />
+                Potvrdzujúci doklad – podľa zvoleného spôsobu platby zálohovú faktúru alebo faktúru
+                – vám pošleme e-mailom s číslom vašej objednávky.</p>
+            {{/if}}
+            {{#with transfer}}
+              <p style="margin:0 0 6px 0;"><strong>🏦 Údaje na bankový prevod</strong></p>
+              <table
+                role="presentation"
+                cellpadding="0"
+                cellspacing="0"
+                style="margin:0 0 8px 0; font-size:14px; border-collapse:collapse;"
+              >
+                <tr>
+                  <td style="padding:2px 16px 2px 0; color:#6f5447;">Príjemca</td>
+                  <td style="padding:2px 0;">{{beneficiary}}</td>
+                </tr>
+                <tr>
+                  <td style="padding:2px 16px 2px 0; color:#6f5447;">Číslo účtu (Maďarsko)</td>
+                  <td style="padding:2px 0;"><strong>{{accountNumber}}</strong></td>
+                </tr>
+                {{#if iban}}
+                  <tr>
+                    <td style="padding:2px 16px 2px 0; color:#6f5447;">IBAN</td>
+                    <td style="padding:2px 0;"><strong>{{iban}}</strong></td>
+                  </tr>
+                {{/if}}
+                {{#if swift}}
+                  <tr>
+                    <td style="padding:2px 16px 2px 0; color:#6f5447;">SWIFT/BIC</td>
+                    <td style="padding:2px 0;">{{swift}}</td>
+                  </tr>
+                {{/if}}
+                <tr>
+                  <td style="padding:2px 16px 2px 0; color:#6f5447;">Suma</td>
+                  <td style="padding:2px 0;"><strong>{{amount}}</strong></td>
+                </tr>
+                <tr>
+                  <td style="padding:2px 16px 2px 0; color:#6f5447;">Správa pre príjemcu</td>
+                  <td style="padding:2px 0;">
+                    {{#if reference}}<strong>{{reference}}</strong>{{else}}číslo zálohovej faktúry
+                      (zvýraznené v e-maile, ktorým ju posielame){{/if}}
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding:2px 16px 2px 0; color:#6f5447;">Zaplatiť do</td>
+                  <td style="padding:2px 0;">{{deadline}}</td>
+                </tr>
+              </table>
+              <p style="margin:0 0 12px 0; font-size:14px;">Do správy pre príjemcu uveďte číslo
+                zálohovej faktúry, aby sme vašu platbu mohli automaticky spárovať.</p>
+            {{/with}}
+            {{#if paymentLink}}
+              <p style="margin:0 0 12px 0;">Ak bola platba prerušená alebo sa nepodarila, môžete v
+                nej pokračovať tu — opäť kartou, alebo prechodom na bankový prevod:
+                <a href="{{paymentLink}}" style="color:#6f5447;">Pokračovať v platbe</a></p>
+            {{/if}}
+            <p style="margin:0 0 12px 0;">Ďakujeme za vašu dôveru a trpezlivosť! 🤍<br />
+              Veríme, že čoskoro budete mať v rukách svoje vlastné, jedinečné
+              {{brand.name}}
+              produkty! 🥰</p>
+            <p style="margin:0 0 12px 0;">Ak sa medzitým vyskytnú akékoľvek otázky, neváhajte sa na
+              nás obrátiť! 🫶</p>
+            <p style="margin:0 0 12px 0;">S pozdravom,<br />
+              Tím
+              {{brand.name}}
+              🤍</p>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:8px 28px 4px 28px;">
+            <hr style="border:none; border-top:1px solid #e0c0a3; margin:0 0 16px 0;" />
+            <p style="margin:0 0 8px 0; font-size:13px; color:#6f5447;">Číslo objednávky:
+              <strong>{{order.code}}</strong></p>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:0 28px;">
+            <p style="margin:0 0 6px 0; font-size:13px; color:#28341d; font-weight:bold;">Vaša
+              objednávka</p>
+            {{#each products}}
+              <table
+                role="presentation"
+                width="100%"
+                cellpadding="0"
+                cellspacing="0"
+                style="border:1px solid #e0c0a3; border-radius:6px; margin:0 0 10px 0;"
+              >
+                <tr>
+                  <td style="padding:10px 14px 4px 14px;">
+                    <p
+                      style="margin:0; font-family: Georgia, 'Times New Roman', serif; font-size:16px; color:#6f5447;"
+                    >{{number}}.
+                      {{title}}
+                      <span style="font-size:13px; color:#444444;">({{quantity}}
+                        ks)</span></p>
+                  </td>
+                </tr>
+                {{#if details}}
+                  {{#each details}}
+                    <tr>
+                      <td
+                        style="padding:2px 14px 2px {{paddingLeft}}px; font-size:13px; line-height:1.5;"
+                      >
+                        <span style="color:#6f5447;">{{label}}:</span>
+                        <strong style="color:#28341d;">{{value}}</strong>
+                      </td>
+                    </tr>
+                  {{/each}}
+                {{/if}}
+                <tr><td style="font-size:0; line-height:6px;">&nbsp;</td></tr>
+              </table>
+            {{/each}}
+            {{#if setDiscountSummary}}
+              <div
+                style="border:1px solid #e0c0a3; border-radius:6px; padding:10px 14px; margin:0 0 10px 0;"
+              >
+                <p
+                  style="margin:0; font-size:13px; line-height:1.5; white-space:pre-line;"
+                >{{setDiscountSummary}}</p>
+              </div>
+            {{/if}}
+            <table
+              role="presentation"
+              width="100%"
+              cellpadding="0"
+              cellspacing="0"
+              style="background-color:#fbf7f4; border:1px solid #e0c0a3; border-radius:6px; margin:0 0 10px 0;"
+            >
+              <tr>
+                <td style="padding:10px 14px; font-size:13px; color:#6f5447;">Doručenie:
+                  <strong style="color:#28341d;">{{deliveryName}}</strong></td>
+                <td
+                  align="right"
+                  style="padding:10px 14px; font-size:13px; color:#28341d; white-space:nowrap;"
+                ><strong>{{deliveryPrice}}</strong></td>
+              </tr>
+            </table>
+            {{#if order.customFields.message}}
+              <p style="margin:0 0 4px 0; font-size:13px;">Vaša správa:
+                {{order.customFields.message}}</p>
+            {{/if}}
+            <p style="margin:0 0 16px 0; font-size:15px; color:#28341d;"><strong>Celkom:
+                {{total}}</strong></p>
+          </td>
+        </tr>
+        {{#if deliveryAddress}}
+          <tr>
+            <td style="padding:8px 28px 8px 28px;">
+              <p
+                style="margin:0 0 4px 0; font-size:13px; color:#28341d; font-weight:bold;"
+              >Doručovacia adresa</p>
+              {{#each deliveryAddress}}
+                <p style="margin:0; font-size:13px; line-height:1.5;">{{this}}</p>
+              {{/each}}
+            </td>
+          </tr>
+        {{/if}}
+        {{#if billing}}
+          <tr>
+            <td style="padding:8px 28px 8px 28px;">
+              <p
+                style="margin:0 0 4px 0; font-size:13px; color:#28341d; font-weight:bold;"
+              >Fakturačné údaje</p>
+              {{#if billing.sameAsDelivery}}
+                <p style="margin:0; font-size:13px; line-height:1.5;">Rovnaká ako doručovacia adresa</p>
+              {{/if}}
+              {{#each billing.lines}}
+                <p style="margin:0; font-size:13px; line-height:1.5;">{{this}}</p>
+              {{/each}}
+              {{#if billing.taxNumber}}
+                <p style="margin:0; font-size:13px; line-height:1.5;">DIČ:
+                  {{billing.taxNumber}}</p>
+              {{/if}}
+            </td>
+          </tr>
+        {{/if}}
+        <tr>
+          <td style="padding:0 28px 24px 28px;">
+            <p style="margin:0; font-size:11px; color:#a18472;">ID transakcie:
+              {{order.customFields.submissionTransactionId}}</p>
+          </td>
+        </tr>
+        <tr>
+          <td style="background-color:#f3e7dc; padding:14px 28px; text-align:center;">
+            <p style="margin:0; font-size:12px; color:#6f5447;">
+              <a
+                href="{{brand.url}}"
+                style="color:#6f5447; text-decoration:none;"
+              >{{brand.domain}}</a>
+            </p>
+          </td>
+        </tr>
+      </table>
+    </div>
+  </body>
+</html>

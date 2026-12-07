@@ -44,6 +44,14 @@ describe("transferRows", () => {
     expect(rows.deadline).toBe("10 December 2026");
   });
 
+  it("adds the IBAN and SWIFT on the Slovak page", () => {
+    const rows = values(transferRows(INSTRUCTIONS, "sk"));
+
+    expect(rows.iban).toBe("HU91 1030 0002 1071 4839 4901 0016");
+    expect(rows.swift).toBe("MKKBHUHB");
+    expect(rows.deadline).toBe("10. decembra 2026");
+  });
+
   it("leaves out the abroad rows the owner did not enter", () => {
     const rows = transferRows({ ...INSTRUCTIONS, iban: null, swift: null }, "en");
 

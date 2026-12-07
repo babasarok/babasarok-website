@@ -1,9 +1,9 @@
 /**
  * Dashboard extension for the TranslationDriftPlugin: a "Fordítások" page
- * under the catalog nav with two blocks — catalog text missing its English
- * translation (each fixable inline), and audit-derived warnings that a
- * translation drifted from its changed Hungarian source, dismissible as
- * false positives.
+ * under the catalog nav with two blocks — catalog text missing its
+ * translation in the picked language (each fixable inline), and
+ * audit-derived warnings that a translation drifted from its changed
+ * Hungarian source, dismissible as false positives.
  *
  * Type-checked by src/dashboard/tsconfig.json (`check:dashboard` runs it);
  * at build time the dashboard's vite pipeline bundles this file. The typed
@@ -26,13 +26,18 @@ import {
   PageTitle,
 } from "@vendure/dashboard";
 import { graphql } from "@/gql";
+import {
+  isTranslationLanguage,
+  TRANSLATION_LANGUAGES,
+  type TranslationLanguage,
+} from "../../shared/languages";
 import { ALL, ErrorNotice, FilterSelect } from "../shared";
 
 const PAGE_SIZE = 50;
 
 const translationGapsQuery = graphql(`
-  query TranslationGaps($options: TranslationGapOptions) {
-    translationGaps(options: $options) {
+  query TranslationGaps($languageCode: String!, $options: TranslationGapOptions) {
+    translationGaps(languageCode: $languageCode, options: $options) {
       totalItems
       items {
         entityType
@@ -116,6 +121,24 @@ const ENTITY_TYPES: Array<{ value: string; label: string }> = [
   { value: "facet-value", label: "Tulajdonságérték" },
 ];
 
+/** The language's name as an adjective ("angol fordítás"). */
+const LANGUAGE_ADJECTIVES = {
+  en: "angol",
+  sk: "szlovák",
+} as const satisfies Record<TranslationLanguage, string>;
+
+function capitalized(text: string): string {
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+}
+
+function languageAdjective(languageCode: string): string {
+  if (!isTranslationLanguage(languageCode)) {
+    return languageCode;
+  }
+
+  return LANGUAGE_ADJECTIVES[languageCode];
+}
+
 const ENTITY_LABELS: Record<string, string> = Object.fromEntries(
   ENTITY_TYPES.filter((option) => option.value !== ALL).map((option) => [
     option.value,
@@ -137,11 +160,23 @@ defineDashboardExtension({
 
 function TranslationDriftPage(): ReactElement {
   const [entityType, setEntityType] = useState(ALL);
+  const [language, setLanguage] = useState<TranslationLanguage>("en");
 
   return (
     <Page pageId="translation-drift">
       <PageTitle>Fordítások</PageTitle>
       <PageActionBar>
+        <FilterSelect
+          value={language}
+          items={Object.fromEntries(
+            TRANSLATION_LANGUAGES.map((code) => [code, capitalized(LANGUAGE_ADJECTIVES[code])])
+          )}
+          onChange={(value) => {
+            if (isTranslationLanguage(value)) {
+              setLanguage(value);
+            }
+          }}
+        />
         <FilterSelect
           value={entityType}
           items={Object.fromEntries(ENTITY_TYPES.map((option) => [option.value, option.label]))}
@@ -154,8 +189,12 @@ function TranslationDriftPage(): ReactElement {
        * recognized by their column/blockId props) — the data blocks live
        * inside them. */}
       <PageLayout>
-        <PageBlock column="main" blockId="translation-gaps" title="Hiányzó angol fordítások">
-          <GapsBlock entityType={entityType} />
+        <PageBlock
+          column="main"
+          blockId="translation-gaps"
+          title={`Hiányzó ${LANGUAGE_ADJECTIVES[language]} fordítások`}
+        >
+          <GapsBlock entityType={entityType} language={language} />
         </PageBlock>
         <PageBlock column="main" blockId="translation-drifts" title="Valószínű elavult fordítások">
           <DriftsBlock entityType={entityType} />
@@ -165,7 +204,13 @@ function TranslationDriftPage(): ReactElement {
   );
 }
 
-function GapsBlock({ entityType }: { entityType: string }): ReactElement {
+function GapsBlock({
+  entityType,
+  language,
+}: {
+  entityType: string;
+  language: TranslationLanguage;
+}): ReactElement {
   const [skip, setSkip] = useState(0);
   const [pageSize, setPageSize] = useState(PAGE_SIZE);
   const [rows, setRows] = useState<GapRow[] | null>(null);
@@ -173,9 +218,15 @@ function GapsBlock({ entityType }: { entityType: string }): ReactElement {
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(
-    (currentType: string, currentSkip: number, currentSize: number): void => {
+    (
+      currentLanguage: TranslationLanguage,
+      currentType: string,
+      currentSkip: number,
+      currentSize: number
+    ): void => {
       api
         .query(translationGapsQuery, {
+          languageCode: currentLanguage,
           options: {
             skip: currentSkip,
             take: currentSize,
@@ -201,11 +252,11 @@ function GapsBlock({ entityType }: { entityType: string }): ReactElement {
 
   useEffect(() => {
     setSkip(0);
-  }, [entityType]);
+  }, [entityType, language]);
 
   useEffect(() => {
-    load(entityType, skip, pageSize);
-  }, [entityType, skip, pageSize, load]);
+    load(language, entityType, skip, pageSize);
+  }, [language, entityType, skip, pageSize, load]);
 
   return (
     <>
@@ -249,7 +300,7 @@ function GapsBlock({ entityType }: { entityType: string }): ReactElement {
           },
           {
             id: "fix",
-            header: "Angol fordítás",
+            header: `${capitalized(LANGUAGE_ADJECTIVES[language])} fordítás`,
             enableSorting: false,
             cell: ({ row }) => (
               <FixCell
@@ -262,12 +313,12 @@ function GapsBlock({ entityType }: { entityType: string }): ReactElement {
                       entityType: row.original.entityType,
                       entityKey: row.original.entityKey,
                       field: row.original.field,
-                      languageCode: "en",
+                      languageCode: language,
                       value,
                       expectedHu: row.original.huValue,
                     },
                   });
-                  load(entityType, skip, pageSize);
+                  load(language, entityType, skip, pageSize);
                 }}
               />
             ),
@@ -371,6 +422,12 @@ function DriftsBlock({ entityType }: { entityType: string }): ReactElement {
             header: "Mező",
             enableSorting: false,
             cell: ({ row }) => <span className="font-mono text-xs">{row.original.fieldLabel}</span>,
+          },
+          {
+            id: "language",
+            header: "Nyelv",
+            enableSorting: false,
+            cell: ({ row }) => capitalized(languageAdjective(row.original.languageCode)),
           },
           {
             id: "hu",

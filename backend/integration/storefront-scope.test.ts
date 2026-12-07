@@ -204,6 +204,8 @@ describe("the default channel, the admin superset", () => {
       })
     );
 
+    const otherVatMode = activeChannel.customFields.vatMode === "aam" ? "standard" : "aam";
+
     await run(
       server.supersetAdmin,
       UPDATE_CHANNEL,
@@ -221,7 +223,7 @@ describe("the default channel, the admin superset", () => {
       run(
         server.supersetAdmin,
         UPDATE_CHANNEL,
-        { input: { id: activeChannel.id, customFields: { vatMode: "masik" } } },
+        { input: { id: activeChannel.id, customFields: { vatMode: otherVatMode } } },
         z.unknown()
       )
     ).rejects.toThrow("egyik áruházra sem hat");

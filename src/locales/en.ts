@@ -5,7 +5,7 @@ type ShapeOf<T> = T extends string ? string : { [K in keyof T]: ShapeOf<T[K]> };
 // Key completeness is checked against the Hungarian source of truth;
 // additive English keys (e.g. plural forms hu does not use) stay allowed.
 const translation = {
-  languageNames: { hu: "Magyar", en: "English" },
+  languageNames: { hu: "Magyar", en: "English", sk: "Slovenčina" },
   languageDialog: {
     open: "Language and region",
     close: "Close",
@@ -401,6 +401,9 @@ const translation = {
     browse: "Browse the products",
     phoneEmail: "Phone & Email",
     orderableProducts: "List of purchasable products",
+  },
+  rss: {
+    description: "Unique, handmade baby gear",
   },
 } as const satisfies ShapeOf<typeof hu>;
 

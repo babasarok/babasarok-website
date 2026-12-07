@@ -2,7 +2,13 @@
 
 What a new catalog language involves, and the traps found while uploading
 English to prod (2026-11-09). Hungarian (`hu`) is the source language: a new
-language is added next to it, and `hu` rows are never changed.
+language is added next to it, and `hu` rows are never changed. The buyer
+languages (`hu`, `en`, `sk`) are one list, `backend/src/shared/languages.ts`:
+the site's locales, the server's message tables and the channels' languages
+derive from it, so adding a language there makes the type checker list every
+per-language table to fill. The owner translates catalog text on the
+dashboard's Fordítások page (the [translation-drift spec](../specs/translation-drift.md)),
+one language at a time.
 
 ## Where catalog text lives
 

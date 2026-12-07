@@ -6,6 +6,7 @@
  */
 import type { ID } from "@vendure/core";
 import { toMajorUnits } from "../../shared/currency";
+import { isLanguage, type Language } from "../../shared/languages";
 import type {
   BarionAddress,
   BarionGatewayStatus,
@@ -146,18 +147,72 @@ export interface BarionOrderSnapshot {
 
 const MAX_ITEM_DESCRIPTION_LENGTH = 250;
 
-/** The shipping line's gateway name and description, in the order's language. */
-function shippingItem(languageCode: string): { name: string; description: string } {
-  if (barionLocale(languageCode) === "hu-HU") {
-    return { name: "Szállítás", description: "Kiszállítás a megrendeléshez" };
-  }
-
-  return { name: "Shipping", description: "Delivery of your order" };
+interface GatewayText {
+  shippingName: string;
+  shippingDescription: string;
+  unit: string;
+  productName: string;
+  lineDescription: (orderCode: string) => string;
+  depositName: (orderCode: string, brandName: string) => string;
+  depositDescription: (orderCode: string) => string;
 }
 
-/** Measurement unit on the gateway's item lines (Hungarian: db, otherwise the English pcs). */
-function itemUnit(languageCode: string): string {
-  return barionLocale(languageCode) === "hu-HU" ? "db" : "pcs";
+/** The gateway's own item wording, in the order's language. */
+const GATEWAY_TEXT = {
+  hu: {
+    shippingName: "Szállítás",
+    shippingDescription: "Kiszállítás a megrendeléshez",
+    unit: "db",
+    productName: "Termék",
+    lineDescription: (orderCode) => `A(z) #${orderCode} rendelés tétele`,
+    depositName: (orderCode, brandName) => `Előleg — ${brandName} rendelés #${orderCode}`,
+    depositDescription: (orderCode) =>
+      `A(z) #${orderCode} rendelés előlege — a fennmaradó összeget a kézbesítéskor kell megfizetni.`,
+  },
+  en: {
+    shippingName: "Shipping",
+    shippingDescription: "Delivery of your order",
+    unit: "pcs",
+    productName: "Product",
+    lineDescription: (orderCode) => `Item of order #${orderCode}`,
+    depositName: (orderCode, brandName) => `Deposit — ${brandName} order #${orderCode}`,
+    depositDescription: (orderCode) =>
+      `The deposit for order #${orderCode} — the remainder is collected at delivery.`,
+  },
+  sk: {
+    shippingName: "Doprava",
+    shippingDescription: "Doručenie vašej objednávky",
+    unit: "ks",
+    productName: "Produkt",
+    lineDescription: (orderCode) => `Položka objednávky #${orderCode}`,
+    depositName: (orderCode, brandName) => `Záloha — ${brandName} objednávka #${orderCode}`,
+    depositDescription: (orderCode) =>
+      `Záloha na objednávku #${orderCode} — zvyšok sa platí pri doručení.`,
+  },
+} satisfies Record<Language, GatewayText>;
+
+const BARION_LOCALES = {
+  hu: "hu-HU",
+  en: "en-US",
+  sk: "sk-SK",
+} as const satisfies Record<Language, string>;
+
+/** The order's language on the gateway; languages Barion is not offered in fall back to English. */
+function gatewayLanguage(languageCode: string): Language {
+  const language = languageCode.toLowerCase().split(/[-_]/)[0];
+
+  return isLanguage(language) ? language : "en";
+}
+
+function gatewayText(languageCode: string): GatewayText {
+  return GATEWAY_TEXT[gatewayLanguage(languageCode)];
+}
+
+/** The shipping line's gateway name and description, in the order's language. */
+function shippingItem(languageCode: string): { name: string; description: string } {
+  const text = gatewayText(languageCode);
+
+  return { name: text.shippingName, description: text.shippingDescription };
 }
 
 /**
@@ -173,20 +228,7 @@ function lineItemDescription(
     return configuration.slice(0, MAX_ITEM_DESCRIPTION_LENGTH);
   }
 
-  if (barionLocale(languageCode) === "hu-HU") {
-    return `A(z) #${orderCode} rendelés tétele`;
-  }
-
-  return `Item of order #${orderCode}`;
-}
-
-/** The bare deposit line's gateway description (the field is required). */
-function depositItemDescription(orderCode: string, languageCode: string): string {
-  if (barionLocale(languageCode) === "hu-HU") {
-    return `A(z) #${orderCode} rendelés előlege — a fennmaradó összeget a kézbesítéskor kell megfizetni.`;
-  }
-
-  return `The deposit for order #${orderCode} — the remainder is collected at delivery.`;
+  return gatewayText(languageCode).lineDescription(orderCode);
 }
 
 /**
@@ -199,11 +241,7 @@ export function depositItemName(
   languageCode: string,
   brandName: string
 ): string {
-  if (barionLocale(languageCode) === "hu-HU") {
-    return `Előleg — ${brandName} rendelés #${orderCode}`;
-  }
-
-  return `Deposit — ${brandName} order #${orderCode}`;
+  return gatewayText(languageCode).depositName(orderCode, brandName);
 }
 
 /**
@@ -237,9 +275,9 @@ export function barionDepositStartRequest(
     items: [
       {
         name: depositItemName(order.code, order.languageCode, options.brandName),
-        description: depositItemDescription(order.code, order.languageCode),
+        description: gatewayText(order.languageCode).depositDescription(order.code),
         quantity: 1,
-        unit: itemUnit(order.languageCode),
+        unit: gatewayText(order.languageCode).unit,
         unitPrice: total,
         total,
       },
@@ -256,7 +294,7 @@ function itemName(name: string, languageCode: string): string {
     return trimmed;
   }
 
-  return barionLocale(languageCode) === "hu-HU" ? "Termék" : "Product";
+  return gatewayText(languageCode).productName;
 }
 
 /**
@@ -287,7 +325,7 @@ export function barionStartRequest(
       name: itemName(line.name, order.languageCode),
       description: lineItemDescription(line.description, order.code, order.languageCode),
       quantity: line.quantity,
-      unit: itemUnit(order.languageCode),
+      unit: gatewayText(order.languageCode).unit,
       unitPrice: toMajorUnits(unitPriceMinor, order.currencyCode),
       total,
     };
@@ -299,7 +337,7 @@ export function barionStartRequest(
     items.push({
       ...shippingItem(order.languageCode),
       quantity: 1,
-      unit: itemUnit(order.languageCode),
+      unit: gatewayText(order.languageCode).unit,
       unitPrice: shipping,
       total: shipping,
     });
@@ -344,13 +382,9 @@ function barionPayer(order: BarionOrderSnapshot): BarionPayer | null {
   };
 }
 
-/** Barion Locale (max 10 chars, `hu-HU`/`en-US` among the accepted values). */
+/** Barion Locale (max 10 chars, `hu-HU`/`en-US`/`sk-SK` among the accepted values). */
 export function barionLocale(languageCode: string): string {
-  if (languageCode.toLowerCase().startsWith("hu")) {
-    return "hu-HU";
-  }
-
-  return "en-US";
+  return BARION_LOCALES[gatewayLanguage(languageCode)];
 }
 
 /**

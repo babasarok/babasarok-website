@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { z } from "zod";
-import { adminApi, login, waitForMutation } from "./helpers";
+import { adminApi, login, switchChannel, waitForMutation } from "./helpers";
 
 /**
  * Browser-level e2e for the ready-made products' storefront card (ADR 0023
@@ -106,7 +106,7 @@ test("the add-to-storefront dialog adds the product at the typed EUR prices", as
       headers: { "vendure-token": EUR_CHANNEL_TOKEN },
     });
     const body: unknown = await shopApi.json();
-    const data = ShopProductSchema.parse((body as { data: unknown }).data);
+    const data = z.object({ data: ShopProductSchema }).parse(body).data;
 
     if (data.product === null) {
       throw new Error("A terméknek el kell kelleni az EUR áruházban.");
@@ -157,7 +157,7 @@ test("the add-to-storefront dialog adds the product at the typed EUR prices", as
       headers: { "vendure-token": "babasarok-hu" },
     });
     const body: unknown = await shopApi.json();
-    const data = ShopProductSchema.parse((body as { data: unknown }).data);
+    const data = z.object({ data: ShopProductSchema }).parse(body).data;
 
     if (data.product === null) {
       throw new Error("A terméknek el kell kelleni a HU áruházban.");
@@ -169,6 +169,40 @@ test("the add-to-storefront dialog adds the product at the typed EUR prices", as
         priceWithTax: variant.priceWithTax,
       }))
     ).toContainEqual({ sku: "e2e-kesztermek-a", priceWithTax: 18_500 });
+  });
+});
+
+test("the variant page shows no price with the default channel active", async ({ page }) => {
+  await login(page, "/products");
+
+  const productId = await createReadyMade(page, "e2e-kesz-arnelkul", "E2E Ár nélkül");
+  const { product } = await adminApi(
+    page,
+    `query VariantsE2E($id: ID!) { product(id: $id) { variants { id } } }`,
+    { id: productId },
+    z.object({ product: z.object({ variants: z.array(z.object({ id: z.string() })).min(1) }) })
+  );
+  const variantId = product.variants.at(0)?.id;
+
+  if (variantId === undefined) {
+    throw new Error("A késztermék változat nélkül jött létre.");
+  }
+
+  const note = page.getByTestId("default-channel-price-note");
+  const priceInput = page.getByLabel("Price", { exact: true });
+
+  await test.step("the hu channel edits the price", async () => {
+    await page.goto(`/dashboard/product-variants/${variantId}`);
+    await expect(priceInput).toBeVisible();
+    await expect(note).toHaveCount(0);
+  });
+
+  await test.step("the default channel points to the storefront card instead", async () => {
+    await switchChannel(page, "Default channel");
+    await page.goto(`/dashboard/product-variants/${variantId}`);
+    await expect(note).toContainText("„Áruházak” kártyán");
+    await expect(priceInput).toHaveCount(0);
+    await expect(page.getByText("Adókategória")).toBeVisible();
   });
 });
 

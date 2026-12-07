@@ -24,6 +24,7 @@ import { env } from "../../env";
 import { seedDelivery } from "./delivery-seed";
 import type { ID } from "@vendure/common/lib/shared-types";
 import { seedEurStorefront } from "./eur-storefront-seed";
+import { seedChannelLanguages } from "./language-seed";
 import { seedBankTransferPaymentMethod } from "./payment-method-seed";
 import { seedStandardTaxRateForZone } from "./standard-tax-rate-seed";
 import { channelVatMode } from "../tax/vat-mode";
@@ -69,6 +70,7 @@ export class ChannelSetupPlugin implements OnApplicationBootstrap {
     }
 
     await this.ensureForint(ctx, channel);
+    await seedChannelLanguages(ctx, channel, this.channelService);
     await this.ensureZones(ctx, channel);
 
     // The default channel is the admin superset (ADR 0025); the HU storefront
@@ -78,6 +80,9 @@ export class ChannelSetupPlugin implements OnApplicationBootstrap {
       relations: { defaultShippingZone: true, defaultTaxZone: true },
     });
     const huChannel = await seedHuStorefront(ctx, configured, this.connection, this.channelService);
+
+    await seedChannelLanguages(ctx, huChannel, this.channelService);
+
     const huCtx = await this.requestContextService.create({
       apiType: "admin",
       channelOrToken: huChannel,

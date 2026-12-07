@@ -14,6 +14,7 @@ import { Pool } from "pg";
 import { z } from "zod";
 import { HU_STOREFRONT_CHANNEL_STATEMENTS } from "../dist/migrations/1796800000000-hu-storefront-channel";
 import { env } from "../dist/env";
+import { ChannelSetupPlugin } from "../dist/plugins/setup/channel-setup.plugin";
 import { eurShopper, seedEurReadyMade } from "./eur-storefront";
 import { run, startServer, type IntegrationServer } from "./harness";
 import { addLine, newShopper } from "./shop";
@@ -308,5 +309,19 @@ describe("the hu-storefront-channel migration", () => {
     await runMigration();
 
     expect(await membershipCounts()).toEqual(before);
+  });
+
+  it("gets the buyer languages from the boot seed when it was migrated without one", async () => {
+    await pool.query(`UPDATE channel SET "availableLanguageCodes" = 'hu,en' WHERE code = 'hu'`);
+
+    await server.app.get(ChannelSetupPlugin).onApplicationBootstrap();
+
+    const result = await pool.query<{ availableLanguageCodes: string }>(
+      `SELECT "availableLanguageCodes" FROM channel WHERE code = 'hu'`
+    );
+
+    expect(result.rows[0]?.availableLanguageCodes.split(",")).toEqual(
+      expect.arrayContaining(["hu", "en", "sk"])
+    );
   });
 });

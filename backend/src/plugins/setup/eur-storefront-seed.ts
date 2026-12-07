@@ -20,6 +20,8 @@ import type {
 } from "@vendure/core";
 import type { ID } from "@vendure/common/lib/shared-types";
 import { eurChannelTokenFromEnvironment } from "../../env";
+import { VENDURE_LANGUAGE_CODES } from "../../language-codes";
+import { LANGUAGES } from "../../shared/languages";
 import { STOREFRONTS } from "../../shared/storefront";
 import { BARION_PAYMENT_METHOD_CODE } from "../barion/barion-shared";
 import { GLS_HANDLER_CODE } from "../gls/gls-label-request";
@@ -35,12 +37,8 @@ const EUR_ZONE_NAME = "babasarok-eur";
 const COUNTRY_TRANSLATIONS = [
   { languageCode: LanguageCode.en, name: "Slovakia" },
   { languageCode: LanguageCode.hu, name: "Szlovákia" },
+  { languageCode: LanguageCode.sk, name: "Slovensko" },
 ];
-
-const LANGUAGE_CODE_BY_NAME = {
-  en: LanguageCode.en,
-  hu: LanguageCode.hu,
-} satisfies Record<(typeof STOREFRONTS.eur.availableLanguageCodes)[number], LanguageCode>;
 
 export interface EurStorefrontSeedServices {
   connection: TransactionalConnection;
@@ -208,9 +206,7 @@ async function ensureEurChannel(
   }
 
   const channelCode = STOREFRONTS.eur.channel.code;
-  const languageCodes = STOREFRONTS.eur.availableLanguageCodes.map(
-    (languageCode) => LANGUAGE_CODE_BY_NAME[languageCode]
-  );
+  const languageCodes = LANGUAGES.map((language) => VENDURE_LANGUAGE_CODES[language]);
   const existing = await connection.getRepository(ctx, Channel).findOne({
     where: { code: channelCode },
     relations: { defaultShippingZone: true, defaultTaxZone: true },
