@@ -4,12 +4,12 @@ import {
   defaultLocale,
   entryIdForLocale,
   entrySlugFromId,
-  frontDoorRedirect,
+  firstMatchingLocale,
   localeFromEntryId,
   localeFromPathname,
   localizedPath,
   locales,
-  pagePath,
+  negotiatedUrl,
   type Locale,
 } from "./i18n";
 
@@ -34,27 +34,6 @@ describe("localeFromPathname", () => {
   });
 });
 
-describe("frontDoorRedirect", () => {
-  const cases = [
-    { pathname: "/", preferred: undefined, expected: undefined },
-    { pathname: "/", preferred: "hu", expected: "hu" },
-    { pathname: "/", preferred: "en", expected: "en" },
-    { pathname: "/hu/", preferred: "en", expected: undefined },
-    { pathname: "/hu/", preferred: "hu", expected: undefined },
-    { pathname: "/blog/first-post/", preferred: "hu", expected: undefined },
-  ] satisfies Array<{
-    pathname: string;
-    preferred?: Locale | undefined;
-    expected?: Locale | undefined;
-  }>;
-
-  for (const { pathname, preferred, expected } of cases) {
-    it(`${pathname} with preference ${preferred ?? "none"} → ${expected ?? "stay"}`, () => {
-      expect(frontDoorRedirect(pathname, preferred)).toBe(expected);
-    });
-  }
-});
-
 describe("localizedPath", () => {
   const cases = [
     { pathname: "/", target: "hu", expected: "/hu/" },
@@ -75,23 +54,36 @@ describe("localizedPath", () => {
   }
 });
 
-describe("pagePath", () => {
-  // Seam: the URL a human is sent to vs. the canonical URL search engines
-  // index — the bare path is the English canonical (ADR 0024), so the front
-  // door's redirect targets are always locale-prefixed while links and
-  // canonicals resolve to the bare URL.
-  const cases = [
-    { pathname: "/", target: "en", expected: "/en/" },
-    { pathname: "/", target: "hu", expected: "/hu/" },
-    { pathname: "/blog/first-post/", target: "hu", expected: "/hu/blog/first-post/" },
-    { pathname: "/hu/contact/", target: "en", expected: "/en/contact/" },
-    { pathname: "/en/contact/", target: "hu", expected: "/hu/contact/" },
-    { pathname: "/contact/", target: "en", expected: "/en/contact/" },
-  ] satisfies Array<{ pathname: string; target: Locale; expected: string }>;
+describe("firstMatchingLocale", () => {
+  it.each([
+    [["hu-HU", "en"], "hu"],
+    [["en-US", "hu"], "en"],
+    [["de-DE", "hu"], "hu"],
+    [["HU-hu"], "hu"],
+    [["de-DE", "fr"], undefined],
+    [[], undefined],
+  ])("picks %j → %s", (languages, expected) => {
+    expect(firstMatchingLocale(languages)).toBe(expected);
+  });
+});
 
-  for (const { pathname, target, expected } of cases) {
-    it(`maps ${pathname} → ${target} as ${expected}`, () => {
-      expect(pagePath(pathname, target)).toBe(expected);
+describe("negotiatedUrl", () => {
+  const ORIGIN = "https://babasarok.net";
+  const cases = [
+    { url: "/product/", preferred: "hu", expected: "/hu/product/" },
+    { url: "/", preferred: "hu", expected: "/hu/" },
+    { url: "/contact/?ref=ad#form", preferred: "hu", expected: "/hu/contact/?ref=ad#form" },
+    { url: "/product/", preferred: "en", expected: undefined },
+    { url: "/product/", preferred: undefined, expected: undefined },
+    { url: "/en/product/", preferred: "hu", expected: undefined },
+    { url: "/hu/product/", preferred: "en", expected: undefined },
+  ] satisfies Array<{ url: string; preferred: Locale | undefined; expected: string | undefined }>;
+
+  for (const { url, preferred, expected } of cases) {
+    it(`${url} with preference ${preferred ?? "none"} → ${expected ?? "stay"}`, () => {
+      const target = negotiatedUrl(new URL(url, ORIGIN), preferred);
+
+      expect(target?.href.replace(ORIGIN, "")).toBe(expected);
     });
   }
 });
