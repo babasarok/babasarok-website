@@ -4,21 +4,25 @@
  * (`shared/refusal.ts`) the site words from its own locale files (ADR 0015
  * decision 5).
  */
-export type MessageLanguage = "hu" | "en";
+import { isLanguage, type Language } from "./languages";
+
+export type MessageLanguage = Language;
+
+const FALLBACK_LANGUAGE: MessageLanguage = "hu";
 
 export function messageLanguage(languageCode: string): MessageLanguage {
-  return languageCode === "en" ? "en" : "hu";
+  return isLanguage(languageCode) ? languageCode : FALLBACK_LANGUAGE;
 }
 
 /**
  * The language an order's own documents and buyer emails use: the checkout's
  * language, recorded server-side at the placement transition. Orders placed
- * before the record are Hungarian.
+ * before the record use the fallback language.
  */
 export function orderLanguage(order: {
   customFields: { languageCode: string | null };
 }): MessageLanguage {
-  return messageLanguage(order.customFields.languageCode ?? "hu");
+  return messageLanguage(order.customFields.languageCode ?? FALLBACK_LANGUAGE);
 }
 
 const hu = {
@@ -71,7 +75,45 @@ const en: Messages = {
   barionAlertSubject: (orderCode) => `Barion payment attention for order ${orderCode}`,
 };
 
-const TABLE: Record<MessageLanguage, Messages> = { hu, en };
+const sk: Messages = {
+  defaultProductName: () => "Produkt",
+  detailLength: () => "Dĺžka",
+  detailCustom: (value) => `Vlastné: ${value}`,
+  detailToggleOff: () => "Nie",
+  detailToggleOn: () => "Áno",
+  deliveryFree: () => "zadarmo",
+  productOrdinal: (number) => `${number}. produkt`,
+  productionTime: (days) => {
+    if (days >= 7 && days % 7 === 0) {
+      const weeks = days / 7;
+
+      return `${weeks} ${slovakPlural(weeks, "týždeň", "týždne", "týždňov")}`;
+    }
+
+    return `${days} ${slovakPlural(days, "deň", "dni", "dní")}`;
+  },
+  orderConfirmationSubject: (orderCode) => `Ďakujeme za vašu objednávku: ${orderCode}`,
+  orderNotificationSubject: (orderCode) => `Nová objednávka: ${orderCode}`,
+  transferDetailsSubject: (orderCode) => `Platobné údaje k vašej objednávke: ${orderCode}`,
+  glsShippedSubject: (orderCode) => `Vaša objednávka je na ceste: ${orderCode}`,
+  glsProblemSubject: (orderCode) => `Problém s GLS pri objednávke ${orderCode}`,
+  szamlazzFlagSubject: (orderCode) => `Upozornenie Számlázz.hu pri objednávke ${orderCode}`,
+  barionAlertSubject: (orderCode) => `Upozornenie na platbu Barion pri objednávke ${orderCode}`,
+};
+
+function slovakPlural(count: number, one: string, few: string, many: string): string {
+  if (count === 1) {
+    return one;
+  }
+
+  if (count >= 2 && count <= 4) {
+    return few;
+  }
+
+  return many;
+}
+
+const TABLE: Record<MessageLanguage, Messages> = { hu, en, sk };
 
 export function messages(languageCode: string): Messages {
   return TABLE[messageLanguage(languageCode)];

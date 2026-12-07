@@ -7,9 +7,16 @@ import {
   Promotion,
   ShippingMethod,
   TransactionalConnection,
+  UserInputError,
 } from "@vendure/core";
 import { IsNull } from "typeorm";
 import { z } from "zod";
+import { VENDURE_LANGUAGE_CODES } from "../../language-codes";
+import {
+  isTranslationLanguage,
+  TRANSLATION_LANGUAGES,
+  type TranslationLanguage,
+} from "../../shared/languages";
 import { Material } from "../material/material.entity";
 import { ProductDefinition } from "../product/product.entity";
 import { definitionTextGaps, missingTranslation, type TranslationGap } from "./gaps";
@@ -57,6 +64,10 @@ export function productCustomFieldsOf(customFields: unknown): {
     : { shortDescription: null, tagline: null };
 }
 
+export function unknownTranslationLanguage(languageCode: string): string {
+  return `Ismeretlen fordítási nyelv: ${languageCode} (lehetséges: ${TRANSLATION_LANGUAGES.join(", ")})`;
+}
+
 export function translationOf<T extends { languageCode: LanguageCode }>(
   translations: ReadonlyArray<T>,
   languageCode: LanguageCode
@@ -68,7 +79,7 @@ interface TextFieldPair {
   field: string;
   fieldLabel: string;
   hu: string | null | undefined;
-  en: string | null | undefined;
+  translated: string | null | undefined;
 }
 
 function textRows(
@@ -78,7 +89,7 @@ function textRows(
   fields: TextFieldPair[]
 ): TranslationGap[] {
   return fields
-    .filter((pair) => missingTranslation(pair.hu, pair.en))
+    .filter((pair) => missingTranslation(pair.hu, pair.translated))
     .map((pair) => ({
       entityType,
       entityKey,
@@ -89,27 +100,32 @@ function textRows(
     }));
 }
 
-function productRows(products: Product[]): TranslationGap[] {
+function productRows(products: Product[], language: LanguageCode): TranslationGap[] {
   return products.flatMap((product) => {
     const hu = translationOf(product.translations, LanguageCode.hu);
-    const en = translationOf(product.translations, LanguageCode.en);
+    const translated = translationOf(product.translations, language);
     const huCustomFields = productCustomFieldsOf(hu?.customFields);
-    const enCustomFields = productCustomFieldsOf(en?.customFields);
+    const translatedCustomFields = productCustomFieldsOf(translated?.customFields);
 
     return textRows("product", String(product.id), hu?.name ?? `#${product.id}`, [
-      { field: "name", fieldLabel: "Név", hu: hu?.name, en: en?.name },
-      { field: "description", fieldLabel: "Leírás", hu: hu?.description, en: en?.description },
+      { field: "name", fieldLabel: "Név", hu: hu?.name, translated: translated?.name },
+      {
+        field: "description",
+        fieldLabel: "Leírás",
+        hu: hu?.description,
+        translated: translated?.description,
+      },
       {
         field: "shortDescription",
         fieldLabel: "Rövid leírás",
         hu: huCustomFields.shortDescription,
-        en: enCustomFields.shortDescription,
+        translated: translatedCustomFields.shortDescription,
       },
       {
         field: "tagline",
         fieldLabel: "Alcím",
         hu: huCustomFields.tagline,
-        en: enCustomFields.tagline,
+        translated: translatedCustomFields.tagline,
       },
     ]);
   });
@@ -119,7 +135,16 @@ function productRows(products: Product[]): TranslationGap[] {
 export class TranslationGapService {
   constructor(private connection: TransactionalConnection) {}
 
-  async gaps(options: TranslationGapOptions | null): Promise<TranslationGapList> {
+  async gaps(
+    languageCode: string,
+    options: TranslationGapOptions | null
+  ): Promise<TranslationGapList> {
+    if (!isTranslationLanguage(languageCode)) {
+      throw new UserInputError(unknownTranslationLanguage(languageCode));
+    }
+
+    const target = languageCode;
+    const language = VENDURE_LANGUAGE_CODES[target];
     const products = await this.connection.rawConnection.getRepository(Product).find({
       relations: { translations: true },
       where: { deletedAt: IsNull() },
@@ -138,16 +163,16 @@ export class TranslationGapService {
 
     const [materialRows, definitionRows, shippingRows, promotionRows, collectionRows, facetRows] =
       await Promise.all([
-        this.materialRows(),
-        this.definitionRows(productLabels),
-        this.shippingMethodRows(),
-        this.promotionRows(),
-        this.collectionRows(),
-        this.facetRows(),
+        this.materialRows(language),
+        this.definitionRows(productLabels, target),
+        this.shippingMethodRows(language),
+        this.promotionRows(language),
+        this.collectionRows(language),
+        this.facetRows(language),
       ]);
 
     const rows = [
-      ...productRows(products),
+      ...productRows(products, language),
       ...materialRows,
       ...definitionRows,
       ...shippingRows,
@@ -174,35 +199,40 @@ export class TranslationGapService {
     return { items: filtered.slice(skip, skip + take), totalItems: filtered.length };
   }
 
-  private async materialRows(): Promise<TranslationGap[]> {
+  private async materialRows(language: LanguageCode): Promise<TranslationGap[]> {
     const materials = await this.connection.rawConnection.getRepository(Material).find();
 
     return materials.flatMap((material) => {
       const hu = translationOf(material.translations, LanguageCode.hu);
-      const en = translationOf(material.translations, LanguageCode.en);
+      const translated = translationOf(material.translations, language);
       const label = hu?.label ?? material.slug;
 
       return [
         ...textRows("material", material.slug, label, [
-          { field: "label", fieldLabel: "Név", hu: hu?.label, en: en?.label },
-          { field: "subtitle", fieldLabel: "Alcím", hu: hu?.subtitle, en: en?.subtitle },
+          { field: "label", fieldLabel: "Név", hu: hu?.label, translated: translated?.label },
+          {
+            field: "subtitle",
+            fieldLabel: "Alcím",
+            hu: hu?.subtitle,
+            translated: translated?.subtitle,
+          },
           {
             field: "description",
             fieldLabel: "Leírás",
             hu: hu?.description,
-            en: en?.description,
+            translated: translated?.description,
           },
         ]),
         ...material.colors.flatMap((color) => {
           const huColor = translationOf(color.translations, LanguageCode.hu);
-          const enColor = translationOf(color.translations, LanguageCode.en);
+          const translatedColor = translationOf(color.translations, language);
 
           return textRows("material", material.slug, label, [
             {
               field: `colors.${color.colorId}.label`,
               fieldLabel: `Szín neve (${huColor?.label ?? color.colorId})`,
               hu: huColor?.label,
-              en: enColor?.label,
+              translated: translatedColor?.label,
             },
           ]);
         }),
@@ -210,7 +240,10 @@ export class TranslationGapService {
     });
   }
 
-  private async definitionRows(productLabels: Map<number, string>): Promise<TranslationGap[]> {
+  private async definitionRows(
+    productLabels: Map<number, string>,
+    language: TranslationLanguage
+  ): Promise<TranslationGap[]> {
     const definitions = await this.connection.rawConnection.getRepository(ProductDefinition).find();
 
     return definitions.flatMap((row) => {
@@ -219,7 +252,7 @@ export class TranslationGapService {
           ? row.productId
           : (productLabels.get(row.nativeProductId) ?? row.productId);
 
-      return definitionTextGaps(row.definition).map((gap) => ({
+      return definitionTextGaps(row.definition, language).map((gap) => ({
         entityType: "product-definition",
         entityKey: row.productId,
         entityLabel: label,
@@ -230,7 +263,7 @@ export class TranslationGapService {
     });
   }
 
-  private async shippingMethodRows(): Promise<TranslationGap[]> {
+  private async shippingMethodRows(language: LanguageCode): Promise<TranslationGap[]> {
     const methods = await this.connection.rawConnection.getRepository(ShippingMethod).find({
       relations: { translations: true },
       where: { deletedAt: IsNull() },
@@ -238,16 +271,21 @@ export class TranslationGapService {
 
     return methods.flatMap((method) => {
       const hu = translationOf(method.translations, LanguageCode.hu);
-      const en = translationOf(method.translations, LanguageCode.en);
+      const translated = translationOf(method.translations, language);
 
       return textRows("shipping-method", method.code, hu?.name ?? method.code, [
-        { field: "name", fieldLabel: "Név", hu: hu?.name, en: en?.name },
-        { field: "description", fieldLabel: "Leírás", hu: hu?.description, en: en?.description },
+        { field: "name", fieldLabel: "Név", hu: hu?.name, translated: translated?.name },
+        {
+          field: "description",
+          fieldLabel: "Leírás",
+          hu: hu?.description,
+          translated: translated?.description,
+        },
       ]);
     });
   }
 
-  private async promotionRows(): Promise<TranslationGap[]> {
+  private async promotionRows(language: LanguageCode): Promise<TranslationGap[]> {
     const promotions = await this.connection.rawConnection.getRepository(Promotion).find({
       relations: { translations: true },
       where: { deletedAt: IsNull() },
@@ -255,60 +293,65 @@ export class TranslationGapService {
 
     return promotions.flatMap((promotion) => {
       const hu = translationOf(promotion.translations, LanguageCode.hu);
-      const en = translationOf(promotion.translations, LanguageCode.en);
+      const translated = translationOf(promotion.translations, language);
 
       return textRows("promotion", String(promotion.id), hu?.name ?? `#${promotion.id}`, [
-        { field: "name", fieldLabel: "Név", hu: hu?.name, en: en?.name },
+        { field: "name", fieldLabel: "Név", hu: hu?.name, translated: translated?.name },
         {
           field: "description",
           fieldLabel: "Leírás",
           hu: hu?.description,
-          en: en?.description,
+          translated: translated?.description,
         },
       ]);
     });
   }
 
-  private async collectionRows(): Promise<TranslationGap[]> {
+  private async collectionRows(language: LanguageCode): Promise<TranslationGap[]> {
     const collections = await this.connection.rawConnection.getRepository(Collection).find({
       relations: { translations: true },
     });
 
     return collections.flatMap((collection) => {
       const hu = translationOf(collection.translations, LanguageCode.hu);
-      const en = translationOf(collection.translations, LanguageCode.en);
+      const translated = translationOf(collection.translations, language);
 
       return textRows("collection", String(collection.id), hu?.name ?? `#${collection.id}`, [
-        { field: "name", fieldLabel: "Név", hu: hu?.name, en: en?.name },
+        { field: "name", fieldLabel: "Név", hu: hu?.name, translated: translated?.name },
         {
           field: "description",
           fieldLabel: "Leírás",
           hu: hu?.description,
-          en: en?.description,
+          translated: translated?.description,
         },
       ]);
     });
   }
 
-  private async facetRows(): Promise<TranslationGap[]> {
+  private async facetRows(language: LanguageCode): Promise<TranslationGap[]> {
     const facets = await this.connection.rawConnection.getRepository(Facet).find({
       relations: { translations: true, values: { translations: true } },
     });
 
     return facets.flatMap((facet) => {
       const hu = translationOf(facet.translations, LanguageCode.hu);
-      const en = translationOf(facet.translations, LanguageCode.en);
+      const translated = translationOf(facet.translations, language);
 
       return [
         ...textRows("facet", String(facet.id), hu?.name ?? facet.code, [
-          { field: "name", fieldLabel: "Név", hu: hu?.name, en: en?.name },
+          { field: "name", fieldLabel: "Név", hu: hu?.name, translated: translated?.name },
         ]),
         ...facet.values.flatMap((value) => {
           const huValue = translationOf(value.translations, LanguageCode.hu);
-          const enValue = translationOf(value.translations, LanguageCode.en);
+          const translatedValue = translationOf(value.translations, language);
 
           return textRows("facet-value", String(value.id), huValue?.name ?? value.code, [
-            { field: "name", fieldLabel: "Név", hu: huValue?.name, en: enValue?.name },
+            {
+              field: "name",
+              fieldLabel: "Név",
+              hu: huValue?.name,
+              translated: translatedValue?.name,
+            },
           ]);
         }),
       ];

@@ -1,5 +1,5 @@
 const translation = {
-  languageNames: { hu: "Magyar", en: "English" },
+  languageNames: { hu: "Magyar", en: "English", sk: "Slovenčina" },
   languageDialog: {
     open: "Nyelv és régió",
     close: "Bezárás",
@@ -395,6 +395,9 @@ const translation = {
     browse: "Böngészd a termékeket",
     phoneEmail: "Telefon & Email",
     orderableProducts: "Megvásárolható termékek listája",
+  },
+  rss: {
+    description: "Egyedi, kézzel készített babatermékek.",
   },
 } as const;
 

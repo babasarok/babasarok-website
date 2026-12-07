@@ -20,7 +20,7 @@ describe("the refund → document kind decision", () => {
 
 describe("the helyesbítő's correction line", () => {
   it("negates the refunded gross under the order's VAT treatment", () => {
-    const line = refundCorrectionLine("ABC.123", 12_700, { kind: "aam" }, "Babasarok");
+    const line = refundCorrectionLine("ABC.123", 12_700, { kind: "aam" }, "Babasarok", "hu");
 
     expect(line.quantity).toBe(1);
     expect(line.gross).toBe(-12_700);
@@ -28,9 +28,21 @@ describe("the helyesbítő's correction line", () => {
     expect(line.name).toBe("Visszatérítés — Babasarok rendelés #ABC.123");
   });
 
+  it("is worded in the document's language", () => {
+    const line = refundCorrectionLine("ABC.123", 12_700, { kind: "aam" }, "Bellacot", "sk");
+
+    expect(line.name).toBe("Vrátenie platby — Bellacot objednávka #ABC.123");
+  });
+
   it("keeps the Agent's per-line arithmetic on the negated amounts", () => {
     const gross = 9840;
-    const line = refundCorrectionLine("ABC.123", gross, { kind: "rate", percent: 27 }, "Babasarok");
+    const line = refundCorrectionLine(
+      "ABC.123",
+      gross,
+      { kind: "rate", percent: 27 },
+      "Babasarok",
+      "hu"
+    );
     const net = netOf(line.gross, 27);
 
     expect(net).toBeLessThan(0);

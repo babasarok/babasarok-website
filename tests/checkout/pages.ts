@@ -511,11 +511,13 @@ export async function expectNoDeliveryChosen(page: Page): Promise<void> {
   ).not.toBeChecked();
 }
 
-/** The header's Language and Region dialog: the manual storefront switch. */
+/** The header's Language and Region dialog: the manual storefront switch, which reloads the page. */
 export async function chooseRegion(page: Page, region: RegExp): Promise<void> {
+  const reloaded = page.waitForEvent("domcontentloaded");
+
   await page.getByRole("button", { name: "Nyelv és régió" }).click();
   await page.getByRole("button", { name: region }).click();
-  await page.keyboard.press("Escape");
+  await reloaded;
 }
 
 /**

@@ -33,12 +33,10 @@ export const localizedPathAllowlist = [
 
 /** Files whose Hungarian text is not buyer-visible UI copy. Only shrinks. */
 export const hungarianTextAllowlist = [
-  // A bilingual table: productTypeLabel picks label or labelEn by locale.
+  // A per-locale table: productTypeLabel picks the locale's label.
   "src/lib/product/productTypes.ts",
   // Labels for the Tina admin's field-type picker; the site never renders them.
   "src/lib/configurator/fieldTypes.ts",
-  // The Hungarian feed's own description.
-  "src/pages/hu/rss.xml.ts",
 ];
 
 const INTERNAL_PATH = /^\/(?!\/)/;

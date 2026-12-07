@@ -117,6 +117,9 @@ describe("barionConfigFromEnv", () => {
     expect(barionRedirectUrl(BASES.BARION_REDIRECT_BASE, "ABCD1234", "en")).toBe(
       "https://babasarok.net/payment/confirmation?orderCode=ABCD1234"
     );
+    expect(barionRedirectUrl(BASES.BARION_REDIRECT_BASE, "ABCD1234", "sk")).toBe(
+      "https://babasarok.net/sk/payment/confirmation?orderCode=ABCD1234"
+    );
     // A language the site has no pages for falls back to Hungarian messages
     // and the /hu/ page.
     expect(barionRedirectUrl(BASES.BARION_REDIRECT_BASE, "ABCD1234", "de")).toBe(

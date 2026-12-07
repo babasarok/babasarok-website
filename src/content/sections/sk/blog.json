@@ -1,0 +1,8 @@
+{
+  "enable": true,
+  "topTitle": "Referenčné práce",
+  "title": "## Referenčné práce\n",
+  "buttonName": "Zobraziť všetky",
+  "buttonTarget": "blog",
+  "_template": "blog_section_template"
+}

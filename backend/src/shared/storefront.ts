@@ -9,7 +9,6 @@ export const STOREFRONTS = {
     channel: { type: "named", code: "eur" },
     currencyCode: "EUR",
     deliveryCountries: ["SK"],
-    availableLanguageCodes: ["en", "hu"],
     name: "EUR",
   },
 } as const;

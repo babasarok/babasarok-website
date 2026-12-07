@@ -10,7 +10,7 @@ describe("createI18n", () => {
   it("rejects keys missing from the resources at compile time", () => {
     const i18n = createI18n("hu");
     // @ts-expect-error unknown keys fail astro check
-    expect(i18n.t("languageNames.sk")).toBe("languageNames.sk");
+    expect(i18n.t("languageNames.de")).toBe("languageNames.de");
   });
 
   it("checks English key completeness against the Hungarian source", () => {
