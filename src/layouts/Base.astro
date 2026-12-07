@@ -160,6 +160,23 @@ const altTitle = title.replaceAll(brand.name, altBrand.name);
     <Font cssVariable="--font-base" preload />
     <Font cssVariable="--font-heading" preload />
     <ClientRouter />
+    <!-- Language negotiation (ADR 0024): on full loads and ClientRouter
+         navigations alike, a bare URL sends a Hungarian visitor to its /hu/
+         twin. -->
+    <script>
+      import { preferredLocale } from "@/lib/browser-locale";
+      import { negotiatedUrl } from "@/lib/i18n";
+
+      const target = negotiatedUrl(new URL(globalThis.location.href), preferredLocale());
+
+      if (target) {
+        globalThis.location.replace(target);
+      }
+
+      document.addEventListener("astro:before-preparation", (event) => {
+        event.to = negotiatedUrl(event.to, preferredLocale()) ?? event.to;
+      });
+    </script>
     <script>
       import { errorDetails, reportClientError } from "@/lib/errorReport";
 
