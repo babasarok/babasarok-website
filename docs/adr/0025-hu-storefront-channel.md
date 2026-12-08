@@ -124,8 +124,9 @@ not her intent. The owner has already been confused by those refusals.
    product is in no storefront: it joins HU and EUR only through the
    product page's "Áruházak" card (decision 6), and a variant created later
    on a product already in storefronts joins no storefront until the owner
-   adds it there — a listener removes Vendure's automatic copies from every
-   storefront channel. The definition sync runs in the default channel: it
+   adds it there — a blocking event handler removes Vendure's automatic
+   copies from every storefront channel inside the creating transaction,
+   and a failed removal fails the creation. The definition sync runs in the default channel: it
    writes the generated variant's default-channel price row with the HU
    price (the reference row) and rewrites the price row of every storefront
    the product and its variant are in from the definition, never adding or

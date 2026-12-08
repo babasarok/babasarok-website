@@ -5,18 +5,19 @@
  * product is in no storefront, the typed prices must be the prices the shop
  * APIs sell at in each storefront's currency, HU and EUR alike, from any
  * dashboard channel the mutation runs in, the guarded stock assignment paths
- * must stay out of it, and a variant created later must stay out of every
- * storefront until the dialog adds it (ADR 0023 decision 5, ADR 0025).
+ * must stay out of it, and a variant created later must be out of every
+ * storefront by the time its creation returns — or the creation fails —
+ * until the dialog adds it (ADR 0023 decision 5, ADR 0025).
  */
 import path from "node:path";
 import gql from "graphql-tag";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import {
   Channel,
-  idsAreEqual,
   ProductOptionGroup,
   ProductVariant,
+  ProductVariantService,
   RequestContextService,
   TransactionalConnection,
 } from "@vendure/core";
@@ -347,30 +348,7 @@ describe("addProductToStorefront", () => {
   });
 
   it("keeps a variant created later out of every storefront until the dialog adds it", async () => {
-    const options = await run(
-      server.supersetAdmin,
-      `query($id: ID!) {
-        product(id: $id) { optionGroups { options { id name } } }
-      }`,
-      { id: productId },
-      z.object({
-        product: z.object({
-          optionGroups: z
-            .array(
-              z.object({ options: z.array(z.object({ id: z.string(), name: z.string() })).min(1) })
-            )
-            .min(1),
-        }),
-      })
-    );
-    const unusedOption = options.product.optionGroups
-      .at(0)
-      ?.options.find((option) => option.name === "42");
-
-    if (unusedOption === undefined) {
-      throw new Error("The fixture product must carry the unused 42 option");
-    }
-
+    const unusedOption = await optionIdNamed(productId, "42");
     const created = await run(
       server.supersetAdmin,
       `mutation($input: [CreateProductVariantInput!]!) {
@@ -383,16 +361,13 @@ describe("addProductToStorefront", () => {
             translations: [{ languageCode: "hu", name: "M11 késztermék C" }],
             sku: "m11-kesz-c",
             price: 31_000,
-            optionIds: [unusedOption.id],
+            optionIds: [unusedOption],
           },
         ],
       },
       z.object({ createProductVariants: z.tuple([z.object({ id: z.string() })]) })
     );
     const thirdVariantId = created.createProductVariants[0].id;
-
-    await waitForStorefrontRemoval(thirdVariantId);
-
     const rowsAfterCreation = await variantPriceRows([thirdVariantId]);
 
     expect(rowsAfterCreation).not.toContainEqual(
@@ -487,6 +462,70 @@ describe("addProductToStorefront", () => {
       },
       MembershipSchema
     );
+  });
+
+  it("fails the variant creation when the variant cannot be kept out of a storefront", async () => {
+    const created = await createReadyMadeProduct(
+      "M11 hibás változat",
+      "m11-hibas-valtozat",
+      [{ sku: "m11-hibas-a", option: "egy", price: 12_000 }],
+      ["ketto"]
+    );
+    const firstVariantId = created.variantIds[0];
+
+    await run(
+      server.admin,
+      AddMutation,
+      {
+        input: {
+          productId: created.productId,
+          storefrontCode: "eur",
+          prices: [{ variantId: firstVariantId, price: 1200 }],
+        },
+      },
+      MembershipSchema
+    );
+
+    const unusedOption = await optionIdNamed(created.productId, "ketto");
+    const removal = vi
+      .spyOn(server.app.get(ProductVariantService), "removeProductVariantsFromChannel")
+      .mockRejectedValueOnce(new Error("A csatorna nem elérhető"));
+
+    try {
+      await expect(
+        run(
+          server.supersetAdmin,
+          `mutation($input: [CreateProductVariantInput!]!) {
+            createProductVariants(input: $input) { id }
+          }`,
+          {
+            input: [
+              {
+                productId: created.productId,
+                translations: [{ languageCode: "hu", name: "M11 hibás változat B" }],
+                sku: "m11-hibas-b",
+                price: 18_000,
+                optionIds: [unusedOption],
+              },
+            ],
+          },
+          z.unknown()
+        )
+      ).rejects.toThrow("A csatorna nem elérhető");
+    } finally {
+      removal.mockRestore();
+    }
+
+    const leftovers = await run(
+      server.supersetAdmin,
+      `query {
+        productVariants(options: { filter: { sku: { eq: "m11-hibas-b" } } }) { totalItems }
+      }`,
+      {},
+      z.object({ productVariants: z.object({ totalItems: z.number() }) })
+    );
+
+    expect(leftovers.productVariants.totalItems).toBe(0);
   });
 
   it("refuses an unknown storefront code", async () => {
@@ -942,21 +981,30 @@ async function loadVariant(id: number): Promise<LoadedVariant> {
   };
 }
 
-async function waitForStorefrontRemoval(variantId: string): Promise<void> {
-  for (let attempt = 0; attempt < 60; attempt += 1) {
-    const variant = await loadVariant(Number(variantId));
-    const inStorefront = variant.productVariantPrices.some(
-      (row) => idsAreEqual(row.channelId, eurChannelId) || idsAreEqual(row.channelId, huChannelId)
-    );
+async function optionIdNamed(id: string, name: string): Promise<string> {
+  const options = await run(
+    server.supersetAdmin,
+    `query($id: ID!) {
+      product(id: $id) { optionGroups { options { id name } } }
+    }`,
+    { id },
+    z.object({
+      product: z.object({
+        optionGroups: z.array(
+          z.object({ options: z.array(z.object({ id: z.string(), name: z.string() })) })
+        ),
+      }),
+    })
+  );
+  const option = options.product.optionGroups
+    .flatMap((group) => group.options)
+    .find((entry) => entry.name === name);
 
-    if (!inStorefront) {
-      return;
-    }
-
-    await new Promise((resolve) => setTimeout(resolve, 500));
+  if (option === undefined) {
+    throw new Error(`The fixture product must carry the ${name} option`);
   }
 
-  throw new Error("The created variant stayed in a storefront — the listener did not run.");
+  return option.id;
 }
 
 function definitionWithEurPrice(id: string): StoredProductDefinitionInput {
