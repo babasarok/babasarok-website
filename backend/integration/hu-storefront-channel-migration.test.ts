@@ -9,6 +9,13 @@
  * leave EUR orders and EUR promotions out; and change nothing when it runs
  * again.
  */
+import {
+  CacheService,
+  ChannelEvent,
+  ChannelService,
+  EventBus,
+  RequestContextService,
+} from "@vendure/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Pool } from "pg";
 import { z } from "zod";
@@ -17,13 +24,23 @@ import { env } from "../dist/env";
 import { ChannelSetupPlugin } from "../dist/plugins/setup/channel-setup.plugin";
 import { eurShopper, seedEurReadyMade } from "./eur-storefront";
 import { run, startServer, type IntegrationServer } from "./harness";
-import { addLine, newShopper } from "./shop";
+import {
+  activeOrder,
+  addLine,
+  completeCheckout,
+  newShopper,
+  transitionTo,
+  type Order,
+  type Shopper,
+} from "./shop";
 
 const EUR_CHANNEL_TOKEN = "hu-migration-eur-token";
 const SKU = "hu-migration-kesz";
 
 let server: IntegrationServer;
 let pool: Pool;
+let huShopper: Shopper;
+let huBasket: Order;
 let huOrderCode: string;
 let eurOrderCode: string;
 let eurPromotionId: string;
@@ -113,6 +130,18 @@ async function restoreOldLayout(): Promise<void> {
   await pool.query(`DELETE FROM channel WHERE id = $1`, [huId]);
 }
 
+/** The migration re-creates `hu` under a new id; in production the server
+ * boots after it with empty in-memory caches, here the running server drops
+ * its cached channels and stock-location channels. */
+async function forgetCachedChannels(): Promise<void> {
+  await server.app.get(CacheService).invalidateTags(["StockLocation"]);
+
+  const ctx = await server.app.get(RequestContextService).create({ apiType: "admin" });
+  const defaultChannel = await server.app.get(ChannelService).getDefaultChannel(ctx);
+
+  await server.app.get(EventBus).publish(new ChannelEvent(ctx, defaultChannel, "updated"));
+}
+
 beforeAll(async () => {
   server = await startServer({ eurChannelToken: EUR_CHANNEL_TOKEN });
   pool = new Pool({ connectionString: env.databaseUrl, max: 2 });
@@ -125,8 +154,9 @@ beforeAll(async () => {
     eurPrice: 1999,
   });
 
-  const huShopper = newShopper(server);
-  huOrderCode = (await addLine(huShopper, { sku: SKU, quantity: 1 })).code;
+  huShopper = newShopper(server);
+  huBasket = await addLine(huShopper, { sku: SKU, quantity: 1 });
+  huOrderCode = huBasket.code;
 
   const eur = await eurShopper(server, EUR_CHANNEL_TOKEN, SKU);
   const { activeOrder } = await run(
@@ -179,6 +209,7 @@ beforeAll(async () => {
 
   await restoreOldLayout();
   await runMigration();
+  await forgetCachedChannels();
 });
 
 afterAll(async () => {
@@ -246,6 +277,40 @@ describe("the hu-storefront-channel migration", () => {
     expect(
       await inChannel("order_channels_channel", "orderId", await orderIdOf(eurOrderCode))
     ).toEqual(["__default_channel__", "eur"]);
+  });
+
+  it("keeps the HU shopper's session through the deploy, then finds its basket in hu and places it", async () => {
+    // Until the new site is live, its requests carry no channel token. The
+    // refusal must not look like a rejected session (src/lib/basket/
+    // tokenRejection.ts), or the site would drop the basket's session.
+    huShopper.client.setChannelToken("");
+
+    const refusal: unknown = await run(
+      huShopper.client,
+      `query { activeOrder { code } }`,
+      {},
+      z.unknown()
+    ).catch((error: unknown) => error);
+
+    expect(refusal).toMatchObject({
+      response: { status: 200, errors: [{ extensions: { code: "USER_INPUT_ERROR" } }] },
+    });
+
+    huShopper.client.setChannelToken("babasarok-hu");
+
+    const basket = await activeOrder(huShopper);
+
+    expect(basket).toMatchObject({
+      code: huOrderCode,
+      totalQuantity: 1,
+      subTotalWithTax: huBasket.subTotalWithTax,
+    });
+
+    await completeCheckout(huShopper);
+
+    expect(await transitionTo(huShopper, "ArrangingPayment")).toMatchObject({
+      order: { code: huOrderCode, state: "ArrangingPayment" },
+    });
   });
 
   it("moves an existing draft order into hu", async () => {
