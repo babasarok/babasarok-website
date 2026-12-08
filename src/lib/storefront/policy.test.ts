@@ -9,12 +9,12 @@ import {
 
 describe("storefront policy", () => {
   it("uses a valid override before the visitor country", () => {
-    expect(resolveStorefrontResponse("HU", "eur", "eur-channel-token")).toEqual({
+    expect(resolveStorefrontResponse("HU", "eur")).toEqual({
       storefront: "eur",
       currency: "EUR",
-      token: "eur-channel-token",
+      token: "f80dea9918e20c145d0af0e004fb27a37540070ece823bba",
     });
-    expect(resolveStorefrontResponse("SK", "hu", "eur-channel-token")).toEqual({
+    expect(resolveStorefrontResponse("SK", "hu")).toEqual({
       storefront: "hu",
       currency: "HUF",
       token: "babasarok-hu",
@@ -22,22 +22,22 @@ describe("storefront policy", () => {
   });
 
   it("selects Hungary and the EUR market from a valid country code", () => {
-    expect(resolveStorefrontResponse("HU", undefined, "eur-channel-token")).toEqual({
+    expect(resolveStorefrontResponse("HU")).toEqual({
       storefront: "hu",
       currency: "HUF",
       token: "babasarok-hu",
     });
-    expect(resolveStorefrontResponse("SK", undefined, "eur-channel-token")).toEqual({
+    expect(resolveStorefrontResponse("SK")).toEqual({
       storefront: "eur",
       currency: "EUR",
-      token: "eur-channel-token",
+      token: "f80dea9918e20c145d0af0e004fb27a37540070ece823bba",
     });
   });
 
   it.each([undefined, "", "XX", "T1", "USA", "RO", "DE"])(
     "does not select a storefront for unknown country %s",
     (country) => {
-      expect(resolveStorefrontResponse(country, undefined, "eur-channel-token")).toEqual({
+      expect(resolveStorefrontResponse(country)).toEqual({
         storefront: null,
       });
     }
@@ -54,11 +54,6 @@ describe("storefront policy", () => {
       { country: "HU", storefront: "hu" },
       { country: "SK", storefront: "eur" },
     ]);
-  });
-
-  it("does not expose the EUR storefront without its channel token", () => {
-    expect(resolveStorefrontResponse("SK", "")).toEqual({ storefront: null });
-    expect(resolveStorefrontResponse("SK", "eur")).toEqual({ storefront: null });
   });
 
   it("validates endpoint responses and allow-listed override values", () => {

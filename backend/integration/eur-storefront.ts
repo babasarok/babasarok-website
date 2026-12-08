@@ -2,10 +2,10 @@
  * The EUR storefront's fixtures: a ready-made product assigned to the `eur`
  * storefront at its EUR price, and the Slovak-buyer order flow through the
  * EUR channel (Barion only — bank transfer settles HUF orders only). The
- * channel itself is provisioned by ChannelSetupPlugin when the server boots
- * with a token (startServer({ eurChannelToken })).
+ * channel itself is provisioned by ChannelSetupPlugin when the server boots.
  */
 import { z } from "zod";
+import { STOREFRONTS } from "../src/shared/storefront";
 import { run, type IntegrationServer } from "./harness";
 import { addReadyMadeToStorefront } from "./storefront-membership";
 import {
@@ -40,13 +40,12 @@ export async function seedEurReadyMade(
 
 export async function eurShopper(
   server: IntegrationServer,
-  channelToken: string,
   sku: string,
   paymentChoice?: "barion" | "bank-transfer"
 ): Promise<Shopper> {
   const shopper = newShopper(server);
 
-  shopper.client.setChannelToken(channelToken);
+  shopper.client.setChannelToken(STOREFRONTS.eur.channel.token);
   await addLine(shopper, { sku, quantity: 1 });
   await setCustomer(shopper);
   await setSkAddress(shopper);
@@ -62,11 +61,10 @@ export async function eurShopper(
 
 export async function placedEurOrder(
   server: IntegrationServer,
-  channelToken: string,
   sku: string,
   paymentChoice?: "barion" | "bank-transfer"
 ): Promise<{ shopper: Shopper; order: Order }> {
-  const shopper = await eurShopper(server, channelToken, sku, paymentChoice);
+  const shopper = await eurShopper(server, sku, paymentChoice);
 
   const result = await transitionTo(shopper, "ArrangingPayment");
 

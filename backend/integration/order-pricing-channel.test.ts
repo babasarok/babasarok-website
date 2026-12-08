@@ -6,14 +6,13 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { run, startServer, type IntegrationServer } from "./harness";
-
-const EUR_CHANNEL_TOKEN = "order-pricing-channel-eur-token";
+import { STOREFRONTS } from "../src/shared/storefront";
 
 let server: IntegrationServer;
 let huChannelToken: string;
 
 beforeAll(async () => {
-  server = await startServer({ eurChannelToken: EUR_CHANNEL_TOKEN });
+  server = await startServer();
 
   const { activeChannel } = await run(
     server.admin,
@@ -63,7 +62,7 @@ function unsetShippingAddress(orderId: string): Promise<unknown> {
 
 describe("pricing an order outside its storefront channel", () => {
   it("refuses an EUR draft order's mutations from the HU channel", async () => {
-    const orderId = await draftOrderIn(EUR_CHANNEL_TOKEN);
+    const orderId = await draftOrderIn(STOREFRONTS.eur.channel.token);
 
     await expect(
       run(
@@ -80,7 +79,7 @@ describe("pricing an order outside its storefront channel", () => {
   });
 
   it("refuses modifying an EUR order from the HU channel", async () => {
-    const orderId = await draftOrderIn(EUR_CHANNEL_TOKEN);
+    const orderId = await draftOrderIn(STOREFRONTS.eur.channel.token);
 
     await expect(
       run(
@@ -95,17 +94,17 @@ describe("pricing an order outside its storefront channel", () => {
   it("refuses a HU draft order's mutations from the EUR channel", async () => {
     const orderId = await draftOrderIn(huChannelToken);
 
-    await expect(inChannel(EUR_CHANNEL_TOKEN, () => unsetShippingAddress(orderId))).rejects.toThrow(
-      "Válts a dashboardban a(z) „hu” csatornára"
-    );
+    await expect(
+      inChannel(STOREFRONTS.eur.channel.token, () => unsetShippingAddress(orderId))
+    ).rejects.toThrow("Válts a dashboardban a(z) „hu” csatornára");
   });
 
   it("allows each draft order's mutations in its own channel", async () => {
-    const eurOrderId = await draftOrderIn(EUR_CHANNEL_TOKEN);
+    const eurOrderId = await draftOrderIn(STOREFRONTS.eur.channel.token);
     const huOrderId = await draftOrderIn(huChannelToken);
 
     await expect(
-      inChannel(EUR_CHANNEL_TOKEN, () => unsetShippingAddress(eurOrderId))
+      inChannel(STOREFRONTS.eur.channel.token, () => unsetShippingAddress(eurOrderId))
     ).resolves.toBeDefined();
     await expect(unsetShippingAddress(huOrderId)).resolves.toBeDefined();
   });

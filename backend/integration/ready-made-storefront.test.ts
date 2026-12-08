@@ -25,8 +25,6 @@ import type { StoredProductDefinitionInput } from "../src/shared/product-definit
 import { STOREFRONTS } from "../src/shared/storefront";
 import { run, startServer, type IntegrationServer } from "./harness";
 
-const EUR_CHANNEL_TOKEN = "m11-ready-made-int-token";
-
 const MembershipSchema = z.object({
   addProductToStorefront: z.object({
     storefrontCode: z.string(),
@@ -86,7 +84,7 @@ let otherProductId: string;
 let otherProductVariantId: string;
 
 beforeAll(async () => {
-  server = await startServer({ eurChannelToken: EUR_CHANNEL_TOKEN });
+  server = await startServer();
 
   const connection = server.app.get(TransactionalConnection);
   const requestContextService = server.app.get(RequestContextService);
@@ -150,7 +148,7 @@ describe("addProductToStorefront", () => {
   });
 
   it("adds the product to HU at the typed HUF prices, whichever channel is active", async () => {
-    server.admin.setChannelToken(EUR_CHANNEL_TOKEN);
+    server.admin.setChannelToken(STOREFRONTS.eur.channel.token);
 
     try {
       const result = await run(
@@ -237,7 +235,7 @@ describe("addProductToStorefront", () => {
 
   it("sells at the typed price in the EUR storefront", async () => {
     const shop = server.newShopSession();
-    shop.setChannelToken(EUR_CHANNEL_TOKEN);
+    shop.setChannelToken(STOREFRONTS.eur.channel.token);
 
     const { product } = await run(
       shop,
@@ -284,7 +282,7 @@ describe("addProductToStorefront", () => {
       z.unknown()
     );
 
-    for (const token of [STOREFRONTS.hu.channel.token, EUR_CHANNEL_TOKEN]) {
+    for (const token of [STOREFRONTS.hu.channel.token, STOREFRONTS.eur.channel.token]) {
       const shop = server.newShopSession();
 
       shop.setChannelToken(token);
@@ -824,7 +822,7 @@ describe("removeProductFromStorefront", () => {
     expect(rows).toContainEqual({ channelId: huChannelId, currencyCode: "HUF", price: 17_500 });
 
     const shop = server.newShopSession();
-    shop.setChannelToken(EUR_CHANNEL_TOKEN);
+    shop.setChannelToken(STOREFRONTS.eur.channel.token);
 
     const { product } = await run(
       shop,

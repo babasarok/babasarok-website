@@ -34,6 +34,12 @@ export const HU_SELECTION: StorefrontSelection = {
   token: STOREFRONTS.hu.channel.token,
 };
 
+export const EUR_SELECTION: StorefrontSelection = {
+  storefront: "eur",
+  currency: "EUR",
+  token: STOREFRONTS.eur.channel.token,
+};
+
 export type StorefrontState =
   | { status: "loading" }
   | { status: "unavailable" }
@@ -91,30 +97,22 @@ export function storefrontForCountry(country: string): StorefrontCode | undefine
   return undefined;
 }
 
-function selectionFor(
-  storefront: StorefrontCode,
-  eurToken: string | undefined
-): StorefrontResponse {
+function selectionFor(storefront: StorefrontCode): StorefrontSelection {
   if (storefront === "hu") {
     return HU_SELECTION;
   }
 
-  if (eurToken === undefined || eurToken.trim().length === 0) {
-    return { storefront: null };
-  }
-
-  return { storefront, currency: "EUR", token: eurToken };
+  return EUR_SELECTION;
 }
 
 export function resolveStorefrontResponse(
   country: string | undefined,
-  overrideCookie: string | undefined,
-  eurToken?: string
+  overrideCookie?: string
 ): StorefrontResponse {
   const override = StorefrontOverrideCookieSchema.safeParse(overrideCookie);
 
   if (override.success) {
-    return selectionFor(override.data, eurToken);
+    return selectionFor(override.data);
   }
 
   if (country === undefined) {
@@ -127,5 +125,5 @@ export function resolveStorefrontResponse(
     return { storefront: null };
   }
 
-  return selectionFor(storefront, eurToken);
+  return selectionFor(storefront);
 }

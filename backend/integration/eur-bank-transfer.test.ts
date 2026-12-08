@@ -28,8 +28,7 @@ import {
   type Order,
   type Shopper,
 } from "./shop";
-
-const EUR_CHANNEL_TOKEN = "m14-eur-switch-int-token";
+import { STOREFRONTS } from "../src/shared/storefront";
 
 const ELIGIBLE = `query { eligiblePaymentMethods { code isEligible } }`;
 const PENDING_METHODS = `query { barionPendingPaymentMethods { code isEligible } }`;
@@ -45,7 +44,7 @@ let server: IntegrationServer;
 let eurSku: string;
 
 beforeAll(async () => {
-  server = await startServer({ eurChannelToken: EUR_CHANNEL_TOKEN });
+  server = await startServer();
   eurSku = await seedEurReadyMade(server, {
     name: "M14 átutalás",
     slug: "m14-atutalas",
@@ -61,7 +60,7 @@ afterAll(async () => {
 
 describe("The switch to bank transfer's currency rule", () => {
   it("refuses a EUR order through the placing session", async () => {
-    const { shopper, order } = await placedEurOrder(server, EUR_CHANNEL_TOKEN, eurSku);
+    const { shopper, order } = await placedEurOrder(server, eurSku);
 
     await startIntent(shopper, order.code);
 
@@ -87,7 +86,7 @@ describe("The switch to bank transfer's currency rule", () => {
   });
 
   it("refuses a EUR order through the emailed link's token", async () => {
-    const { order } = await placedEurOrder(server, EUR_CHANNEL_TOKEN, eurSku);
+    const { order } = await placedEurOrder(server, eurSku);
     const device = newShopper(server);
 
     const refused = await run(
@@ -125,7 +124,7 @@ describe("The switch to bank transfer's currency rule", () => {
 
 describe("The bank-transfer payment choice at placement", () => {
   it("refuses a EUR order before placement when the API choice is bank transfer", async () => {
-    const shopper = await eurShopper(server, EUR_CHANNEL_TOKEN, eurSku, "bank-transfer");
+    const shopper = await eurShopper(server, eurSku, "bank-transfer");
     const result = await transitionTo(shopper, "ArrangingPayment");
 
     expect(result).toEqual({
@@ -161,7 +160,7 @@ describe("The payment menu's methods (ADR 0022 decision 10)", () => {
   }
 
   it("offers the EUR channel's assignment: Barion only", async () => {
-    const shopper = await shopperIn(EUR_CHANNEL_TOKEN);
+    const shopper = await shopperIn(STOREFRONTS.eur.channel.token);
     const result = await run(shopper.client, ELIGIBLE, {}, MethodsSchema);
 
     expect(result.eligiblePaymentMethods).toEqual([{ code: "barion", isEligible: true }]);
@@ -210,7 +209,7 @@ describe("The payment menu's methods (ADR 0022 decision 10)", () => {
 
     // The same session now browses the EUR storefront: the request's channel
     // differs from the placed order's, and the menu follows the order.
-    shopper.client.setChannelToken(EUR_CHANNEL_TOKEN);
+    shopper.client.setChannelToken(STOREFRONTS.eur.channel.token);
 
     const result = await run(
       shopper.client,
@@ -339,14 +338,14 @@ describe("The payment menu's methods (ADR 0022 decision 10)", () => {
       .get(ChannelService)
       .assignToChannels(ctx, PaymentMethod, method.id, [channel.id]);
 
-    const quotingShopper = await shopperIn(EUR_CHANNEL_TOKEN);
+    const quotingShopper = await shopperIn(STOREFRONTS.eur.channel.token);
     const quoted = await run(quotingShopper.client, ELIGIBLE, {}, MethodsSchema);
     expect(quoted.eligiblePaymentMethods).toContainEqual({
       code: "bank-transfer",
       isEligible: false,
     });
 
-    const placed = await placedEurOrder(server, EUR_CHANNEL_TOKEN, eurSku);
+    const placed = await placedEurOrder(server, eurSku);
     await startIntent(placed.shopper, placed.order.code);
 
     const refused = await run(
