@@ -1033,9 +1033,13 @@ describe("summaryChips", () => {
 });
 
 describe("definition money inputs", () => {
-  test("uses the default channel currency while another channel is active", () => {
-    const activeChannel = { code: "sk", defaultCurrencyCode: "EUR" };
-    const channels = [activeChannel, { code: DEFAULT_CHANNEL_CODE, defaultCurrencyCode: "HUF" }];
+  test("uses the HU channel's currency while another channel is active", () => {
+    const activeChannel = { code: "eur", defaultCurrencyCode: "EUR" };
+    const channels = [
+      activeChannel,
+      { code: DEFAULT_CHANNEL_CODE, defaultCurrencyCode: "USD" },
+      { code: "hu", defaultCurrencyCode: "HUF" },
+    ];
 
     expect(definitionCurrencyCode(channels)).toBe("HUF");
     expect(definitionCurrencyCode(channels)).not.toBe(activeChannel.defaultCurrencyCode);

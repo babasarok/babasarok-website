@@ -7,6 +7,7 @@
  * backend: CATALOG_CONTRACT_API_URL=http://localhost:4000 pnpm test
  */
 import { describe, expect, it } from "vitest";
+import { HU_SELECTION } from "@/lib/storefront/policy";
 import { createShopQuery } from "@/lib/vendure/transport";
 import { getCatalog, getMaterial, getMaterials, getProduct, getProducts } from "./index";
 
@@ -17,7 +18,7 @@ describe.skipIf(apiUrl === undefined)("catalog contract against the live shop AP
     fetch: (input, init) => fetch(input, init),
     apiUrl: apiUrl ?? "",
     languageCode: "hu",
-    getStorefront: () => Promise.resolve({ storefront: "hu", currency: "HUF" }),
+    getStorefront: () => Promise.resolve(HU_SELECTION),
   });
 
   it("serves every catalog query in the shape the schemas expect", async () => {

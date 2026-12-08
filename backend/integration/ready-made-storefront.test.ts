@@ -1,11 +1,15 @@
 /**
- * Seam: the "Add to storefront" dialog's one server call versus Vendure's
- * per-channel product membership and `ProductVariantPrice` rows — the typed
- * EUR cents must be the price the shop API sells at, the guarded stock
- * assignment paths must stay out of it, and a variant created later must stay
- * out of the storefront until the dialog adds it (ADR 0023 decision 5,
- * ready-made part).
+ * Seam: the storefront card's server calls (`addProductToStorefront`,
+ * `setStorefrontPrices`, `removeProductFromStorefront`) versus Vendure's
+ * per-channel product membership and `ProductVariantPrice` rows — a new
+ * product is in no storefront, the typed prices must be the prices the shop
+ * APIs sell at in each storefront's currency, HU and EUR alike, from any
+ * dashboard channel the mutation runs in, the guarded stock assignment paths
+ * must stay out of it, and a variant created later must stay out of every
+ * storefront until the dialog adds it (ADR 0023 decision 5, ADR 0025).
  */
+import path from "node:path";
+import gql from "graphql-tag";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
@@ -16,7 +20,6 @@ import {
   RequestContextService,
   TransactionalConnection,
 } from "@vendure/core";
-import { DEFAULT_CHANNEL_CODE } from "@vendure/common/lib/shared-constants";
 import type { StoredProductDefinitionInput } from "../src/shared/product-definition/stored";
 import { STOREFRONTS } from "../src/shared/storefront";
 import { run, startServer, type IntegrationServer } from "./harness";
@@ -49,6 +52,20 @@ const AddMutation = `
   }
 `;
 
+const SetMutation = `
+  mutation($input: SetStorefrontPricesInput!) {
+    setStorefrontPrices(input: $input) {
+      storefrontCode
+      productAssigned
+      variants { variantId name sku assigned price }
+    }
+  }
+`;
+
+const SetResultSchema = z.object({
+  setStorefrontPrices: MembershipSchema.shape.addProductToStorefront,
+});
+
 const MembershipsQuery = `
   query($productId: ID!) {
     storefrontMemberships(productId: $productId) {
@@ -61,9 +78,10 @@ const MembershipsQuery = `
 
 let server: IntegrationServer;
 let eurChannelId: number;
-let defaultChannelId: number;
+let huChannelId: number;
 let productId: string;
 let variantIds: string[];
+let otherProductId: string;
 let otherProductVariantId: string;
 
 beforeAll(async () => {
@@ -74,14 +92,14 @@ beforeAll(async () => {
   const adminCtx = await requestContextService.create({ apiType: "admin" });
   const channels = await connection.getRepository(adminCtx, Channel).find();
   const eurChannel = channels.find((channel) => channel.code === STOREFRONTS.eur.channel.code);
-  const defaultChannel = channels.find((channel) => codeIsDefault(channel.code));
+  const huChannel = channels.find((channel) => channel.code === STOREFRONTS.hu.channel.code);
 
-  if (eurChannel === undefined || defaultChannel === undefined) {
-    throw new Error("The EUR storefront must be provisioned for this test");
+  if (eurChannel === undefined || huChannel === undefined) {
+    throw new Error("Both storefronts must be provisioned for this test");
   }
 
   eurChannelId = Number(eurChannel.id);
-  defaultChannelId = Number(defaultChannel.id);
+  huChannelId = Number(huChannel.id);
 
   const created = await createReadyMadeProduct(
     "M11 késztermék",
@@ -100,6 +118,8 @@ beforeAll(async () => {
     { sku: "m11-masik-a", option: "egy", price: 9900 },
   ]);
 
+  otherProductId = other.productId;
+
   const otherVariant = other.variantIds[0];
 
   if (otherVariant === undefined) {
@@ -114,6 +134,65 @@ afterAll(async () => {
 });
 
 describe("addProductToStorefront", () => {
+  it("creates the product in no storefront", async () => {
+    const memberships = await run(
+      server.admin,
+      MembershipsQuery,
+      { productId },
+      MembershipsResultSchema
+    );
+
+    expect(memberships.storefrontMemberships).toEqual([
+      expect.objectContaining({ storefrontCode: "hu", productAssigned: false }),
+      expect.objectContaining({ storefrontCode: "eur", productAssigned: false }),
+    ]);
+  });
+
+  it("adds the product to HU at the typed HUF prices, whichever channel is active", async () => {
+    server.admin.setChannelToken(EUR_CHANNEL_TOKEN);
+
+    try {
+      const result = await run(
+        server.admin,
+        AddMutation,
+        {
+          input: {
+            productId,
+            storefrontCode: "hu",
+            prices: [
+              { variantId: variantIds[0], price: 15_000 },
+              { variantId: variantIds[1], price: 22_500 },
+            ],
+          },
+        },
+        MembershipSchema
+      );
+
+      expect(result.addProductToStorefront.productAssigned).toBe(true);
+    } finally {
+      server.admin.setChannelToken(STOREFRONTS.hu.channel.token);
+    }
+
+    const shop = server.newShopSession();
+    const { product } = await run(
+      shop,
+      `query($id: ID!) { product(id: $id) { variants { sku priceWithTax } } }`,
+      { id: productId },
+      z.object({
+        product: z.object({
+          variants: z.array(z.object({ sku: z.string(), priceWithTax: z.number() })),
+        }),
+      })
+    );
+
+    expect(product.variants).toEqual(
+      expect.arrayContaining([
+        { sku: "m11-kesz-a", priceWithTax: 15_000 },
+        { sku: "m11-kesz-b", priceWithTax: 22_500 },
+      ])
+    );
+  });
+
   it("assigns the product and its variants and writes the typed EUR prices in one transaction", async () => {
     const result = await run(
       server.admin,
@@ -144,12 +223,12 @@ describe("addProductToStorefront", () => {
     expect(rows).toContainEqual({ channelId: eurChannelId, currencyCode: "EUR", price: 1999 });
     expect(rows).toContainEqual({ channelId: eurChannelId, currencyCode: "EUR", price: 4500 });
     expect(rows).toContainEqual({
-      channelId: defaultChannelId,
+      channelId: huChannelId,
       currencyCode: "HUF",
       price: 15_000,
     });
     expect(rows).toContainEqual({
-      channelId: defaultChannelId,
+      channelId: huChannelId,
       currencyCode: "HUF",
       price: 22_500,
     });
@@ -177,6 +256,59 @@ describe("addProductToStorefront", () => {
     }
 
     expect(product.variants).toContainEqual({ sku: "m11-kesz-a", price: 1999 });
+  });
+
+  it("shows a photo uploaded in the default channel in every storefront the product is in", async () => {
+    const uploaded: unknown = await server.supersetAdmin.fileUploadMutation({
+      mutation: gql`
+        mutation CreatePhotoInt($input: [CreateAssetInput!]!) {
+          createAssets(input: $input) {
+            ... on Asset {
+              id
+            }
+          }
+        }
+      `,
+      filePaths: [path.resolve(import.meta.dirname, "assets", "photo.png")],
+      mapVariables: () => ({ input: [{ file: null }] }),
+    });
+    const assetId = z
+      .object({ createAssets: z.tuple([z.object({ id: z.string() })]) })
+      .parse(uploaded).createAssets[0].id;
+
+    await run(
+      server.supersetAdmin,
+      `mutation($input: UpdateProductInput!) { updateProduct(input: $input) { id } }`,
+      { input: { id: productId, featuredAssetId: assetId, assetIds: [assetId] } },
+      z.unknown()
+    );
+
+    for (const token of [STOREFRONTS.hu.channel.token, EUR_CHANNEL_TOKEN]) {
+      const shop = server.newShopSession();
+
+      shop.setChannelToken(token);
+
+      await expect
+        .poll(
+          async () => {
+            const { product } = await run(
+              shop,
+              `query($id: ID!) { product(id: $id) { featuredAsset { id } assets { id } } }`,
+              { id: productId },
+              z.object({
+                product: z.object({
+                  featuredAsset: z.object({ id: z.string() }).nullable(),
+                  assets: z.array(z.object({ id: z.string() })),
+                }),
+              })
+            );
+
+            return product;
+          },
+          { timeout: 10_000 }
+        )
+        .toEqual({ featuredAsset: { id: assetId }, assets: [{ id: assetId }] });
+    }
   });
 
   it("assigns the variants' option groups to the storefront channel", async () => {
@@ -214,9 +346,9 @@ describe("addProductToStorefront", () => {
     ).rejects.toThrow("már benne van");
   });
 
-  it("keeps a variant created later out of the storefront until the dialog adds it", async () => {
+  it("keeps a variant created later out of every storefront until the dialog adds it", async () => {
     const options = await run(
-      server.admin,
+      server.supersetAdmin,
       `query($id: ID!) {
         product(id: $id) { optionGroups { options { id name } } }
       }`,
@@ -240,7 +372,7 @@ describe("addProductToStorefront", () => {
     }
 
     const created = await run(
-      server.admin,
+      server.supersetAdmin,
       `mutation($input: [CreateProductVariantInput!]!) {
         createProductVariants(input: $input) { id }
       }`,
@@ -266,6 +398,9 @@ describe("addProductToStorefront", () => {
     expect(rowsAfterCreation).not.toContainEqual(
       expect.objectContaining({ channelId: eurChannelId, currencyCode: "EUR" })
     );
+    expect(rowsAfterCreation).not.toContainEqual(
+      expect.objectContaining({ channelId: huChannelId })
+    );
 
     const memberships = await run(
       server.admin,
@@ -283,6 +418,9 @@ describe("addProductToStorefront", () => {
     expect(eur.variants).toContainEqual(
       expect.objectContaining({ sku: "m11-kesz-c", assigned: false, price: null })
     );
+    expect(
+      memberships.storefrontMemberships.find((entry) => entry.storefrontCode === "hu")?.variants
+    ).toContainEqual(expect.objectContaining({ sku: "m11-kesz-c", assigned: false, price: null }));
 
     await expect(
       run(
@@ -336,6 +474,19 @@ describe("addProductToStorefront", () => {
       currencyCode: "EUR",
       price: 3900,
     });
+
+    await run(
+      server.admin,
+      AddMutation,
+      {
+        input: {
+          productId,
+          storefrontCode: "hu",
+          prices: [{ variantId: thirdVariantId, price: 31_000 }],
+        },
+      },
+      MembershipSchema
+    );
   });
 
   it("refuses an unknown storefront code", async () => {
@@ -347,17 +498,6 @@ describe("addProductToStorefront", () => {
         z.unknown()
       )
     ).rejects.toThrow("Ismeretlen áruház");
-  });
-
-  it("refuses the default-channel storefront", async () => {
-    await expect(
-      run(
-        server.admin,
-        AddMutation,
-        { input: { productId, storefrontCode: "hu", prices: [] } },
-        z.unknown()
-      )
-    ).rejects.toThrow("alapértelmezett csatorna");
   });
 
   it("refuses a missing price and a foreign variant id", async () => {
@@ -423,15 +563,15 @@ describe("addProductToStorefront", () => {
 
   it("refuses a definition product with a pointer to the editor", async () => {
     await run(
-      server.admin,
+      server.supersetAdmin,
       `mutation($definition: JSON!, $name: String!) {
         createProductDefinition(definition: $definition, name: $name) { productId }
       }`,
-      { definition: definitionWithEurPrice(), name: "M11 definíció" },
+      { definition: definitionWithEurPrice("m11-definicio"), name: "M11 definíció" },
       z.unknown()
     );
 
-    const nativeProductId = await waitForDefinitionSync();
+    const nativeProductId = await waitForDefinitionSync("m11-definicio");
 
     await expect(
       run(
@@ -447,6 +587,214 @@ describe("addProductToStorefront", () => {
         z.unknown()
       )
     ).rejects.toThrow("a definíció szerkesztőjében");
+  });
+});
+
+describe("setStorefrontPrices", () => {
+  it("lists the HU storefront first, with the typed HU prices", async () => {
+    const memberships = await run(
+      server.admin,
+      MembershipsQuery,
+      { productId },
+      MembershipsResultSchema
+    );
+
+    expect(memberships.storefrontMemberships.map((entry) => entry.storefrontCode)).toEqual([
+      "hu",
+      "eur",
+    ]);
+
+    const hu = memberships.storefrontMemberships[0];
+
+    if (hu === undefined) {
+      throw new Error("The HU membership must be reported");
+    }
+
+    expect(hu.productAssigned).toBe(true);
+    expect(hu.variants).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ sku: "m11-kesz-a", assigned: true, price: 15_000 }),
+        expect.objectContaining({ sku: "m11-kesz-b", assigned: true, price: 22_500 }),
+        expect.objectContaining({ sku: "m11-kesz-c", assigned: true, price: 31_000 }),
+      ])
+    );
+  });
+
+  it("changes the HU price and the shop API sells at it, leaving the EUR price alone", async () => {
+    const result = await run(
+      server.admin,
+      SetMutation,
+      {
+        input: {
+          productId,
+          storefrontCode: "hu",
+          prices: [{ variantId: variantIds[0], price: 17_500 }],
+        },
+      },
+      SetResultSchema
+    );
+
+    expect(result.setStorefrontPrices.variants).toContainEqual(
+      expect.objectContaining({ sku: "m11-kesz-a", assigned: true, price: 17_500 })
+    );
+
+    const rows = await variantPriceRows(variantIds);
+
+    expect(rows).toContainEqual({ channelId: huChannelId, currencyCode: "HUF", price: 17_500 });
+    expect(rows).toContainEqual({ channelId: eurChannelId, currencyCode: "EUR", price: 1999 });
+
+    const shop = server.newShopSession();
+
+    const { product } = await run(
+      shop,
+      `query($id: ID!) {
+        product(id: $id) { variants { sku priceWithTax } }
+      }`,
+      { id: productId },
+      z.object({
+        product: z
+          .object({
+            variants: z.array(z.object({ sku: z.string(), priceWithTax: z.number() })),
+          })
+          .nullable(),
+      })
+    );
+
+    if (product === null) {
+      throw new Error("A terméknek el kell kelleni a HU áruházban.");
+    }
+
+    expect(product.variants).toContainEqual({ sku: "m11-kesz-a", priceWithTax: 17_500 });
+  });
+
+  it("changes the EUR price from the default channel, leaving the HU price alone", async () => {
+    const result = await run(
+      server.supersetAdmin,
+      SetMutation,
+      {
+        input: {
+          productId,
+          storefrontCode: "eur",
+          prices: [{ variantId: variantIds[0], price: 2499 }],
+        },
+      },
+      SetResultSchema
+    );
+
+    expect(result.setStorefrontPrices.variants).toContainEqual(
+      expect.objectContaining({ sku: "m11-kesz-a", assigned: true, price: 2499 })
+    );
+
+    const rows = await variantPriceRows(variantIds);
+
+    expect(rows).toContainEqual({ channelId: eurChannelId, currencyCode: "EUR", price: 2499 });
+    expect(rows).toContainEqual({ channelId: huChannelId, currencyCode: "HUF", price: 17_500 });
+  });
+
+  it("refuses a variant the storefront's channel does not carry, and an empty price list", async () => {
+    await expect(
+      run(
+        server.admin,
+        SetMutation,
+        {
+          input: {
+            productId: otherProductId,
+            storefrontCode: "eur",
+            prices: [{ variantId: otherProductVariantId, price: 2500 }],
+          },
+        },
+        z.unknown()
+      )
+    ).rejects.toThrow("nincs a(z) EUR áruházban");
+
+    await expect(
+      run(
+        server.admin,
+        SetMutation,
+        { input: { productId: otherProductId, storefrontCode: "eur", prices: [] } },
+        z.unknown()
+      )
+    ).rejects.toThrow("legalább egy árat");
+  });
+
+  it("refuses a definition product with a pointer to the editor", async () => {
+    await run(
+      server.supersetAdmin,
+      `mutation($definition: JSON!, $name: String!) {
+        createProductDefinition(definition: $definition, name: $name) { productId }
+      }`,
+      { definition: definitionWithEurPrice("m11-definicio-k2"), name: "M11 definíció 2" },
+      z.unknown()
+    );
+
+    const nativeProductId = await waitForDefinitionSync("m11-definicio-k2");
+
+    await expect(
+      run(
+        server.admin,
+        SetMutation,
+        {
+          input: {
+            productId: String(nativeProductId),
+            storefrontCode: "eur",
+            prices: [],
+          },
+        },
+        z.unknown()
+      )
+    ).rejects.toThrow("a definíció szerkesztőjében");
+  });
+});
+
+describe("removeProductFromStorefront", () => {
+  const RemoveMutation = `
+    mutation($input: ProductStorefrontInput!) {
+      removeProductFromStorefront(input: $input) { storefrontCode productAssigned }
+    }
+  `;
+
+  it("refuses a product the storefront does not sell", async () => {
+    await expect(
+      run(
+        server.admin,
+        RemoveMutation,
+        { input: { productId: otherProductId, storefrontCode: "eur" } },
+        z.unknown()
+      )
+    ).rejects.toThrow("nincs a(z) EUR áruházban");
+  });
+
+  it("takes the product and its EUR prices out of the EUR storefront, leaving HU alone", async () => {
+    const result = await run(
+      server.admin,
+      RemoveMutation,
+      { input: { productId, storefrontCode: "eur" } },
+      z.object({
+        removeProductFromStorefront: z.object({
+          storefrontCode: z.literal("eur"),
+          productAssigned: z.literal(false),
+        }),
+      })
+    );
+
+    expect(result.removeProductFromStorefront.productAssigned).toBe(false);
+
+    const rows = await variantPriceRows(variantIds);
+
+    expect(rows).not.toContainEqual(expect.objectContaining({ channelId: eurChannelId }));
+    expect(rows).toContainEqual({ channelId: huChannelId, currencyCode: "HUF", price: 17_500 });
+
+    const shop = server.newShopSession();
+    shop.setChannelToken(EUR_CHANNEL_TOKEN);
+
+    const { product } = await run(
+      shop,
+      `query($id: ID!) { product(id: $id) { id } }`,
+      { id: productId },
+      z.object({ product: z.null() })
+    );
+
+    expect(product).toBeNull();
   });
 });
 
@@ -467,10 +815,6 @@ const MembershipsResultSchema = z.object({
   ),
 });
 
-function codeIsDefault(code: string): boolean {
-  return code === DEFAULT_CHANNEL_CODE;
-}
-
 async function createReadyMadeProduct(
   name: string,
   slug: string,
@@ -478,7 +822,7 @@ async function createReadyMadeProduct(
   extraOptions: readonly string[] = []
 ): Promise<{ productId: string; variantIds: string[] }> {
   const product = await run(
-    server.admin,
+    server.supersetAdmin,
     `mutation($input: CreateProductInput!) {
       createProduct(input: $input) { id }
     }`,
@@ -492,7 +836,7 @@ async function createReadyMadeProduct(
 
   const optionNames = [...variants.map((variant) => variant.option), ...extraOptions];
   const group = await run(
-    server.admin,
+    server.supersetAdmin,
     `mutation($input: CreateProductOptionGroupInput!) {
       createProductOptionGroup(input: $input) { id options { id } }
     }`,
@@ -515,7 +859,7 @@ async function createReadyMadeProduct(
   );
 
   await run(
-    server.admin,
+    server.supersetAdmin,
     `mutation($productId: ID!, $optionGroupId: ID!) {
       addOptionGroupToProduct(productId: $productId, optionGroupId: $optionGroupId) { id }
     }`,
@@ -525,7 +869,7 @@ async function createReadyMadeProduct(
 
   const optionIds = group.createProductOptionGroup.options.map((option) => option.id);
   const created = await run(
-    server.admin,
+    server.supersetAdmin,
     `mutation($input: [CreateProductVariantInput!]!) {
       createProductVariants(input: $input) { id }
     }`,
@@ -601,23 +945,23 @@ async function loadVariant(id: number): Promise<LoadedVariant> {
 async function waitForStorefrontRemoval(variantId: string): Promise<void> {
   for (let attempt = 0; attempt < 60; attempt += 1) {
     const variant = await loadVariant(Number(variantId));
-    const inEur = variant.productVariantPrices.some((row) =>
-      idsAreEqual(row.channelId, eurChannelId)
+    const inStorefront = variant.productVariantPrices.some(
+      (row) => idsAreEqual(row.channelId, eurChannelId) || idsAreEqual(row.channelId, huChannelId)
     );
 
-    if (!inEur) {
+    if (!inStorefront) {
       return;
     }
 
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
 
-  throw new Error("The created variant stayed in the EUR storefront — the listener did not run.");
+  throw new Error("The created variant stayed in a storefront — the listener did not run.");
 }
 
-function definitionWithEurPrice(): StoredProductDefinitionInput {
+function definitionWithEurPrice(id: string): StoredProductDefinitionInput {
   return {
-    id: "m11-definicio",
+    id,
     basePrice: { hu: 9000, eur: 650 },
     pricing: { kind: "unit" },
     fields: [],
@@ -625,14 +969,14 @@ function definitionWithEurPrice(): StoredProductDefinitionInput {
   };
 }
 
-async function waitForDefinitionSync(): Promise<number> {
+async function waitForDefinitionSync(definitionId: string): Promise<number> {
   for (let attempt = 0; attempt < 120; attempt += 1) {
     const { productDefinition } = await run(
       server.admin,
       `query($productId: String!) {
         productDefinition(productId: $productId) { nativeProductId syncState syncError }
       }`,
-      { productId: "m11-definicio" },
+      { productId: definitionId },
       z.object({
         productDefinition: z.object({
           nativeProductId: z.number().nullable(),

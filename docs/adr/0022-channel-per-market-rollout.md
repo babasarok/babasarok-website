@@ -8,6 +8,12 @@ configurator products too (decision 9); revised 2026-12-07 — promotions,
 shipping methods and payment methods stay in their storefront channel
 (decision 13), and an order is priced only in its own channel (decision 14))
 
+[ADR 0025](0025-hu-storefront-channel.md) (proposed) moves the HU storefront
+to its own channel, superseding decision 1's "the HU storefront is the
+default channel" and decision 13's creation handler, and amending decision
+9, once accepted. Decision 6 stands: products and variants are created only
+in the default channel, now refused in every other channel.
+
 Part of epic 9 (expand to Slovakia). The owner's earlier decisions are
 recorded in [ADR 0021 §9](0021-barion-payment-integration.md) (2026-11-22)
 and the
@@ -288,6 +294,9 @@ extension points, each written when first needed:
    leave an assigned product's EUR pricing incomplete is refused, naming the
    missing amounts. The sync's remaining EUR duty is the price write: while
    assigned, each definition save updates the variant's EUR price row._
+   _Revised 2026-12-07 (ADR 0025): HU is no longer automatic either — both
+   product kinds join every storefront, HU included, only through the card,
+   which also removes._
 10. **Payment method availability is an owner decision, made in Vendure**
     (the owner's direction, 2026-12-05). Which payment methods a storefront
     offers is the channel's assigned `PaymentMethod`s: M8's seed records

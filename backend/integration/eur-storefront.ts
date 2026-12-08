@@ -7,6 +7,7 @@
  */
 import { z } from "zod";
 import { run, type IntegrationServer } from "./harness";
+import { addReadyMadeToStorefront } from "./storefront-membership";
 import {
   addLine,
   chooseShipping,
@@ -26,20 +27,13 @@ export async function seedEurReadyMade(
     { sku: options.sku, price: options.hufPrice },
   ]);
 
-  await run(
-    server.admin,
-    `mutation($input: AddProductToStorefrontInput!) {
-      addProductToStorefront(input: $input) { productAssigned }
-    }`,
-    {
-      input: {
-        productId: await productIdOf(server, options.name),
-        storefrontCode: "eur",
-        prices: [{ variantId: await variantIdOf(server, options.sku), price: options.eurPrice }],
-      },
-    },
-    z.unknown()
-  );
+  const productId = await productIdOf(server, options.name);
+  const variantId = await variantIdOf(server, options.sku);
+
+  await addReadyMadeToStorefront(server, productId, "hu", [{ variantId, price: options.hufPrice }]);
+  await addReadyMadeToStorefront(server, productId, "eur", [
+    { variantId, price: options.eurPrice },
+  ]);
 
   return options.sku;
 }
@@ -89,6 +83,7 @@ async function setSkAddress(shopper: Shopper): Promise<void> {
     `mutation($input: CreateAddressInput!) { setOrderShippingAddress(input: $input) { ... on Order { code } } }`,
     {
       input: {
+        fullName: "Ján Novák",
         streetLine1: "Hlavná",
         streetLine2: "1",
         postalCode: "81101",
@@ -107,14 +102,14 @@ async function createReadyMadeProduct(
   variants: Array<{ sku: string; price: number }>
 ): Promise<void> {
   const product = await run(
-    server.admin,
+    server.supersetAdmin,
     `mutation($input: CreateProductInput!) { createProduct(input: $input) { id } }`,
     { input: { translations: [{ languageCode: "hu", name, slug, description: "" }] } },
     z.object({ createProduct: z.object({ id: z.string() }) })
   );
 
   const group = await run(
-    server.admin,
+    server.supersetAdmin,
     `mutation($input: CreateProductOptionGroupInput!) {
       createProductOptionGroup(input: $input) { id options { id } }
     }`,
@@ -134,7 +129,7 @@ async function createReadyMadeProduct(
   );
 
   await run(
-    server.admin,
+    server.supersetAdmin,
     `mutation($productId: ID!, $optionGroupId: ID!) {
       addOptionGroupToProduct(productId: $productId, optionGroupId: $optionGroupId) { id }
     }`,
@@ -143,7 +138,7 @@ async function createReadyMadeProduct(
   );
 
   await run(
-    server.admin,
+    server.supersetAdmin,
     `mutation($input: [CreateProductVariantInput!]!) { createProductVariants(input: $input) { id } }`,
     {
       input: variants.map((variant, at) => ({
@@ -161,7 +156,7 @@ async function createReadyMadeProduct(
 
 async function productIdOf(server: IntegrationServer, name: string): Promise<string> {
   const { products } = await run(
-    server.admin,
+    server.supersetAdmin,
     `query($name: String!) {
       products(options: { filter: { name: { eq: $name } } }) { items { id } }
     }`,
@@ -180,7 +175,7 @@ async function productIdOf(server: IntegrationServer, name: string): Promise<str
 
 async function variantIdOf(server: IntegrationServer, sku: string): Promise<string> {
   const { productVariants } = await run(
-    server.admin,
+    server.supersetAdmin,
     `query($sku: String!) {
       productVariants(options: { filter: { sku: { eq: $sku } } }) { items { id } }
     }`,

@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
+import { HU_SELECTION } from "@/lib/storefront/policy";
 import { createStorefrontClient } from "./client";
 
 describe("storefront client", () => {
   it("memoizes a parsed endpoint response", async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(() =>
-      Promise.resolve(Response.json({ storefront: "hu", currency: "HUF" }))
+      Promise.resolve(Response.json(HU_SELECTION))
     );
     const client = createStorefrontClient({
       fetch,
@@ -16,7 +17,7 @@ describe("storefront client", () => {
     expect(fetch).toHaveBeenCalledOnce();
     expect(client.state.get()).toEqual({
       status: "ready",
-      selection: { storefront: "hu", currency: "HUF" },
+      selection: HU_SELECTION,
     });
   });
 
@@ -50,7 +51,7 @@ describe("storefront client", () => {
     const fetch = vi
       .fn<typeof globalThis.fetch>()
       .mockResolvedValueOnce(Response.json({ storefront: null }))
-      .mockResolvedValueOnce(Response.json({ storefront: "hu", currency: "HUF" }));
+      .mockResolvedValueOnce(Response.json(HU_SELECTION));
     const client = createStorefrontClient({
       fetch,
       writeOverrideCookie: vi.fn(),
@@ -61,6 +62,6 @@ describe("storefront client", () => {
 
     await client.chooseStorefront("hu");
 
-    await expect(waiting).resolves.toEqual({ storefront: "hu", currency: "HUF" });
+    await expect(waiting).resolves.toEqual(HU_SELECTION);
   });
 });

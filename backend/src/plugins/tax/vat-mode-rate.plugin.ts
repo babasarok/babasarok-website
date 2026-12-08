@@ -1,4 +1,5 @@
 import { Injectable, OnApplicationBootstrap } from "@nestjs/common";
+import { DEFAULT_CHANNEL_CODE } from "@vendure/common/lib/shared-constants";
 import {
   ChannelEvent,
   EventBus,
@@ -47,6 +48,12 @@ export class VatModeRateService implements OnApplicationBootstrap {
 
   private async reconcile(event: ChannelEvent): Promise<void> {
     if (event.type === "deleted") {
+      return;
+    }
+
+    // The default channel is the admin superset (ADR 0025): its VAT mode
+    // belongs to no storefront and must not move the shared HU zone's rate.
+    if (event.entity.code === DEFAULT_CHANNEL_CODE) {
       return;
     }
 

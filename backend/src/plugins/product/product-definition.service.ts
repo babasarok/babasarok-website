@@ -22,7 +22,7 @@ import type {
   JobFilterParameter,
   UpdateProductVariantInput,
 } from "@vendure/common/lib/generated-types";
-import { GlobalFlag } from "@vendure/common/lib/generated-types";
+import { CurrencyCode, GlobalFlag } from "@vendure/common/lib/generated-types";
 import {
   ConfigService,
   isInspectableJobQueueStrategy,
@@ -57,21 +57,34 @@ import { definitionsToRequeue } from "./sync-recovery";
 import { huName, nativeProductNames, nativeProductTexts, textOf } from "./native-names";
 import {
   plannedVariant,
+  storefrontPriceDrift,
   storefrontSyncPlan,
   variantDrift,
+  type StorefrontPriceRow,
   type VariantDrift,
   type VariantState,
 } from "./single-variant";
+import { requireMissingEurPriceList } from "./product-definition-storefront";
 import {
-  ConfiguratorStorefrontInputSchema,
-  requireMissingEurPriceList,
-} from "./product-definition-storefront";
-import { storefrontAdditionPlan } from "./ready-made-storefront";
+  ProductStorefrontInputSchema,
+  storefrontAdditionPlan,
+  storefrontCodes,
+} from "./ready-made-storefront";
 import {
   ReadyMadeStorefrontService,
   type StorefrontMembershipGraph,
   type StorefrontVariantMembershipGraph,
 } from "./ready-made-storefront.service";
+
+interface LiveVariant {
+  state: VariantState;
+  storefrontPrices: StorefrontPriceRow[];
+}
+
+interface PriceReference {
+  channelId: Channel["id"];
+  currencyCode: CurrencyCode;
+}
 
 function nameTranslations(
   text: LocalizedText
@@ -380,8 +393,14 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
     ctx: RequestContext,
     input: unknown
   ): Promise<StorefrontMembershipGraph> {
-    const parsed = ConfiguratorStorefrontInputSchema.parse(input);
-    const storefrontCode = this.namedStorefrontCode(parsed.storefrontCode);
+    const parsed = ProductStorefrontInputSchema.parse(input);
+
+    if (!isStorefrontCode(parsed.storefrontCode)) {
+      throw new UserInputError(`Ismeretlen áruház: ${parsed.storefrontCode}.`);
+    }
+
+    const storefrontCode: StorefrontCode = parsed.storefrontCode;
+    const storefront = STOREFRONTS[storefrontCode];
     const channel = await this.provisionedStorefrontChannel(ctx, storefrontCode);
     const membership = await this.storefrontMembership(ctx, parsed.productId, storefrontCode);
     const row = await this.productDefinitionByNativeProduct(ctx, parsed.productId);
@@ -392,12 +411,12 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
       );
     }
 
-    const eurDefinition = definitionForStorefront(row.definition, "eur");
+    const storefrontDefinition = definitionForStorefront(row.definition, storefrontCode);
 
-    if (eurDefinition === null) {
+    if (storefrontDefinition === null) {
       throw new UserInputError(
-        `Az EUR árak hiányosak: ${requireMissingEurPriceList(row.definition)}. ` +
-          "Minden EUR árat adj meg a definícióban, mielőtt a terméket az áruházba helyezed."
+        `Az ${storefront.currencyCode} árak hiányosak: ${requireMissingEurPriceList(row.definition)}. ` +
+          `Minden ${storefront.currencyCode} árat adj meg a definícióban, mielőtt a terméket az áruházba helyezed.`
       );
     }
 
@@ -405,7 +424,7 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
 
     if (plan.kind === "fully-in") {
       throw new UserInputError(
-        "A termék már az EUR áruházban van; az árát a definíció mentése frissíti."
+        `A termék már a(z) ${storefront.name} áruházban van; az árát a definíció mentése frissíti.`
       );
     }
 
@@ -418,68 +437,22 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
     const variant = this.singleVariantOf(row, membership);
 
     await this.connection.withTransaction(ctx, async (txCtx) => {
-      if (membership.productAssigned) {
-        await this.variantService.assignProductVariantsToChannel(txCtx, {
-          productVariantIds: plan.variantIds,
-          channelId: channel.id,
-          priceFactor: 0,
-        });
-      } else {
-        await this.productService.assignProductsToChannel(txCtx, {
-          productIds: [parsed.productId],
-          channelId: channel.id,
-          priceFactor: 0,
-        });
-      }
-
-      const eurCtx = txCtx.copy(channel);
-      await this.updateEurVariantPrice(eurCtx, variant.variantId, channel, eurDefinition.basePrice);
+      await this.readyMadeStorefront.joinStorefront(
+        txCtx,
+        parsed.productId,
+        membership,
+        plan.variantIds,
+        channel
+      );
+      await this.updateStorefrontVariantPrice(
+        txCtx.copy(channel),
+        variant.variantId,
+        channel,
+        storefrontDefinition.basePrice
+      );
     });
 
     return this.storefrontMembership(ctx, parsed.productId, storefrontCode);
-  }
-
-  /** Removal is always allowed: the storefront card offers it on an assigned
-   * product whatever its definition prices look like. */
-  async removeConfiguratorFromStorefront(
-    ctx: RequestContext,
-    input: unknown
-  ): Promise<StorefrontMembershipGraph> {
-    const parsed = ConfiguratorStorefrontInputSchema.parse(input);
-    const storefrontCode = this.namedStorefrontCode(parsed.storefrontCode);
-    const channel = await this.provisionedStorefrontChannel(ctx, storefrontCode);
-    const row = await this.productDefinitionByNativeProduct(ctx, parsed.productId);
-
-    if (row === null) {
-      throw new UserInputError(
-        "A konfigurátoros áruház-tagság csak konfigurátoros termékhez kezelhető."
-      );
-    }
-
-    await this.connection.withTransaction(ctx, async (txCtx) => {
-      await this.productService.removeProductsFromChannel(txCtx, {
-        productIds: [parsed.productId],
-        channelId: channel.id,
-      });
-    });
-
-    return this.storefrontMembership(ctx, parsed.productId, storefrontCode);
-  }
-
-  /** The assignment mutations manage the named storefronts only; the default
-   * one needs no assignment and an unknown code names nothing. */
-  private namedStorefrontCode(code: string): StorefrontCode {
-    if (!isStorefrontCode(code)) {
-      throw new UserInputError(`Ismeretlen áruház: ${code}.`);
-    }
-
-    if (STOREFRONTS[code].channel.type !== "named") {
-      throw new UserInputError(
-        "Ez az áruház az alapértelmezett csatorna: minden termék már elérhető benne."
-      );
-    }
-
-    return code;
   }
 
   private async provisionedStorefrontChannel(
@@ -656,7 +629,9 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
       row.nativeProductId === null ? [] : [row.nativeProductId]
     );
     const names = await nativeProductTexts(this.connection, ctx, nativeIds);
-    const variants = await this.liveVariants(ctx, nativeIds);
+    const reference = await this.referencePrice(ctx);
+    const storefronts = await this.storefrontChannels(ctx);
+    const variants = await this.liveVariants(ctx, reference, storefronts, nativeIds);
     const analysis = new Map<string, VariantDrift[]>();
 
     for (const row of rows) {
@@ -669,10 +644,18 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
       const huDefinition = definitionForStorefront(definition, "hu");
       const planned = plannedVariant(huDefinition, names.get(row.nativeProductId) ?? { hu: "" });
 
-      analysis.set(
-        row.productId,
-        variantDrift(planned, variants.get(row.nativeProductId) ?? [], ctx.currencyCode)
+      const live = variants.get(row.nativeProductId) ?? [];
+      const drift = variantDrift(
+        planned,
+        live.map((variant) => variant.state),
+        reference.currencyCode
       );
+      const single = live.length === 1 ? live.at(0) : undefined;
+
+      analysis.set(row.productId, [
+        ...drift,
+        ...storefrontPriceDrift(definition, single?.storefrontPrices ?? []),
+      ]);
     }
 
     return analysis;
@@ -811,7 +794,7 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
       }
 
       row.nativeProductId = nativeProductId;
-      await this.syncEurStorefront(ctx, nativeProductId, row.definition);
+      await this.syncStorefrontPrices(ctx, nativeProductId, row.definition);
       await repo.update({ productId }, { syncState: "synced", syncError: null });
 
       const summary = await this.syncSummary(ctx, row);
@@ -880,21 +863,23 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
   private async jobContext(): Promise<RequestContext> {
     return superadminContext({
       connection: this.connection,
-      channelService: this.channelService,
       requestContextService: this.requestContextService,
       configService: this.configService,
     });
   }
 
-  /** Creates the native Vendure Product the definition generates. The slug is
-   * seeded from the definition id at creation only (ADR 0011 decision 1) —
-   * afterwards the stock form owns name and slug. */
+  /** Creates the native Vendure Product the definition generates, in the
+   * default channel whatever channel the editor is in: it joins the
+   * storefronts through the storefront card (ADR 0025). The
+   * slug is seeded from the definition id at creation only (ADR 0011
+   * decision 1) — afterwards the stock form owns name and slug. */
   private async createNativeProduct(
     ctx: RequestContext,
     id: string,
     name: string
   ): Promise<number> {
-    const product = await this.productService.create(ctx, {
+    const defaultChannel = await this.channelService.getDefaultChannel(ctx);
+    const product = await this.productService.create(ctx.copy(defaultChannel), {
       // description: "" — the column is NOT NULL and the admin UI always
       // sends the empty string; CreateProductInput leaves it optional.
       translations: [
@@ -938,6 +923,7 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
 
     const definition = definitionForStorefront(storedDefinition, "hu");
     const planned = plannedVariant(definition, textOf(product.translations, ""));
+    const reference = await this.referencePrice(ctx);
     const variants = await this.connection.getRepository(ctx, ProductVariant).find({
       where: { productId: nativeProductId, deletedAt: IsNull() },
       relations: { translations: true, productVariantPrices: true },
@@ -962,10 +948,10 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
         },
       ]);
 
-      return variantDrift(planned, [], ctx.currencyCode);
+      return variantDrift(planned, [], reference.currencyCode);
     }
 
-    const current = this.variantState(ctx, existing);
+    const current = this.variantState(reference, existing);
     const update: UpdateProductVariantInput = { id: existing.id };
     let changed = existing.trackInventory !== GlobalFlag.FALSE;
 
@@ -973,7 +959,7 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
       update.trackInventory = GlobalFlag.FALSE;
     }
 
-    const drift = variantDrift(planned, [current], ctx.currencyCode);
+    const drift = variantDrift(planned, [current], reference.currencyCode);
 
     for (const entry of drift) {
       changed = true;
@@ -1006,32 +992,17 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
   }
 
   /**
-   * The sync's remaining EUR duty (ADR 0022 decision 9, revised): while the
-   * product and its variant are already assigned to the EUR channel, each
-   * definition save rewrites the variant's EUR price row from the definition.
-   * Membership itself is never touched here — assigning and removing are the
+   * The sync's storefront duty (ADR 0022 decision 9, ADR 0025): for every
+   * storefront the product and its variant are assigned to, each definition
+   * save rewrites the variant's price row there from the definition.
+   * Membership itself is never touched here — adding and removing are the
    * storefront card's mutations.
    */
-  private async syncEurStorefront(
+  private async syncStorefrontPrices(
     ctx: RequestContext,
     nativeProductId: number,
     definition: StoredProductDefinition
   ): Promise<void> {
-    const eurChannel = await this.connection.getRepository(ctx, Channel).findOne({
-      where: { code: STOREFRONTS.eur.channel.code },
-      relations: { defaultShippingZone: true, defaultTaxZone: true },
-    });
-
-    if (eurChannel === null) {
-      return;
-    }
-
-    const plan = storefrontSyncPlan(definition, "eur", true);
-
-    if (plan.kind === "skip") {
-      return;
-    }
-
     const product = await this.connection.getRepository(ctx, Product).findOne({
       where: { id: nativeProductId, deletedAt: IsNull() },
       relations: {
@@ -1050,24 +1021,38 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
       throw new Error(`A(z) "${definition.id}" terméknek nincs élő változata.`);
     }
 
-    const productAssigned = product.channels.some((channel) =>
-      idsAreEqual(channel.id, eurChannel.id)
-    );
-    const variantAssigned = variant.channels.some((channel) =>
-      idsAreEqual(channel.id, eurChannel.id)
-    );
+    for (const code of storefrontCodes()) {
+      const channel = await this.readyMadeStorefront.storefrontChannel(ctx, code);
 
-    if (!productAssigned || !variantAssigned) {
-      return;
+      if (channel === null) {
+        continue;
+      }
+
+      const plan = storefrontSyncPlan(definition, code);
+
+      if (plan.kind === "skip") {
+        continue;
+      }
+
+      const productAssigned = product.channels.some((entry) => idsAreEqual(entry.id, channel.id));
+      const variantAssigned = variant.channels.some((entry) => idsAreEqual(entry.id, channel.id));
+
+      if (!productAssigned || !variantAssigned) {
+        continue;
+      }
+
+      await this.connection.withTransaction(ctx, async (txCtx) => {
+        await this.updateStorefrontVariantPrice(
+          txCtx.copy(channel),
+          variant.id,
+          channel,
+          plan.price
+        );
+      });
     }
-
-    await this.connection.withTransaction(ctx, async (txCtx) => {
-      const eurCtx = txCtx.copy(eurChannel);
-      await this.updateEurVariantPrice(eurCtx, variant.id, eurChannel, plan.price);
-    });
   }
 
-  private async updateEurVariantPrice(
+  private async updateStorefrontVariantPrice(
     ctx: RequestContext,
     variantId: ProductVariant["id"],
     channel: Channel,
@@ -1079,7 +1064,9 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
     });
 
     if (variant === null) {
-      throw new Error(`EUR csatornán nem található a változat: ${String(variantId)}`);
+      throw new Error(
+        `A(z) ${channel.code} csatornán nem található a változat: ${String(variantId)}`
+      );
     }
 
     const currentPrice = variant.productVariantPrices.find(
@@ -1097,9 +1084,11 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
   /** The live variants of the native products, keyed by product id. */
   private async liveVariants(
     ctx: RequestContext,
+    reference: PriceReference,
+    storefronts: ReadonlyArray<{ code: StorefrontCode; channel: Channel }>,
     nativeProductIds: readonly number[]
-  ): Promise<Map<number, VariantState[]>> {
-    const byProduct = new Map<number, VariantState[]>();
+  ): Promise<Map<number, LiveVariant[]>> {
+    const byProduct = new Map<number, LiveVariant[]>();
 
     if (nativeProductIds.length === 0) {
       return byProduct;
@@ -1112,23 +1101,62 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
 
     for (const variant of variants) {
       const productId = Number(variant.productId);
+      const storefrontPrices = storefronts.flatMap(({ code, channel }) =>
+        variant.productVariantPrices
+          .filter(
+            (price) =>
+              idsAreEqual(price.channelId, channel.id) &&
+              price.currencyCode === channel.defaultCurrencyCode
+          )
+          .map((price) => ({
+            storefront: code,
+            currencyCode: price.currencyCode,
+            price: price.price,
+          }))
+      );
 
       byProduct.set(productId, [
         ...(byProduct.get(productId) ?? []),
-        this.variantState(ctx, variant),
+        { state: this.variantState(reference, variant), storefrontPrices },
       ]);
     }
 
     return byProduct;
   }
 
-  private variantState(ctx: RequestContext, variant: ProductVariant): VariantState {
+  private async storefrontChannels(
+    ctx: RequestContext
+  ): Promise<Array<{ code: StorefrontCode; channel: Channel }>> {
+    const channels: Array<{ code: StorefrontCode; channel: Channel }> = [];
+
+    for (const code of storefrontCodes()) {
+      const channel = await this.readyMadeStorefront.storefrontChannel(ctx, code);
+
+      if (channel !== null) {
+        channels.push({ code, channel });
+      }
+    }
+
+    return channels;
+  }
+
+  /** The default channel's price row is the variant's reference price: the
+   * sync writes it with the HU price, whichever storefronts sell the product. */
+  private async referencePrice(ctx: RequestContext): Promise<PriceReference> {
+    const channel = await this.channelService.getDefaultChannel(ctx);
+
+    return { channelId: channel.id, currencyCode: channel.defaultCurrencyCode };
+  }
+
+  private variantState(reference: PriceReference, variant: ProductVariant): VariantState {
     return {
       sku: variant.sku,
       name: textOf(variant.translations, variant.sku),
       price:
         variant.productVariantPrices.find(
-          (price) => price.channelId === ctx.channelId && price.currencyCode === ctx.currencyCode
+          (price) =>
+            idsAreEqual(price.channelId, reference.channelId) &&
+            price.currencyCode === reference.currencyCode
         )?.price ?? 0,
     };
   }

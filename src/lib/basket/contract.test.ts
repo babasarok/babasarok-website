@@ -10,6 +10,7 @@
  * backend: BASKET_CONTRACT_API_URL=http://localhost:4000 pnpm test
  */
 import { describe, expect, it } from "vitest";
+import { HU_SELECTION } from "@/lib/storefront/policy";
 import { createBasketApi } from "./api";
 
 const apiUrl = process.env.BASKET_CONTRACT_API_URL;
@@ -23,7 +24,7 @@ describe.skipIf(apiUrl === undefined)("basket contract against the live shop API
     const api = createBasketApi({
       apiUrl: apiUrl ?? "",
       languageCode: "hu",
-      getStorefront: () => Promise.resolve({ storefront: "hu", currency: "HUF" }),
+      getStorefront: () => Promise.resolve(HU_SELECTION),
       tokens: {
         get: () => null,
         set: () => {},

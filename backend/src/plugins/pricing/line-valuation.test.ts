@@ -1,4 +1,4 @@
-import { DEFAULT_CHANNEL_CODE } from "@vendure/common/lib/shared-constants";
+import { STOREFRONTS } from "../../shared/storefront";
 import { Channel, LanguageCode, ProductVariant, RequestContext } from "@vendure/core";
 import { describe, expect, it } from "vitest";
 import {
@@ -39,7 +39,7 @@ function contextForChannel(code: string): RequestContext {
   });
 }
 
-const ctx = contextForChannel(DEFAULT_CHANNEL_CODE);
+const ctx = contextForChannel(STOREFRONTS.hu.channel.code);
 
 const deps: LineValuationDeps = {
   findDefinition: async () =>

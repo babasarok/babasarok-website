@@ -1,20 +1,46 @@
 /**
- * Seam: Vendure's services assign every new promotion, shipping method and
- * payment method to the default channel too, and its stock assign mutations
- * copy amounts across channels unchanged — our blocking event handler and the
- * admin API interceptor must keep each one in its own storefront channel.
+ * Seam: Vendure assigns everything created in a storefront channel to the
+ * default channel too, resolves tokenless shop requests to it, and its stock
+ * assign mutations copy amounts across channels unchanged. With HU on its own
+ * channel (ADR 0025) the storefronts stay apart, and the admin and shop API
+ * interceptors keep the default channel — the admin superset — out of selling
+ * and authoring.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { STOREFRONTS } from "../src/shared/storefront";
+import { seedEurReadyMade } from "./eur-storefront";
 import { run, startServer, type IntegrationServer } from "./harness";
 
 const EUR_CHANNEL_TOKEN = "storefront-scope-eur-token";
 
 const IdsSchema = z.object({ items: z.array(z.object({ id: z.string() })) });
 
+const SUPERSET_SKU = "superset-kesz";
+
+const UPDATE_VARIANT = `mutation($input: UpdateProductVariantInput!) {
+  updateProductVariant(input: $input) { id }
+}`;
+
+const UPDATE_CHANNEL = `mutation($input: UpdateChannelInput!) {
+  updateChannel(input: $input) { ... on Channel { id } }
+}`;
+
+const SupersetVariantSchema = z.object({
+  productVariants: z.object({
+    items: z.array(
+      z.object({
+        id: z.string(),
+        name: z.string(),
+        price: z.number(),
+        prices: z.array(z.object({ currencyCode: z.string(), price: z.number() })),
+      })
+    ),
+  }),
+});
+
 let server: IntegrationServer;
-let defaultChannelToken: string;
+let huChannelToken: string;
 let eurChannelId: string;
 
 beforeAll(async () => {
@@ -38,7 +64,7 @@ beforeAll(async () => {
     throw new Error("The EUR channel was not provisioned.");
   }
 
-  defaultChannelToken = activeChannel.token;
+  huChannelToken = activeChannel.token;
   eurChannelId = eurChannel.id;
 });
 
@@ -52,7 +78,7 @@ async function inChannel<T>(token: string, action: () => Promise<T>): Promise<T>
   try {
     return await action();
   } finally {
-    server.admin.setChannelToken(defaultChannelToken);
+    server.admin.setChannelToken(huChannelToken);
   }
 }
 
@@ -95,6 +121,145 @@ async function paymentMethodIds(token: string): Promise<string[]> {
   return paymentMethods.items.map((item) => item.id);
 }
 
+describe("the default channel, the admin superset", () => {
+  it("refuses shop requests without a storefront channel token", async () => {
+    const tokenless = server.newShopSession();
+
+    tokenless.setChannelToken("");
+
+    await expect(
+      run(tokenless, `query { activeChannel { code } }`, {}, z.unknown())
+    ).rejects.toThrow("This request names no storefront channel");
+  });
+
+  it("refuses creating a promotion there", async () => {
+    await expect(
+      run(
+        server.supersetAdmin,
+        `mutation($input: CreatePromotionInput!) {
+          createPromotion(input: $input) { ... on Promotion { id } }
+        }`,
+        {
+          input: {
+            enabled: false,
+            conditions: [],
+            actions: [{ code: "free_shipping", arguments: [] }],
+            translations: [{ languageCode: "hu", name: "Superset", description: "" }],
+          },
+        },
+        z.unknown()
+      )
+    ).rejects.toThrow("Az alapértelmezett csatorna az áruházak közös nézete");
+  });
+
+  it("saves a variant's other fields there and refuses a changed price", async () => {
+    await seedEurReadyMade(server, {
+      name: "Szuperhalmaz késztermék",
+      slug: "szuperhalmaz-kesztermek",
+      sku: SUPERSET_SKU,
+      hufPrice: 15_000,
+      eurPrice: 1999,
+    });
+
+    const variant = await supersetVariant();
+
+    await run(
+      server.supersetAdmin,
+      UPDATE_VARIANT,
+      {
+        input: {
+          id: variant.id,
+          price: variant.price,
+          prices: variant.prices,
+          translations: [{ languageCode: "hu", name: "Átnevezett szuperhalmaz" }],
+        },
+      },
+      z.unknown()
+    );
+
+    expect((await supersetVariant()).name).toBe("Átnevezett szuperhalmaz");
+
+    await expect(
+      run(
+        server.supersetAdmin,
+        UPDATE_VARIANT,
+        { input: { id: variant.id, price: 16_000 } },
+        z.unknown()
+      )
+    ).rejects.toThrow("az itt megadott ár egyik áruházban sem jelenik meg");
+    expect((await supersetVariant()).price).toBe(15_000);
+  });
+
+  it("saves the default channel's unchanged settings and refuses a storefront setting", async () => {
+    const { activeChannel } = await run(
+      server.supersetAdmin,
+      `query { activeChannel { id pricesIncludeTax customFields { vatMode } } }`,
+      {},
+      z.object({
+        activeChannel: z.object({
+          id: z.string(),
+          pricesIncludeTax: z.boolean(),
+          customFields: z.object({ vatMode: z.string().nullable() }),
+        }),
+      })
+    );
+
+    const otherVatMode = activeChannel.customFields.vatMode === "aam" ? "standard" : "aam";
+
+    await run(
+      server.supersetAdmin,
+      UPDATE_CHANNEL,
+      {
+        input: {
+          id: activeChannel.id,
+          pricesIncludeTax: activeChannel.pricesIncludeTax,
+          customFields: { vatMode: activeChannel.customFields.vatMode },
+        },
+      },
+      z.unknown()
+    );
+
+    await expect(
+      run(
+        server.supersetAdmin,
+        UPDATE_CHANNEL,
+        { input: { id: activeChannel.id, customFields: { vatMode: otherVatMode } } },
+        z.unknown()
+      )
+    ).rejects.toThrow("egyik áruházra sem hat");
+    await expect(
+      run(
+        server.admin,
+        UPDATE_CHANNEL,
+        { input: { id: activeChannel.id, pricesIncludeTax: !activeChannel.pricesIncludeTax } },
+        z.unknown()
+      )
+    ).rejects.toThrow("egyik áruházra sem hat");
+  });
+});
+
+async function supersetVariant(): Promise<
+  z.output<typeof SupersetVariantSchema>["productVariants"]["items"][number]
+> {
+  const { productVariants } = await run(
+    server.supersetAdmin,
+    `query($sku: String!) {
+      productVariants(options: { filter: { sku: { eq: $sku } } }) {
+        items { id name price prices { currencyCode price } }
+      }
+    }`,
+    { sku: SUPERSET_SKU },
+    SupersetVariantSchema
+  );
+  const variant = productVariants.items.at(0);
+
+  if (variant === undefined) {
+    throw new Error(`No variant ${SUPERSET_SKU} in the default channel.`);
+  }
+
+  return variant;
+}
+
 describe("objects created in a storefront channel", () => {
   it("keeps a promotion created in the EUR channel out of the HU channel", async () => {
     const { createPromotion } = await inChannel(EUR_CHANNEL_TOKEN, () =>
@@ -124,7 +289,7 @@ describe("objects created in a storefront channel", () => {
     );
 
     expect(await promotionIds(EUR_CHANNEL_TOKEN)).toContain(createPromotion.id);
-    expect(await promotionIds(defaultChannelToken)).not.toContain(createPromotion.id);
+    expect(await promotionIds(huChannelToken)).not.toContain(createPromotion.id);
   });
 
   it("keeps a shipping method created in the EUR channel out of the HU channel", async () => {
@@ -155,7 +320,7 @@ describe("objects created in a storefront channel", () => {
     );
 
     expect(await shippingMethodIds(EUR_CHANNEL_TOKEN)).toContain(createShippingMethod.id);
-    expect(await shippingMethodIds(defaultChannelToken)).not.toContain(createShippingMethod.id);
+    expect(await shippingMethodIds(huChannelToken)).not.toContain(createShippingMethod.id);
   });
 
   it("keeps a payment method created in the EUR channel out of the HU channel", async () => {
@@ -178,7 +343,7 @@ describe("objects created in a storefront channel", () => {
     );
 
     expect(await paymentMethodIds(EUR_CHANNEL_TOKEN)).toContain(createPaymentMethod.id);
-    expect(await paymentMethodIds(defaultChannelToken)).not.toContain(createPaymentMethod.id);
+    expect(await paymentMethodIds(huChannelToken)).not.toContain(createPaymentMethod.id);
   });
 
   it("leaves a promotion created in the HU channel in the HU channel", async () => {
@@ -206,14 +371,14 @@ describe("objects created in a storefront channel", () => {
       z.object({ createPromotion: z.object({ id: z.string() }) })
     );
 
-    expect(await promotionIds(defaultChannelToken)).toContain(createPromotion.id);
+    expect(await promotionIds(huChannelToken)).toContain(createPromotion.id);
     expect(await promotionIds(EUR_CHANNEL_TOKEN)).not.toContain(createPromotion.id);
   });
 });
 
 describe("assigning to a channel of another currency", () => {
   it("refuses a HU promotion into the EUR channel", async () => {
-    const [promotionId] = await promotionIds(defaultChannelToken);
+    const [promotionId] = await promotionIds(huChannelToken);
 
     expect(promotionId).toBeDefined();
 
@@ -230,7 +395,7 @@ describe("assigning to a channel of another currency", () => {
   });
 
   it("refuses a HU shipping method into the EUR channel", async () => {
-    const [shippingMethodId] = await shippingMethodIds(defaultChannelToken);
+    const [shippingMethodId] = await shippingMethodIds(huChannelToken);
 
     expect(shippingMethodId).toBeDefined();
 

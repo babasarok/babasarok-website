@@ -23,44 +23,26 @@ export interface VariantDrift {
   to: string | null;
 }
 
-export type StorefrontSyncPlan =
-  | { kind: "write-hu-price"; price: number }
-  | { kind: "write-eur-price"; channelCode: string; price: number }
-  | { kind: "skip" };
+export type StorefrontSyncPlan = { kind: "write-price"; price: number } | { kind: "skip" };
 
 /**
- * What a sync would change. The HU storefront is every product's home: its
- * price row is always written. A named storefront's membership is the owner's
- * card act (ADR 0022 decision 9, revised) — the sync's only remaining duty
- * there is the price write, and only for a definition whose storefront pricing
- * is complete; anything else is skipped, never assigned and never removed.
+ * The price a sync writes in a storefront the product is assigned to.
+ * Membership is the owner's card act (ADR 0025) — the sync's storefront duty
+ * is the price write, and only for a definition whose pricing in that
+ * storefront is complete; anything else is skipped, never assigned and never
+ * removed.
  */
 export function storefrontSyncPlan(
   definition: StoredProductDefinition,
-  storefront: StorefrontCode,
-  channelExists: boolean
+  storefront: StorefrontCode
 ): StorefrontSyncPlan {
-  if (storefront === "hu") {
-    const huDefinition = definitionForStorefront(definition, "hu");
+  const storefrontDefinition = definitionForStorefront(definition, storefront);
 
-    return { kind: "write-hu-price", price: huDefinition.basePrice };
-  }
-
-  if (!channelExists) {
+  if (storefrontDefinition === null) {
     return { kind: "skip" };
   }
 
-  const eurDefinition = definitionForStorefront(definition, "eur");
-
-  if (eurDefinition === null) {
-    return { kind: "skip" };
-  }
-
-  return {
-    kind: "write-eur-price",
-    channelCode: STOREFRONTS.eur.channel.code,
-    price: eurDefinition.basePrice,
-  };
+  return { kind: "write-price", price: storefrontDefinition.basePrice };
 }
 
 /**
@@ -139,4 +121,38 @@ export function variantDrift(
   }
 
   return drift;
+}
+
+/** A storefront's price row on the generated variant: one exists exactly while
+ * the variant is in that storefront. */
+export interface StorefrontPriceRow {
+  storefront: StorefrontCode;
+  currencyCode: string;
+  price: number;
+}
+
+/** The storefront price rows a sync would rewrite: each differs from the
+ * definition's price in that storefront. */
+export function storefrontPriceDrift(
+  definition: StoredProductDefinition,
+  rows: readonly StorefrontPriceRow[]
+): VariantDrift[] {
+  return rows.flatMap((row) => {
+    const plan = storefrontSyncPlan(definition, row.storefront);
+
+    if (plan.kind === "skip" || plan.price === row.price) {
+      return [];
+    }
+
+    const name = STOREFRONTS[row.storefront].name;
+
+    return [
+      {
+        kind: "price",
+        label: `${name} ár eltér: ${row.price} → ${plan.price}`,
+        from: formatMoney(row.price, row.currencyCode, "hu-HU"),
+        to: formatMoney(plan.price, row.currencyCode, "hu-HU"),
+      },
+    ];
+  });
 }

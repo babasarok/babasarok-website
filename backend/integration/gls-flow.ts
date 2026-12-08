@@ -49,6 +49,7 @@ const FulfillResultSchema = z.object({
     z.object({
       __typename: z.string(),
       errorCode: z.string(),
+      message: z.string(),
       fulfillmentHandlerError: z.string().optional(),
     }),
   ]),
@@ -165,8 +166,8 @@ export async function fulfill(
       addFulfillmentToOrder(input: $input) {
         __typename
         ... on Fulfillment { id method trackingCode state }
-        ... on CreateFulfillmentError { errorCode fulfillmentHandlerError }
-        ... on ErrorResult { errorCode }
+        ... on CreateFulfillmentError { errorCode message fulfillmentHandlerError }
+        ... on ErrorResult { errorCode message }
       }
     }`,
     { input: { lines, handler: { code: "gls", arguments: [] } } },

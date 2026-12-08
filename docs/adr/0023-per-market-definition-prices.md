@@ -116,6 +116,15 @@ data migration wraps the existing amounts.
    decision is the gate: full pricing is still the precondition of selling
    in a storefront, now enforced at the assignment action and the definition
    update instead of the sync._
+   _Revised 2026-12-07 (ADR 0025): HU is no longer automatic either.
+   Products of both kinds join every storefront, HU included, only through
+   the card, which also removes; a variant created later joins no
+   storefront until added there. The sync runs in the default channel: it
+   writes the generated variant's default-channel price row with the HU
+   price (the reference row) and rewrites the price row of every storefront
+   the product is in from the definition — it never changes memberships —
+   and the staleness check compares the default-channel row plus every
+   storefront price row the variant has._
    - **Configurable products:** the definition sync never assigns the
      product to a storefront's channel and never removes it. Assignment and
      removal are the owner's card actions; assignment is refused while the
@@ -133,16 +142,19 @@ data migration wraps the existing amounts.
      its variants and writes the typed prices in one transaction. A variant
      created later is not in the storefront (so not sold there) until added
      through the same dialog; the product page shows "1 variant not in
-     <storefront>". Changing a storefront price later is the stock per-channel
-     price editor.
+     <storefront>". Changing a storefront price later is the card's
+     "Árak módosítása…" action (ADR 0025). _Superseded in part by ADR
+     0025: the card also lists HU, adds to and removes from every
+     storefront._
 6. **A guard makes the wrong paths impossible.** An admin-API interceptor
    (precedent: `set-promotion-guard.interceptor.ts`) refuses
    `assignProductsToChannel` and `assignProductVariantsToChannel` targeting
    a storefront channel, and `createProduct` / `createProductVariants` in a
-   storefront channel's context (ADR 0022 decision 6). The refusal says what is
-   wrong and points to "Add to <storefront>" on the product page. No confirmed
-   flag on prices is needed: a storefront price exists only if the owner typed
-   it.
+   storefront channel's context (ADR 0022 decision 6). The refusal says what
+   is wrong — the creation refusals point to the default channel, the
+   assignment refusals to "Add to <storefront>" on the product page. No
+   confirmed flag on prices is needed: a storefront price exists only if the
+   owner typed it.
 
 ## Rollout plan
 

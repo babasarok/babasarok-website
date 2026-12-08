@@ -17,6 +17,7 @@ import {
   readyMadeStorefrontSdl,
 } from "./ready-made-storefront.resolver";
 import { ReadyMadeStorefrontService } from "./ready-made-storefront.service";
+import { StorefrontAssetService } from "./storefront-assets.service";
 import {
   ProductDefinitionStorefrontResolver,
   productDefinitionStorefrontSdl,
@@ -41,6 +42,7 @@ import {
   providers: [
     ProductDefinitionService,
     ReadyMadeStorefrontService,
+    StorefrontAssetService,
     { provide: APP_INTERCEPTOR, useClass: StorefrontChannelGuardInterceptor },
   ],
   dashboard: "../../dashboard/product/product-definition.tsx",

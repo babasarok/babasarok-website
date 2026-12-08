@@ -1,4 +1,5 @@
-import { PluginCommonModule, VendurePlugin } from "@vendure/core";
+import { OnApplicationBootstrap } from "@nestjs/common";
+import { I18nService, PluginCommonModule, VendurePlugin } from "@vendure/core";
 import { env } from "../../env";
 import { glsClientFor } from "./gls-config";
 import { glsFulfillmentHandler } from "./gls-fulfillment-handler";
@@ -23,4 +24,16 @@ import { GLS_CLIENT, GLS_MODE, GlsService } from "./gls.service";
     return config;
   },
 })
-export class GlsPlugin {}
+export class GlsPlugin implements OnApplicationBootstrap {
+  constructor(private readonly i18nService: I18nService) {}
+
+  /** A refused label's reason replaces Vendure's generic fulfillment error
+   * text, which is all the dashboard shows. */
+  onApplicationBootstrap(): void {
+    for (const languageCode of ["en", "hu"]) {
+      this.i18nService.addTranslation(languageCode, {
+        errorResult: { CREATE_FULFILLMENT_ERROR: "{fulfillmentHandlerError}" },
+      });
+    }
+  }
+}

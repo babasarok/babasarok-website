@@ -1,17 +1,16 @@
 /**
- * Seam: the owner's configurator storefront card actions (the assign/remove
+ * Seam: the owner's configurator storefront card actions (the add/remove
  * mutations) and the definition update block versus the sync's
  * price-write-only duty and Vendure's channel membership and
- * `ProductVariantPrice` rows (ADR 0022 decision 9, revised 2026-12-05):
- * membership is the owner's act, the sync only rewrites the EUR price while
- * assigned, and an assigned product's definition can never drift
- * EUR-incomplete.
+ * `ProductVariantPrice` rows (ADR 0022 decision 9, ADR 0025): a new product
+ * is in no storefront, membership — HU's included — is the owner's act, the
+ * sync only rewrites the prices of the storefronts the product is in, and an
+ * assigned product's definition can never drift EUR-incomplete.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
   Channel,
-  ChannelService,
   ConfigService,
   CurrencyCode,
   idsAreEqual,
@@ -20,6 +19,7 @@ import {
   RequestContextService,
   TransactionalConnection,
 } from "@vendure/core";
+import { DEFAULT_CHANNEL_CODE } from "@vendure/common/lib/shared-constants";
 import type { StoredProductDefinitionInput } from "../src/shared/product-definition/stored";
 import { STOREFRONTS } from "../src/shared/storefront";
 import { superadminContext } from "../src/plugins/product/system-context";
@@ -42,7 +42,7 @@ const MembershipGraph = z.object({
 });
 
 const AssignMutation = `
-  mutation($input: ConfiguratorStorefrontInput!) {
+  mutation($input: ProductStorefrontInput!) {
     assignConfiguratorToStorefront(input: $input) {
       storefrontCode
       productAssigned
@@ -52,8 +52,8 @@ const AssignMutation = `
 `;
 
 const RemoveMutation = `
-  mutation($input: ConfiguratorStorefrontInput!) {
-    removeConfiguratorFromStorefront(input: $input) {
+  mutation($input: ProductStorefrontInput!) {
+    removeProductFromStorefront(input: $input) {
       storefrontCode
       productAssigned
       variants { variantId sku assigned price }
@@ -101,6 +101,7 @@ const RENAME_PRODUCT = `mutation($id: ID!, $name: String!) {
 
 let server: IntegrationServer;
 let eurChannelId: number;
+let huChannelId: number;
 let defaultChannelId: number;
 
 beforeAll(async () => {
@@ -111,13 +112,15 @@ beforeAll(async () => {
   const adminCtx = await requestContextService.create({ apiType: "admin" });
   const channels = await connection.getRepository(adminCtx, Channel).find();
   const eurChannel = channels.find((channel) => channel.code === STOREFRONTS.eur.channel.code);
-  const defaultChannel = channels.find((channel) => channel.code === "__default_channel__");
+  const huChannel = channels.find((channel) => channel.code === STOREFRONTS.hu.channel.code);
+  const defaultChannel = channels.find((channel) => channel.code === DEFAULT_CHANNEL_CODE);
 
-  if (eurChannel === undefined || defaultChannel === undefined) {
-    throw new Error("The EUR storefront must be provisioned for this test");
+  if (eurChannel === undefined || huChannel === undefined || defaultChannel === undefined) {
+    throw new Error("Both storefronts must be provisioned for this test");
   }
 
   eurChannelId = Number(eurChannel.id);
+  huChannelId = Number(huChannel.id);
   defaultChannelId = Number(defaultChannel.id);
 });
 
@@ -126,14 +129,41 @@ afterAll(async () => {
 });
 
 describe("configurator storefront assignment", () => {
-  it("leaves the sync from assigning a fully priced definition", async () => {
+  it("creates the product in no storefront, the HU price on the default channel's row", async () => {
     await createDefinition(COMPLETE_ID, "M17 Konfigurátor", { hu: 9000, eur: 650 }, true);
     const state = await waitForSync(COMPLETE_ID);
     const product = await loadProduct(requireNativeId(state.nativeProductId));
 
     expect(state.syncState).toBe("synced");
+    expect(inChannel(product, huChannelId)).toBe(false);
     expect(inEurChannel(product)).toBe(false);
+    expect(huPriceOf(product)).toBeNull();
     expect(eurPriceOf(product)).toBeNull();
+    expect(defaultPriceOf(product)).toBe(9000);
+  });
+
+  it("adds the product to the HU storefront at the definition's HU price", async () => {
+    const nativeProductId = await nativeIdOf(COMPLETE_ID);
+    const result = await run(
+      server.admin,
+      AssignMutation,
+      { input: { productId: String(nativeProductId), storefrontCode: "hu" } },
+      z.object({ assignConfiguratorToStorefront: MembershipGraph })
+    );
+
+    expect(result.assignConfiguratorToStorefront).toMatchObject({
+      storefrontCode: "hu",
+      productAssigned: true,
+    });
+    expect(result.assignConfiguratorToStorefront.variants).toEqual([
+      expect.objectContaining({ assigned: true, price: 9000 }),
+    ]);
+
+    const product = await loadProduct(nativeProductId);
+
+    expect(inChannel(product, huChannelId)).toBe(true);
+    expect(inEurChannel(product)).toBe(false);
+    expect(huPriceOf(product)).toBe(9000);
   });
 
   it("assigns the fully priced product and writes the EUR price from the definition", async () => {
@@ -176,7 +206,7 @@ describe("configurator storefront assignment", () => {
         { input: { productId: String(nativeProductId), storefrontCode: "eur" } },
         z.unknown()
       )
-    ).rejects.toThrow("már az EUR áruházban");
+    ).rejects.toThrow("már a(z) EUR áruházban van");
   });
 
   it("rewrites the EUR price when an assigned product's definition saves", async () => {
@@ -214,10 +244,10 @@ describe("configurator storefront assignment", () => {
       server.admin,
       RemoveMutation,
       { input: { productId: String(nativeProductId), storefrontCode: "eur" } },
-      z.object({ removeConfiguratorFromStorefront: MembershipGraph })
+      z.object({ removeProductFromStorefront: MembershipGraph })
     );
 
-    expect(result.removeConfiguratorFromStorefront).toMatchObject({
+    expect(result.removeProductFromStorefront).toMatchObject({
       storefrontCode: "eur",
       productAssigned: false,
     });
@@ -226,6 +256,35 @@ describe("configurator storefront assignment", () => {
 
     expect(inEurChannel(product)).toBe(false);
     expect(eurPriceOf(product)).toBeNull();
+    expect(inChannel(product, huChannelId)).toBe(true);
+  });
+
+  it("removes the product from the HU storefront too, from the default channel", async () => {
+    const nativeProductId = await nativeIdOf(COMPLETE_ID);
+    const result = await run(
+      server.supersetAdmin,
+      RemoveMutation,
+      { input: { productId: String(nativeProductId), storefrontCode: "hu" } },
+      z.object({ removeProductFromStorefront: MembershipGraph })
+    );
+
+    expect(result.removeProductFromStorefront.productAssigned).toBe(false);
+
+    const product = await loadProduct(nativeProductId);
+
+    expect(inChannel(product, huChannelId)).toBe(false);
+    expect(huPriceOf(product)).toBeNull();
+  });
+
+  it("refuses to remove a product the storefront does not sell", async () => {
+    await expect(
+      run(
+        server.admin,
+        RemoveMutation,
+        { input: { productId: String(await nativeIdOf(COMPLETE_ID)), storefrontCode: "hu" } },
+        z.unknown()
+      )
+    ).rejects.toThrow("nincs a(z) HU áruházban");
   });
 
   it("saves incomplete pricing while unassigned and keeps the product out of the storefront", async () => {
@@ -259,7 +318,6 @@ describe("configurator storefront assignment", () => {
     const productService = server.app.get(ProductService);
     const adminCtx = await superadminContext({
       connection: server.app.get(TransactionalConnection),
-      channelService: server.app.get(ChannelService),
       requestContextService: server.app.get(RequestContextService),
       configService: server.app.get(ConfigService),
     });
@@ -270,7 +328,7 @@ describe("configurator storefront assignment", () => {
     });
 
     await run(
-      server.admin,
+      server.supersetAdmin,
       RENAME_PRODUCT,
       { id: String(nativeProductId), name: "M17 Konfigurátor átnevezve" },
       z.unknown()
@@ -295,7 +353,7 @@ async function createDefinition(
   eurOptions: boolean
 ): Promise<void> {
   await run(
-    server.admin,
+    server.supersetAdmin,
     CREATE_DEFINITION,
     { definition: definitionInput(productId, basePrice, eurOptions), name },
     z.unknown()
@@ -404,7 +462,22 @@ async function loadProduct(id: number): Promise<Product> {
 }
 
 function inEurChannel(product: Product): boolean {
-  return product.channels.some((channel) => idsAreEqual(channel.id, eurChannelId));
+  return inChannel(product, eurChannelId);
+}
+
+function inChannel(product: Product, channelId: number): boolean {
+  return product.channels.some((channel) => idsAreEqual(channel.id, channelId));
+}
+
+function defaultPriceOf(product: Product): number | null {
+  return (
+    product.variants
+      .at(0)
+      ?.productVariantPrices.find(
+        (price) =>
+          idsAreEqual(price.channelId, defaultChannelId) && price.currencyCode === CurrencyCode.HUF
+      )?.price ?? null
+  );
 }
 
 function eurPriceOf(product: Product): number | null {
@@ -424,7 +497,7 @@ function huPriceOf(product: Product): number | null {
       .at(0)
       ?.productVariantPrices.find(
         (price) =>
-          idsAreEqual(price.channelId, defaultChannelId) && price.currencyCode === CurrencyCode.HUF
+          idsAreEqual(price.channelId, huChannelId) && price.currencyCode === CurrencyCode.HUF
       )?.price ?? null
   );
 }

@@ -31,6 +31,7 @@ import { barionRefundLimitMessage, barionRemainingRefundMinorUnits } from "./bar
 import { bankTransferDemand } from "../../bank-transfer-handler";
 import { OrderDemandChosenEvent } from "../invoicing/order-demand-chosen-event";
 import { loadTransferInstructions } from "../bank-transfer/load-transfer-instructions";
+import { loadOrderStorefrontChannel } from "../storefront/order-storefront-channel";
 import { OrderSwitchedToTransferEvent } from "../bank-transfer/order-switched-to-transfer-event";
 import type { TransferInstructions } from "../bank-transfer/transfer-instructions";
 import { encodeRefusal } from "../../shared/refusal";
@@ -371,19 +372,15 @@ export class BarionService implements OnApplicationBootstrap {
 
     const order = await this.connection.getRepository(ctx, Order).findOne({
       where: { id: orderId },
-      relations: { channels: true },
     });
 
-    // An order belongs to one storefront channel (ADR 0022 decision 1).
-    const orderChannel = order?.channels.at(0);
-
-    if (order === null || orderChannel === undefined) {
+    if (order === null) {
       return [];
     }
 
     const orderChannelCtx = await this.requestContextService.create({
       apiType: "shop",
-      channelOrToken: orderChannel,
+      channelOrToken: await loadOrderStorefrontChannel(this.connection, ctx, order.id),
     });
 
     return this.paymentMethodService.getEligiblePaymentMethods(orderChannelCtx, order);

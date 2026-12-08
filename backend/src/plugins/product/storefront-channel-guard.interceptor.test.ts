@@ -1,8 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { storefrontChannelRefusal } from "./storefront-channel-guard.interceptor";
+import {
+  PRODUCT_ASSIGNMENT_REFUSAL,
+  PRODUCT_CREATION_REFUSAL,
+  storefrontChannelRefusal,
+} from "./storefront-channel-guard.interceptor";
 
 const assignmentMutations = ["assignProductsToChannel", "assignProductVariantsToChannel"];
-const creationMutations = ["createProduct", "createProductVariants"];
+const creationMutations = [
+  "createProduct",
+  "createProductDefinition",
+  "createProductVariants",
+  "duplicateEntity",
+];
 
 describe("storefront channel guard decisions", () => {
   it.each([...assignmentMutations, ...creationMutations])(
@@ -12,19 +21,14 @@ describe("storefront channel guard decisions", () => {
     }
   );
 
-  it.each(assignmentMutations)("refuses %s targeting a storefront channel", (mutation) => {
-    expect(storefrontChannelRefusal(mutation, false)).toBe(
-      "A csatornához rendelés a forintárat változatlan számmal másolná át az áruház eladási áraként. " +
-        "Ne ezt a műveletet használd: az árat a termék oldalán, az áruház árainak megadásával add meg."
-    );
+  it.each(assignmentMutations)("refuses %s targeting any other channel", (mutation) => {
+    expect(storefrontChannelRefusal(mutation, false)).toBe(PRODUCT_ASSIGNMENT_REFUSAL);
+    expect(PRODUCT_ASSIGNMENT_REFUSAL).toContain("„Áruházak” kártyán");
   });
 
-  it.each(creationMutations)("refuses %s in a storefront context", (mutation) => {
-    expect(storefrontChannelRefusal(mutation, false)).toBe(
-      "Terméket és variánst csak az alapértelmezett csatornában hozz létre. " +
-        "Más csatornában a Vendure a megadott ár számát az alapértelmezett csatorna áraként is rögzíti. " +
-        "Válts az alapértelmezett csatornára a dashboardban."
-    );
+  it.each(creationMutations)("refuses %s in any other channel", (mutation) => {
+    expect(storefrontChannelRefusal(mutation, false)).toBe(PRODUCT_CREATION_REFUSAL);
+    expect(PRODUCT_CREATION_REFUSAL).toContain("alapértelmezett csatornában");
   });
 
   it("ignores unrelated mutations", () => {

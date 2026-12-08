@@ -4,9 +4,7 @@ import {
   CurrencyCode,
   LanguageCode,
   Logger,
-  PaymentMethod,
   ShippingMethod,
-  StockLocation,
   Zone,
 } from "@vendure/core";
 import type {
@@ -32,6 +30,7 @@ import { seedStandardTaxRateForZone } from "./standard-tax-rate-seed";
 import { seedShippingMethod } from "./delivery-seed";
 import { DESTINATION_COUNTRY_SHIPPING_CHECKER_CODE } from "./destination-country-shipping-checker";
 import { withSetupSeedLock } from "./seed-lock";
+import { assignPaymentMethod, shareDefaultStockLocations } from "./channel-membership-seed";
 
 const EUR_ZONE_NAME = "babasarok-eur";
 
@@ -99,7 +98,13 @@ export async function seedEurStorefront(
       channelOrToken: channel,
     });
 
-    await assignBarion(defaultCtx, services.connection, services.channelService, channel.id);
+    await assignPaymentMethod(
+      defaultCtx,
+      services.connection,
+      services.channelService,
+      BARION_PAYMENT_METHOD_CODE,
+      channel.id
+    );
     await shareDefaultStockLocations(
       defaultCtx,
       services.connection,
@@ -263,57 +268,6 @@ async function ensureEurChannel(
   return updated;
 }
 
-async function assignBarion(
-  ctx: RequestContext,
-  connection: TransactionalConnection,
-  channelService: ChannelService,
-  eurChannelId: ID
-): Promise<void> {
-  const paymentMethod = await connection.getRepository(ctx, PaymentMethod).findOne({
-    where: { code: BARION_PAYMENT_METHOD_CODE },
-    relations: { channels: true },
-  });
-
-  if (paymentMethod === null) {
-    return;
-  }
-
-  if (paymentMethod.channels.some((channel) => channel.id === eurChannelId)) {
-    return;
-  }
-
-  await channelService.assignToChannels(ctx, PaymentMethod, paymentMethod.id, [eurChannelId]);
-}
-
-/**
- * ADR 0022 decision 7: a variant's stock is shared across storefronts. Vendure
- * 3.8's default MultiChannelStockLocationStrategy counts a StockLevel only in
- * channels holding its StockLocation, so a storefront channel without the
- * default channel's locations would sell every stock-tracked variant at
- * saleable stock 0 — the ready-made products could never be bought there.
- */
-async function shareDefaultStockLocations(
-  ctx: RequestContext,
-  connection: TransactionalConnection,
-  channelService: ChannelService,
-  defaultChannelId: ID,
-  eurChannelId: ID
-): Promise<void> {
-  const locations = await connection.getRepository(ctx, StockLocation).find({
-    relations: { channels: true },
-  });
-
-  for (const location of locations) {
-    const inDefault = location.channels.some((channel) => channel.id === defaultChannelId);
-
-    if (!inDefault || location.channels.some((channel) => channel.id === eurChannelId)) {
-      continue;
-    }
-
-    await channelService.assignToChannels(ctx, StockLocation, location.id, [eurChannelId]);
-  }
-}
-
 async function seedEurShippingMethod(
   ctx: RequestContext,
   eurChannelId: ID,
@@ -348,8 +302,10 @@ async function seedEurShippingMethod(
   });
 
   if (method !== null) {
-    await channelService.removeFromChannels(ctx, ShippingMethod, method.id, [defaultChannelId]);
-    await channelService.assignToChannels(ctx, ShippingMethod, method.id, [eurChannelId]);
+    await channelService.assignToChannels(ctx, ShippingMethod, method.id, [
+      eurChannelId,
+      defaultChannelId,
+    ]);
   }
 }
 

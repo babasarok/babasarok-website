@@ -416,8 +416,8 @@ back.
 A modification or a draft-order edit prices the order with the dashboard's
 active channel, so it is allowed only in the order's own storefront channel
 (ADR 0022 decision 14). Every order is also visible from the default
-channel, the HU storefront; an EUR order is modified only with the EUR
-channel active.
+channel, the admin superset (ADR 0025); a HU order is modified only with the
+`hu` channel active, an EUR order only with the `eur` channel.
 
 - **Scenario: An order is modified only in its own channel**
   - WHEN the owner previews or saves a modification, or edits a draft order,

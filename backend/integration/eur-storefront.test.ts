@@ -43,7 +43,7 @@ describe("EUR storefront provisioning", () => {
     const orderService = server.app.get(OrderService);
     const adminCtx = await requestContextService.create({ apiType: "admin" });
     const defaultChannel = await channelService.getDefaultChannel(adminCtx);
-    const huChannel = await connection.getRepository(adminCtx, Channel).findOne({
+    const defaultChannelRow = await connection.getRepository(adminCtx, Channel).findOne({
       where: { id: defaultChannel.id },
       relations: {
         defaultShippingZone: true,
@@ -65,25 +65,30 @@ describe("EUR storefront provisioning", () => {
       },
     });
 
-    expect(huChannel).not.toBeNull();
+    expect(defaultChannelRow).not.toBeNull();
     expect(eurChannel).not.toBeNull();
 
-    if (huChannel === null || eurChannel === null) {
+    if (defaultChannelRow === null || eurChannel === null) {
       throw new Error("The HU and EUR channels must exist after bootstrap");
     }
 
-    expect(huChannel.defaultCurrencyCode).toBe(CurrencyCode.HUF);
-    expect(huChannel.availableCurrencyCodes).toEqual([CurrencyCode.HUF]);
-    expect(huChannel.availableLanguageCodes).toEqual(expect.arrayContaining(["hu", "en", "sk"]));
-    expect(huChannel.pricesIncludeTax).toBe(true);
-    expect(huChannel.defaultTaxZone.name).toBe("babasarok-default");
-    expect(huChannel.defaultShippingZone.name).toBe("babasarok-default");
-    expect(huChannel.shippingMethods.map((method) => method.code).toSorted()).toEqual([
+    expect(defaultChannelRow.defaultCurrencyCode).toBe(CurrencyCode.HUF);
+    expect(defaultChannelRow.availableCurrencyCodes).toEqual([CurrencyCode.HUF]);
+    expect(defaultChannelRow.availableLanguageCodes).toEqual(
+      expect.arrayContaining(["hu", "en", "sk"])
+    );
+    expect(defaultChannelRow.pricesIncludeTax).toBe(true);
+    expect(defaultChannelRow.defaultTaxZone.name).toBe("babasarok-default");
+    expect(defaultChannelRow.defaultShippingZone.name).toBe("babasarok-default");
+    // The default channel is the admin superset (ADR 0025): it holds the EUR
+    // delivery method too.
+    expect(defaultChannelRow.shippingMethods.map((method) => method.code).toSorted()).toEqual([
       "gls-elore-utalas",
+      "gls-sk-home",
       "gls-utanvet",
       "szemelyes",
     ]);
-    expect(huChannel.promotions).toHaveLength(1);
+    expect(defaultChannelRow.promotions).toHaveLength(1);
 
     expect(eurChannel.defaultCurrencyCode).toBe(CurrencyCode.EUR);
     expect(eurChannel.availableCurrencyCodes).toEqual([CurrencyCode.EUR]);
@@ -91,7 +96,7 @@ describe("EUR storefront provisioning", () => {
     expect(eurChannel.pricesIncludeTax).toBe(false);
     expect(eurChannel.defaultTaxZone.name).toBe("babasarok-eur");
     expect(eurChannel.defaultShippingZone.name).toBe("babasarok-eur");
-    expect(eurChannel.sellerId).toBe(huChannel.sellerId);
+    expect(eurChannel.sellerId).toBe(defaultChannelRow.sellerId);
     expect(eurChannel.paymentMethods.map((method) => method.code)).toEqual(["barion"]);
     expect(eurChannel.shippingMethods.map((method) => method.code)).toEqual(["gls-sk-home"]);
     expect(eurChannel.promotions).toHaveLength(0);
@@ -99,7 +104,7 @@ describe("EUR storefront provisioning", () => {
     // channel holds the default channel's stock locations, so a tracked
     // variant's saleable stock is the same figure in both.
     expect(eurChannel.stockLocations.map((location) => location.id).toSorted()).toEqual(
-      huChannel.stockLocations.map((location) => location.id).toSorted()
+      defaultChannelRow.stockLocations.map((location) => location.id).toSorted()
     );
 
     const channelVatMode = await run(
@@ -137,7 +142,7 @@ describe("EUR storefront provisioning", () => {
       .findOne({ where: { zoneId: eurZone.id } });
     const hungarianRate = await connection
       .getRepository(adminCtx, TaxRate)
-      .findOne({ where: { zoneId: huChannel.defaultTaxZone.id } });
+      .findOne({ where: { zoneId: defaultChannelRow.defaultTaxZone.id } });
 
     expect(slovakRate).toMatchObject({ value: 0, enabled: true });
     expect(hungarianRate).toMatchObject({ value: 0, enabled: true });

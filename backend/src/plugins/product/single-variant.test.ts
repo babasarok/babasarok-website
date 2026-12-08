@@ -4,7 +4,12 @@ import {
   ProductDefinitionSchema,
   StoredProductDefinitionSchema,
 } from "../../shared/product-definition/index";
-import { plannedVariant, storefrontSyncPlan, variantDrift } from "./single-variant";
+import {
+  plannedVariant,
+  storefrontPriceDrift,
+  storefrontSyncPlan,
+  variantDrift,
+} from "./single-variant";
 
 const definition = ProductDefinitionSchema.parse({
   id: "parna",
@@ -93,11 +98,7 @@ describe("storefrontSyncPlan", () => {
       forbiddenMaterialCombinations: [],
     });
 
-    expect(storefrontSyncPlan(stored, "eur", true)).toEqual({
-      kind: "write-eur-price",
-      channelCode: "eur",
-      price: 650,
-    });
+    expect(storefrontSyncPlan(stored, "eur")).toEqual({ kind: "write-price", price: 650 });
   });
 
   it("skips an incomplete EUR storefront definition without removing or warning", () => {
@@ -109,10 +110,10 @@ describe("storefrontSyncPlan", () => {
       forbiddenMaterialCombinations: [],
     });
 
-    expect(storefrontSyncPlan(stored, "eur", true)).toEqual({ kind: "skip" });
+    expect(storefrontSyncPlan(stored, "eur")).toEqual({ kind: "skip" });
   });
 
-  it("skips a named storefront whose channel is not provisioned", () => {
+  it("writes the HU base price", () => {
     const stored = StoredProductDefinitionSchema.parse({
       id: "parna",
       basePrice: { hu: 9000, eur: 650 },
@@ -121,21 +122,45 @@ describe("storefrontSyncPlan", () => {
       forbiddenMaterialCombinations: [],
     });
 
-    expect(storefrontSyncPlan(stored, "eur", false)).toEqual({ kind: "skip" });
+    expect(storefrontSyncPlan(stored, "hu")).toEqual({ kind: "write-price", price: 9000 });
+  });
+});
+
+describe("storefrontPriceDrift", () => {
+  const stored = StoredProductDefinitionSchema.parse({
+    id: "parna",
+    basePrice: { hu: 9000, eur: 650 },
+    pricing: { kind: "unit" },
+    fields: [],
+    forbiddenMaterialCombinations: [],
   });
 
-  it("keeps the existing HU base-price plan unchanged", () => {
-    const stored = StoredProductDefinitionSchema.parse({
-      id: "parna",
-      basePrice: { hu: 9000, eur: 650 },
-      pricing: { kind: "unit" },
-      fields: [],
-      forbiddenMaterialCombinations: [],
-    });
+  it("reports nothing while every storefront row matches the definition", () => {
+    expect(
+      storefrontPriceDrift(stored, [
+        { storefront: "hu", currencyCode: "HUF", price: 9000 },
+        { storefront: "eur", currencyCode: "EUR", price: 650 },
+      ])
+    ).toEqual([]);
+  });
 
-    expect(storefrontSyncPlan(stored, "hu", true)).toEqual({
-      kind: "write-hu-price",
-      price: 9000,
-    });
+  it("names each storefront row edited outside the sync", () => {
+    expect(
+      storefrontPriceDrift(stored, [
+        { storefront: "hu", currencyCode: "HUF", price: 8000 },
+        { storefront: "eur", currencyCode: "EUR", price: 700 },
+      ]).map((drift) => [drift.kind, drift.label])
+    ).toEqual([
+      ["price", "HU ár eltér: 8000 → 9000"],
+      ["price", "EUR ár eltér: 700 → 650"],
+    ]);
+  });
+
+  it("leaves a storefront the definition cannot price alone", () => {
+    const huOnly = StoredProductDefinitionSchema.parse({ ...stored, basePrice: { hu: 9000 } });
+
+    expect(
+      storefrontPriceDrift(huOnly, [{ storefront: "eur", currencyCode: "EUR", price: 700 }])
+    ).toEqual([]);
   });
 });
