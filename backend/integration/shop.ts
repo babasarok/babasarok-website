@@ -21,7 +21,7 @@ const ORDER_FIELDS = `
   lines {
     id quantity unitPriceWithTax linePriceWithTax
     discounts { amountWithTax }
-    productVariant { sku }
+    productVariant { id sku }
     customFields { selections lengthCm configText }
     invalidReason
     setState { kind groupId title coveredUnits materialSyncFromLineId }
@@ -34,7 +34,7 @@ const LineSchema = z.object({
   unitPriceWithTax: z.number(),
   linePriceWithTax: z.number(),
   discounts: z.array(z.object({ amountWithTax: z.number() })),
-  productVariant: z.object({ sku: z.string() }),
+  productVariant: z.object({ id: z.string(), sku: z.string() }),
   customFields: z.object({
     selections: z.string().nullable(),
     lengthCm: z.number().nullable(),

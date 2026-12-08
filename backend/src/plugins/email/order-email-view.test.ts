@@ -10,6 +10,7 @@ import {
   type EmailViewAddress,
   type EmailViewLine,
   type EmailViewOrder,
+  type NativeLineContent,
 } from "./order-email-view";
 
 const money = { currencyCode: "HUF" };
@@ -73,7 +74,7 @@ function order(overrides: Partial<EmailViewOrder> = {}): EmailViewOrder {
   };
 }
 
-const content = [
+const content: NativeLineContent[] = [
   {
     title: "Párna",
     stocked: false,
@@ -87,6 +88,12 @@ const content = [
     productionDays: 21,
   },
 ];
+
+const ADMIN_URL = "https://admin.babasarok.test/dashboard";
+
+function adminVariantUrl(variantId: string): string {
+  return `${ADMIN_URL}/product-variants/${variantId}`;
+}
 
 describe("formatMoney", () => {
   it("keeps the existing Hungarian HUF output", () => {
@@ -130,7 +137,7 @@ describe("orderEmailView", () => {
       [
         { title: "Párna", stocked: false, details: [], productionDays: 21 },
         { title: "Takaró", stocked: false, details: [], productionDays: 21 },
-        { title: "Babafészek", stocked: true, details: [], productionDays: 7 },
+        { title: "Babafészek", stocked: true, details: [], productionDays: 7, variantId: null },
       ],
       money,
       "hu"
@@ -149,7 +156,7 @@ describe("orderEmailView", () => {
   it("names the production time only when a made-to-order line is present", () => {
     const readyMadeOnly = orderEmailView(
       order({ lines: [line()] }),
-      [{ title: "Babafészek", stocked: true, details: [], productionDays: 7 }],
+      [{ title: "Babafészek", stocked: true, details: [], productionDays: 7, variantId: null }],
       money,
       "hu"
     );
@@ -165,7 +172,7 @@ describe("orderEmailView", () => {
     const mixed = orderEmailView(
       order({ lines: [line(), line()] }),
       [
-        { title: "Babafészek", stocked: true, details: [], productionDays: 7 },
+        { title: "Babafészek", stocked: true, details: [], productionDays: 7, variantId: null },
         { title: "Párna", stocked: false, details: [], productionDays: 21 },
       ],
       money,
@@ -395,5 +402,59 @@ describe("emailPaymentPath", () => {
     expect(emailPaymentPath(null)).toBeUndefined();
     expect(emailPaymentPath()).toBeUndefined();
     expect(emailPaymentPath("cash")).toBeUndefined();
+  });
+});
+
+describe("orderEmailView admin variant links", () => {
+  const mixedContent: NativeLineContent[] = [
+    {
+      title: "Babafészek S",
+      stocked: true,
+      details: [{ label: "Méret", value: "S", depth: 0 }],
+      productionDays: 7,
+      variantId: "42",
+    },
+    {
+      title: "Babafészek (törölt változat)",
+      stocked: true,
+      details: [],
+      productionDays: 7,
+      variantId: null,
+    },
+    { title: "Párna", stocked: false, details: [], productionDays: 21 },
+  ];
+
+  it("links each ready-made line to its variant on the dashboard", () => {
+    const view = orderEmailView(
+      order({ lines: [line(), line(), line()] }),
+      mixedContent,
+      money,
+      "hu",
+      adminVariantUrl
+    );
+
+    expect(view.products.map((product) => product.adminVariantUrl)).toEqual([
+      `${ADMIN_URL}/product-variants/42`,
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it("links nothing for a ready-made line whose variant no longer resolves", () => {
+    const view = orderEmailView(
+      order({ lines: [line()] }),
+      [mixedContent[1]],
+      money,
+      "hu",
+      adminVariantUrl
+    );
+
+    expect(view.products[0].adminVariantUrl).toBeUndefined();
+  });
+
+  it("links nothing without the dashboard base", () => {
+    const view = orderEmailView(order({ lines: [line()] }), [mixedContent[0]], money, "hu");
+
+    expect(view.products[0].adminVariantUrl).toBeUndefined();
   });
 });

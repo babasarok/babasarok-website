@@ -3,7 +3,8 @@
  * order flow. Definition-less lines price with their own variant's list price
  * (ServerPricingStrategy passes it through), stock is per variant, and the
  * placed order's emails name the ordered variant's options — built from the
- * variant itself, not from a definition.
+ * variant itself, not from a definition — while the owner notification links
+ * each ready-made line to its variant's dashboard page.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { run, startServer, emailsFor, emailText, type IntegrationServer } from "./harness";
@@ -236,5 +237,24 @@ describe("ready-made options", () => {
       expect(body).toContain("Méret: L");
       expect(body.split("Méret:").length - 1).toBe(1);
     }
+  });
+
+  it("links the owner notification's ready-made lines to their variants, the confirmation to none", async () => {
+    const shopper = newShopper(server);
+
+    await addLine(shopper, { sku: L_SKU });
+    const order = await placeOrder(shopper);
+    const variantId = order.lines.at(0)?.productVariant.id;
+
+    expect(variantId).toBeDefined();
+
+    const emails = await emailsFor(order.code, 2);
+    const owner = emails.find((email) => email.recipient === OWNER_EMAIL);
+    const buyer = emails.find((email) => email.recipient !== OWNER_EMAIL);
+
+    expect(owner?.body).toContain(`Termék megnyitása</a>`);
+    expect(owner?.body).toContain(`/product-variants/${variantId}"`);
+    expect(buyer?.body).not.toContain("Termék megnyitása");
+    expect(buyer?.body).not.toContain("/product-variants/");
   });
 });
