@@ -520,7 +520,10 @@ Ready-made lines (no definition) carry no configuration rows — a ready-made
 product with option groups lists the ordered variant's options instead
 ("group: option", in the email's language): they lead the
 product list with the list renumbered (both emails), and the owner
-notification marks them (`[RAKTÁRI]`). Neither email SHALL promise a
+notification marks them (`[RAKTÁRI]`) and links each of them to the ordered
+variant's dashboard page ("Termék megnyitása") — a line whose variant or
+product no longer resolves (soft-deleted on a legacy order) carries no link.
+Neither email SHALL promise a
 shipping time for ready-made lines: the delivery method the buyer chose
 governs shipping or personal pickup, so the emails carry no per-line or
 summary stock/shipping copy. Every confirmation names the order's production
