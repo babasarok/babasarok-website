@@ -27,9 +27,20 @@ export const DIJBEKERO_POLL_INTERVAL_MS = 3000;
  */
 export const DIJBEKERO_POLL_BUDGET_MS = 15_000;
 
-/** Whether the panel should keep polling for the reference. */
-export function referencePending(instructions: TransferInstructions, elapsedMs: number): boolean {
-  return instructions.reference === null && elapsedMs < DIJBEKERO_POLL_BUDGET_MS;
+/**
+ * The reference value's display state: a pending marker while the panel still
+ * polls, the díjbekérő's number once issued, or the email fallback once the
+ * panel's budget ran out.
+ */
+export type ReferenceValue =
+  { kind: "pending" } | { kind: "number"; value: string } | { kind: "email" };
+
+export function referenceValue(reference: string | null, elapsedMs: number): ReferenceValue {
+  if (reference !== null) {
+    return { kind: "number", value: reference };
+  }
+
+  return elapsedMs < DIJBEKERO_POLL_BUDGET_MS ? { kind: "pending" } : { kind: "email" };
 }
 
 export type TransferRowKey =
@@ -42,8 +53,8 @@ export interface TransferRow {
 
 /**
  * The transfer table's rows: the IBAN and SWIFT only outside the Hungarian
- * page, whose buyer may pay from abroad; no reference row before the
- * díjbekérő exists.
+ * page, whose buyer may pay from abroad. The reference row is always present
+ * — its value slot renders the panel's `ReferenceValue` state.
  */
 export function transferRows(instructions: TransferInstructions, locale: Locale): TransferRow[] {
   const rows: TransferRow[] = [
@@ -59,19 +70,17 @@ export function transferRows(instructions: TransferInstructions, locale: Locale)
     rows.push({ key: "swift", value: instructions.swift });
   }
 
-  rows.push({ key: "amount", value: formatMoney(instructions.amount, instructions.currencyCode) });
-
-  if (instructions.reference !== null) {
-    rows.push({ key: "reference", value: instructions.reference });
-  }
-
-  rows.push({
-    key: "deadline",
-    value: new Intl.DateTimeFormat(INTL_LOCALE[locale], {
-      dateStyle: "long",
-      timeZone: "UTC",
-    }).format(new Date(`${instructions.deadline}T00:00:00Z`)),
-  });
+  rows.push(
+    { key: "amount", value: formatMoney(instructions.amount, instructions.currencyCode) },
+    { key: "reference", value: instructions.reference ?? "" },
+    {
+      key: "deadline",
+      value: new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+        dateStyle: "long",
+        timeZone: "UTC",
+      }).format(new Date(`${instructions.deadline}T00:00:00Z`)),
+    }
+  );
 
   return rows;
 }

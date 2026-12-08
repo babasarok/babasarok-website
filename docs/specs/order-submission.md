@@ -442,14 +442,16 @@ paying from abroad. They appear in:
   gets null. Both panels re-read the instructions (a bounded 15-second poll —
   the buyer is waiting on the page; the emails take the longer server-side
   wait) until the díjbekérő's number arrives, since the díjbekérő issues
-  seconds after the panel first loads.
+  seconds after the panel first loads. The reference row is always present:
+  its value waits with a loading marker, becomes the number once issued, and
+  switches to the "you will get it by email" wording when the poll runs out.
 
 - **Scenario: A transfer order's confirmation**
   - WHEN an order is placed with Átutalás and the owner's account is entered
   - THEN the confirmation email and the success panel show the beneficiary,
     the account number, the amount (the deposit for a deferred variant), the
-    díjbekérő's number as the reference (the fallback wording when the
-    díjbekérő has not issued within the wait) and the deadline
+    díjbekérő's number as the reference (a loading marker while it has not
+    issued, the email wording once the panel's poll runs out) and the deadline
 - **Scenario: The switch to transfer**
   - WHEN the buyer switches a pending Barion order to bank transfer
   - THEN a transfer-details email follows, and the Switched view shows the

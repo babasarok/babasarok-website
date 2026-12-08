@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DIJBEKERO_POLL_BUDGET_MS,
-  referencePending,
+  referenceValue,
   TransferInstructionsSchema,
   transferRows,
 } from "./transfer";
@@ -32,10 +32,10 @@ describe("transferRows", () => {
     });
   });
 
-  it("leaves out the reference row before the díjbekérő exists", () => {
+  it("keeps the reference row (empty) before the díjbekérő exists — the panel fills its value", () => {
     const rows = transferRows({ ...INSTRUCTIONS, reference: null }, "hu");
 
-    expect(rows.map((row) => row.key)).not.toContain("reference");
+    expect(values(rows).reference).toBe("");
     expect(TransferInstructionsSchema.safeParse({ ...INSTRUCTIONS, reference: null }).success).toBe(
       true
     );
@@ -71,18 +71,21 @@ describe("transferRows", () => {
   });
 });
 
-describe("referencePending", () => {
-  it("keeps polling while the díjbekérő has not issued, inside the budget", () => {
-    expect(referencePending({ ...INSTRUCTIONS, reference: null }, 0)).toBe(true);
-    expect(
-      referencePending({ ...INSTRUCTIONS, reference: null }, DIJBEKERO_POLL_BUDGET_MS - 1)
-    ).toBe(true);
+describe("referenceValue", () => {
+  it("carries the díjbekérő's number once issued", () => {
+    expect(referenceValue("D-BABW-46", 0)).toEqual({ kind: "number", value: "D-BABW-46" });
+    expect(referenceValue("D-BABW-46", DIJBEKERO_POLL_BUDGET_MS)).toEqual({
+      kind: "number",
+      value: "D-BABW-46",
+    });
   });
 
-  it("stops once the reference arrived or the budget ran out", () => {
-    expect(referencePending(INSTRUCTIONS, 0)).toBe(false);
-    expect(referencePending({ ...INSTRUCTIONS, reference: null }, DIJBEKERO_POLL_BUDGET_MS)).toBe(
-      false
-    );
+  it("stays pending while the díjbekérő has not issued, inside the budget", () => {
+    expect(referenceValue(null, 0)).toEqual({ kind: "pending" });
+    expect(referenceValue(null, DIJBEKERO_POLL_BUDGET_MS - 1)).toEqual({ kind: "pending" });
+  });
+
+  it("falls back to the email wording once the budget ran out", () => {
+    expect(referenceValue(null, DIJBEKERO_POLL_BUDGET_MS)).toEqual({ kind: "email" });
   });
 });

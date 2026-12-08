@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from "@iconify/svelte";
   import I18nGate from "@/components/ui/I18nGate.svelte";
   import type { i18n as I18n } from "i18next";
   import type { Locale } from "@/lib/i18n";
@@ -6,8 +7,10 @@
   import {
     DIJBEKERO_POLL_INTERVAL_MS,
     DIJBEKERO_POLL_BUDGET_MS,
-    referencePending,
+    referenceValue,
     transferRows,
+    type ReferenceValue,
+    type TransferInstructions,
     type TransferRow,
   } from "@/lib/basket/transfer";
 
@@ -20,7 +23,8 @@
 
   let { locale, orderCode, token }: Props = $props();
 
-  let rows = $state<TransferRow[]>([]);
+  let instructions = $state<TransferInstructions | null>(null);
+  let elapsed = $state(0);
 
   /**
    * The díjbekérő issues seconds after the order is placed, so the first load
@@ -31,34 +35,47 @@
     const started = Date.now();
     let timer: ReturnType<typeof globalThis.setInterval> | undefined;
 
+    function stop(): void {
+      if (timer !== undefined) {
+        globalThis.clearInterval(timer);
+        timer = undefined;
+      }
+    }
+
     async function poll(): Promise<void> {
       const result = await basket.api.bankTransferInstructions(orderCode, token);
 
-      if (!result.ok || result.value === null) {
+      if (!result.ok) {
         return;
       }
 
-      rows = transferRows(result.value, locale);
+      instructions = result.value;
 
-      if (!referencePending(result.value, Date.now() - started) && timer !== undefined) {
-        globalThis.clearInterval(timer);
-        timer = undefined;
+      if (result.value === null || result.value.reference !== null) {
+        stop();
       }
     }
 
     void poll();
 
     timer = globalThis.setInterval(() => {
-      if (Date.now() - started >= DIJBEKERO_POLL_BUDGET_MS) {
-        globalThis.clearInterval(timer);
-        return;
-      }
+      elapsed = Date.now() - started;
 
-      void poll();
+      if (elapsed >= DIJBEKERO_POLL_BUDGET_MS) {
+        stop();
+      }
     }, DIJBEKERO_POLL_INTERVAL_MS);
 
-    return () => globalThis.clearInterval(timer);
+    return () => stop();
   });
+
+  const rows = $derived<TransferRow[]>(
+    instructions === null ? [] : transferRows(instructions, locale)
+  );
+
+  const reference = $derived<ReferenceValue>(
+    instructions === null ? { kind: "pending" } : referenceValue(instructions.reference, elapsed)
+  );
 </script>
 
 <I18nGate {locale}>
@@ -72,7 +89,24 @@
         <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
           {#each rows as row (row.key)}
             <dt class="text-brown-600">{i18n.t(`payment.transfer.${row.key}`)}</dt>
-            <dd class="min-w-0 font-medium break-words text-body">{row.value}</dd>
+            <dd class="min-w-0 font-medium break-words text-body">
+              {#if row.key === "reference"}
+                {#if reference.kind === "number"}
+                  {reference.value}
+                {:else if reference.kind === "email"}
+                  {i18n.t("payment.transfer.referenceByEmail")}
+                {:else}
+                  <Icon
+                    icon="mdi:loading"
+                    class="inline-block h-4 w-4 animate-spin align-[-3px] text-brown-500"
+                    aria-hidden="true"
+                  />
+                  <span class="sr-only">{i18n.t("payment.transfer.referencePending")}</span>
+                {/if}
+              {:else}
+                {row.value}
+              {/if}
+            </dd>
           {/each}
         </dl>
         <p class="text-sm text-body">{i18n.t("payment.transfer.referenceNote")}</p>

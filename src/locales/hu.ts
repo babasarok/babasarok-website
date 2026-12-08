@@ -265,7 +265,9 @@ const translation = {
       reference: "Közlemény",
       deadline: "Fizetési határidő",
       referenceNote:
-        "A közleménybe a díjbekérő számát írd, így a befizetésedet automatikusan azonosítjuk. A számot a díjbekérőt küldő e-mailben is megtalálod.",
+        "A közleménybe a díjbekérő számát írd, így a befizetésedet automatikusan azonosítjuk.",
+      referenceByEmail: "A díjbekérő számát a díjbekérőt küldő e-mailben kapod meg.",
+      referencePending: "Betöltés…",
     },
   },
   order: {
