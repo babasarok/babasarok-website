@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { TransferInstructionsSchema, transferRows } from "./transfer";
+import {
+  DIJBEKERO_POLL_BUDGET_MS,
+  referencePending,
+  TransferInstructionsSchema,
+  transferRows,
+} from "./transfer";
 
 const INSTRUCTIONS = TransferInstructionsSchema.parse({
   beneficiary: "Koncsolné Halmi Noémi Mária",
@@ -63,5 +68,21 @@ describe("transferRows", () => {
     expect(
       TransferInstructionsSchema.safeParse({ ...INSTRUCTIONS, deadline: "soon" }).success
     ).toBe(false);
+  });
+});
+
+describe("referencePending", () => {
+  it("keeps polling while the díjbekérő has not issued, inside the budget", () => {
+    expect(referencePending({ ...INSTRUCTIONS, reference: null }, 0)).toBe(true);
+    expect(
+      referencePending({ ...INSTRUCTIONS, reference: null }, DIJBEKERO_POLL_BUDGET_MS - 1)
+    ).toBe(true);
+  });
+
+  it("stops once the reference arrived or the budget ran out", () => {
+    expect(referencePending(INSTRUCTIONS, 0)).toBe(false);
+    expect(referencePending({ ...INSTRUCTIONS, reference: null }, DIJBEKERO_POLL_BUDGET_MS)).toBe(
+      false
+    );
   });
 });

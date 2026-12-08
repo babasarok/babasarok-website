@@ -3,7 +3,13 @@
   import type { i18n as I18n } from "i18next";
   import type { Locale } from "@/lib/i18n";
   import { basket } from "@/lib/basket/basket.svelte";
-  import { transferRows, type TransferRow } from "@/lib/basket/transfer";
+  import {
+    DIJBEKERO_POLL_INTERVAL_MS,
+    DIJBEKERO_POLL_BUDGET_MS,
+    referencePending,
+    transferRows,
+    type TransferRow,
+  } from "@/lib/basket/transfer";
 
   interface Props {
     locale: Locale;
@@ -16,14 +22,42 @@
 
   let rows = $state<TransferRow[]>([]);
 
+  /**
+   * The díjbekérő issues seconds after the order is placed, so the first load
+   * rarely carries the reference: the panel re-reads the instructions until it
+   * arrives (the emails take the same wait server-side), then stops.
+   */
   $effect(() => {
-    void basket.api.bankTransferInstructions(orderCode, token).then((result) => {
+    const started = Date.now();
+    let timer: ReturnType<typeof globalThis.setInterval> | undefined;
+
+    async function poll(): Promise<void> {
+      const result = await basket.api.bankTransferInstructions(orderCode, token);
+
       if (!result.ok || result.value === null) {
         return;
       }
 
       rows = transferRows(result.value, locale);
-    });
+
+      if (!referencePending(result.value, Date.now() - started) && timer !== undefined) {
+        globalThis.clearInterval(timer);
+        timer = undefined;
+      }
+    }
+
+    void poll();
+
+    timer = globalThis.setInterval(() => {
+      if (Date.now() - started >= DIJBEKERO_POLL_BUDGET_MS) {
+        globalThis.clearInterval(timer);
+        return;
+      }
+
+      void poll();
+    }, DIJBEKERO_POLL_INTERVAL_MS);
+
+    return () => globalThis.clearInterval(timer);
   });
 </script>
 

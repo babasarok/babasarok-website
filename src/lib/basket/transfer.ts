@@ -16,6 +16,20 @@ export const TransferInstructionsSchema = z.object({
 
 export type TransferInstructions = z.output<typeof TransferInstructionsSchema>;
 
+/** How often the transfer panels re-read the instructions while the díjbekérő is issuing. */
+export const DIJBEKERO_POLL_INTERVAL_MS = 3000;
+
+/**
+ * The bounded poll for the díjbekérő's number: it issues seconds after the
+ * order is placed — the same wait the emails take server-side (ADR 0021).
+ */
+export const DIJBEKERO_POLL_BUDGET_MS = 60_000;
+
+/** Whether the panel should keep polling for the reference. */
+export function referencePending(instructions: TransferInstructions, elapsedMs: number): boolean {
+  return instructions.reference === null && elapsedMs < DIJBEKERO_POLL_BUDGET_MS;
+}
+
 export type TransferRowKey =
   "beneficiary" | "accountNumber" | "iban" | "swift" | "amount" | "reference" | "deadline";
 
