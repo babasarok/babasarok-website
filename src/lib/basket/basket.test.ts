@@ -673,6 +673,45 @@ describe("createBasketApi", () => {
     );
   });
 
+  it("removes a coupon code with a plain Order selection (no ErrorResult fragment)", async () => {
+    const { api, fetchMock } = apiWith({
+      data: {
+        removeCouponCode: {
+          id: "1",
+          code: "ABC",
+          state: "AddingItems",
+          currencyCode: "HUF",
+          totalQuantity: 1,
+          subTotalWithTax: 10_000,
+          shippingWithTax: 0,
+          totalWithTax: 10_000,
+          discounts: [],
+          couponCodes: [],
+          promotions: [],
+          shippingLines: [],
+          customer: null,
+          shippingAddress: null,
+          billingAddress: null,
+          customFields: null,
+          lines: [],
+        },
+      },
+    });
+    const result = await api.removeCouponCode("TEVE10");
+
+    expect(result).toMatchObject({ ok: true, value: { couponCodes: [] } });
+
+    const init = fetchMock.mock.calls[0]?.[1];
+    const body = RequestBodySchema.safeParse(
+      typeof init?.body === "string" ? JSON.parse(init.body) : null
+    );
+
+    expect(body.success && body.data.query.includes("removeCouponCode(couponCode: $code)")).toBe(
+      true
+    );
+    expect(body.success && body.data.query.includes("ErrorResult")).toBe(false);
+  });
+
   it("reports a failure when the coupon removal answers no order", async () => {
     const { api } = apiWith({ data: { removeCouponCode: null } });
     const result = await api.removeCouponCode("TEVE10");

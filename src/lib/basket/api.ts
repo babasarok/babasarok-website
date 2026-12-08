@@ -327,7 +327,7 @@ export function createBasketApi(deps: BasketApiDeps): BasketApi {
     const result = await request(
       `mutation M${signature} { ${field}${args} { ${orderResult(extraErrorFields)} } }`,
       variables,
-      z.partialRecord(z.string(), OrderResultSchema.nullable())
+      z.partialRecord(z.string(), OrderResultSchema)
     );
 
     if (!result.ok) {
@@ -336,7 +336,7 @@ export function createBasketApi(deps: BasketApiDeps): BasketApi {
 
     const payload = result.value[field];
 
-    if (payload === undefined || payload === null) {
+    if (payload === undefined) {
       return { ok: false, failure: { reason: "errors.server", detail: `missing ${field}` } };
     }
 
@@ -424,8 +424,26 @@ export function createBasketApi(deps: BasketApiDeps): BasketApi {
       ),
     applyCouponCode: (code) =>
       orderMutation("applyCouponCode", "($code: String!)", "(couponCode: $code)", { code }),
-    removeCouponCode: (code) =>
-      orderMutation("removeCouponCode", "($code: String!)", "(couponCode: $code)", { code }),
+    async removeCouponCode(code) {
+      const result = await request(
+        `mutation RemoveCouponCode($code: String!) { removeCouponCode(couponCode: $code) { ${ORDER_FIELDS} } }`,
+        { code },
+        z.object({ removeCouponCode: OrderSchema.nullable() })
+      );
+
+      if (!result.ok) {
+        return result;
+      }
+
+      if (result.value.removeCouponCode === null) {
+        return {
+          ok: false,
+          failure: { reason: "errors.server", detail: "missing removeCouponCode" },
+        };
+      }
+
+      return { ok: true, value: result.value.removeCouponCode };
+    },
     async configuratorVariantId(slug) {
       const result = await request(
         `query ProductVariant($slug: String!) { product(slug: $slug) { variants { id } } }`,
