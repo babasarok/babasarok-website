@@ -299,7 +299,9 @@ const translation = {
       reference: "Správa pre príjemcu",
       deadline: "Zaplatiť do",
       referenceNote:
-        "Do správy pre príjemcu uveďte číslo zálohovej faktúry, aby sme vašu platbu mohli automaticky spárovať. Číslo nájdete v e-maile, ktorým sme vám zálohovú faktúru poslali.",
+        "Do správy pre príjemcu uveďte číslo zálohovej faktúry, aby sme vašu platbu mohli automaticky spárovať.",
+      referenceByEmail: "Číslo vám príde v e-maile so zálohovou faktúrou.",
+      referencePending: "Načítavanie…",
     },
   },
   order: {

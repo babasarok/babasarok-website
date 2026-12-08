@@ -440,7 +440,8 @@ describe("the bank transfer details", () => {
     expect(text).toContain("Utalási adatok");
     expect(text).toContain(`Kedvezményezett ${OWNER_ACCOUNT.transferBeneficiary}`);
     expect(text).toContain(`Bankszámlaszám ${OWNER_ACCOUNT.transferAccountNumber}`);
-    expect(text).toMatch(/Közlemény (FAKE-2026-\d+|a díjbekérő száma)/);
+    expect(text).toMatch(/Közlemény FAKE-2026-\d+/);
+    expect(text).not.toContain("kiemeljük a díjbekérőt küldő e-mailben");
     expect(text).not.toContain(`Közlemény ${order.code}`);
     expect(text).toContain(`Összeg ${forintText(order.totalWithTax)}`);
     expect(text).not.toContain(OWNER_ACCOUNT.transferIban);
@@ -459,7 +460,8 @@ describe("the bank transfer details", () => {
     expect(text).toContain("Bank transfer details");
     expect(text).toContain(`IBAN ${OWNER_ACCOUNT.transferIban}`);
     expect(text).toContain(`SWIFT/BIC ${OWNER_ACCOUNT.transferSwift}`);
-    expect(text).toMatch(/Payment reference (FAKE-2026-\d+|the pro forma's number)/);
+    expect(text).toMatch(/Payment reference FAKE-2026-\d+/);
+    expect(text).not.toContain("highlighted in the email that sends it");
     expect(text).not.toContain(`Payment reference ${order.code}`);
   });
 
