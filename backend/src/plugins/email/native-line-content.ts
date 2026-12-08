@@ -3,7 +3,7 @@ import {
   StoredProductDefinitionSchema,
 } from "../../shared/product-definition/index";
 import type { TransactionalConnection } from "@vendure/core";
-import type { Order, RequestContext } from "@vendure/core";
+import type { Order, OrderLine, RequestContext } from "@vendure/core";
 import { In } from "typeorm";
 import { productionDefaults, resolveProductionDays } from "../product/production-days";
 import { nativeProductNames } from "../product/native-names";
@@ -13,6 +13,17 @@ import { loadVariantOptionDetails } from "./variant-option-details";
 import type { NativeLineContent } from "./order-email-view";
 import { definitionForChannel } from "../storefront/storefront-context";
 import { loadOrderStorefrontChannel } from "../storefront/order-storefront-channel";
+
+/** The line's variant id for the owner email's dashboard link, null when it no longer resolves. */
+function readyMadeVariantId(line: OrderLine): string | null {
+  const variant = line.productVariant;
+
+  if (variant.deletedAt !== null || variant.product.deletedAt !== null) {
+    return null;
+  }
+
+  return String(variant.id);
+}
 
 /**
  * Each order line's title and visible configuration from its `selections`
@@ -56,9 +67,19 @@ export async function loadNativeLineContent(
     );
 
     if (definition === undefined || definition === null) {
+      if (stored === undefined) {
+        return {
+          title,
+          stocked: true,
+          productionDays,
+          details: optionDetails.get(String(line.productVariant.id)) ?? [],
+          variantId: readyMadeVariantId(line),
+        };
+      }
+
       return {
         title,
-        stocked: stored === undefined,
+        stocked: false,
         productionDays,
         details: optionDetails.get(String(line.productVariant.id)) ?? [],
       };
