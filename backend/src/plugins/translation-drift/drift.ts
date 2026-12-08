@@ -1,3 +1,5 @@
+import { isPromotionAuditType } from "../audit/entity-types";
+
 /** The audit row the heuristic reads. */
 export interface AuditRowInput {
   id: number;
@@ -63,8 +65,18 @@ const DEFINITION_DETAIL_FIELDS: Record<string, string | null | undefined> = {
   Helyőrző: "placeholder",
 };
 
+/** The audit log keeps promotion kinds apart; their translations are all
+ * the one Promotion entity's. */
+function translatableEntityType(auditEntityType: string): string {
+  if (isPromotionAuditType(auditEntityType)) {
+    return "promotion";
+  }
+
+  return auditEntityType;
+}
+
 /** Per-entity warnings derived from the audit log: for each audited entity
- * (product, material, product definition, set promotion) and translated
+ * (product, material, product definition, promotion) and translated
  * field, when the Hungarian value's last audited change is newer than the
  * translation's last recorded change, the translation is presumed stale.
  * Rows without change details, `created`/`synced`/`deleted` rows and saves
@@ -81,7 +93,8 @@ export function translationDrifts(rows: ReadonlyArray<AuditRowInput>): DriftFind
       continue;
     }
 
-    const entity = `${row.entityType}|${row.entityKey}`;
+    const entityType = translatableEntityType(row.entityType);
+    const entity = `${entityType}|${row.entityKey}`;
     const known = labels.get(entity);
 
     if (row.summary !== null && (known === undefined || known.id < row.id)) {
@@ -89,7 +102,7 @@ export function translationDrifts(rows: ReadonlyArray<AuditRowInput>): DriftFind
     }
 
     for (const detail of row.details) {
-      const parsed = parseDetail(row.entityType, detail.field);
+      const parsed = parseDetail(entityType, detail.field);
 
       if (parsed === null) {
         continue;

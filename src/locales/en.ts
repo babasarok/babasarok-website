@@ -200,6 +200,13 @@ const translation = {
       review: "Check your order details, then submit the order.",
     },
     subtotal: "Subtotal",
+    coupon: {
+      label: "Discount code",
+      placeholder: "Enter your code",
+      apply: "Apply",
+      remove: "Remove discount code ({{code}})",
+      discount: "Discount ({{code}})",
+    },
     modify: "Edit",
     back: "Back",
     continueShipping: "Continue to shipping",
@@ -374,6 +381,9 @@ const translation = {
     EMAIL_ADDRESS_CONFLICT_ERROR:
       "This email address already belongs to a registered account. Please enter a different email address.",
     INSUFFICIENT_STOCK_ERROR: "Not enough stock. Please order a smaller quantity.",
+    COUPON_CODE_INVALID_ERROR: "This code is not valid.",
+    COUPON_CODE_EXPIRED_ERROR: "This code has expired.",
+    COUPON_CODE_LIMIT_ERROR: "This code has already been used.",
   },
   privacy: {
     controllerHeading: "1. Data controller",

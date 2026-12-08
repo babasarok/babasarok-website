@@ -51,6 +51,8 @@ describe.skipIf(apiUrl === undefined)("basket contract against the live shop API
     });
     await api.adjustLine("1", 1);
     await api.removeLine("1");
+    await api.applyCouponCode("contract-test");
+    await api.removeCouponCode("contract-test");
     await api.configuratorVariantId("contract-test");
     await api.eligibleShippingMethods();
     await api.setCustomer({

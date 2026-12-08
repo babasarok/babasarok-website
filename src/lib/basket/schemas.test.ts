@@ -48,6 +48,8 @@ const order = (lines: OrderLine[]): Order => ({
   shippingWithTax: 0,
   totalWithTax: 0,
   discounts: [],
+  couponCodes: [],
+  promotions: [],
   shippingLines: [],
   customer: null,
   shippingAddress: null,

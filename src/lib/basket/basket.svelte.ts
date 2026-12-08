@@ -200,6 +200,22 @@ class Basket {
     return this.apply(result, storefront, generation);
   }
 
+  async applyCoupon(code: string): Promise<Result<Order>> {
+    const storefront = this.#storefront;
+    const generation = this.#generation;
+    const result = await this.api.applyCouponCode(code);
+
+    return this.apply(result, storefront, generation);
+  }
+
+  async removeCoupon(code: string): Promise<Result<Order>> {
+    const storefront = this.#storefront;
+    const generation = this.#generation;
+    const result = await this.api.removeCouponCode(code);
+
+    return this.apply(result, storefront, generation);
+  }
+
   async setShippingMethod(shippingMethodId: string): Promise<Result<Order>> {
     const storefront = this.#storefront;
     const generation = this.#generation;

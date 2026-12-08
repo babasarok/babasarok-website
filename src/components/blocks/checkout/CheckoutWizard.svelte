@@ -20,6 +20,7 @@
   import { basket } from "@/lib/basket/basket.svelte";
   import { createCheckoutSaves } from "@/lib/basket/checkoutSaves";
   import { pushUrl, replaceUrl } from "@/lib/history";
+  import type { Result } from "@/lib/basket/api";
   import {
     addressFromForm,
     billingFromForm,
@@ -503,6 +504,26 @@
     }
   }
 
+  async function applyCoupon(code: string): Promise<Result<Order>> {
+    busy = true;
+
+    try {
+      return await basket.applyCoupon(code);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function removeCoupon(code: string): Promise<Result<Order>> {
+    busy = true;
+
+    try {
+      return await basket.removeCoupon(code);
+    } finally {
+      busy = false;
+    }
+  }
+
   function revealError(): void {
     void tick().then(() => {
       document.getElementById("checkout-error")?.scrollIntoView({ block: "center" });
@@ -687,6 +708,8 @@
                           onContinue={() => void onContinue("basket", new FormData())}
                           onHighlight={(lineIds) => (highlightedLines = lineIds)}
                           onRemoveLine={(lineId) => removeLine(lineId)}
+                          onApplyCoupon={(code) => applyCoupon(code)}
+                          onRemoveCoupon={(code) => removeCoupon(code)}
                         />
                       {:else if stepDef.id === "contact"}
                         <ContactStep
@@ -766,6 +789,8 @@
                           {busy}
                           onHighlight={(lineIds) => (highlightedLines = lineIds)}
                           onRemoveLine={(lineId) => removeLine(lineId)}
+                          onApplyCoupon={(code) => applyCoupon(code)}
+                          onRemoveCoupon={(code) => removeCoupon(code)}
                         />
                       {/if}
                     </div>
@@ -818,6 +843,8 @@
             {busy}
             onHighlight={(lineIds) => (highlightedLines = lineIds)}
             onRemoveLine={pending ? undefined : (lineId) => removeLine(lineId)}
+            onApplyCoupon={pending ? undefined : (code) => applyCoupon(code)}
+            onRemoveCoupon={pending ? undefined : (code) => removeCoupon(code)}
           />
         </div>
 

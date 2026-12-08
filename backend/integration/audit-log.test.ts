@@ -86,6 +86,8 @@ const UpdatedPromotionSchema = z.object({
   }),
 });
 
+const CreatedPromotionSchema = z.object({ createPromotion: z.object({ id: z.string() }) });
+
 let server: IntegrationServer;
 let catalog: Catalog;
 let productId: string;
@@ -377,11 +379,106 @@ describe("the audit log over the admin write path", () => {
       UpdatedPromotionSchema
     );
 
-    const row = await waitForAuditRow("promotion", "updated");
+    const row = await waitForAuditRow("set-promotion", "updated");
 
     expect(row.entityKey).toBe(renamed.updatePromotion.id);
     expect(row.summary).toBe("Alap szett (átnevezve)");
     expect(row.source).toBe("admin");
     expect(row.actorIdentifier).not.toBeNull();
+
+    const others = [
+      ...(await auditEntries("coupon-promotion")).items,
+      ...(await auditEntries("other-promotion")).items,
+    ];
+
+    expect(others.filter((entry) => entry.entityKey === renamed.updatePromotion.id)).toEqual([]);
+  });
+
+  it("records coupon and other promotions under their own kinds", async () => {
+    const coupon = await run(
+      server.admin,
+      `mutation($input: CreatePromotionInput!) {
+        createPromotion(input: $input) { __typename ... on Promotion { id } }
+      }`,
+      {
+        input: {
+          enabled: true,
+          couponCode: "AUDIT-KOSAR",
+          usageLimit: 1,
+          conditions: [],
+          actions: [
+            {
+              code: "order_percentage_discount",
+              arguments: [{ name: "discount", value: "10" }],
+            },
+          ],
+          translations: [{ languageCode: "hu", name: "Kosár emlékeztető" }],
+        },
+      },
+      CreatedPromotionSchema
+    );
+    const couponId = coupon.createPromotion.id;
+    const created = await waitForAuditRow("coupon-promotion", "created", couponId);
+
+    expect(created.summary).toBe("Kosár emlékeztető (AUDIT-KOSAR)");
+    expect(created.details).toBeNull();
+    expect(created.actorIdentifier).not.toBeNull();
+
+    await run(
+      server.admin,
+      `mutation($input: UpdatePromotionInput!) {
+        updatePromotion(input: $input) { __typename ... on Promotion { id } }
+      }`,
+      {
+        input: {
+          id: couponId,
+          actions: [
+            {
+              code: "order_percentage_discount",
+              arguments: [{ name: "discount", value: "15" }],
+            },
+          ],
+        },
+      },
+      z.object({ updatePromotion: z.object({ id: z.string() }) })
+    );
+
+    const updated = await waitForAuditRow("coupon-promotion", "updated", couponId);
+
+    expect(updated.details).toEqual([
+      { field: "Műveletek", from: "rendelés −10%", to: "rendelés −15%" },
+    ]);
+
+    const plain = await run(
+      server.admin,
+      `mutation($input: CreatePromotionInput!) {
+        createPromotion(input: $input) { __typename ... on Promotion { id } }
+      }`,
+      {
+        input: {
+          enabled: false,
+          conditions: [
+            {
+              code: "minimum_order_amount",
+              arguments: [
+                { name: "amount", value: "999999" },
+                { name: "taxInclusive", value: "true" },
+              ],
+            },
+          ],
+          actions: [
+            {
+              code: "order_percentage_discount",
+              arguments: [{ name: "discount", value: "5" }],
+            },
+          ],
+          translations: [{ languageCode: "hu", name: "Audit egyéb" }],
+        },
+      },
+      CreatedPromotionSchema
+    );
+    const other = await waitForAuditRow("other-promotion", "created", plain.createPromotion.id);
+
+    expect(other.summary).toBe("Audit egyéb");
   });
 });

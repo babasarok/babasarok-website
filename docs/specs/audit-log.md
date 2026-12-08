@@ -11,11 +11,15 @@ on a dashboard page ("Változásnapló"). Architecture and trade-offs:
 The system SHALL record one audit row per logical catalog action: material
 create/update/delete (including edits that change no variant-relevant field,
 e.g. a subtitle), product definition create/update/delete, the outcome of each
-product definition sync job, native product create/update/delete, and set
+product definition sync job, native product create/update/delete, and
 promotion create/update. Each row carries the time, the entity type and
 business key (material slug, definition product id, native product id,
 promotion id), the action, an optional human summary (a name where one is
-known) and its source (`admin`, `sync` or `system`).
+known) and its source (`admin`, `sync` or `system`). A promotion row's entity
+type is its kind at the save: `set-promotion` (the set condition and
+action), `coupon-promotion` (a coupon code) or `other-promotion` (anything
+else, e.g. the free-shipping promotion); a coupon promotion's summary is its
+name with the code (`<név> (<KÓD>)`).
 
 - **Scenario: Label-only material edit**
   - WHEN the owner changes only a material's subtitle
@@ -25,9 +29,11 @@ known) and its source (`admin`, `sync` or `system`).
   - WHEN a definition save syncs hundreds of variants
   - THEN the log holds one definition `updated` row and one `synced` (or
     `sync-failed`) row for the job — no variant rows
-- **Scenario: Only set promotions**
-  - WHEN a promotion without the set condition and action is saved
-  - THEN no audit row is recorded
+- **Scenario: Promotion kinds**
+  - WHEN the owner saves a set promotion, a promotion with a coupon code and
+    one with neither
+  - THEN each gets one row, typed `set-promotion`, `coupon-promotion` and
+    `other-promotion` respectively
 - **Scenario: Rejected saves are not recorded**
   - WHEN a save is refused (a thrown error or an `ErrorResult`)
   - THEN no audit row is recorded
@@ -66,6 +72,13 @@ so one save cannot flood the log.
   - WHEN a set promotion's members, amount, enabled state or name change
   - THEN the promotion's `updated` row lists the changes, members named by
     their product names
+- **Scenario: Coupon promotion edit**
+  - WHEN a coupon promotion's name, enabled state, code, start or end date,
+    usage limits, conditions or actions change
+  - THEN its `updated` row lists the changes (`Név`, `Engedélyezve`,
+    `Kuponkód`, `Kezdete`, `Vége`, `Felhasználási korlát`, `Ügyfelenkénti
+korlát`, `Feltételek`, `Műveletek`; the stock percentage action reads
+    `rendelés −10%`)
 
 ### Attribution
 
@@ -98,3 +111,8 @@ the changed fields with their old and new values.
 - **Scenario: Filtering by entity type**
   - WHEN the owner selects "Termékdefiníció"
   - THEN only product definition rows are listed
+- **Scenario: Telling promotions apart**
+  - WHEN the owner filters by "Szett-kedvezmény", "Kuponkód" or "Egyéb
+    kedvezmény"
+  - THEN only that kind's promotion rows are listed, each row's entity column
+    naming its kind

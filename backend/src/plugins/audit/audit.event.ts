@@ -1,13 +1,12 @@
 import { VendureEvent } from "@vendure/core";
 import type { RequestContext } from "@vendure/core";
 import type { AuditDetail } from "./details";
+import type { AuditEntityType } from "./entity-types";
 
 export interface AuditActor {
   id: number;
   identifier: string;
 }
-
-export type AuditEntityType = "material" | "product-definition" | "product" | "promotion";
 
 export type AuditAction = "created" | "updated" | "deleted" | "synced" | "sync-failed";
 

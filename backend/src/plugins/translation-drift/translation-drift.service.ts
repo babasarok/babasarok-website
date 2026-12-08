@@ -3,6 +3,7 @@ import { RequestContext, TransactionalConnection, UserInputError } from "@vendur
 import { In, IsNull, Not } from "typeorm";
 import { auditActor } from "../audit/audit.event";
 import { AuditLogEntry } from "../audit/audit.entity";
+import { AUDIT_ENTITY_TYPES } from "../audit/entity-types";
 import { translationDrifts, type DriftFinding } from "./drift";
 import { TranslationDriftDismissal } from "./translation-drift.entity";
 
@@ -26,7 +27,7 @@ export interface DismissTranslationDriftInput {
 }
 
 /** The entity types whose audit rows carry per-language text changes. */
-const AUDITED_ENTITIES = ["product", "material", "product-definition", "promotion"];
+const AUDITED_ENTITIES = [...AUDIT_ENTITY_TYPES];
 
 @Injectable()
 export class TranslationDriftService {

@@ -1,6 +1,7 @@
 <script lang="ts">
   import OrderSummary from "./OrderSummary.svelte";
   import type { Labels } from "@/lib/basket/lineRows";
+  import type { Result } from "@/lib/basket/api";
   import type { Order } from "@/lib/basket/schemas";
   import type { SetMembers } from "@/lib/basket/setDiscounts";
   import type { ShownPrices } from "@/lib/basket/stale";
@@ -21,6 +22,9 @@
     onHighlight: (lineIds: readonly string[]) => void;
     /** Undefined renders the lines read-only: a placed order's lines cannot change. */
     onRemoveLine: ((lineId: string) => void) | undefined;
+    /** Undefined renders the summary read-only: a placed order's coupons cannot change. */
+    onApplyCoupon: ((code: string) => Promise<Result<Order>>) | undefined;
+    onRemoveCoupon: ((code: string) => Promise<Result<Order>>) | undefined;
   }
 
   let {
@@ -35,6 +39,8 @@
     busy = false,
     onHighlight,
     onRemoveLine,
+    onApplyCoupon,
+    onRemoveCoupon,
   }: Props = $props();
 </script>
 
@@ -55,6 +61,8 @@
           {busy}
           {onHighlight}
           {onRemoveLine}
+          {onApplyCoupon}
+          {onRemoveCoupon}
         />
         {#if hint}
           <p class="text-sm italic text-brown-500">{i18n.t("checkout.summaryHint")}</p>

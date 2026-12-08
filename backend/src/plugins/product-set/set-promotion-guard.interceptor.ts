@@ -116,8 +116,9 @@ export class SetPromotionGuardInterceptor implements NestInterceptor {
       return handle;
     }
 
-    // Only set promotions are logged; the guard is the one hook that sees
-    // these stock mutations (ADR 0015 — Vendure publishes no PromotionEvent).
+    // Set promotions are logged here, the guard being the one hook that sees
+    // these stock mutations (ADR 0015 — Vendure publishes no PromotionEvent);
+    // the audit plugin's PromotionAuditInterceptor logs every other promotion.
     // The handler emits its unresolved promise, and a rejected save comes back
     // as an ErrorResult value (no id) — only a saved Promotion is logged.
     const req = gqlContext.getContext<{
@@ -176,7 +177,7 @@ export class SetPromotionGuardInterceptor implements NestInterceptor {
 
       await this.eventBus.publish(
         new AuditEntryEvent(ctx, {
-          entityType: "promotion",
+          entityType: "set-promotion",
           entityKey: String(saved.id),
           action,
           summary,

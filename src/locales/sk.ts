@@ -221,6 +221,13 @@ const translation = {
       review: "Skontrolujte údaje objednávky a odošlite ju.",
     },
     subtotal: "Medzisúčet",
+    coupon: {
+      label: "Zľavový kód",
+      placeholder: "Zadajte kód",
+      apply: "Uplatniť",
+      remove: "Odstrániť zľavový kód ({{code}})",
+      discount: "Zľava ({{code}})",
+    },
     modify: "Upraviť",
     back: "Späť",
     continueShipping: "Pokračovať na doručenie",
@@ -387,6 +394,9 @@ const translation = {
     EMAIL_ADDRESS_CONFLICT_ERROR:
       "Táto e-mailová adresa už patrí zaregistrovanému účtu. Zadajte prosím inú e-mailovú adresu.",
     INSUFFICIENT_STOCK_ERROR: "Na sklade nie je dostatok kusov. Objednajte prosím menšie množstvo.",
+    COUPON_CODE_INVALID_ERROR: "Tento kód nie je platný.",
+    COUPON_CODE_EXPIRED_ERROR: "Platnosť tohto kódu vypršala.",
+    COUPON_CODE_LIMIT_ERROR: "Tento kód už bol použitý.",
   },
   privacy: {
     controllerHeading: "1. Prevádzkovateľ",

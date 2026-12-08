@@ -1,6 +1,7 @@
 <script lang="ts">
   import OrderSummary from "@/components/blocks/checkout/summary/OrderSummary.svelte";
   import type { Locale } from "@/lib/i18n";
+  import type { Result } from "@/lib/basket/api";
   import type { Labels } from "@/lib/basket/lineRows";
   import type { Order } from "@/lib/basket/schemas";
   import type { SetMembers } from "@/lib/basket/setDiscounts";
@@ -18,6 +19,8 @@
     onContinue: () => void;
     onHighlight: (lineIds: readonly string[]) => void;
     onRemoveLine: (lineId: string) => void;
+    onApplyCoupon: (code: string) => Promise<Result<Order>>;
+    onRemoveCoupon: (code: string) => Promise<Result<Order>>;
   }
 
   let {
@@ -32,6 +35,8 @@
     onContinue,
     onHighlight,
     onRemoveLine,
+    onApplyCoupon,
+    onRemoveCoupon,
   }: Props = $props();
 </script>
 
@@ -55,5 +60,7 @@
     {busy}
     {onHighlight}
     {onRemoveLine}
+    {onApplyCoupon}
+    {onRemoveCoupon}
   />
 </form>

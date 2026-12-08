@@ -82,6 +82,10 @@ export interface BasketApi {
   addItem(input: LineInput): Promise<Result<Order>>;
   adjustLine(orderLineId: string, quantity: number): Promise<Result<Order>>;
   removeLine(orderLineId: string): Promise<Result<Order>>;
+  /** Applies a discount code to the active order. */
+  applyCouponCode(code: string): Promise<Result<Order>>;
+  /** Removes an applied discount code from the active order. */
+  removeCouponCode(code: string): Promise<Result<Order>>;
   /** The id of the product's one variant, or undefined when it is not orderable. */
   configuratorVariantId(slug: string): Promise<Result<string | undefined>>;
   eligibleShippingMethods(): Promise<Result<ShippingQuote[]>>;
@@ -125,7 +129,9 @@ export interface BasketApi {
 
 const ORDER_FIELDS = `
   id code state currencyCode totalQuantity subTotalWithTax shippingWithTax totalWithTax
-  discounts { description amountWithTax }
+  discounts { description amountWithTax adjustmentSource }
+  couponCodes
+  promotions { id couponCode }
   ${SET_ORDER_FIELDS}
   customer { firstName lastName emailAddress phoneNumber }
   shippingAddress { fullName company streetLine1 streetLine2 postalCode city countryCode }
@@ -149,6 +155,9 @@ const ORDER_FIELDS = `
 const ERROR_KEYS: Record<string, string> = {
   EMAIL_ADDRESS_CONFLICT_ERROR: "errorCodes.EMAIL_ADDRESS_CONFLICT_ERROR",
   INSUFFICIENT_STOCK_ERROR: "errorCodes.INSUFFICIENT_STOCK_ERROR",
+  COUPON_CODE_INVALID_ERROR: "errorCodes.COUPON_CODE_INVALID_ERROR",
+  COUPON_CODE_EXPIRED_ERROR: "errorCodes.COUPON_CODE_EXPIRED_ERROR",
+  COUPON_CODE_LIMIT_ERROR: "errorCodes.COUPON_CODE_LIMIT_ERROR",
 };
 
 const ERROR_FIELDS = `__typename ... on ErrorResult { errorCode message }`;
@@ -318,7 +327,7 @@ export function createBasketApi(deps: BasketApiDeps): BasketApi {
     const result = await request(
       `mutation M${signature} { ${field}${args} { ${orderResult(extraErrorFields)} } }`,
       variables,
-      z.partialRecord(z.string(), OrderResultSchema)
+      z.partialRecord(z.string(), OrderResultSchema.nullable())
     );
 
     if (!result.ok) {
@@ -327,7 +336,7 @@ export function createBasketApi(deps: BasketApiDeps): BasketApi {
 
     const payload = result.value[field];
 
-    if (payload === undefined) {
+    if (payload === undefined || payload === null) {
       return { ok: false, failure: { reason: "errors.server", detail: `missing ${field}` } };
     }
 
@@ -413,6 +422,10 @@ export function createBasketApi(deps: BasketApiDeps): BasketApi {
         { id: orderLineId },
         INTERCEPTOR_FIELDS
       ),
+    applyCouponCode: (code) =>
+      orderMutation("applyCouponCode", "($code: String!)", "(couponCode: $code)", { code }),
+    removeCouponCode: (code) =>
+      orderMutation("removeCouponCode", "($code: String!)", "(couponCode: $code)", { code }),
     async configuratorVariantId(slug) {
       const result = await request(
         `query ProductVariant($slug: String!) { product(slug: $slug) { variants { id } } }`,
