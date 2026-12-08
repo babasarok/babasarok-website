@@ -5,7 +5,7 @@
  * follow the edited storefront, never the dashboard's active channel.
  */
 import { describe, expect, it } from "vitest";
-import { STOREFRONT_AUTHORED_SIDE, storefrontVatPercent } from "./vat-rate";
+import { storefrontVatPercent } from "./vat-rate";
 
 const huChannel = {
   code: "hu",
@@ -41,13 +41,6 @@ const disabledRate = {
   zone: { id: "1" },
   category: { name: "Standard Tax" },
 };
-
-describe("STOREFRONT_AUTHORED_SIDE", () => {
-  it("authors gross on HU and net on EUR", () => {
-    expect(STOREFRONT_AUTHORED_SIDE.hu).toBe("gross");
-    expect(STOREFRONT_AUTHORED_SIDE.eur).toBe("net");
-  });
-});
 
 describe("storefrontVatPercent", () => {
   it("reads 0 under AAM regardless of the zone's rows", () => {

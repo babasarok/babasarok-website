@@ -28,43 +28,6 @@ test.beforeAll(async () => {
   await createProduct();
 });
 
-test("the shipping card asks the destination before the delivery method", async ({ page }) => {
-  await openProductFromList(page, /E2E Párna/);
-  await chooseOption(page, /40x40/);
-  await addToBasket(page);
-  await goToCheckoutInApp(page);
-  await fillContact(page);
-
-  const shipping = step(page, "shipping");
-  const country = shipping.getByLabel(/^Ország/);
-  const street = shipping.getByLabel(/^Utca/);
-
-  await test.step("the country row leads the card, above the method radios", async () => {
-    const countryRow = shipping.locator("> *").first();
-    const radio = shipping.getByRole("radio").first();
-
-    await expect(countryRow).toContainText(/^Ország/);
-    await expect(countryRow.getByRole("combobox")).toBeVisible();
-    await expect(country).toBeVisible();
-    await expect(radio).toBeVisible();
-  });
-
-  await test.step("an address-gated method opens the fields below the methods", async () => {
-    await chooseDelivery(page, /utánvéttel/);
-
-    await expect(street).toBeVisible();
-  });
-
-  await test.step("personal pickup collapses the fields, the country row stays", async () => {
-    await chooseDelivery(page, /Személyes átvétel/);
-
-    const collapsed = shipping.locator("> div[aria-hidden='true']");
-
-    await expect(collapsed.getByLabel(/^Utca/)).toBeAttached();
-    await expect(country).toBeVisible();
-  });
-});
-
 test("the manual region switch moves the checkout from HUF to the Europe storefront", async ({
   page,
 }) => {

@@ -8,7 +8,9 @@
  * to the session that created the intent.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Pool } from "pg";
 import { z } from "zod";
+import { env } from "../dist/env";
 import { FakeBarionClient } from "../dist/plugins/barion/fake-barion-client";
 import { BARION_CLIENT } from "../dist/plugins/barion/barion-shared";
 import { paymentLinkToken } from "../src/plugins/barion/payment-link";
@@ -262,9 +264,24 @@ describe("Barion full-prepay", () => {
   });
 
   it("answers an unknown callback id with 200 and no job", async () => {
-    const ack = await postCallback("00000000-0000-0000-0000-000000000000");
+    const unknownId = "00000000-0000-0000-0000-000000000000";
+    const ack = await postCallback(unknownId);
 
     expect(ack.status).toBe(200);
+
+    const pool = new Pool({ connectionString: env.databaseUrl, max: 1 });
+
+    try {
+      const result = await pool.query<{ n: number }>(
+        `SELECT COUNT(*)::int AS n FROM job_record
+         WHERE "queueName" = 'barion-callback' AND (data::jsonb)->>'paymentId' = $1`,
+        [unknownId]
+      );
+
+      expect(result.rows.at(0)?.n).toBe(0);
+    } finally {
+      await pool.end();
+    }
   });
 
   it("lets the buyer's own session retry after Barion refused the first start", async () => {

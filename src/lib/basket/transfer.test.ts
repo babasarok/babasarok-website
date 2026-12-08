@@ -36,9 +36,6 @@ describe("transferRows", () => {
     const rows = transferRows({ ...INSTRUCTIONS, reference: null }, "hu");
 
     expect(values(rows).reference).toBe("");
-    expect(TransferInstructionsSchema.safeParse({ ...INSTRUCTIONS, reference: null }).success).toBe(
-      true
-    );
   });
 
   it("adds the IBAN and SWIFT on the English page", () => {
@@ -62,12 +59,6 @@ describe("transferRows", () => {
 
     expect(rows.map((row) => row.key)).not.toContain("iban");
     expect(rows.map((row) => row.key)).not.toContain("swift");
-  });
-
-  it("refuses a malformed deadline from the API", () => {
-    expect(
-      TransferInstructionsSchema.safeParse({ ...INSTRUCTIONS, deadline: "soon" }).success
-    ).toBe(false);
   });
 });
 

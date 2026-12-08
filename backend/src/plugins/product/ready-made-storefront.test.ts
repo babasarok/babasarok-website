@@ -198,26 +198,37 @@ describe("validateStorefrontPriceEdits", () => {
   });
 });
 
-describe("SetStorefrontPricesInputSchema", () => {
+describe.each([
+  {
+    name: "SetStorefrontPricesInputSchema",
+    schema: SetStorefrontPricesInputSchema,
+    storefrontCode: "hu" as const,
+  },
+  {
+    name: "AddToStorefrontInputSchema",
+    schema: AddToStorefrontInputSchema,
+    storefrontCode: "eur" as const,
+  },
+])("$name", ({ schema, storefrontCode }) => {
   it("coerces the GraphQL id strings and accepts zero prices", () => {
-    const parsed = SetStorefrontPricesInputSchema.parse({
+    const parsed = schema.parse({
       productId: "12",
-      storefrontCode: "hu",
+      storefrontCode,
       prices: [{ variantId: "34", price: 0 }],
     });
 
     expect(parsed).toEqual({
       productId: 12,
-      storefrontCode: "hu",
+      storefrontCode,
       prices: [{ variantId: 34, price: 0 }],
     });
   });
 
   it("refuses a negative price", () => {
     expect(() =>
-      SetStorefrontPricesInputSchema.parse({
+      schema.parse({
         productId: "12",
-        storefrontCode: "hu",
+        storefrontCode,
         prices: [{ variantId: "34", price: -1 }],
       })
     ).toThrow();
@@ -225,45 +236,9 @@ describe("SetStorefrontPricesInputSchema", () => {
 
   it("refuses a fractional price", () => {
     expect(() =>
-      SetStorefrontPricesInputSchema.parse({
+      schema.parse({
         productId: "12",
-        storefrontCode: "hu",
-        prices: [{ variantId: "34", price: 19.99 }],
-      })
-    ).toThrow();
-  });
-});
-
-describe("AddToStorefrontInputSchema", () => {
-  it("coerces the GraphQL id strings and accepts zero prices", () => {
-    const parsed = AddToStorefrontInputSchema.parse({
-      productId: "12",
-      storefrontCode: "eur",
-      prices: [{ variantId: "34", price: 0 }],
-    });
-
-    expect(parsed).toEqual({
-      productId: 12,
-      storefrontCode: "eur",
-      prices: [{ variantId: 34, price: 0 }],
-    });
-  });
-
-  it("refuses a negative price", () => {
-    expect(() =>
-      AddToStorefrontInputSchema.parse({
-        productId: "12",
-        storefrontCode: "eur",
-        prices: [{ variantId: "34", price: -1 }],
-      })
-    ).toThrow();
-  });
-
-  it("refuses a fractional price", () => {
-    expect(() =>
-      AddToStorefrontInputSchema.parse({
-        productId: "12",
-        storefrontCode: "eur",
+        storefrontCode,
         prices: [{ variantId: "34", price: 19.99 }],
       })
     ).toThrow();

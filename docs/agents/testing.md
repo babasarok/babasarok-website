@@ -92,12 +92,9 @@ with one owner: unit-test it there, don't re-prove it across the seam.
 | Checkout E2E         | `tests/checkout/*.spec.ts`, page actions in `tests/checkout/pages.ts`                                                                                            | `pnpm run test:checkout-e2e`                                                                              |
 
 Contract tests need a shop API serving the **current** schema, e.g.
-`pnpm -C backend run e2e:server` (`http://localhost:4000`). They are not in CI:
-no shop API URL is configured for PR checks, and production serves the old
-schema until the site cutover (the basket test fails there on `setDiscounts`,
-`invalidReason`, `productDefinition`, …). Wiring them in needs a repo variable
-pointing at an API with the new schema (a preview deployment, or production
-after cutover), or booting the backend in the job as "Backend Integration" does.
+`pnpm -C backend run e2e:server` (`http://localhost:4000`). Both
+`src/lib/catalog/contract.test.ts` and `src/lib/basket/contract.test.ts` run
+in CI inside the `dashboard-e2e` job against the freshly booted e2e backend.
 
 Playwright only collects `*.spec.ts`; `*.test.ts` belongs to Vitest.
 

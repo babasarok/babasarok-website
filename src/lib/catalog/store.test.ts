@@ -163,6 +163,62 @@ describe("catalog store", () => {
   });
 });
 
+describe("storefront catalog keying", () => {
+  it("loads and caches separate resources for storefront and locale", async () => {
+    const storefront = atom<StorefrontState>({
+      status: "ready",
+      selection: HU_SELECTION,
+    });
+
+    const loadCatalog = vi.fn<CatalogStoreDeps["loadCatalog"]>((market, locale) =>
+      Promise.resolve(catalogNamed(`${market}:${locale}`))
+    );
+
+    const { store } = setup({ storefront, loadCatalog });
+    const catalog = store.catalog("hu");
+
+    await settle();
+    expect(catalog.get()).toEqual({ status: "ready", value: catalogNamed("hu:hu") });
+
+    storefront.set({
+      status: "ready",
+      selection: { storefront: "eur", currency: "EUR", token: "eur-channel-token" },
+    });
+
+    await settle();
+    expect(catalog.get()).toEqual({ status: "ready", value: catalogNamed("eur:hu") });
+
+    expect(loadCatalog.mock.calls).toEqual([
+      ["hu", "hu"],
+      ["eur", "hu"],
+    ]);
+
+    storefront.set({
+      status: "ready",
+      selection: HU_SELECTION,
+    });
+
+    expect(catalog.get()).toEqual({ status: "ready", value: catalogNamed("hu:hu") });
+    expect(loadCatalog).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps catalog data loading without making a request while unavailable", async () => {
+    const storefront = atom<StorefrontState>({ status: "unavailable" });
+
+    const loadCatalog = vi.fn<CatalogStoreDeps["loadCatalog"]>(() =>
+      Promise.resolve(catalogNamed("selected"))
+    );
+
+    const { store } = setup({ storefront, loadCatalog });
+    const catalog = store.catalog("hu");
+
+    await settle();
+
+    expect(catalog.get()).toEqual({ status: "loading" });
+    expect(loadCatalog).not.toHaveBeenCalled();
+  });
+});
+
 describe("bothReady", () => {
   it("is ready with both values only when both are ready", () => {
     expect(bothReady({ status: "ready", value: 1 }, { status: "ready", value: "a" })).toEqual({

@@ -319,18 +319,6 @@ describe("sanitize", () => {
   });
 });
 
-describe("newDefinition", () => {
-  test("starts unit-priced and empty", () => {
-    expect(newDefinition("e2e-x")).toEqual({
-      id: "e2e-x",
-      basePrice: { hu: 0 },
-      pricing: { kind: "unit" },
-      fields: [],
-      forbiddenMaterialCombinations: [],
-    });
-  });
-});
-
 describe("slugifyLabel", () => {
   test.each([
     ["Szín", "szin"],

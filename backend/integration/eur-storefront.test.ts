@@ -9,6 +9,7 @@ import {
   ChannelService,
   Country,
   CurrencyCode,
+  LanguageCode,
   OrderService,
   RequestContextService,
   TaxRate,
@@ -16,6 +17,7 @@ import {
   Zone,
 } from "@vendure/core";
 import { z } from "zod";
+import { ChannelSetupPlugin } from "../dist/plugins/setup/channel-setup.plugin";
 import { STOREFRONTS } from "../src/shared/storefront";
 import { run, startServer, type IntegrationServer } from "./harness";
 
@@ -167,6 +169,28 @@ describe("EUR storefront provisioning", () => {
     const eligibleInHungary = await orderService.getEligibleShippingMethods(eurCtx, order.id);
 
     expect(eligibleInHungary.map((method) => method.code)).not.toContain("gls-sk-home");
+  });
+});
+
+describe("HU storefront bootstrap", () => {
+  it("gets the buyer languages from the boot seed when it was migrated without one", async () => {
+    const connection = server.app.get(TransactionalConnection);
+    const requestContextService = server.app.get(RequestContextService);
+    const adminCtx = await requestContextService.create({ apiType: "admin" });
+    const channelRepo = connection.getRepository(adminCtx, Channel);
+
+    await channelRepo.update(
+      { code: STOREFRONTS.hu.channel.code },
+      { availableLanguageCodes: [LanguageCode.hu, LanguageCode.en] }
+    );
+
+    await server.app.get(ChannelSetupPlugin).onApplicationBootstrap();
+
+    const huChannel = await channelRepo.findOne({
+      where: { code: STOREFRONTS.hu.channel.code },
+    });
+
+    expect(huChannel?.availableLanguageCodes).toEqual(expect.arrayContaining(["hu", "en", "sk"]));
   });
 });
 

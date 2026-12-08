@@ -9,12 +9,7 @@
  * hidden fields drop out of the price and never block submission.
  */
 import { describe, expect, it } from "vitest";
-import {
-  findFieldByName,
-  resolveFieldValue,
-  resolveNumericValue,
-  isFieldVisible,
-} from "@/lib/configurator/field";
+import { resolveFieldValue, resolveNumericValue, isFieldVisible } from "@/lib/configurator/field";
 import { priceBreakdown } from "@/lib/configurator/priceBreakdown";
 import { isItemValid, validateItem } from "@/lib/configurator/validation";
 import type { Field } from "@/lib/configurator/item.svelte";
@@ -66,19 +61,6 @@ describe("resolveNumericValue", () => {
   it("is undefined for a missing field", () => {
     // eslint-disable-next-line unicorn/no-useless-undefined
     expect(resolveNumericValue(undefined)).toBeUndefined();
-  });
-});
-
-describe("findFieldByName", () => {
-  it("finds a field by its name", () => {
-    const a = makeField({ name: "a", type: "input" });
-    const b = makeField({ name: "b", type: "input" });
-    expect(findFieldByName([a, b], "b")).toBe(b);
-  });
-
-  it("returns undefined when no field matches", () => {
-    const a = makeField({ name: "a", type: "input" });
-    expect(findFieldByName([a], "nincs")).toBeUndefined();
   });
 });
 

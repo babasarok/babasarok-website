@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   buyerAddress,
-  COD_FIZMOD,
   deadlineIn,
   depositLine,
   fizmodForMethod,
@@ -166,12 +165,6 @@ describe("deadline", () => {
 
     expect(deadlineIn(8, now)).toBe("2026-12-07");
     expect(isoDate(now)).toBe("2026-11-29");
-  });
-});
-
-describe("constants", () => {
-  it("keeps the COD payment-method line in one place", () => {
-    expect(COD_FIZMOD).toBe("Utánvét");
   });
 });
 

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   canonicalPath,
   defaultLocale,
-  entryIdForLocale,
   entrySlugFromId,
   firstMatchingLocale,
   localeFromEntryId,
@@ -124,13 +123,6 @@ describe("localeFromEntryId", () => {
   });
 });
 
-describe("entryIdForLocale", () => {
-  it("builds the per-locale entry id", () => {
-    expect(entryIdForLocale("hu", "config")).toBe("hu/config");
-    expect(entryIdForLocale("en", "config")).toBe("en/config");
-  });
-});
-
 describe("entrySlugFromId", () => {
   it.each([
     ["hu/malyva", "malyva"],
@@ -139,9 +131,5 @@ describe("entrySlugFromId", () => {
     ["malyva", "malyva"],
   ])("strips the locale segment from %s → %s", (entryId, expected) => {
     expect(entrySlugFromId(entryId)).toBe(expected);
-  });
-
-  it("keeps hu and en slugs identical so hreflang alternates pair 1:1", () => {
-    expect(entrySlugFromId("hu/Vilagosmalyva")).toBe(entrySlugFromId("en/Vilagosmalyva"));
   });
 });

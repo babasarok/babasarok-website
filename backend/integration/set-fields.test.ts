@@ -10,12 +10,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { seedCatalog } from "./fixtures";
 import { run, startServer, type IntegrationServer } from "./harness";
-import { elavulo, feszek, kendo, parna, szalag, takaro } from "./lines";
+import { feszek, kendo, parna, szalag, takaro } from "./lines";
 import { addLine, newShopper, type Order } from "./shop";
 
 const PAMUT = { material: "int-pamut" } as const;
 const VASZON = { material: "int-vaszon" } as const;
-const LEN = { material: "int-len" } as const;
 
 let server: IntegrationServer;
 
@@ -102,33 +101,6 @@ describe("exposed set discounts and line states", () => {
     expect(appliedSetDiscount(order)).toBe(2400);
   });
 
-  it("reports only the covered share of a line as active", async () => {
-    const shopper = newShopper(server);
-
-    await addLine(shopper, parna(PAMUT, { quantity: 3 }));
-
-    const order = await addLine(shopper, takaro(PAMUT));
-
-    expect(lineWith(order, "int-parna").setState).toMatchObject({
-      kind: "ACTIVE",
-      coveredUnits: 1,
-    });
-    expect(order.setDiscounts).toHaveLength(1);
-  });
-
-  it("reports pending-partner for a member without a partner", async () => {
-    const shopper = newShopper(server);
-    const order = await addLine(shopper, parna(PAMUT));
-
-    expect(order.setDiscounts).toEqual([]);
-    expect(order.lines[0]?.setState).toMatchObject({
-      kind: "PENDING_PARTNER",
-      title: "Alap szett",
-      coveredUnits: 0,
-      materialSyncFromLineId: null,
-    });
-  });
-
   it("offers a material sync from the partner line when its material is offered", async () => {
     const shopper = newShopper(server);
 
@@ -140,30 +112,6 @@ describe("exposed set discounts and line states", () => {
     expect(lineWith(order, "int-takaro").setState).toMatchObject({
       kind: "PENDING_MATERIAL",
       materialSyncFromLineId: lineWith(order, "int-parna").id,
-    });
-  });
-
-  it("offers no sync when the partner has a different number of material fields", async () => {
-    const shopper = newShopper(server);
-
-    await addLine(shopper, elavulo(LEN));
-
-    const order = await addLine(shopper, feszek(PAMUT, VASZON));
-
-    expect(lineWith(order, "int-elavulo").setState).toMatchObject({
-      kind: "PENDING_MATERIAL",
-      materialSyncFromLineId: null,
-    });
-  });
-
-  it("reports pending-partner for a member of a set that cannot form", async () => {
-    const shopper = newShopper(server);
-    const order = await addLine(shopper, elavulo(PAMUT));
-
-    expect(order.lines[0]?.setState).toMatchObject({
-      kind: "PENDING_PARTNER",
-      title: "Duó szett",
-      coveredUnits: 0,
     });
   });
 

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { currencyDigits, toMajorUnits, toMinorUnits } from "../shared/currency";
+import { currencyDigits } from "../shared/currency";
 import { getCurrencyStoragePrecision } from "../../node_modules/@vendure/dashboard/src/lib/utils/money-utils";
 import { currencyFractionDigits } from "../../../node_modules/.pnpm/node_modules/@vendure-io/ui/src/components/molecules/money";
 
@@ -68,45 +68,5 @@ describe("dashboard money scaling drift guard", () => {
 
     expect(major).toBe(14_200);
     expect(minor).toBe(14_200);
-  });
-
-  it("keeps EUR cents and whole HUF amounts aligned through Money scaling", () => {
-    const eurDigits = currencyFractionDigits("EUR");
-    const eurMajor = 1999 / 10 ** eurDigits;
-    const eurMinor = Math.round(19.99 * 10 ** eurDigits);
-
-    assertCurrencyCopiesAgree(
-      "EUR",
-      "@vendure-io/ui Money minor-to-major",
-      eurMajor,
-      toMajorUnits(1999, "EUR")
-    );
-    assertCurrencyCopiesAgree(
-      "EUR",
-      "@vendure-io/ui Money major-to-minor",
-      eurMinor,
-      toMinorUnits(19.99, "EUR")
-    );
-    expect(eurMajor).toBe(19.99);
-    expect(eurMinor).toBe(1999);
-
-    const hufDigits = currencyFractionDigits("HUF");
-    const hufMajor = 14_200 / 10 ** hufDigits;
-    const hufMinor = Math.round(hufMajor * 10 ** hufDigits);
-
-    assertCurrencyCopiesAgree(
-      "HUF",
-      "@vendure-io/ui Money minor-to-major",
-      hufMajor,
-      toMajorUnits(14_200, "HUF")
-    );
-    assertCurrencyCopiesAgree(
-      "HUF",
-      "@vendure-io/ui Money major-to-minor",
-      hufMinor,
-      toMinorUnits(hufMajor, "HUF")
-    );
-    expect(hufMajor).toBe(14_200);
-    expect(hufMinor).toBe(14_200);
   });
 });

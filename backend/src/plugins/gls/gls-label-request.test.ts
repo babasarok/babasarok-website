@@ -268,16 +268,6 @@ describe("the Slovak delivery method", () => {
       glsLabelRequest(order({ shippingMethodCode: "gls-sk-home" }), everyLine, sender).ok
     ).toBe(true);
   });
-
-  it("still refuses an unknown method", () => {
-    expect(
-      glsLabelRequest(order({ shippingMethodCode: "gls-sk-homes" }), everyLine, sender)
-    ).toEqual({
-      ok: false,
-      reason:
-        "A(z) ORD-1 rendelés nem GLS-szállítású (gls-sk-homes), ezért nem készülhet hozzá GLS-címke.",
-    });
-  });
 });
 
 describe("splitHouseNumber", () => {

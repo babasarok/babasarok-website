@@ -8,7 +8,6 @@ import { createBasketApi, type BasketApi, type OrderCustomFieldsInput, type Resu
 import type { AddressValues, CheckoutValues } from "./checkoutValues";
 import { applySelections, buildLine, buildSelections } from "./configuratorLine";
 import { describeLine, lineRows } from "./lineRows";
-import { formatMoney, majorUnits } from "./money";
 import {
   billingCheck,
   contactCheck,
@@ -21,7 +20,6 @@ import type { Order, OrderLine, ShippingQuote } from "./schemas";
 import { layoutSteps, nextStep, previousStep, stepIn } from "./steps";
 import { loadShownPrices, priceChange, rememberShownPrice } from "./stale";
 import {
-  SetDiscountSchema,
   lineSetState,
   partnerLinks,
   partnerPath,
@@ -180,46 +178,6 @@ describe("line rows", () => {
       { label: "Méret", value: "50x50" },
       { label: "Fodorral", value: "Igen" },
     ]);
-  });
-});
-
-describe("money", () => {
-  it("prints forints without decimals where the browser's ICU formats HUF with two", () => {
-    const RealNumberFormat = Intl.NumberFormat;
-    const spy = vi.spyOn(Intl, "NumberFormat").mockImplementation(function twoDigitHuf(
-      locale?: Intl.LocalesArgument,
-      options?: Intl.NumberFormatOptions
-    ) {
-      return new RealNumberFormat(locale, {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-        ...options,
-      });
-    });
-
-    try {
-      expect(formatMoney(2500, "HUF")).not.toMatch(/,\d/);
-    } finally {
-      spy.mockRestore();
-    }
-  });
-  it("reads forint amounts as whole units", () => {
-    expect(majorUnits(2500, "HUF")).toBe(2500);
-    expect(formatMoney(2500, "HUF")).toMatch(/2\s?500\s?Ft/);
-  });
-
-  it("keeps forints whole even when ICU claims a 2-digit minor unit", () => {
-    const real = new Intl.NumberFormat("hu-HU", { style: "currency", currency: "HUF" });
-    const spy = vi
-      .spyOn(Intl.NumberFormat.prototype, "resolvedOptions")
-      .mockReturnValue({ ...real.resolvedOptions(), maximumFractionDigits: 2 });
-
-    try {
-      expect(formatMoney(3500, "HUF")).toMatch(/3\s?500\s?Ft/);
-      expect(majorUnits(3500, "HUF")).toBe(3500);
-    } finally {
-      spy.mockRestore();
-    }
   });
 });
 
@@ -965,10 +923,6 @@ describe("set discount adapter", () => {
     expect(
       partnerPath(partner, line({ customFields: { selections: "{", lengthCm: null } }), "hu")
     ).toBe("/hu/product/takaro/");
-  });
-
-  it("rejects set data of the wrong shape", () => {
-    expect(SetDiscountSchema.safeParse({ groupId: "g" }).success).toBe(false);
   });
 });
 

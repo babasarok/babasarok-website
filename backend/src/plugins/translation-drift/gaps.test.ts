@@ -92,8 +92,14 @@ describe("withTextAtPath", () => {
   });
 
   it("resolves array segments by item id and falls back to the index", () => {
-    expect(() => withTextAtPath(definition, "fields.0.label", "en", "Index")).not.toThrow();
-    expect(() => withTextAtPath(definition, "fields.felirat.label", "en", "Id")).not.toThrow();
+    expect(withTextAtPath(definition, "fields.0.label", "en", "Index").fields[0].label).toEqual({
+      hu: "Felirat",
+      en: "Index",
+    });
+    expect(withTextAtPath(definition, "fields.felirat.label", "en", "Id").fields[0].label).toEqual({
+      hu: "Felirat",
+      en: "Id",
+    });
   });
 
   it("rejects paths that do not address a localized text", () => {

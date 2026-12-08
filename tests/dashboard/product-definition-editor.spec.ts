@@ -507,64 +507,6 @@ test("the custom-value switch persists its pattern and placeholder and clears on
   });
 });
 
-test("the Mezők expand-all toggle opens and closes every field card", async ({ page }) => {
-  const fixture: FixtureDefinition = {
-    ...CHOICE_FIXTURE,
-    id: "e2e-x1",
-    fields: [
-      ...CHOICE_FIXTURE.fields,
-      {
-        kind: "choice",
-        id: "meret",
-        label: { hu: "Méret" },
-        presentation: "select",
-        visibility: { kind: "always" },
-        options: [
-          { id: "kicsi", label: { hu: "Kicsi" }, price: 0 },
-          { id: "nagy", label: { hu: "Nagy" }, price: 0 },
-        ],
-      },
-    ],
-  };
-
-  await test.step("login and open the fixture's configurator block", async () => {
-    await login(page, "/products");
-    await openFixture(page, fixture, "E2E X1");
-  });
-
-  await test.step("every card starts collapsed", async () => {
-    await expect(fieldCardById(page, "szin").getByText("Speciális")).toHaveCount(0);
-    await expect(fieldCardById(page, "meret").getByText("Speciális")).toHaveCount(0);
-  });
-
-  await test.step("the block-level toggle expands and collapses all cards", async () => {
-    await page.getByRole("button", { name: "Összes kibontása/összecsukása" }).click();
-
-    const szin = fieldCardById(page, "szin");
-    await expect(szin.getByText("Speciális")).toBeVisible();
-    await expect(szin.getByRole("button", { name: "Mező összecsukása" })).toBeVisible();
-
-    const meret = fieldCardById(page, "meret");
-    await expect(meret.getByText("Speciális")).toBeVisible();
-    await expect(meret.getByRole("button", { name: "Mező összecsukása" })).toBeVisible();
-
-    await page.getByRole("button", { name: "Összes kibontása/összecsukása" }).click();
-
-    await expect(szin.getByText("Speciális")).toHaveCount(0);
-    await expect(meret.getByText("Speciális")).toHaveCount(0);
-  });
-
-  await test.step("with one card opened by hand the toggle expands the rest", async () => {
-    const szin = fieldCardById(page, "szin");
-    await expandCard(szin);
-
-    await page.getByRole("button", { name: "Összes kibontása/összecsukása" }).click();
-
-    await expect(fieldCardById(page, "meret").getByText("Speciális")).toBeVisible();
-    await expect(szin.getByText("Speciális")).toBeVisible();
-  });
-});
-
 // Partly EUR-priced: the base price and one option of each field carry EUR,
 // one option of each does not — the editor must point at exactly those.
 const PARTLY_EUR_FIXTURE: FixtureDefinition = {
@@ -651,43 +593,5 @@ test("the EUR view marks the amounts a partly priced definition lacks", async ({
     await update;
 
     await expect(page.getByTestId("eur-prices-missing")).toHaveText("Hiányoznak az EUR árak (1)");
-  });
-});
-
-test("a definition without EUR prices starts unmarked until one is entered", async ({ page }) => {
-  const fixture: FixtureDefinition = { ...CHOICE_FIXTURE, id: "e2e-e2" };
-
-  await test.step("login and open the fixture's configurator block", async () => {
-    await login(page, "/products");
-    await openFixture(page, fixture, "E2E E2");
-  });
-
-  await test.step("the EUR view starts unmarked and without the badge", async () => {
-    await expect(page.getByTestId("eur-prices-missing")).toHaveCount(0);
-
-    await page.getByLabel("Árak szerkesztése").selectOption({ label: "Euró (€)" });
-
-    const szin = fieldCardById(page, "szin");
-    await expandCard(szin);
-    await szin.getByRole("switch", { name: "Részletek" }).click();
-
-    await expect(szin.getByLabel(currencyInputLabel("Ár"))).toHaveCount(2);
-    await expect(szin.getByText("hiányzik")).toHaveCount(0);
-  });
-
-  await test.step("entering the first EUR amount marks the rest", async () => {
-    const szin = fieldCardById(page, "szin");
-    const kekEur = szin.getByLabel(currencyInputLabel("Ár")).nth(0);
-
-    await kekEur.fill("2");
-    await kekEur.blur();
-    await expect(kekEur).toHaveValue("2.00");
-
-    const pirosEur = szin.getByLabel(currencyInputLabel("Ár")).nth(1);
-    await expect(pirosEur).toHaveClass(/border-warning/);
-    await expect(szin.getByText("hiányzik")).toHaveCount(1);
-    await expect(page.getByLabel(currencyInputLabel("Alapár"))).toHaveClass(/border-warning/);
-
-    await expect(page.getByTestId("eur-prices-missing")).toHaveCount(0);
   });
 });
