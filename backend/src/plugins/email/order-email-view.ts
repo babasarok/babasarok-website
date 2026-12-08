@@ -44,14 +44,26 @@ export interface EmailViewOrder {
 }
 
 /** What the order's lines resolve to from their selections, aligned with `order.lines`. */
-export interface NativeLineContent {
+interface NativeLineBase {
   title: string;
   details: EmailDetail[];
-  /** A definition-less (ready-made) line ships from stock instead of production. */
-  stocked: boolean;
   /** The line's resolved production time in days (dashboard override or the kind's default). */
   productionDays: number;
 }
+
+export type NativeLineContent = NativeLineBase &
+  (
+    | {
+        /** A definition-less (ready-made) line ships from stock instead of production. */
+        stocked: true;
+        /**
+         * The line's variant on the dashboard, null when it no longer
+         * resolves (soft-deleted on a legacy order).
+         */
+        variantId: string | null;
+      }
+    | { stocked: false }
+  );
 
 export interface EmailProductView {
   number: number;
@@ -59,6 +71,8 @@ export interface EmailProductView {
   quantity: number;
   stocked: boolean;
   details: Array<EmailDetail & { paddingLeft: number; indent: number }> | undefined;
+  /** The ready-made line's variant page in the dashboard; the owner notification renders it. */
+  adminVariantUrl: string | undefined;
 }
 
 export interface EmailBillingView {
@@ -262,7 +276,8 @@ export function orderEmailView(
   order: EmailViewOrder,
   nativeLines: readonly NativeLineContent[],
   money: EmailMoney,
-  languageCode: string
+  languageCode: string,
+  adminVariantUrl?: (variantId: string) => string
 ): OrderEmailView {
   const shipping = order.shippingLines.at(0);
   const freed =
@@ -271,7 +286,7 @@ export function orderEmailView(
   const display = displayOrder(order, nativeLines);
 
   return {
-    products: emailProducts(order, nativeLines),
+    products: emailProducts(order, nativeLines, adminVariantUrl),
     deliveryAddress: addressLines(order.shippingAddress),
     billing: billingView(order),
     deliveryName: shipping?.shippingMethod.name ?? "",
@@ -300,7 +315,8 @@ function displayOrder(
 /** The email's product cards: ready-made lines lead (they ship from stock), then numbering. */
 export function emailProducts(
   order: Pick<EmailViewOrder, "lines">,
-  nativeLines: readonly NativeLineContent[]
+  nativeLines: readonly NativeLineContent[],
+  adminVariantUrl?: (variantId: string) => string
 ): EmailProductView[] {
   return displayOrder(order, nativeLines).map(({ line, content, number }) => ({
     number,
@@ -308,5 +324,17 @@ export function emailProducts(
     quantity: line.quantity,
     stocked: content.stocked,
     details: indented(content.details),
+    adminVariantUrl: variantLinkOf(content, adminVariantUrl),
   }));
+}
+
+function variantLinkOf(
+  content: NativeLineContent,
+  adminVariantUrl: ((variantId: string) => string) | undefined
+): string | undefined {
+  if (!content.stocked || content.variantId === null || adminVariantUrl === undefined) {
+    return undefined;
+  }
+
+  return adminVariantUrl(content.variantId);
 }
