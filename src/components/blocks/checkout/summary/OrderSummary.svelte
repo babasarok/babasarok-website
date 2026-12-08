@@ -2,8 +2,11 @@
   import Icon from "@iconify/svelte";
   import LineCard from "./LineCard.svelte";
   import SetChips from "./SetChips.svelte";
+  import CouponField from "./CouponField.svelte";
   import { formatMoney } from "@/lib/basket/money";
+  import { couponDiscounts, subtotalBeforeCoupons } from "@/lib/basket/coupons";
   import type { Labels } from "@/lib/basket/lineRows";
+  import type { Result } from "@/lib/basket/api";
   import type { Order, OrderLine } from "@/lib/basket/schemas";
   import { partnerLinks, type SetMembers } from "@/lib/basket/setDiscounts";
   import { priceChange, type PriceChange, type ShownPrices } from "@/lib/basket/stale";
@@ -23,6 +26,9 @@
     onHighlight: (lineIds: readonly string[]) => void;
     /** Undefined renders the lines read-only: a placed order's lines cannot change. */
     onRemoveLine: ((lineId: string) => void) | undefined;
+    /** Undefined renders the summary read-only: a placed order's coupons cannot change. */
+    onApplyCoupon: ((code: string) => Promise<Result<Order>>) | undefined;
+    onRemoveCoupon: ((code: string) => Promise<Result<Order>>) | undefined;
   }
 
   let {
@@ -36,12 +42,15 @@
     busy = false,
     onHighlight,
     onRemoveLine,
+    onApplyCoupon,
+    onRemoveCoupon,
   }: Props = $props();
 
   const shippingLine = $derived(order.shippingLines.at(0));
   const shippingFree = $derived(
     shippingLine !== undefined && shippingLine.priceWithTax > 0 && order.shippingWithTax === 0
   );
+  const coupons = $derived(couponDiscounts(order).filter((coupon) => coupon.amountWithTax !== 0));
 
   function linePriceChange(line: OrderLine): PriceChange | undefined {
     if (shownPrices === undefined) {
@@ -78,11 +87,23 @@
         </div>
       {/if}
 
+      {#if onApplyCoupon !== undefined && onRemoveCoupon !== undefined}
+        <CouponField {locale} {order} {busy} {onApplyCoupon} {onRemoveCoupon} />
+      {/if}
+
       <div class="flex flex-col gap-1 rounded-xl bg-brown-50 p-4 text-sm text-body">
         <div class="flex items-center justify-between gap-4">
           <span>{i18n.t("checkout.subtotal")}</span>
-          <span>{formatMoney(order.subTotalWithTax, order.currencyCode)}</span>
+          <span>{formatMoney(subtotalBeforeCoupons(order), order.currencyCode)}</span>
         </div>
+        {#each coupons as coupon (coupon.code)}
+          <div class="flex items-center justify-between gap-4">
+            <span>{i18n.t("checkout.coupon.discount", { code: coupon.code })}</span>
+            <span class="text-success-600">
+              −{formatMoney(Math.abs(coupon.amountWithTax), order.currencyCode)}
+            </span>
+          </div>
+        {/each}
         <div class="flex items-center justify-between gap-4">
           <span>{i18n.t("checkout.shipping")}</span>
           <span class="text-right">

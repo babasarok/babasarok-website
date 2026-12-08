@@ -255,6 +255,8 @@ const order = (lines: OrderLine[]): Order => ({
   shippingWithTax: 0,
   totalWithTax: 0,
   discounts: [],
+  couponCodes: [],
+  promotions: [],
   shippingLines: [],
   customer: null,
   shippingAddress: null,
@@ -603,6 +605,120 @@ describe("createBasketApi", () => {
     expect(result).toMatchObject({
       ok: false,
       failure: { reason: "errorCodes.INSUFFICIENT_STOCK_ERROR" },
+    });
+  });
+
+  it("maps each coupon-code error to a locale dictionary key", async () => {
+    const errors = [
+      { __typename: "CouponCodeInvalidError", errorCode: "COUPON_CODE_INVALID_ERROR" },
+      { __typename: "CouponCodeExpiredError", errorCode: "COUPON_CODE_EXPIRED_ERROR" },
+      { __typename: "CouponCodeLimitError", errorCode: "COUPON_CODE_LIMIT_ERROR" },
+    ];
+
+    for (const error of errors) {
+      const { api } = apiWith({
+        data: {
+          applyCouponCode: {
+            ...error,
+            message: "The coupon code is invalid.",
+            couponCode: "TEVE10",
+          },
+        },
+      });
+      const result = await api.applyCouponCode("TEVE10");
+
+      expect(result).toMatchObject({
+        ok: false,
+        failure: { reason: `errorCodes.${error.errorCode}` },
+      });
+    }
+  });
+
+  it("returns the updated order when a coupon code is applied", async () => {
+    const { api, fetchMock } = apiWith({
+      data: {
+        applyCouponCode: {
+          __typename: "Order",
+          id: "1",
+          code: "ABC",
+          state: "AddingItems",
+          currencyCode: "HUF",
+          totalQuantity: 1,
+          subTotalWithTax: 9000,
+          shippingWithTax: 0,
+          totalWithTax: 9000,
+          discounts: [],
+          couponCodes: ["TEVE10"],
+          promotions: [{ id: "5", couponCode: "TEVE10" }],
+          shippingLines: [],
+          customer: null,
+          shippingAddress: null,
+          billingAddress: null,
+          customFields: null,
+          lines: [],
+        },
+      },
+    });
+    const result = await api.applyCouponCode("TEVE10");
+
+    expect(result).toMatchObject({ ok: true, value: { couponCodes: ["TEVE10"] } });
+
+    const init = fetchMock.mock.calls[0]?.[1];
+    const body = RequestBodySchema.safeParse(
+      typeof init?.body === "string" ? JSON.parse(init.body) : null
+    );
+
+    expect(body.success && body.data.query.includes("applyCouponCode(couponCode: $code)")).toBe(
+      true
+    );
+  });
+
+  it("removes a coupon code with a plain Order selection (no ErrorResult fragment)", async () => {
+    const { api, fetchMock } = apiWith({
+      data: {
+        removeCouponCode: {
+          id: "1",
+          code: "ABC",
+          state: "AddingItems",
+          currencyCode: "HUF",
+          totalQuantity: 1,
+          subTotalWithTax: 10_000,
+          shippingWithTax: 0,
+          totalWithTax: 10_000,
+          discounts: [],
+          couponCodes: [],
+          promotions: [],
+          shippingLines: [],
+          customer: null,
+          shippingAddress: null,
+          billingAddress: null,
+          customFields: null,
+          lines: [],
+        },
+      },
+    });
+    const result = await api.removeCouponCode("TEVE10");
+
+    expect(result).toMatchObject({ ok: true, value: { couponCodes: [] } });
+
+    const init = fetchMock.mock.calls[0]?.[1];
+    const body = RequestBodySchema.safeParse(
+      typeof init?.body === "string" ? JSON.parse(init.body) : null
+    );
+
+    expect(body.success && body.data.query.includes("removeCouponCode(couponCode: $code)")).toBe(
+      true
+    );
+    expect(body.success && body.data.query.includes("ErrorResult")).toBe(false);
+  });
+
+  it("reports a failure when the coupon removal answers no order", async () => {
+    const { api } = apiWith({ data: { removeCouponCode: null } });
+    const result = await api.removeCouponCode("TEVE10");
+
+    expect(result).toMatchObject({
+      ok: false,
+      failure: { reason: "errors.server", detail: "missing removeCouponCode" },
     });
   });
 

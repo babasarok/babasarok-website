@@ -16,7 +16,7 @@ import { createBasketApi } from "./api";
 const apiUrl = process.env.BASKET_CONTRACT_API_URL;
 
 const SCHEMA_REJECTION =
-  /Cannot query field|Unknown (argument|type)|Unknown field|Variable "|of required type|Field "[^"]+" (of type|argument)/;
+  /Cannot query field|Unknown (argument|type)|Unknown field|Variable "|of required type|Field "[^"]+" (of type|argument)|Fragment cannot be spread/;
 
 describe.skipIf(apiUrl === undefined)("basket contract against the live shop API", () => {
   it("is accepted by the schema for every basket and checkout document", async () => {
@@ -51,6 +51,8 @@ describe.skipIf(apiUrl === undefined)("basket contract against the live shop API
     });
     await api.adjustLine("1", 1);
     await api.removeLine("1");
+    await api.applyCouponCode("contract-test");
+    await api.removeCouponCode("contract-test");
     await api.configuratorVariantId("contract-test");
     await api.eligibleShippingMethods();
     await api.setCustomer({

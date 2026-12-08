@@ -194,6 +194,13 @@ const translation = {
       review: "Ellenőrizd a rendelésed adatait, majd küldd el a rendelést.",
     },
     subtotal: "Részösszeg",
+    coupon: {
+      label: "Kedvezménykód",
+      placeholder: "Írd be a kódot",
+      apply: "Beváltás",
+      remove: "Kedvezménykód ({{code}}) eltávolítása",
+      discount: "Kedvezmény ({{code}})",
+    },
     modify: "Módosítás",
     back: "Vissza",
     continueShipping: "Tovább a szállításhoz",
@@ -370,6 +377,9 @@ const translation = {
     EMAIL_ADDRESS_CONFLICT_ERROR:
       "Ez az email cím már regisztrált fiókhoz tartozik. Kérlek, adj meg egy másik email címet.",
     INSUFFICIENT_STOCK_ERROR: "Nincs elég raktárkészlet. Kérlek, rendelj kevesebbet.",
+    COUPON_CODE_INVALID_ERROR: "Ez a kód nem érvényes.",
+    COUPON_CODE_EXPIRED_ERROR: "Ez a kód lejárt.",
+    COUPON_CODE_LIMIT_ERROR: "Ezt a kódot már felhasználták.",
   },
   privacy: {
     controllerHeading: "1. Adatkezelő",

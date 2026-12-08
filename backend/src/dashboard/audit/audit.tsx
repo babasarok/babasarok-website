@@ -78,7 +78,9 @@ const ENTITY_TYPES: Array<{ value: string; label: string }> = [
   { value: "material", label: "Anyag" },
   { value: "product-definition", label: "Termékdefiníció" },
   { value: "product", label: "Natív termék" },
-  { value: "promotion", label: "Szett-kedvezmény" },
+  { value: "set-promotion", label: "Szett-kedvezmény" },
+  { value: "coupon-promotion", label: "Kuponkód" },
+  { value: "other-promotion", label: "Egyéb kedvezmény" },
 ];
 
 const SOURCES: Array<{ value: string; label: string }> = [
@@ -274,18 +276,7 @@ function AuditLogPage(): ReactElement {
 }
 
 function entityLabel(entityType: string): string {
-  switch (entityType) {
-    case "material":
-      return "Anyag";
-    case "product-definition":
-      return "Termékdefiníció";
-    case "product":
-      return "Natív termék";
-    case "promotion":
-      return "Szett-kedvezmény";
-    default:
-      return entityType;
-  }
+  return ENTITY_TYPES.find((type) => type.value === entityType)?.label ?? entityType;
 }
 
 /** The row's summary with the changed fields listed under it. */

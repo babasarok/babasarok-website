@@ -7,9 +7,16 @@ export interface EmailViewLine {
   quantity: number;
   discounts: ReadonlyArray<{
     adjustmentSource: string;
+    type: string;
     description: string;
     amountWithTax: number;
   }>;
+}
+
+/** The order's promotions, as far as naming their coupon codes goes. */
+export interface EmailViewPromotion {
+  id: string | number;
+  couponCode: string | null;
 }
 
 export interface EmailViewAddress {
@@ -33,6 +40,7 @@ export interface EmailViewOrder {
   shippingAddress: EmailViewAddress;
   billingAddress: EmailViewAddress;
   customFields: { taxNumber?: string | null };
+  promotions: readonly EmailViewPromotion[];
 }
 
 /** What the order's lines resolve to from their selections, aligned with `order.lines`. */
@@ -66,7 +74,7 @@ export interface OrderEmailView {
   deliveryName: string;
   deliveryPrice: string;
   total: string;
-  setDiscountSummary: string;
+  discountSummary: string;
   /** The order holds at least one made-to-order line, so production time applies. */
   madeToOrder: boolean;
   /** The longest line's production time, worded in the email's language. */
@@ -169,18 +177,45 @@ export function billingView(order: EmailViewOrder): EmailBillingView | undefined
   return { sameAsDelivery, lines, taxNumber };
 }
 
-/** One line per discount that touched the order's lines, naming the products it covers. */
-export function setDiscountSummary(
+/** Vendure's adjustment type for an order-level discount spread over the lines. */
+const ORDER_LEVEL_DISCOUNT = "DISTRIBUTED_ORDER_PROMOTION";
+
+function couponCodeOf(
+  adjustmentSource: string,
+  promotions: readonly EmailViewPromotion[]
+): string | null {
+  const promotion = promotions.find(
+    (candidate) => `PROMOTION:${String(candidate.id)}` === adjustmentSource
+  );
+
+  if (promotion === undefined || promotion.couponCode === null || promotion.couponCode === "") {
+    return null;
+  }
+
+  return promotion.couponCode;
+}
+
+/**
+ * One line per discount on the order: a product discount (a set discount)
+ * names the products it covers; an order discount (a coupon) covers the
+ * whole order and names its coupon code instead.
+ */
+export function discountSummary(
   lines: ReadonlyArray<{ line: EmailViewLine; number: number }>,
+  promotions: readonly EmailViewPromotion[],
   money: EmailMoney,
   languageCode: string
 ): string {
-  const bySource = new Map<string, { description: string; amount: number; numbers: number[] }>();
+  const bySource = new Map<
+    string,
+    { description: string; orderLevel: boolean; amount: number; numbers: number[] }
+  >();
 
   for (const { line, number } of lines) {
     for (const discount of line.discounts) {
       const entry = bySource.get(discount.adjustmentSource) ?? {
         description: discount.description,
+        orderLevel: discount.type === ORDER_LEVEL_DISCOUNT,
         amount: 0,
         numbers: [],
       };
@@ -191,13 +226,23 @@ export function setDiscountSummary(
     }
   }
 
-  return [...bySource.values()]
-    .map(
-      (entry) =>
-        `${entry.description}: ${formatMoney(entry.amount, money, languageCode)} (${entry.numbers
-          .map((number) => messages(languageCode).productOrdinal(number))
-          .join(", ")})`
-    )
+  return [...bySource.entries()]
+    .map(([source, entry]) => {
+      const amount = formatMoney(entry.amount, money, languageCode);
+
+      if (entry.orderLevel) {
+        const code = couponCodeOf(source, promotions);
+        const name = code === null ? entry.description : `${entry.description} (${code})`;
+
+        return `${name}: ${amount}`;
+      }
+
+      const products = entry.numbers
+        .map((number) => messages(languageCode).productOrdinal(number))
+        .join(", ");
+
+      return `${entry.description}: ${amount} (${products})`;
+    })
     .join("\n");
 }
 
@@ -234,7 +279,7 @@ export function orderEmailView(
       ? messages(languageCode).deliveryFree()
       : formatMoney(shipping?.discountedPriceWithTax ?? 0, money, languageCode),
     total: formatMoney(order.totalWithTax, money, languageCode),
-    setDiscountSummary: setDiscountSummary(display, money, languageCode),
+    discountSummary: discountSummary(display, order.promotions, money, languageCode),
     madeToOrder: display.some(({ content }) => !content.stocked),
     productionTime: messages(languageCode).productionTime(longestProductionDays(nativeLines)),
   };

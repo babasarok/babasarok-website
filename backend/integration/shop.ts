@@ -197,6 +197,19 @@ export async function adjustLine(
   );
 }
 
+export async function applyCoupon(shopper: Shopper, couponCode: string): Promise<Order> {
+  return orderMutation(
+    shopper.client,
+    "applyCouponCode",
+    `mutation($couponCode: String!) {
+      applyCouponCode(couponCode: $couponCode) {
+        __typename ... on Order { ${ORDER_FIELDS} } ... on ErrorResult { errorCode message }
+      }
+    }`,
+    { couponCode }
+  );
+}
+
 export async function removeLine(shopper: Shopper, orderLineId: string): Promise<Order> {
   return orderMutation(
     shopper.client,

@@ -56,6 +56,8 @@ function order(over: Partial<Order>): Order {
     shippingWithTax: 0,
     totalWithTax: 0,
     discounts: [],
+    couponCodes: [],
+    promotions: [],
     shippingLines: [],
     customer: null,
     shippingAddress: none,

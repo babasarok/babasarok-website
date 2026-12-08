@@ -98,7 +98,7 @@ dashboard edits keep it afterwards; the seed fills only freshly created
 rows).
 
 The system SHALL seed a promotion that gives free shipping when the order's
-subtotal with tax, after line and set discounts, is at least 60 000. The
+subtotal with tax, after line, set and coupon discounts, is at least 60 000. The
 delivery of an order qualifying for it is charged at 0 and its shipping line
 keeps the method's price as the list price.
 
@@ -109,6 +109,9 @@ keeps the method's price as the list price.
     discounted subtotal
 - **Scenario: Below the threshold**
   - WHEN the discounted subtotal is under 60 000
+  - THEN the method is charged at its own price
+- **Scenario: A coupon takes the order below the threshold**
+  - WHEN the subtotal is at least 60 000 before a coupon and under it after
   - THEN the method is charged at its own price
 
 ### Order validation
@@ -488,7 +491,7 @@ Prices, set discounts, delivery and the total are the order's own
 On the AddingItems → ArrangingPayment transition the backend SHALL email the
 buyer a confirmation (subject: `Köszönjük a rendelésed: <rendelésszám>`) and
 the shop owner a notification (subject: `Új rendelés: <rendelésszám>`),
-both carrying the per-product details, the set-discount summary and the
+both carrying the per-product details, the discount summary and the
 order code. Email delivery goes through Cloudflare
 Email Sending (REST); previews/dev run file transport and physically cannot
 email a buyer. The confirmation is written in the order's language; the
@@ -525,8 +528,11 @@ time — its longest line's, resolved from the products' dashboard-configurable
 production time (configurator default 3 weeks, ready-made 1 week) — worded in
 the email's language; production time is not a shipping promise. Delivery SHALL be its own row (method name and its price, or "ingyenes" when a
 promotion zeroed a charged price) and the only price in the confirmation is
-the order total. The set-discount summary is generated from the order's
-discount adjustments and uses the displayed line numbering. Both emails SHALL show the delivery address (street and
+the order total. The discount summary is generated from the order's
+discount adjustments, one line per promotion: a set discount names the
+products it covers by the displayed line numbering; a coupon (an order-level
+discount) names its promotion and code (`<név> (<KÓD>): −<összeg>`) without a
+product list. Both emails SHALL show the delivery address (street and
 house number, then postcode and city) when the order has one, and the billing
 details: the buyer's own billing address (name, street and house number,
 postcode and city) when they gave one, otherwise "same as the delivery

@@ -11,6 +11,7 @@
   import type { ShownPrices } from "@/lib/basket/stale";
   import type { StepId } from "@/lib/basket/steps";
   import { reasonText } from "@/lib/basket/refusalText";
+  import type { Result } from "@/lib/basket/api";
   import type { SubmitFailure } from "@/lib/basket/submit";
   import type { DetailRow } from "@/lib/basket/summaryText";
   import { FIELD } from "@/lib/basket/checkoutValues";
@@ -45,6 +46,8 @@
     busy?: boolean;
     onHighlight: (lineIds: readonly string[]) => void;
     onRemoveLine: (lineId: string) => void;
+    onApplyCoupon: (code: string) => Promise<Result<Order>>;
+    onRemoveCoupon: (code: string) => Promise<Result<Order>>;
   }
 
   let {
@@ -75,6 +78,8 @@
     busy = false,
     onHighlight,
     onRemoveLine,
+    onApplyCoupon,
+    onRemoveCoupon,
   }: Props = $props();
 
   type ReviewedStep = Exclude<StepId, "basket" | "review">;
@@ -161,6 +166,8 @@
           {busy}
           {onHighlight}
           {onRemoveLine}
+          {onApplyCoupon}
+          {onRemoveCoupon}
         />
       </div>
 

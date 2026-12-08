@@ -100,6 +100,12 @@ shells ([ADR 0017](adr/0017-static-catalog-shells.md)), and the
 - **Popularity from real past orders** — derive `popularityRank` from actual
   order history instead of the curated Tina ordering (owner: nice to have, not
   a priority).
+- **Discount codes** — one-time codes for buyers with long-abandoned baskets:
+  native coupon promotions created on the stock Promotions page, a code field
+  in the checkout summary (order-basket spec "Discount codes"), every
+  promotion kind in the audit log. Open: the Promotions list points at the
+  order that used a code (today the owner opens the orders); sending the
+  codes stays manual.
 - **Product×material×color imagery** — photos of completed products keyed by
   (product, material, color): editor slots in the configurator (asset
   upload/picker per material+color row in the definition's material fields),

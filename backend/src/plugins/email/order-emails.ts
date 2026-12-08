@@ -140,6 +140,7 @@ function onNativeOrderPlaced(
           "shippingLines",
           "shippingLines.shippingMethod",
           "payments",
+          "promotions",
           // The email job serializes the order, and its taxSummary getter needs these.
           "surcharges",
         ],

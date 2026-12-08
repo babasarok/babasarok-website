@@ -51,6 +51,33 @@ selections does.
   - THEN the set promotion applies on the active order and shows in the
     lines' discounts and the order totals
 
+### Discount codes
+
+A discount code is a native Vendure promotion with a coupon code, created by
+the owner on the stock Promotions page in the storefront's channel (the
+owner's one-time codes: usage limit 1, an end date, the stock "order
+percentage" action). The system SHALL let the buyer apply a code to the
+active order (`applyCouponCode`, case-insensitive) and remove it
+(`removeCouponCode`) from the editable order summary, and SHALL refuse an
+unknown, expired or used-up code with a message naming which. The
+percentage is taken from the subtotal after the set discounts and never
+from the delivery price; it stacks with the set discounts. The order
+summary lists the subtotal before coupons, one "Kedvezmény (<KÓD>)" row per
+applied code with its amount, the delivery and the total; the product cards
+keep their prices. A one-use code counts as used once its order is placed
+(an order waiting for payment included), so a second basket cannot apply it.
+
+- **Scenario: Applying a code**
+  - WHEN the buyer applies a valid 10% code to a basket
+  - THEN the order total drops by 10% of the subtotal after set discounts
+    and the summary shows the code's discount row
+- **Scenario: Refused code**
+  - WHEN the buyer applies an unknown, expired or already used code
+  - THEN nothing changes and the summary names the reason
+- **Scenario: One use**
+  - WHEN an order carrying a one-use code has been placed
+  - THEN applying the same code to another basket is refused as used
+
 ### Shop-API line validation
 
 The system SHALL refuse, with a Hungarian buyer-facing message naming the

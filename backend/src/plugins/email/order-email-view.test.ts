@@ -6,7 +6,7 @@ import {
   emailPaymentPath,
   formatMoney,
   orderEmailView,
-  setDiscountSummary,
+  discountSummary,
   type EmailViewAddress,
   type EmailViewLine,
   type EmailViewOrder,
@@ -34,10 +34,20 @@ const unset: EmailViewAddress = {
 };
 
 const setDiscount = {
-  adjustmentSource: "promo:1",
+  adjustmentSource: "PROMOTION:1",
+  type: "PROMOTION",
   description: "Szett kedvezmény",
   amountWithTax: -1500,
 };
+
+function couponShare(amountWithTax: number): EmailViewLine["discounts"][number] {
+  return {
+    adjustmentSource: "PROMOTION:7",
+    type: "DISTRIBUTED_ORDER_PROMOTION",
+    description: "Kosár emlékeztető",
+    amountWithTax,
+  };
+}
 
 function line(overrides: Partial<EmailViewLine> = {}): EmailViewLine {
   return { quantity: 2, discounts: [], ...overrides };
@@ -58,6 +68,7 @@ function order(overrides: Partial<EmailViewOrder> = {}): EmailViewOrder {
     shippingAddress: delivery,
     billingAddress: unset,
     customFields: { taxNumber: null },
+    promotions: [],
     ...overrides,
   };
 }
@@ -278,33 +289,60 @@ describe("billingView", () => {
   });
 });
 
-describe("setDiscountSummary", () => {
+describe("discountSummary", () => {
   const numbered = (
     lines: readonly EmailViewLine[]
   ): Array<{
     line: EmailViewLine;
     number: number;
   }> => lines.map((line, index) => ({ line, number: index + 1 }));
+  const promotions = [
+    { id: 1, couponCode: null },
+    { id: 7, couponCode: "KOSAR-7F3K" },
+  ];
 
-  it("names the products each discount covers", () => {
-    expect(setDiscountSummary(numbered(order().lines), money, "hu")).toBe(
+  it("names the products each set discount covers", () => {
+    expect(discountSummary(numbered(order().lines), promotions, money, "hu")).toBe(
       `Szett kedvezmény: ${formatMoney(-3000, money, "hu")} (1. termék, 2. termék)`
     );
   });
 
   it("keeps each discount's number attached to its line", () => {
-    expect(setDiscountSummary(numbered(order().lines).toReversed(), money, "hu")).toBe(
+    expect(discountSummary(numbered(order().lines).toReversed(), promotions, money, "hu")).toBe(
       `Szett kedvezmény: ${formatMoney(-3000, money, "hu")} (2. termék, 1. termék)`
     );
   });
 
   it("is empty without discounts", () => {
-    expect(setDiscountSummary(numbered([line()]), money, "hu")).toBe("");
+    expect(discountSummary(numbered([line()]), promotions, money, "hu")).toBe("");
   });
 
   it("names the products in the request language", () => {
-    expect(setDiscountSummary(numbered(order().lines), money, "en")).toBe(
+    expect(discountSummary(numbered(order().lines), promotions, money, "en")).toBe(
       `Szett kedvezmény: ${formatMoney(-3000, money, "en")} (product 1, product 2)`
+    );
+  });
+
+  it("totals a coupon over the whole order and names its code, not the products", () => {
+    const lines = [
+      line({ discounts: [setDiscount, couponShare(-850)] }),
+      line({ discounts: [setDiscount, couponShare(-850)] }),
+      line({ discounts: [couponShare(-300)] }),
+    ];
+
+    expect(discountSummary(numbered(lines), promotions, money, "hu")).toBe(
+      [
+        `Szett kedvezmény: ${formatMoney(-3000, money, "hu")} (1. termék, 2. termék)`,
+        `Kosár emlékeztető (KOSAR-7F3K): ${formatMoney(-2000, money, "hu")}`,
+      ].join("\n")
+    );
+  });
+
+  it("names an order discount without a code by its name alone", () => {
+    const lines = [line({ discounts: [couponShare(-500)] })];
+
+    expect(discountSummary(numbered(lines), [{ id: 7, couponCode: null }], money, "hu")).toBe(
+      `Kosár emlékeztető: ${formatMoney(-500, money, "hu")}`
     );
   });
 });

@@ -53,6 +53,8 @@ function fakeShop(initial: Partial<Order> = {}): FakeShop {
     shippingWithTax: 0,
     totalWithTax: 0,
     discounts: [],
+    couponCodes: [],
+    promotions: [],
     shippingLines: [],
     customer: {
       firstName: "Anna",
