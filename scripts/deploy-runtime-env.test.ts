@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GLS_CONFIG_ENV_KEYS } from "../backend/src/plugins/gls/gls-config";
+import { GLS_CONFIG_ENV_KEYS } from "../backend/src/plugins/gls/gls-env-keys";
 import { GLS_ACCOUNT_KEYS, runtimeEnvFragment, withoutRuntimeKeys } from "./deploy-runtime-env";
 
 const LIVE = {
