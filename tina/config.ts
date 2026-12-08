@@ -8,7 +8,6 @@ import { ProductSectionCollection } from "./collections/product-section";
 import { BlogCollection } from "./collections/blog";
 import { ContactCollection } from "./collections/contact";
 import { AdatvedelemCollection } from "./collections/adatvedelem";
-import { CheckoutCollection } from "./collections/checkout";
 import { TermsCollection } from "./collections/terms";
 
 const branch =
@@ -47,7 +46,6 @@ export default defineConfig({
       BlogSectionCollection,
       ProductSectionCollection,
       BlogCollection,
-      CheckoutCollection,
       ContactCollection,
       AdatvedelemCollection,
       TermsCollection,

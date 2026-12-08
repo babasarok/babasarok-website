@@ -9,7 +9,7 @@ import { GlsParcelProblemEvent } from "./gls-parcel-problem-event";
 import { GlsParcelShippedEvent } from "./gls-shipped-event";
 
 /** The GLS parcel's public tracking page (verified 2026-11-21; GLS serves it in English only). */
-export function glsTrackingUrl(parcelNumber: string): string {
+function glsTrackingUrl(parcelNumber: string): string {
   return `https://gls-group.eu/HU/en/parcel-tracking?match=${parcelNumber}`;
 }
 

@@ -37,7 +37,7 @@ A ritual is a manual step someone has to remember: "if you change this, also
 change that". Rituals are not allowed, because nobody remembers.
 
 - **Remove the coupling first**: derive one side from the other or give both
-  a single source of truth (e.g. the shared `packages/` used by both the site
+  a single source of truth (e.g. `backend/src/shared/`, used by both the site
   and the backend), so there is nothing to keep in sync.
 - **If the coupling must exist, guard it with a check** that fails when the
   two sides drift, at the earliest level that can express it (e.g. the

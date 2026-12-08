@@ -82,12 +82,6 @@ export const GlobalConfigCollection: Collection = {
       label: "Rendelés oldal URL",
     },
     {
-      type: "string",
-      label: "Rendelés form kód",
-      name: "fabformURL",
-      description: "A https://web3forms.com-ról származó form kód.",
-    },
-    {
       type: "object",
       name: "footerContact",
       label: "Footer Kapcsolat Doboz",

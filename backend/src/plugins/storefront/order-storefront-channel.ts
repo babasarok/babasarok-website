@@ -33,12 +33,3 @@ export async function loadOrderStorefrontChannel(
 
   return channel;
 }
-
-/** The caller's context re-scoped to the order's storefront channel. */
-export async function orderStorefrontContext(
-  connection: TransactionalConnection,
-  ctx: RequestContext,
-  orderId: ID
-): Promise<RequestContext> {
-  return ctx.copy(await loadOrderStorefrontChannel(connection, ctx, orderId));
-}

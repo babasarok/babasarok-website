@@ -11,7 +11,7 @@ import { PRODUCT_SET_CONDITION_CODE } from "./set-basket";
  * member gating is built in (order-level conditions cannot express the
  * per-line pending states). See docs/specs/product-sets.md and ADR 0014.
  */
-export interface ProductSetConditionState {
+interface ProductSetConditionState {
   /** This promotion's formed instances, one entry per instance. */
   instances: Array<{ members: readonly string[] }>;
   /** Unit prices per covered line — the action clamps its arg against these. */
@@ -74,7 +74,7 @@ export const productSetMembersCondition = new PromotionCondition({
  * exposed per-set view. Vendure multiplies the returned per-unit value by the
  * line's quantity and rounds, which reproduces the per-line total exactly.
  */
-export const PRODUCT_SET_ACTION_CODE = "babasarok-product-set-discount";
+const PRODUCT_SET_ACTION_CODE = "babasarok-product-set-discount";
 
 export const productSetDiscountAction = new PromotionItemAction({
   code: PRODUCT_SET_ACTION_CODE,

@@ -1,5 +1,5 @@
 /**
- * Seam: the catalog write path vs. the audit log (ADR 0015). An admin
+ * Seam: the catalog write path vs. the audit log (ADR 0027). An admin
  * mutation must leave exactly one attributable row per action — including the
  * label-only material edit the stock events miss, and the sync job whose
  * worker context carries no user (its actor rides the job data, captured at

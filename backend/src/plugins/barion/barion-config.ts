@@ -44,7 +44,7 @@ const UrlSchema = z.url();
 const REDIRECT_PATH = "/payment/confirmation";
 
 /** The backend route Barion POSTs its state-change signal to. */
-export const BARION_CALLBACK_PATH = "/payments/barion/callback";
+const BARION_CALLBACK_PATH = "/payments/barion/callback";
 
 /**
  * The site's confirmation page for the order, in the buyer's language: the

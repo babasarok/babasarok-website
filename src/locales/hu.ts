@@ -21,7 +21,6 @@ const translation = {
     details: "Részletek",
   },
   catalog: {
-    loading: "Betöltés…",
     loadFailed: "A tartalmat most nem sikerült betölteni.",
     retry: "Újrapróbálás",
     productNotFound: "Ez a termék nem található.",
@@ -33,7 +32,6 @@ const translation = {
   },
   footer: {
     page: "Oldal",
-    address: "Cím",
   },
   search: {
     open: "Keresés",
@@ -105,7 +103,6 @@ const translation = {
     hint: "Vedd meg együtt a szett darabjaival, és kedvezményt kapsz. A kedvezmény a kosárban jelenik meg.",
     notReady:
       "Előbb töltsd ki ennek a terméknek az adatait, utána adhatod hozzá a szett darabjait.",
-    discounts: "Szett kedvezmények",
   },
   filters: {
     title: "Szűrés",
@@ -223,7 +220,6 @@ const translation = {
     setInstances: "{{count}} példány",
     setIncomplete: "még nem teljes",
     noBilling: "Nincs külön számlázási cím",
-    setBadge: "Szett",
     payment: {
       label: "Fizetési mód",
       barion: "Online fizetés (Barion)",

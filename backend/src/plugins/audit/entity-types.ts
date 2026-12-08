@@ -1,8 +1,4 @@
-export const PROMOTION_AUDIT_TYPES = [
-  "set-promotion",
-  "coupon-promotion",
-  "other-promotion",
-] as const;
+const PROMOTION_AUDIT_TYPES = ["set-promotion", "coupon-promotion", "other-promotion"] as const;
 
 export type PromotionAuditType = (typeof PROMOTION_AUDIT_TYPES)[number];
 

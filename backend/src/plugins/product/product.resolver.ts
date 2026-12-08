@@ -45,7 +45,7 @@ export interface ProductDefinitionGraph {
   driftDetails: ProductDefinitionDriftGraph[];
 }
 
-export interface ProductDefinitionDriftGraph {
+interface ProductDefinitionDriftGraph {
   kind: string;
   label: string;
 }

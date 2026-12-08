@@ -1,6 +1,6 @@
 /**
  * Dashboard extension for the AuditPlugin: a "Változásnapló" list under the
- * catalog nav showing who changed what and when (ADR 0015). Read-only;
+ * catalog nav showing who changed what and when (ADR 0027). Read-only;
  * filterable by entity type, source and period.
  *
  * Type-checked by src/dashboard/tsconfig.json (`check:dashboard` runs it);

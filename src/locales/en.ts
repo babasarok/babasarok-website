@@ -27,7 +27,6 @@ const translation = {
     details: "Details",
   },
   catalog: {
-    loading: "Loading…",
     loadFailed: "The content could not be loaded right now.",
     retry: "Try again",
     productNotFound: "This product could not be found.",
@@ -39,7 +38,6 @@ const translation = {
   },
   footer: {
     page: "Page",
-    address: "Address",
   },
   search: {
     open: "Search",
@@ -111,7 +109,6 @@ const translation = {
     suffix: "{{title}} set",
     hint: "Buy the pieces of the set together and get a discount. The discount appears in the basket.",
     notReady: "Fill in this product's details first, then you can add the set pieces.",
-    discounts: "Set discounts",
   },
   filters: {
     title: "Filter",
@@ -229,7 +226,6 @@ const translation = {
     setInstances: "{{count}} instances",
     setIncomplete: "not complete yet",
     noBilling: "No separate billing address",
-    setBadge: "Set",
     payment: {
       label: "Payment method",
       barion: "Online payment (Barion)",

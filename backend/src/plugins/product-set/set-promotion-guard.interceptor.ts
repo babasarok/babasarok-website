@@ -117,7 +117,7 @@ export class SetPromotionGuardInterceptor implements NestInterceptor {
     }
 
     // Set promotions are logged here, the guard being the one hook that sees
-    // these stock mutations (ADR 0015 — Vendure publishes no PromotionEvent);
+    // these stock mutations (ADR 0027 — Vendure publishes no PromotionEvent);
     // the audit plugin's PromotionAuditInterceptor logs every other promotion.
     // The handler emits its unresolved promise, and a rejected save comes back
     // as an ErrorResult value (no id) — only a saved Promotion is logged.

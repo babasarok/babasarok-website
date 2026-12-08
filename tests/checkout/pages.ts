@@ -42,7 +42,7 @@ function summary(page: Page): Locator {
   return page.getByTestId("summary-column");
 }
 
-export function checkoutLines(page: Page): Locator {
+function checkoutLines(page: Page): Locator {
   return summary(page).getByTestId("checkout-line");
 }
 
@@ -96,7 +96,7 @@ function shopMutation(page: Page, name: string): Promise<unknown> {
   );
 }
 
-export const BUYER = {
+const BUYER = {
   lastName: "Teszt",
   firstName: "Elek",
   email: "teszt@example.com",
@@ -226,7 +226,7 @@ export async function expectOrderPlaced(page: Page): Promise<void> {
   await expectTransferDetails(page, orderCode);
 }
 
-export async function expectTransferDetails(page: Page, orderCode: string): Promise<void> {
+async function expectTransferDetails(page: Page, orderCode: string): Promise<void> {
   const details = page.getByTestId("transfer-details");
 
   await expect(details).toContainText(E2E_ACCOUNT_NUMBER);
@@ -412,10 +412,6 @@ export async function expectIncompleteSetChip(page: Page, title: string): Promis
   await expect(setChips(page)).toHaveCount(1);
   await expect(setChips(page)).toContainText(title);
   await expect(setChips(page)).toContainText("még nem teljes");
-}
-
-export async function expectNoSetChip(page: Page): Promise<void> {
-  await expect(setChips(page)).toHaveCount(0);
 }
 
 /** Clicks the set sibling card's configure (Beállítom) button on a product page. */

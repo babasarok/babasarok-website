@@ -12,7 +12,7 @@ the current one genuinely can't do the job:
 
 1. **Types** — runs on every keystroke, covers every call site, can't be
    skipped. Brands, discriminated unions, narrowed props, un-exported helpers,
-   `satisfies`, types shared through `packages/`.
+   `satisfies`, types shared through `backend/src/shared/`.
 2. **Other author-time checks** — ESLint rules, zod schemas for external data,
    build-time integrations (`integrations/`), CI diffs of generated files.
 3. **Unit tests** — pure functions, Vitest in `node`.
@@ -51,8 +51,8 @@ level sees. Name the seam in the test's header comment. Examples here:
 - a cached page vs. the live catalog (stale data reaching the basket) —
   backend integration for the server verdict, E2E for one journey.
 
-Logic both sides share through `packages/` (e.g. pricing) is one behaviour
-with one owner: unit-test it there, don't re-prove it across the seam.
+Logic both sides share through `backend/src/shared/` (e.g. pricing) is one
+behaviour with one owner: unit-test it there, don't re-prove it across the seam.
 
 ## Designing for the earlier levels
 
@@ -81,7 +81,7 @@ with one owner: unit-test it there, don't re-prove it across the seam.
 
 | Kind                 | Location / naming                                                                                                                                                | Run with                                                                                                  |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Site/package unit    | next to the code, `src/**/*.test.ts`, `packages/*/src/**/*.test.ts`                                                                                              | `pnpm test`                                                                                               |
+| Site unit            | next to the code, `src/**/*.test.ts`                                                                                                                             | `pnpm test`                                                                                               |
 | Backend unit         | next to the code, `backend/src/**/*.test.ts`                                                                                                                     | `pnpm -C backend test`                                                                                    |
 | Shop API contract    | `src/lib/*/contract.test.ts`, skipped unless the env var below is set                                                                                            | `CATALOG_CONTRACT_API_URL=… pnpm test` (catalog), `BASKET_CONTRACT_API_URL=… pnpm test` (basket/checkout) |
 | GLS test-env smoke   | `backend/src/plugins/gls/mygls-client.smoke.test.ts`, skipped unless `GLS_SMOKE=1`; needs `TEST_MYGLS_HU_*` in `backend/.env`, deletes what it creates           | `GLS_SMOKE=1 pnpm -C backend exec vitest run src/plugins/gls/mygls-client.smoke.test.ts`                  |

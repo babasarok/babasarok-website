@@ -20,7 +20,7 @@ import {
 
 export const INTENT_QUERY = `mutation($orderCode: String!) { createBarionPaymentIntent(orderCode: $orderCode) { paymentId gatewayUrl } }`;
 
-export const STATUS_QUERY = `query($code: String!) { barionPaymentStatus(orderCode: $code) { paymentId status currencyCode } }`;
+const STATUS_QUERY = `query($code: String!) { barionPaymentStatus(orderCode: $code) { paymentId status currencyCode } }`;
 
 const IntentSchema = z.object({
   createBarionPaymentIntent: z.object({ paymentId: z.string(), gatewayUrl: z.string() }),
@@ -34,7 +34,7 @@ const StatusSchema = z.object({
   }),
 });
 
-export const AdminOrderSchema = z.object({
+const AdminOrderSchema = z.object({
   orders: z.object({
     items: z.array(
       z.object({

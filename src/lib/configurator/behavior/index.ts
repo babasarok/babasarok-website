@@ -17,13 +17,13 @@ import { embroideryBehavior } from "./embroidery";
  * rule forbids the core `product/` from importing `order/`), and a `toSaved`
  * result is guaranteed to be parseable by that schema.
  */
-export type SavedFieldValue =
+type SavedFieldValue =
   | { value: string; is_custom?: boolean | undefined }
   | { value: boolean }
   | { material_id: string; colors: string[] }
   | { enabled: boolean; text: { value: string }; color: { color: string } };
 
-export interface FieldContext {
+interface FieldContext {
   /**
    * The full list of fields in the product, allowing a behavior to reference
    * sibling fields or other cross-field data.
@@ -147,13 +147,11 @@ export interface FieldBehavior {
 
 /** The field narrowed to one type (`Field` is a discriminated union, so the
  *  intersection reduces to that member when `T` is a literal). */
-export type FieldOf<T extends ProductFieldType> = Field & { type: T };
+type FieldOf<T extends ProductFieldType> = Field & { type: T };
 
 /** A type guard for one field type, so behaviour wrappers (and modules)
  *  narrow a `Field` to `FieldOf<T>` without a cast. */
-export function fieldIs<T extends ProductFieldType>(
-  type: T
-): (field: Field) => field is FieldOf<T> {
+function fieldIs<T extends ProductFieldType>(type: T): (field: Field) => field is FieldOf<T> {
   return (field): field is FieldOf<T> => field.type === type;
 }
 

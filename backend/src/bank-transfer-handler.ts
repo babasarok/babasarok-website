@@ -24,7 +24,7 @@ export const BANK_TRANSFER_CHECKER_CODE = "bank-transfer-ineligible";
  * and the placement/switch guards reuse it; the channel assignment (the
  * owner's dashboard decision) decides who is offered it at all.
  */
-export function bankTransferCapability(currencyCode: CurrencyCode): boolean {
+function bankTransferCapability(currencyCode: CurrencyCode): boolean {
   return currencyCode === CurrencyCode.HUF;
 }
 

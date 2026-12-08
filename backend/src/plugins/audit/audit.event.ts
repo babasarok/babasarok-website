@@ -8,9 +8,9 @@ export interface AuditActor {
   identifier: string;
 }
 
-export type AuditAction = "created" | "updated" | "deleted" | "synced" | "sync-failed";
+type AuditAction = "created" | "updated" | "deleted" | "synced" | "sync-failed";
 
-export type AuditSource = "admin" | "sync" | "system";
+type AuditSource = "admin" | "sync" | "system";
 
 export interface AuditEntryInput {
   entityType: AuditEntityType;
@@ -22,7 +22,7 @@ export interface AuditEntryInput {
   actor: AuditActor | null;
 }
 
-/** Published by write sites the stock events do not cover (ADR 0015). */
+/** Published by write sites the stock events do not cover (ADR 0027). */
 export class AuditEntryEvent extends VendureEvent {
   constructor(
     readonly ctx: RequestContext,

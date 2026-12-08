@@ -838,7 +838,7 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
     return names.get(row.nativeProductId) ?? row.productId;
   }
 
-  /** One audit row per sync job, attributed to the enqueueing admin (ADR 0015). */
+  /** One audit row per sync job, attributed to the enqueueing admin (ADR 0027). */
   private async publishSyncAudit(
     ctx: RequestContext,
     productId: string,

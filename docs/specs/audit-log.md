@@ -2,7 +2,7 @@
 
 Records who changed what in the catalog, and when, and shows it to the owner
 on a dashboard page ("Változásnapló"). Architecture and trade-offs:
-[ADR 0015](../adr/0015-audit-activity-log.md).
+[ADR 0027](../adr/0027-audit-activity-log.md).
 
 ## Requirements
 

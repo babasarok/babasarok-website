@@ -1,9 +1,9 @@
-export interface ReadyMadeOption {
+interface ReadyMadeOption {
   id: string;
   name: string;
 }
 
-export interface ReadyMadeOptionGroup {
+interface ReadyMadeOptionGroup {
   id: string;
   name: string;
   options: ReadyMadeOption[];

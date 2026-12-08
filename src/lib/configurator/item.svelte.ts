@@ -32,7 +32,7 @@ export interface ProductMaterialValue {
   error?: FieldError | undefined;
 }
 
-export interface EmbroideryColorValue {
+interface EmbroideryColorValue {
   color: string;
   error?: FieldError | undefined;
 }

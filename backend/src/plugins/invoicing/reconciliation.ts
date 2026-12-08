@@ -11,7 +11,7 @@ import type { PaymentArrangement } from "../../shared/arrangement";
 import { formatMoney } from "../../shared/currency";
 
 /** The form fields of the IPN POST (docs/szamlazz-api.md §6.1); absence tolerated. */
-export const IpnBodySchema = z.object({
+const IpnBodySchema = z.object({
   szlahu_szamlaszam: z.string().min(1).max(100),
   szlahu_dijbekero_szama: z.string().max(100).optional(),
   szlahu_rendelesszam: z.string().max(64).optional(),

@@ -11,7 +11,7 @@ export interface GlsAddress {
   contactEmail?: string;
 }
 
-export interface GlsCashOnDelivery {
+interface GlsCashOnDelivery {
   amount: number;
   reference: string;
   currency: string;

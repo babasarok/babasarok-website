@@ -28,7 +28,7 @@ export interface SeedShippingMethod {
   translations?: Array<{ languageCode: LanguageCode; name: string; description: string }>;
 }
 
-export const SHIPPING_METHODS: readonly SeedShippingMethod[] = [
+const SHIPPING_METHODS: readonly SeedShippingMethod[] = [
   {
     code: GLS_PREPAID_METHOD_CODE,
     name: "GLS házhozszállítás",
@@ -55,8 +55,8 @@ export const SHIPPING_METHODS: readonly SeedShippingMethod[] = [
   },
 ];
 
-export const FREE_SHIPPING_PROMOTION_NAME = "Ingyenes szállítás 60 000 Ft felett";
-export const FREE_SHIPPING_THRESHOLD = 60_000;
+const FREE_SHIPPING_PROMOTION_NAME = "Ingyenes szállítás 60 000 Ft felett";
+const FREE_SHIPPING_THRESHOLD = 60_000;
 
 export async function seedShippingMethod(
   connection: TransactionalConnection,

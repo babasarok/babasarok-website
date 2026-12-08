@@ -36,7 +36,7 @@ export interface BasketApiDeps {
   tokens: TokenStore;
 }
 
-export interface Failure {
+interface Failure {
   reason: Reason;
   detail: string;
   stack?: string | undefined;

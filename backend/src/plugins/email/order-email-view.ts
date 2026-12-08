@@ -247,7 +247,7 @@ export function discountSummary(
 }
 
 /** The order's production time is its longest line's. */
-export function longestProductionDays(lines: ReadonlyArray<{ productionDays: number }>): number {
+function longestProductionDays(lines: ReadonlyArray<{ productionDays: number }>): number {
   return lines.reduce((longest, line) => Math.max(longest, line.productionDays), 0);
 }
 

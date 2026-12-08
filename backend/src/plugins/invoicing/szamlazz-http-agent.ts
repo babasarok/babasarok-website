@@ -105,7 +105,7 @@ export function createSzamlazzHttpAgent(options: { fetch?: FetchLike }): Szamlaz
  * agent/deleting_pro_forma_invoice/xml): by the document's number, never by
  * the order number (that would delete every díjbekérő carrying it).
  */
-export function proFormaDeleteXmlOf(request: AgentDeleteRequest): string {
+function proFormaDeleteXmlOf(request: AgentDeleteRequest): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <xmlszamladbkdel xmlns="http://www.szamlazz.hu/xmlszamladbkdel" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.szamlazz.hu/xmlszamladbkdel https://www.szamlazz.hu/szamla/docs/xsds/dijbekerodel/xmlszamladbkdel.xsd">
   <beallitasok>
@@ -234,7 +234,7 @@ function numberOrUndefined(value: string | undefined): number | undefined {
 }
 
 /** The document's own amounts and payments (docs.szamlazz.hu agent/querying_xml/response). */
-export const AgentDocumentStateSchema = z.object({
+const AgentDocumentStateSchema = z.object({
   documentNumber: z.string().min(1),
   tipus: z.string().min(1).max(4),
   currencyCode: z.string().regex(/^[A-Z]{3}$/),

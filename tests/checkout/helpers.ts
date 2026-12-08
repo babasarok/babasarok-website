@@ -93,7 +93,7 @@ async function gql<Schema extends z.ZodType>(
   return schema.parse(envelope.data);
 }
 
-export function definition(withLargeSize: boolean): Record<string, unknown> {
+function definition(withLargeSize: boolean): Record<string, unknown> {
   return {
     id: PRODUCT_ID,
     // Per-storefront amounts (ADR 0023): the HU forints every existing test

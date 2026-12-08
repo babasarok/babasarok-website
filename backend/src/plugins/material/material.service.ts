@@ -122,7 +122,7 @@ function localizedOf(
 }
 
 /** The stored material's canonical definition — the diff's before side. */
-export function materialSnapshot(material: Material): MaterialDefinitionInput {
+function materialSnapshot(material: Material): MaterialDefinitionInput {
   const translations = material.translations;
   const byLanguage = (
     pick: (translation: MaterialTranslation) => string | null | undefined

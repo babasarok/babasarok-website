@@ -1,6 +1,6 @@
 /**
  * Astro content collections over the Tina-edited non-catalog content
- * (sections, blog, contact, adatvédelem, terms, checkout copy, site config).
+ * (sections, blog, contact, adatvédelem, terms, site config).
  * The catalog itself lives in Vendure — the site reads it through
  * `src/lib/catalog` (see ADR 0012) — so there are no product/material
  * collections here anymore.
@@ -91,7 +91,6 @@ const config = defineCollection({
     description: z.string().optional().nullable(),
     blogPageURL: z.string().optional().nullable(),
     contactLink: z.string().optional().nullable(),
-    fabformURL: z.string().optional().nullable(),
     address: z
       .object({
         phone: z.string().optional().nullable(),
@@ -194,15 +193,6 @@ const adatvedelem = defineCollection({
   }),
 });
 
-const checkout = defineCollection({
-  loader: glob({ pattern: "**/index.md", base: "src/content/checkout" }),
-  schema: z.object({
-    contact_heading: z.string(),
-    basket_heading: z.string(),
-    message_heading: z.string(),
-  }),
-});
-
 const terms = defineCollection({
   loader: glob({ pattern: "**/index.md", base: "src/content/terms" }),
   schema: z.object({
@@ -220,6 +210,5 @@ export const collections = {
   aboutBlock,
   productBlock,
   blogSectionBlock,
-  checkout,
   terms,
 };
