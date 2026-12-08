@@ -6,7 +6,11 @@ export const STOREFRONTS = {
     name: "HU",
   },
   eur: {
-    channel: { type: "named", code: "eur" },
+    channel: {
+      type: "named",
+      code: "eur",
+      token: "f80dea9918e20c145d0af0e004fb27a37540070ece823bba",
+    },
     currencyCode: "EUR",
     deliveryCountries: ["SK"],
     name: "EUR",

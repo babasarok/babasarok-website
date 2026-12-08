@@ -232,9 +232,7 @@ jobs:
 
   # Real-browser e2e for the basket and checkout (tests/checkout). Same shape
   # as dashboard-e2e — its own runner lets the two suites boot their own
-  # backend + site pair instead of paying both boot cycles serially. The
-  # checkout suite needs no extra env: EUR_STOREFRONT_TOKEN defaults in
-  # playwright.checkout.config.ts.
+  # backend + site pair instead of paying both boot cycles serially.
   checkout-e2e:
     name: Checkout E2E
     needs: build

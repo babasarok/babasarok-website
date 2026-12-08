@@ -33,8 +33,8 @@ import {
   type Order,
   type Shopper,
 } from "./shop";
+import { STOREFRONTS } from "../src/shared/storefront";
 
-const EUR_CHANNEL_TOKEN = "hu-migration-eur-token";
 const SKU = "hu-migration-kesz";
 
 let server: IntegrationServer;
@@ -143,7 +143,7 @@ async function forgetCachedChannels(): Promise<void> {
 }
 
 beforeAll(async () => {
-  server = await startServer({ eurChannelToken: EUR_CHANNEL_TOKEN });
+  server = await startServer();
   pool = new Pool({ connectionString: env.databaseUrl, max: 2 });
 
   await seedEurReadyMade(server, {
@@ -158,7 +158,7 @@ beforeAll(async () => {
   huBasket = await addLine(huShopper, { sku: SKU, quantity: 1 });
   huOrderCode = huBasket.code;
 
-  const eur = await eurShopper(server, EUR_CHANNEL_TOKEN, SKU);
+  const eur = await eurShopper(server, SKU);
   const { activeOrder } = await run(
     eur.client,
     `query { activeOrder { code } }`,
@@ -175,7 +175,7 @@ beforeAll(async () => {
   );
   draftOrderId = createDraftOrder.id;
 
-  server.admin.setChannelToken(EUR_CHANNEL_TOKEN);
+  server.admin.setChannelToken(STOREFRONTS.eur.channel.token);
 
   try {
     const { createPromotion } = await run(

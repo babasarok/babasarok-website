@@ -15,13 +15,6 @@ import { defineConfig, devices } from "@playwright/test";
  */
 const PORT = 4100;
 const SITE_URL = `http://localhost:${PORT}`;
-const EUR_STOREFRONT_TOKEN = process.env.EUR_STOREFRONT_TOKEN ?? "e2e-eur-storefront-token";
-
-if (!/^[A-Za-z0-9._-]+$/.test(EUR_STOREFRONT_TOKEN)) {
-  throw new Error(
-    "EUR_STOREFRONT_TOKEN must contain only letters, numbers, dots, underscores or hyphens"
-  );
-}
 
 export default defineConfig({
   testDir: "./tests/checkout",
@@ -45,7 +38,7 @@ export default defineConfig({
       stdout: "pipe",
     },
     {
-      command: `npx wrangler dev --config dist/server/wrangler.json --var EUR_STOREFRONT_TOKEN:${EUR_STOREFRONT_TOKEN} --port ${PORT}`,
+      command: `npx wrangler dev --config dist/server/wrangler.json --port ${PORT}`,
       url: `${SITE_URL}/product/`,
       reuseExistingServer: false,
       timeout: 120_000,

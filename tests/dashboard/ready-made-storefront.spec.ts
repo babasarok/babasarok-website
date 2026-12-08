@@ -15,8 +15,6 @@ import { adminApi, DEFAULT_CHANNEL_LABEL, login, switchChannel, waitForMutation 
  * suite's ready-made-storefront.test.ts; this proves the dashboard wiring.
  */
 
-const EUR_CHANNEL_TOKEN = "e2e-eur-storefront-token";
-
 const CreatedProduct = z.object({ createProduct: z.object({ id: z.string() }) });
 const CreatedVariants = z.object({
   createProductVariants: z.array(z.object({ id: z.string() })),
@@ -81,7 +79,7 @@ test("the storefront card adds the product to HU and EUR at typed prices, edits 
     await expect(storefrontRow(page, "EUR-áruház")).toContainText(/19,99\sEUR/);
     await expect(storefrontRow(page, "EUR-áruház")).toContainText(/42,00\sEUR/);
 
-    const product = await shopProduct(page, productId, EUR_CHANNEL_TOKEN);
+    const product = await shopProduct(page, productId, STOREFRONTS.eur.channel.token);
 
     expect(
       product?.variants.map((variant) => ({ sku: variant.sku, price: variant.price }))
@@ -147,7 +145,7 @@ test("the storefront card adds the product to HU and EUR at typed prices, edits 
 
     await expect(page.getByText("Eltávolítva az áruházból.")).toBeVisible();
     await expect(eurRow).toContainText("nem szerepel az áruházban");
-    expect(await shopProduct(page, productId, EUR_CHANNEL_TOKEN)).toBeNull();
+    expect(await shopProduct(page, productId, STOREFRONTS.eur.channel.token)).toBeNull();
     expect(await shopProduct(page, productId, STOREFRONTS.hu.channel.token)).not.toBeNull();
   });
 });

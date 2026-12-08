@@ -1,12 +1,4 @@
-import {
-  Channel,
-  Country,
-  CurrencyCode,
-  LanguageCode,
-  Logger,
-  ShippingMethod,
-  Zone,
-} from "@vendure/core";
+import { Channel, Country, CurrencyCode, LanguageCode, ShippingMethod, Zone } from "@vendure/core";
 import type {
   ChannelService,
   CountryService,
@@ -19,7 +11,6 @@ import type {
   ZoneService,
 } from "@vendure/core";
 import type { ID } from "@vendure/common/lib/shared-types";
-import { eurChannelTokenFromEnvironment } from "../../env";
 import { VENDURE_LANGUAGE_CODES } from "../../language-codes";
 import { LANGUAGES } from "../../shared/languages";
 import { STOREFRONTS } from "../../shared/storefront";
@@ -56,16 +47,6 @@ export async function seedEurStorefront(
   defaultChannel: Channel,
   services: EurStorefrontSeedServices
 ): Promise<void> {
-  const channelToken = eurChannelTokenFromEnvironment();
-
-  if (channelToken === undefined) {
-    Logger.info(
-      "EUR_CHANNEL_TOKEN is not set; the EUR storefront remains unprovisioned",
-      "ChannelSetupPlugin"
-    );
-    return;
-  }
-
   await withSetupSeedLock(services.connection, async () => {
     const country = await ensureSlovakia(defaultCtx, services.connection, services.countryService);
     const zone = await ensureEurZone(
@@ -80,8 +61,7 @@ export async function seedEurStorefront(
       defaultChannel,
       zone,
       services.connection,
-      services.channelService,
-      channelToken
+      services.channelService
     );
 
     await seedStandardTaxRateForZone(
@@ -198,14 +178,13 @@ async function ensureEurChannel(
   defaultChannel: Channel,
   zone: Zone,
   connection: TransactionalConnection,
-  channelService: ChannelService,
-  channelToken: string
+  channelService: ChannelService
 ): Promise<Channel> {
   if (defaultChannel.sellerId === undefined) {
     throw new Error("The default channel has no seller; the EUR storefront cannot be provisioned");
   }
 
-  const channelCode = STOREFRONTS.eur.channel.code;
+  const { code: channelCode, token: channelToken } = STOREFRONTS.eur.channel;
   const languageCodes = LANGUAGES.map((language) => VENDURE_LANGUAGE_CODES[language]);
   const existing = await connection.getRepository(ctx, Channel).findOne({
     where: { code: channelCode },

@@ -112,6 +112,11 @@ made out to the order's buyer: the billing address when one is entered (a
 pickup order's only address), else the delivery address (the
 order-submission spec's billing address).
 
+Every document — díjbekérő, invoices, helyesbítő számla and stornó — is
+issued as an e-számla (`<eszamla>true</eszamla>`), the form the ÁSZF's
+Számlázás clause tells the buyer about; the Számlázz.hu notification email
+is its delivery.
+
 | Event                                                                                                                          | Document fired                                                                                                                                                                                      |
 | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | transition into `DepositPaid`                                                                                                  | előlegszámla (paid, one "Előleg — …" line carrying the recorded deposit amount under the order's VAT mode, the deposit payment's method as `fizmod`: barion → Bankkártya, bank-transfer → Átutalás) |

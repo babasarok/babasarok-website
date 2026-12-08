@@ -1,12 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import {
-  channelToken,
-  frontendVarFlags,
-  GLS_ACCOUNT_KEYS,
-  runtimeEnvFragment,
-  withoutRuntimeKeys,
-} from "./deploy-runtime-env";
+import { GLS_ACCOUNT_KEYS, runtimeEnvFragment, withoutRuntimeKeys } from "./deploy-runtime-env";
 
 const LIVE = {
   MYGLS_HU_ACCOUNT_ID: "100021942",
@@ -158,44 +152,6 @@ describe("withoutRuntimeKeys", () => {
         PUBLIC_VENDURE_API_URL: "https://api.babasarok.net",
       })
     ).toEqual({ PATH: "/usr/bin", PUBLIC_VENDURE_API_URL: "https://api.babasarok.net" });
-  });
-});
-
-describe("frontendVarFlags", () => {
-  it("carries a present frontend variable as a wrangler --var flag", () => {
-    expect(frontendVarFlags({ EUR_STOREFRONT_TOKEN: "f80dea99" })).toEqual([
-      "--var",
-      "EUR_STOREFRONT_TOKEN:f80dea99",
-    ]);
-  });
-
-  it("binds nothing when the build environment has no frontend variable", () => {
-    expect(frontendVarFlags({})).toEqual([]);
-  });
-
-  it("refuses values the --var flag cannot carry", () => {
-    expect(() => frontendVarFlags({ EUR_STOREFRONT_TOKEN: "a:b" })).toThrow(
-      /character the wrangler --var flag cannot carry/
-    );
-  });
-});
-
-describe("channelToken", () => {
-  it("carries the build variable that both sides of the storefront read", () => {
-    expect(channelToken({ EUR_STOREFRONT_TOKEN: "f80dea99" })).toBe("f80dea99");
-  });
-
-  it("binds and writes nothing when the build environment has no token", () => {
-    expect(channelToken({})).toBeUndefined();
-    expect(channelToken({ EUR_STOREFRONT_TOKEN: "   " })).toBeUndefined();
-  });
-
-  it("refuses characters the stack .env or the remote argv cannot carry", () => {
-    for (const value of ["a'b", "a\nb", "a\rb", "a:b", "a$b"]) {
-      expect(() => channelToken({ EUR_STOREFRONT_TOKEN: value })).toThrow(
-        /character the deploy cannot carry/
-      );
-    }
   });
 });
 

@@ -120,6 +120,34 @@ papíralapú számla, nyugta, díjbekérő, szállítólevél, helyesbítő szá
 sztornó számla, előlegszámla, végszámla."
 <https://szamlazz.hu/szamla-agent-api>
 
+### 2.1 E-számla vs papíralapú számla (`<eszamla>`)
+
+Verified 2026-12-08.
+
+- `<beallitasok><eszamla>` picks the form: `true` e-számla, `false`
+  papíralapú. The e-számla carries KBOSS.hu Kft.'s qualified electronic
+  signature; no own certificate.
+  <https://docs.szamlazz.hu/hu/agent/generating_invoice/settings_and_rules/document-types>
+- A papíralapú számla must be handed over printed (in person or by post);
+  emailing it delivers only a copy. An e-számla is delivered by the
+  notification email, and its printout is not authentic.
+  <https://tudastar.szamlazz.hu/gyik/elkuldhetem-e-mailben-a-papiralapu-szamlat>,
+  <https://tudastar.szamlazz.hu/gyik/szamlak-megosztasa-partnerrel>
+- The e-számla needs the buyer's consent; for a webshop a clear ÁSZF clause
+  accepted at checkout is enough.
+  <https://tudastar.szamlazz.hu/gyik/elektronikus-szamla-vevo-beleegyezese>
+- Cost: 0 Ft/db in every paid package (#start and up); not available in
+  #free. <https://www.szamlazz.hu/elektronikus-szamla>
+- A helyesbítő számla cannot change the form; switching a document's form
+  takes a stornó plus a new invoice (Számlázz.hu blog, 2026-07-17).
+- **Test-account probe (2026-12-08):** the Agent does not enforce form
+  consistency — the stornó (`xmlszamlast` has its own `<eszamla>`) and the
+  helyesbítő take the form the request asks for, whatever the original's
+  (paper → e-stornó, e → paper stornó, paper → e-helyesbítő all accepted).
+  E-számlák number in their own series with an `E-` prefix
+  (`E-BAB-2026-1`); the queried document reports `<eszamla>3</eszamla>`
+  (paper: `1`).
+
 ## 3. Payment methods (átutalás ↔ utánvét)
 
 **What the ADR assumes:** the API can set the payment method, and the flow

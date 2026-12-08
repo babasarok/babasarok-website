@@ -105,7 +105,7 @@ let huChannelId: number;
 let defaultChannelId: number;
 
 beforeAll(async () => {
-  server = await startServer({ eurChannelToken: "m17-configurator-int-token" });
+  server = await startServer();
 
   const connection = server.app.get(TransactionalConnection);
   const requestContextService = server.app.get(RequestContextService);

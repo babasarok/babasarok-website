@@ -18,7 +18,7 @@ export function buildStornoXml(request: StornoRequest): string {
 <xmlszamlast xmlns="http://www.szamlazz.hu/xmlszamlast" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.szamlazz.hu/xmlszamlast https://www.szamlazz.hu/szamla/docs/xsds/agentst/xmlszamlast.xsd">
   <beallitasok>
     <szamlaagentkulcs>${escape(request.agentKey)}</szamlaagentkulcs>
-    <eszamla>false</eszamla>
+    <eszamla>true</eszamla>
     <szamlaLetoltes>false</szamlaLetoltes>
     <valaszVerzio>2</valaszVerzio>
   </beallitasok>

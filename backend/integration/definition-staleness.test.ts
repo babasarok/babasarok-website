@@ -29,8 +29,6 @@ const SingleSchema = z.object({
   }),
 });
 
-const EUR_CHANNEL_TOKEN = "staleness-eur-int-token";
-
 let server: IntegrationServer;
 
 async function listedStaleness(productId: string): Promise<boolean | undefined> {
@@ -54,7 +52,7 @@ async function singleStaleness(productId: string): Promise<z.infer<typeof Single
 }
 
 beforeAll(async () => {
-  server = await startServer({ eurChannelToken: EUR_CHANNEL_TOKEN });
+  server = await startServer();
   await seedCatalog(server);
 });
 
@@ -70,7 +68,7 @@ describe("definition staleness", () => {
 
   it("is fresh in every dashboard channel", async () => {
     try {
-      for (const token of [EUR_CHANNEL_TOKEN, STOREFRONTS.hu.channel.token]) {
+      for (const token of [STOREFRONTS.eur.channel.token, STOREFRONTS.hu.channel.token]) {
         server.admin.setChannelToken(token);
 
         expect(await listedStaleness("int-kendo")).toBe(false);

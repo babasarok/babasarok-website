@@ -18,7 +18,7 @@ describe("buildStornoXml (xmlszamlast, docs.szamlazz.hu agent/reversing_invoice/
     expect(xml.indexOf("<keltDatum>")).toBeLessThan(xml.indexOf("<tipus>"));
 
     expect(xml).toContain("<szamlaagentkulcs>AGENT-KEY</szamlaagentkulcs>");
-    expect(xml).toContain("<eszamla>false</eszamla>");
+    expect(xml).toContain("<eszamla>true</eszamla>");
     expect(xml).toContain("<szamlaLetoltes>false</szamlaLetoltes>");
     expect(xml).toContain("<valaszVerzio>2</valaszVerzio>");
     expect(xml).toContain("<szamlaszam>BAB-2026-6200</szamlaszam>");

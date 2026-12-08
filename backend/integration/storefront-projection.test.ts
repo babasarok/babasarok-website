@@ -14,8 +14,7 @@ import { z } from "zod";
 import { run, startServer, type IntegrationServer } from "./harness";
 import { addConfiguratorToStorefront } from "./storefront-membership";
 import { addLine, newShopper, type Shopper } from "./shop";
-
-const EUR_CHANNEL_TOKEN = "m14-projection-int-token";
+import { STOREFRONTS } from "../src/shared/storefront";
 
 const DefinitionSchema = z.object({
   basePrice: z.number(),
@@ -46,7 +45,7 @@ let fullProductId: string;
 let partlyProductId: string;
 
 beforeAll(async () => {
-  server = await startServer({ eurChannelToken: EUR_CHANNEL_TOKEN });
+  server = await startServer();
 
   fullProductId = await seedDefinition(FULLY_PRICED_ID, {
     id: FULLY_PRICED_ID,
@@ -147,7 +146,7 @@ describe("The fully priced configuration in both storefronts", () => {
   it("projects EUR cents at the shop field and the line valuation", async () => {
     const shopper = newShopper(server);
 
-    shopper.client.setChannelToken(EUR_CHANNEL_TOKEN);
+    shopper.client.setChannelToken(STOREFRONTS.eur.channel.token);
 
     const { product } = await run(
       shopper.client,
@@ -202,7 +201,7 @@ describe("The partly priced product", () => {
   it("is not sold in the EUR storefront", async () => {
     const shopper = newShopper(server);
 
-    shopper.client.setChannelToken(EUR_CHANNEL_TOKEN);
+    shopper.client.setChannelToken(STOREFRONTS.eur.channel.token);
 
     const { product } = await run(
       shopper.client,
