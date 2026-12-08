@@ -33,8 +33,14 @@ const FIELD_FILE_NAMES: Record<SzamlazzAction, string> = {
 
 export type FetchLike = typeof globalThis.fetch;
 
-export function createSzamlazzHttpAgent(options: { fetch?: FetchLike }): SzamlazzAgent {
+export const DEFAULT_SZAMLAZZ_TIMEOUT_MS = 30_000;
+
+export function createSzamlazzHttpAgent(options: {
+  fetch?: FetchLike;
+  timeoutMs?: number;
+}): SzamlazzAgent {
   const doFetch = options.fetch ?? globalThis.fetch;
+  const timeoutMs = options.timeoutMs ?? DEFAULT_SZAMLAZZ_TIMEOUT_MS;
 
   return {
     async createDocument({ action, xml }) {
@@ -46,7 +52,11 @@ export function createSzamlazzHttpAgent(options: { fetch?: FetchLike }): Szamlaz
         FIELD_FILE_NAMES[action]
       );
 
-      const response = await doFetch(SZAMLAZZ_URL, { method: "POST", body });
+      const response = await doFetch(SZAMLAZZ_URL, {
+        method: "POST",
+        body,
+        signal: AbortSignal.timeout(timeoutMs),
+      });
       const text = await response.text();
 
       const headerError = headerErrorOf(response);
@@ -66,7 +76,11 @@ export function createSzamlazzHttpAgent(options: { fetch?: FetchLike }): Szamlaz
         FIELD_FILE_NAMES.queryXml
       );
 
-      const response = await doFetch(SZAMLAZZ_URL, { method: "POST", body });
+      const response = await doFetch(SZAMLAZZ_URL, {
+        method: "POST",
+        body,
+        signal: AbortSignal.timeout(timeoutMs),
+      });
       const text = await response.text();
 
       const headerError = headerErrorOf(response);
@@ -86,7 +100,11 @@ export function createSzamlazzHttpAgent(options: { fetch?: FetchLike }): Szamlaz
         FIELD_FILE_NAMES.deleteProForma
       );
 
-      const response = await doFetch(SZAMLAZZ_URL, { method: "POST", body });
+      const response = await doFetch(SZAMLAZZ_URL, {
+        method: "POST",
+        body,
+        signal: AbortSignal.timeout(timeoutMs),
+      });
       const text = await response.text();
 
       const headerError = headerErrorOf(response);

@@ -78,6 +78,27 @@ describe("createSzamlazzHttpAgent", () => {
       message: "Hiányzó adat: vevő címe (település)",
     });
   });
+
+  it("aborts a stalled request once timeoutMs elapses on createDocument, queryDocument and deleteProForma", async () => {
+    const hangingFetch: FetchLike = (_url, init) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          const reason: unknown = init.signal?.reason;
+
+          reject(reason instanceof Error ? reason : new Error("aborted"));
+        });
+      });
+
+    const agent = createSzamlazzHttpAgent({ fetch: hangingFetch, timeoutMs: 25 });
+
+    await expect(agent.createDocument({ action: "invoice", xml: XML })).rejects.toThrow();
+    await expect(
+      agent.queryDocument({ agentKey: "KULCS", currencyCode: "HUF", orderNumber: "BAB-1" })
+    ).rejects.toThrow();
+    await expect(
+      agent.deleteProForma({ agentKey: "KULCS", documentNumber: "D-BAB-1" })
+    ).rejects.toThrow();
+  });
 });
 
 describe("xmlResponseOf", () => {

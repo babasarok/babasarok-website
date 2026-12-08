@@ -938,4 +938,100 @@ describe("A document Számlázz.hu refuses", () => {
     expect(agentRequests(order.code, "<fizetve>true</fizetve>")).toHaveLength(5);
     expect(await documents.find({ where: { orderCode: order.code } })).toEqual([]);
   });
+
+  it("retries a network error and issues the document without alerting the owner", async () => {
+    const { shopper, order } = await placedOrder("gls-elore-utalas");
+
+    agent.stageError(new TypeError("fetch failed"));
+    await settleBarion(shopper, order, order.totalWithTax);
+    await waitForIssued(server, order.code, (rows) => rows.some((row) => row.kind === "szamla"));
+
+    expect(agentRequests(order.code, "<fizetve>true</fizetve>")).toHaveLength(2);
+    expect(await privateNotes((await adminOrder(order.code)).id)).not.toContainEqual(
+      expect.stringContaining("Számlázz.hu")
+    );
+  });
+
+  it("stops after five network errors and tells the owner", async () => {
+    const { shopper, order } = await placedOrder("gls-elore-utalas");
+
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      agent.stageError(new TypeError("fetch failed"));
+    }
+
+    await settleBarion(shopper, order, order.totalWithTax);
+
+    const placed = await adminOrder(order.code);
+    const emails = await emailsFor(order.code, 3);
+    const alert = emails.find((email) => email.subject.startsWith("Számlázz.hu-figyelmeztetés"));
+
+    expect(alert?.recipient).toBe(OWNER_EMAIL);
+    expect(emailText(alert?.body ?? "")).toContain("fetch failed");
+    expect(
+      await waitForOwnerNote(placed.id, "A Számlázz.hu többszöri próbálkozás után sem válaszolt")
+    ).toContain("fetch failed");
+    expect(agentRequests(order.code, "<fizetve>true</fizetve>")).toHaveLength(5);
+    expect(await documents.find({ where: { orderCode: order.code } })).toEqual([]);
+  });
+
+  it("recovers the existing document on duplicate order-number error 152", async () => {
+    const { shopper, order } = await placedOrder("gls-elore-utalas");
+
+    agent.stageFailure({
+      ok: false,
+      errorCode: 152,
+      message: `Már létező rendelésszám: ${order.code}.`,
+    });
+    agent.stageQuery(order.code, {
+      ok: true,
+      state: {
+        documentNumber: "INT-2026-999",
+        tipus: "SZ",
+        currencyCode: "HUF",
+        gross: order.totalWithTax,
+        payments: [],
+      },
+    });
+
+    await settleBarion(shopper, order, order.totalWithTax);
+    await waitForIssued(server, order.code, (rows) =>
+      rows.some((row) => row.kind === "szamla" && row.documentNumber === "INT-2026-999")
+    );
+
+    expect(await privateNotes((await adminOrder(order.code)).id)).not.toContainEqual(
+      expect.stringContaining("elutasította")
+    );
+  });
+
+  it("reports a refusal on error 71 when the queried document is a different type", async () => {
+    const { shopper, order } = await placedOrder("gls-elore-utalas");
+
+    agent.stageFailure({
+      ok: false,
+      errorCode: 71,
+      message: "Már létező rendelésszám.",
+    });
+    agent.stageQuery(order.code, {
+      ok: true,
+      state: {
+        documentNumber: "D-INT-2026-1",
+        tipus: "D",
+        currencyCode: "HUF",
+        gross: order.totalWithTax,
+        payments: [],
+      },
+    });
+
+    await settleBarion(shopper, order, order.totalWithTax);
+
+    const placed = await adminOrder(order.code);
+    const emails = await emailsFor(order.code, 3);
+    const alert = emails.find((email) => email.subject.startsWith("Számlázz.hu-figyelmeztetés"));
+
+    expect(alert?.recipient).toBe(OWNER_EMAIL);
+    expect(
+      await waitForOwnerNote(placed.id, "A Számlázz.hu elutasította a(z) számla kiállítását")
+    ).toContain("hibakód 71");
+    expect(await documents.find({ where: { orderCode: order.code } })).toEqual([]);
+  });
 });
