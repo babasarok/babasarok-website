@@ -118,7 +118,7 @@ export function buildInvoiceXml(request: InvoiceRequest): string {
 <xmlszamla xmlns="http://www.szamlazz.hu/xmlszamla" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="xmlszamla.xsd">
   <beallitasok>
     <szamlaagentkulcs>${escape(request.agentKey)}</szamlaagentkulcs>
-    <eszamla>false</eszamla>
+    <eszamla>true</eszamla>
     <szamlaLetoltes>false</szamlaLetoltes>
     <valaszVerzio>2</valaszVerzio>
     <szamlaKulsoAzon>${escape(request.orderCode)}</szamlaKulsoAzon>

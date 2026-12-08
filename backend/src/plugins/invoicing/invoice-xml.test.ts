@@ -265,6 +265,10 @@ describe("buildInvoiceXml", () => {
     expect(xml.match(/k{42}/g)).toHaveLength(1);
   });
 
+  it("issues an e-invoice, the form the ÁSZF promises the buyer", () => {
+    expect(buildInvoiceXml(PAID_SZAMLA)).toContain("<eszamla>true</eszamla>");
+  });
+
   it("carries the buyer's email and the sendEmail flag", () => {
     const xml = buildInvoiceXml(PAID_SZAMLA);
 
