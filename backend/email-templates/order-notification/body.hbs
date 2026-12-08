@@ -80,6 +80,11 @@
                   {{title}}
                   ({{quantity}}
                   db)</p>
+                {{#if adminVariantUrl}}
+                  <p style="margin:0 0 4px 0; font-size:13px;">
+                    <a href="{{adminVariantUrl}}" style="color:#6f5447;">Termék megnyitása</a>
+                  </p>
+                {{/if}}
                 {{#if details}}
                   {{#each details}}
                     <p

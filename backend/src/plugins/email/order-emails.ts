@@ -73,6 +73,11 @@ function adminOrderUrl(order: Order): string {
   return `${env.adminUrl.replace(/\/$/, "")}/orders/${order.id}`;
 }
 
+/** Deep link to a variant's dashboard page, for the owner notification's ready-made lines. */
+function adminVariantUrl(variantId: string): string {
+  return `${env.adminUrl.replace(/\/$/, "")}/product-variants/${variantId}`;
+}
+
 async function contextIn(
   injector: Injector,
   ctx: RequestContext,
@@ -156,7 +161,8 @@ function onNativeOrderPlaced(
         order,
         await loadNativeLineContent(connection, ctx, order),
         money,
-        languageCode
+        languageCode,
+        adminVariantUrl
       );
 
       return {
