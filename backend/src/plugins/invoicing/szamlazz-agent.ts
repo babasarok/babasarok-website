@@ -78,6 +78,12 @@ export function asksToRetryLater(failure: AgentDocumentFailure): boolean {
   return failure.errorCode !== undefined && TRY_AGAIN_LATER.has(failure.errorCode);
 }
 
+const DUPLICATE_ORDER_NUMBER = new Set([71, 152]);
+
+export function isDuplicateOrderNumber(failure: AgentDocumentFailure): boolean {
+  return failure.errorCode !== undefined && DUPLICATE_ORDER_NUMBER.has(failure.errorCode);
+}
+
 export interface AgentDeleteRequest {
   agentKey: string;
   /** The díjbekérő's number (szamlaszam). */

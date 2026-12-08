@@ -23,12 +23,16 @@ export class FakeSzamlazzAgent implements SzamlazzAgent {
 
   readonly deletions: AgentDeleteRequest[] = [];
 
-  private failures: AgentDocumentResponse[] = [];
+  private failures: (AgentDocumentResponse | Error)[] = [];
 
   private queryResponses = new Map<string, AgentDocumentQuery>();
 
   stageFailure(response: AgentDocumentResponse): void {
     this.failures.push(response);
+  }
+
+  stageError(error: Error): void {
+    this.failures.push(error);
   }
 
   /** Scripts the answer for a query by order number or document number. */
@@ -46,6 +50,10 @@ export class FakeSzamlazzAgent implements SzamlazzAgent {
     this.requests.push({ action, xml });
 
     const staged = this.failures.shift();
+
+    if (staged instanceof Error) {
+      throw staged;
+    }
 
     if (staged !== undefined) {
       return staged;

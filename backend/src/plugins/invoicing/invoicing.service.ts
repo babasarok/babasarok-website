@@ -53,12 +53,13 @@ import {
 import { IssuedDocument } from "./issued-document.entity";
 import {
   asksToRetryLater,
+  isDuplicateOrderNumber,
   PRO_FORMA_NOT_FOUND,
   type AgentDocumentFailure,
   type SzamlazzAgent,
 } from "./szamlazz-agent";
 import { SzamlazzFlagEvent } from "./szamlazz-flag-event";
-import { SzamlazzBusy } from "./retry-later";
+import { SzamlazzBusy, SzamlazzTransportError } from "./retry-later";
 import type { SzamlazzConfig } from "./szamlazz-config";
 import { invoiceVat, orderVatMode, type InvoiceVat, type VatMode } from "../tax/vat-mode";
 import { standardVatRateForChannelDefaultZone } from "../tax/standard-vat-rate";
@@ -146,6 +147,14 @@ const DOCUMENT_NAMES: Record<InvoiceKind, string> = {
   elolegszamla: "előlegszámla",
   vegszamla: "végszámla",
   helyesbito: "helyesbítő számla",
+};
+
+const TIPUS_BY_KIND: Record<InvoiceKind, string> = {
+  szamla: "SZ",
+  dijbekero: "D",
+  elolegszamla: "ES",
+  vegszamla: "VS",
+  helyesbito: "HS",
 };
 
 function withdrawalReason(toState: WithdrawJobData["toState"]): string {
@@ -313,36 +322,102 @@ export class InvoicingService implements OnApplicationBootstrap {
       return;
     }
 
-    const open = await this.connection.getRepository(ctx, IssuedDocument).find({
-      where: { orderCode: order.code, kind: "dijbekero", withdrawnAt: IsNull() },
-    });
-
-    for (const dijbekero of open) {
-      const response = await this.agent.deleteProForma({
-        agentKey: this.agentKey(),
-        documentNumber: dijbekero.documentNumber,
+    await this.runWithFinalAlert(ctx, order, "a díjbekérő törlését", attempt, async () => {
+      const open = await this.connection.getRepository(ctx, IssuedDocument).find({
+        where: { orderCode: order.code, kind: "dijbekero", withdrawnAt: IsNull() },
       });
 
-      if (!response.ok && response.errorCode !== PRO_FORMA_NOT_FOUND) {
-        await this.reportRefusal(
-          ctx,
-          order,
-          `a(z) ${dijbekero.documentNumber} díjbekérő törlését`,
-          response,
-          attempt
+      for (const dijbekero of open) {
+        const what = `a(z) ${dijbekero.documentNumber} díjbekérő törlését`;
+        const response = await this.callAgent(ctx, order, what, attempt, () =>
+          this.agent.deleteProForma({
+            agentKey: this.agentKey(),
+            documentNumber: dijbekero.documentNumber,
+          })
         );
-        continue;
+
+        if (response === undefined) {
+          continue;
+        }
+
+        if (!response.ok && response.errorCode !== PRO_FORMA_NOT_FOUND) {
+          await this.reportRefusal(ctx, order, what, response, attempt);
+          continue;
+        }
+
+        await this.connection
+          .getRepository(ctx, IssuedDocument)
+          .update({ id: dijbekero.id }, { withdrawnAt: new Date() });
+
+        await this.orderService.addNoteToOrder(ctx, {
+          id: order.id,
+          note: `A(z) ${dijbekero.documentNumber} díjbekérőt a rendszer törölte a Számlázz.hu-ban, mert ${withdrawalReason(data.toState)}.`,
+          isPublic: false,
+        });
+      }
+    });
+  }
+
+  private async flagOrder(ctx: RequestContext, order: Order, detail: string): Promise<void> {
+    Logger.error(`A(z) ${order.code} rendelés: ${detail}`, LOG_CONTEXT);
+
+    await this.orderService.addNoteToOrder(ctx, { id: order.id, note: detail, isPublic: false });
+    await this.eventBus.publish(new SzamlazzFlagEvent(ctx, String(order.id), order.code, detail));
+  }
+
+  private async callAgent<T>(
+    ctx: RequestContext,
+    order: Order,
+    what: string,
+    attempt: JobAttempt,
+    fn: () => Promise<T>
+  ): Promise<T | undefined> {
+    try {
+      return await fn();
+    } catch (error: unknown) {
+      const reason = error instanceof Error ? error.message : String(error);
+
+      if (!attempt.last) {
+        throw new SzamlazzTransportError(
+          `A Számlázz.hu hálózati hiba miatt nem válaszolt (${what}): ${reason}.`
+        );
       }
 
-      await this.connection
-        .getRepository(ctx, IssuedDocument)
-        .update({ id: dijbekero.id }, { withdrawnAt: new Date() });
+      await this.flagOrder(
+        ctx,
+        order,
+        `A Számlázz.hu többszöri próbálkozás után sem válaszolt (${what}): ${reason}. A művelet nem történt meg.`
+      );
 
-      await this.orderService.addNoteToOrder(ctx, {
-        id: order.id,
-        note: `A(z) ${dijbekero.documentNumber} díjbekérőt a rendszer törölte a Számlázz.hu-ban, mert ${withdrawalReason(data.toState)}.`,
-        isPublic: false,
-      });
+      return undefined;
+    }
+  }
+
+  private async runWithFinalAlert(
+    ctx: RequestContext,
+    order: Order,
+    what: string,
+    attempt: JobAttempt,
+    fn: () => Promise<void>
+  ): Promise<void> {
+    try {
+      await fn();
+    } catch (error: unknown) {
+      if (
+        !attempt.last ||
+        error instanceof SzamlazzBusy ||
+        error instanceof SzamlazzTransportError
+      ) {
+        throw error;
+      }
+
+      const reason = error instanceof Error ? error.message : String(error);
+
+      await this.flagOrder(
+        ctx,
+        order,
+        `A Számlázz.hu művelet többszöri próbálkozás után sem sikerült (${what}): ${reason}. A művelet nem történt meg.`
+      );
     }
   }
 
@@ -370,10 +445,7 @@ export class InvoicingService implements OnApplicationBootstrap {
     const retried = asksToRetryLater(failure) ? " Többszöri próbálkozás után sem sikerült." : "";
     const detail = `A Számlázz.hu elutasította ${what}: ${failure.message}${code}.${retried} A művelet nem történt meg.`;
 
-    Logger.error(`A(z) ${order.code} rendelés: ${detail}`, LOG_CONTEXT);
-
-    await this.orderService.addNoteToOrder(ctx, { id: order.id, note: detail, isPublic: false });
-    await this.eventBus.publish(new SzamlazzFlagEvent(ctx, String(order.id), order.code, detail));
+    await this.flagOrder(ctx, order, detail);
   }
 
   private async enqueueWithdraw(data: WithdrawJobData): Promise<void> {
@@ -396,40 +468,98 @@ export class InvoicingService implements OnApplicationBootstrap {
       return;
     }
 
-    const resolved = await this.resolveKind(ctx, order, data.kind);
-    const documentNumber = await this.issuedNumber(ctx, order.code, resolved.kind);
+    await this.runWithFinalAlert(
+      ctx,
+      order,
+      `a(z) ${DOCUMENT_NAMES[data.kind]} kiállítását`,
+      attempt,
+      async () => {
+        const resolved = await this.resolveKind(ctx, order, data.kind);
+        const documentNumber = await this.issuedNumber(ctx, order.code, resolved.kind);
 
-    if (documentNumber !== null) {
+        if (documentNumber !== null) {
+          return;
+        }
+
+        const request = await this.buildRequest(ctx, order, resolved, data);
+
+        if (request === null) {
+          return;
+        }
+
+        const what = `a(z) ${DOCUMENT_NAMES[request.kind]} kiállítását`;
+        const response = await this.callAgent(ctx, order, what, attempt, () =>
+          this.agent.createDocument({
+            action: "invoice",
+            xml: buildInvoiceXml(request),
+          })
+        );
+
+        if (response === undefined) {
+          return;
+        }
+
+        if (!response.ok) {
+          if (isDuplicateOrderNumber(response)) {
+            await this.recoverDuplicateDocument(ctx, order, request, response, attempt);
+            return;
+          }
+
+          await this.reportRefusal(ctx, order, what, response, attempt);
+          return;
+        }
+
+        await this.saveDocument(ctx, order, request, response.documentNumber);
+
+        Logger.info(
+          `A(z) ${order.code} rendelés ${request.kind} dokumentuma kiállítva: ${response.documentNumber}.`,
+          LOG_CONTEXT
+        );
+      }
+    );
+  }
+
+  private async recoverDuplicateDocument(
+    ctx: RequestContext,
+    order: Order,
+    request: InvoiceRequest,
+    failure: AgentDocumentFailure,
+    attempt: JobAttempt
+  ): Promise<void> {
+    const fresh = await this.callAgent(
+      ctx,
+      order,
+      `a(z) ${DOCUMENT_NAMES[request.kind]} lekérdezését`,
+      attempt,
+      () =>
+        this.agent.queryDocument({
+          agentKey: this.agentKey(),
+          currencyCode: order.currencyCode,
+          orderNumber: order.code,
+        })
+    );
+
+    if (fresh === undefined) {
       return;
     }
 
-    const request = await this.buildRequest(ctx, order, resolved, data);
+    if (fresh.ok && fresh.state.tipus === TIPUS_BY_KIND[request.kind]) {
+      await this.saveDocument(ctx, order, request, fresh.state.documentNumber);
 
-    if (request === null) {
-      return;
-    }
-
-    const response = await this.agent.createDocument({
-      action: "invoice",
-      xml: buildInvoiceXml(request),
-    });
-
-    if (!response.ok) {
-      await this.reportRefusal(
-        ctx,
-        order,
-        `a(z) ${DOCUMENT_NAMES[request.kind]} kiállítását`,
-        response,
-        attempt
+      Logger.info(
+        `A(z) ${order.code} rendelés meglévő ${request.kind} dokumentuma rögzítve: ${fresh.state.documentNumber}.`,
+        LOG_CONTEXT
       );
+
       return;
     }
 
-    await this.saveDocument(ctx, order, request, response.documentNumber);
-
-    Logger.info(
-      `A(z) ${order.code} rendelés ${request.kind} dokumentuma kiállítva: ${response.documentNumber}.`,
-      LOG_CONTEXT
+    await this.reportRefusal(
+      ctx,
+      order,
+      `a(z) ${DOCUMENT_NAMES[request.kind]} kiállítását`,
+      failure,
+      attempt
     );
   }
 
@@ -465,30 +595,38 @@ export class InvoicingService implements OnApplicationBootstrap {
       return;
     }
 
-    const existing = await this.connection.getRepository(ctx, IssuedDocument).findOne({
-      where: { refundId: Number(refund.id) },
-    });
+    await this.runWithFinalAlert(
+      ctx,
+      order,
+      "a visszatérítés dokumentumának kiállítását",
+      attempt,
+      async () => {
+        const existing = await this.connection.getRepository(ctx, IssuedDocument).findOne({
+          where: { refundId: Number(refund.id) },
+        });
 
-    if (existing !== null) {
-      return;
-    }
+        if (existing !== null) {
+          return;
+        }
 
-    const target = await this.settlementDocument(ctx, order.code, refund);
+        const target = await this.settlementDocument(ctx, order.code, refund);
 
-    if (target === null) {
-      throw new DocumentNotReady(
-        `A(z) ${order.code} rendelés ${refund.payment.method} fizetésének dokumentuma még nem jelent meg — a korrekció nincs amire épülne.`
-      );
-    }
+        if (target === null) {
+          throw new DocumentNotReady(
+            `A(z) ${order.code} rendelés ${refund.payment.method} fizetésének dokumentuma még nem jelent meg — a korrekció nincs amire épülne.`
+          );
+        }
 
-    const kind = refundDocumentKind(refund.total, documentAmountOf(target));
+        const kind = refundDocumentKind(refund.total, documentAmountOf(target));
 
-    if (kind === "storno") {
-      await this.issueStorno(ctx, order, target, refund, attempt);
-      return;
-    }
+        if (kind === "storno") {
+          await this.issueStorno(ctx, order, target, refund, attempt);
+          return;
+        }
 
-    await this.issueCorrection(ctx, order, target, refund, attempt);
+        await this.issueCorrection(ctx, order, target, refund, attempt);
+      }
+    );
   }
 
   /** The document the refunded money rode in on: the deposit's előlegszámla,
@@ -522,23 +660,24 @@ export class InvoicingService implements OnApplicationBootstrap {
     refund: Refund,
     attempt: JobAttempt
   ): Promise<void> {
-    const response = await this.agent.createDocument({
-      action: "storno",
-      xml: buildStornoXml({
-        agentKey: this.agentKey(),
-        documentNumber: target.documentNumber,
-        voidedAt: new Date(),
-      }),
-    });
+    const what = `a(z) ${target.documentNumber} dokumentum stornóját`;
+    const response = await this.callAgent(ctx, order, what, attempt, () =>
+      this.agent.createDocument({
+        action: "storno",
+        xml: buildStornoXml({
+          agentKey: this.agentKey(),
+          documentNumber: target.documentNumber,
+          voidedAt: new Date(),
+        }),
+      })
+    );
+
+    if (response === undefined) {
+      return;
+    }
 
     if (!response.ok) {
-      await this.reportRefusal(
-        ctx,
-        order,
-        `a(z) ${target.documentNumber} dokumentum stornóját`,
-        response,
-        attempt
-      );
+      await this.reportRefusal(ctx, order, what, response, attempt);
       return;
     }
 
@@ -602,19 +741,20 @@ export class InvoicingService implements OnApplicationBootstrap {
       agentKey: this.agentKey(),
     };
 
-    const response = await this.agent.createDocument({
-      action: "invoice",
-      xml: buildInvoiceXml(request),
-    });
+    const what = `a(z) ${DOCUMENT_NAMES.helyesbito} kiállítását`;
+    const response = await this.callAgent(ctx, order, what, attempt, () =>
+      this.agent.createDocument({
+        action: "invoice",
+        xml: buildInvoiceXml(request),
+      })
+    );
+
+    if (response === undefined) {
+      return;
+    }
 
     if (!response.ok) {
-      await this.reportRefusal(
-        ctx,
-        order,
-        `a(z) ${DOCUMENT_NAMES.helyesbito} kiállítását`,
-        response,
-        attempt
-      );
+      await this.reportRefusal(ctx, order, what, response, attempt);
       return;
     }
 
