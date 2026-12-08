@@ -700,5 +700,9 @@ Everything below needs a human; automated checks cover the rest. Each item names
       and writes it into the stack's `.env` before the containers boot, in
       the same deploy, backend first. Go-live is setting the Production
       variable (a fresh token; the preview value is burned). A stack without
-      the variable stays dark (fail-closed).
+      the variable stays dark (fail-closed). **Superseded 2026-12-08, after
+      go-live:** the token is public (`/storefront.json` hands it to every
+      browser), so the live value is hardcoded in `STOREFRONTS.eur.channel`
+      next to the HU one and both build/runtime variables are gone; every
+      stack provisions and selects the EUR storefront.
 - [ ] Barion wallet has an EUR account; Számlázz.hu account settings allow EUR/MNB invoicing.

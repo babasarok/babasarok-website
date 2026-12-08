@@ -22,8 +22,6 @@ import { paymentsOf, postCallback, startIntent, waitFor } from "./barion-flow";
 import { placedEurOrder, seedEurReadyMade } from "./eur-storefront";
 import { apiBaseUrl, EMAIL_OUT_DIR, run, startServer, type IntegrationServer } from "./harness";
 
-const EUR_CHANNEL_TOKEN = "m14-ipn-eur-token";
-
 const IPN_TOKEN = process.env["TEST_SZAMLAZZ_IPN_TOKEN"] ?? "";
 
 if (IPN_TOKEN === "") {
@@ -55,7 +53,7 @@ let documents: Repository<IssuedDocument>;
 let sku: string;
 
 beforeAll(async () => {
-  server = await startServer({ eurChannelToken: EUR_CHANNEL_TOKEN });
+  server = await startServer();
   sku = await seedEurReadyMade(server, {
     name: "M14 IPN",
     slug: "m14-ipn",
@@ -119,7 +117,7 @@ async function postIpn(fields: Record<string, string>): Promise<Response> {
 }
 
 async function settledEurOrder(): Promise<{ id: string; code: string; szamla: string }> {
-  const { shopper, order } = await placedEurOrder(server, EUR_CHANNEL_TOKEN, sku);
+  const { shopper, order } = await placedEurOrder(server, sku);
   const intent = await startIntent(shopper, order.code);
 
   barion.setStatus(intent.paymentId, "Succeeded", [
@@ -179,7 +177,7 @@ describe("the receiver's non-HUF handling", () => {
   });
 
   it("notes an uncovered EUR order for manual review without emailing", async () => {
-    const { order } = await placedEurOrder(server, EUR_CHANNEL_TOKEN, sku);
+    const { order } = await placedEurOrder(server, sku);
     const placed = await paymentsOf(server, order.code);
 
     const ack = await postIpn({

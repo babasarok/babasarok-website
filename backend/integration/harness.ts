@@ -78,9 +78,7 @@ async function recreateDatabase(databaseUrl: string): Promise<void> {
   }
 }
 
-export async function startServer(
-  options: { eurChannelToken?: string } = {}
-): Promise<IntegrationServer> {
+export async function startServer(): Promise<IntegrationServer> {
   if (env.email.kind !== "file") {
     throw new Error("The integration suite must use the file email transport.");
   }
@@ -89,14 +87,6 @@ export async function startServer(
   await runMigrations(config);
 
   const { server, adminClient } = createTestEnvironment(config);
-
-  const previousEurChannelToken = process.env.EUR_CHANNEL_TOKEN;
-
-  if (options.eurChannelToken === undefined) {
-    Reflect.deleteProperty(process.env, "EUR_CHANNEL_TOKEN");
-  } else {
-    process.env.EUR_CHANNEL_TOKEN = options.eurChannelToken;
-  }
 
   // The dashboard works in a storefront channel (ADR 0025): the default
   // channel is the admin superset and refuses storefront traffic and authoring.
@@ -107,17 +97,9 @@ export async function startServer(
     `http://localhost:${config.apiOptions.port}/${config.apiOptions.adminApiPath}`
   );
 
-  try {
-    await server.bootstrap();
-    await adminClient.asSuperAdmin();
-    await supersetAdmin.asSuperAdmin();
-  } finally {
-    if (previousEurChannelToken === undefined) {
-      Reflect.deleteProperty(process.env, "EUR_CHANNEL_TOKEN");
-    } else {
-      process.env.EUR_CHANNEL_TOKEN = previousEurChannelToken;
-    }
-  }
+  await server.bootstrap();
+  await adminClient.asSuperAdmin();
+  await supersetAdmin.asSuperAdmin();
 
   return {
     admin: adminClient,

@@ -60,7 +60,6 @@ import { BarionAlertEvent } from "./barion-alert-event";
 import { BarionPayment } from "./barion-payment.entity";
 import { paymentLinkTokenMatches } from "./payment-link";
 import { lineConfigurationText } from "../product/line-configuration";
-import { eurChannelTokenFromEnvironment } from "../../env";
 import { STOREFRONTS } from "../../shared/storefront";
 import {
   BANK_TRANSFER_UNAVAILABLE_MESSAGE,
@@ -954,10 +953,6 @@ export class BarionService implements OnApplicationBootstrap {
   }
 
   private async assignPaymentMethodToEurChannel(): Promise<void> {
-    if (eurChannelTokenFromEnvironment() === undefined) {
-      return;
-    }
-
     await withSetupSeedLock(this.connection, async () => {
       const ctx = await this.requestContextService.create({ apiType: "admin" });
       const channel = await this.connection.getRepository(ctx, Channel).findOne({

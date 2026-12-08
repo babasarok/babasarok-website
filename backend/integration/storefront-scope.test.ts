@@ -12,8 +12,6 @@ import { STOREFRONTS } from "../src/shared/storefront";
 import { seedEurReadyMade } from "./eur-storefront";
 import { run, startServer, type IntegrationServer } from "./harness";
 
-const EUR_CHANNEL_TOKEN = "storefront-scope-eur-token";
-
 const IdsSchema = z.object({ items: z.array(z.object({ id: z.string() })) });
 
 const SUPERSET_SKU = "superset-kesz";
@@ -44,7 +42,7 @@ let huChannelToken: string;
 let eurChannelId: string;
 
 beforeAll(async () => {
-  server = await startServer({ eurChannelToken: EUR_CHANNEL_TOKEN });
+  server = await startServer();
 
   const { activeChannel, channels } = await run(
     server.admin,
@@ -262,7 +260,7 @@ async function supersetVariant(): Promise<
 
 describe("objects created in a storefront channel", () => {
   it("keeps a promotion created in the EUR channel out of the HU channel", async () => {
-    const { createPromotion } = await inChannel(EUR_CHANNEL_TOKEN, () =>
+    const { createPromotion } = await inChannel(STOREFRONTS.eur.channel.token, () =>
       run(
         server.admin,
         `mutation($input: CreatePromotionInput!) {
@@ -288,12 +286,12 @@ describe("objects created in a storefront channel", () => {
       )
     );
 
-    expect(await promotionIds(EUR_CHANNEL_TOKEN)).toContain(createPromotion.id);
+    expect(await promotionIds(STOREFRONTS.eur.channel.token)).toContain(createPromotion.id);
     expect(await promotionIds(huChannelToken)).not.toContain(createPromotion.id);
   });
 
   it("keeps a shipping method created in the EUR channel out of the HU channel", async () => {
-    const { createShippingMethod } = await inChannel(EUR_CHANNEL_TOKEN, () =>
+    const { createShippingMethod } = await inChannel(STOREFRONTS.eur.channel.token, () =>
       run(
         server.admin,
         `mutation($input: CreateShippingMethodInput!) {
@@ -319,12 +317,14 @@ describe("objects created in a storefront channel", () => {
       )
     );
 
-    expect(await shippingMethodIds(EUR_CHANNEL_TOKEN)).toContain(createShippingMethod.id);
+    expect(await shippingMethodIds(STOREFRONTS.eur.channel.token)).toContain(
+      createShippingMethod.id
+    );
     expect(await shippingMethodIds(huChannelToken)).not.toContain(createShippingMethod.id);
   });
 
   it("keeps a payment method created in the EUR channel out of the HU channel", async () => {
-    const { createPaymentMethod } = await inChannel(EUR_CHANNEL_TOKEN, () =>
+    const { createPaymentMethod } = await inChannel(STOREFRONTS.eur.channel.token, () =>
       run(
         server.admin,
         `mutation($input: CreatePaymentMethodInput!) {
@@ -342,7 +342,7 @@ describe("objects created in a storefront channel", () => {
       )
     );
 
-    expect(await paymentMethodIds(EUR_CHANNEL_TOKEN)).toContain(createPaymentMethod.id);
+    expect(await paymentMethodIds(STOREFRONTS.eur.channel.token)).toContain(createPaymentMethod.id);
     expect(await paymentMethodIds(huChannelToken)).not.toContain(createPaymentMethod.id);
   });
 
@@ -372,7 +372,7 @@ describe("objects created in a storefront channel", () => {
     );
 
     expect(await promotionIds(huChannelToken)).toContain(createPromotion.id);
-    expect(await promotionIds(EUR_CHANNEL_TOKEN)).not.toContain(createPromotion.id);
+    expect(await promotionIds(STOREFRONTS.eur.channel.token)).not.toContain(createPromotion.id);
   });
 });
 
@@ -422,7 +422,7 @@ describe("assigning to a channel of another currency", () => {
     const [bankTransfer] = paymentMethods.items;
 
     expect(bankTransfer).toBeDefined();
-    expect(await paymentMethodIds(EUR_CHANNEL_TOKEN)).not.toContain(bankTransfer?.id);
+    expect(await paymentMethodIds(STOREFRONTS.eur.channel.token)).not.toContain(bankTransfer?.id);
 
     await run(
       server.admin,
@@ -433,6 +433,6 @@ describe("assigning to a channel of another currency", () => {
       z.unknown()
     );
 
-    expect(await paymentMethodIds(EUR_CHANNEL_TOKEN)).toContain(bankTransfer?.id);
+    expect(await paymentMethodIds(STOREFRONTS.eur.channel.token)).toContain(bankTransfer?.id);
   });
 });
