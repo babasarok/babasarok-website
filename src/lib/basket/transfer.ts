@@ -21,9 +21,11 @@ export const DIJBEKERO_POLL_INTERVAL_MS = 3000;
 
 /**
  * The bounded poll for the díjbekérő's number: it issues seconds after the
- * order is placed — the same wait the emails take server-side (ADR 0021).
+ * order is placed, so the buyer waiting on the page gets a short budget —
+ * past it, the fallback note points to the díjbekérő's own email (the
+ * emails wait longer server-side, ADR 0021).
  */
-export const DIJBEKERO_POLL_BUDGET_MS = 60_000;
+export const DIJBEKERO_POLL_BUDGET_MS = 15_000;
 
 /** Whether the panel should keep polling for the reference. */
 export function referencePending(instructions: TransferInstructions, elapsedMs: number): boolean {

@@ -439,9 +439,10 @@ paying from abroad. They appear in:
   through `bankTransferInstructions(orderCode, token)` — authorized like the
   payment page's actions (the placing session, its buyer, the emailed link's
   holder); anyone else, an order already paid or out of `ArrangingPayment`
-  gets null. Both panels re-read the instructions (bounded poll) until the
-  díjbekérő's number arrives, since the díjbekérő issues seconds after the
-  panel first loads.
+  gets null. Both panels re-read the instructions (a bounded 15-second poll —
+  the buyer is waiting on the page; the emails take the longer server-side
+  wait) until the díjbekérő's number arrives, since the díjbekérő issues
+  seconds after the panel first loads.
 
 - **Scenario: A transfer order's confirmation**
   - WHEN an order is placed with Átutalás and the owner's account is entered
