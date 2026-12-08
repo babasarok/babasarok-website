@@ -38,7 +38,7 @@ export function isLocale(value: string): value is Locale {
 }
 
 /** The leading locale segment of a site path, if any (`/hu/blog/x` → "hu"). */
-export function localePrefixOf(pathname: string): Locale | undefined {
+function localePrefixOf(pathname: string): Locale | undefined {
   const segment = pathname.split("/")[1];
   return isLocale(segment) ? segment : undefined;
 }

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { adminApi, ensureMaterials, login, SEED_MATERIALS } from "./helpers";
 
 /**
- * Browser-level e2e for the dashboard's "Változásnapló" page (ADR 0015,
+ * Browser-level e2e for the dashboard's "Változásnapló" page (ADR 0027,
  * backend/src/dashboard/audit/audit.tsx), served by the site's Worker at
  * /dashboard (ADR 0008) against the API booted by
  * `pnpm -C backend run e2e:server`. A label-only material edit (no automatic
@@ -50,7 +50,7 @@ const UPDATE_MATERIAL = `mutation UpdateMaterialAuditE2E($id: ID!, $input: Mater
 }`;
 
 /** A subtitle-only edit: the sync reads labels and colors, so this is the
- * label-only case the audit log exists to capture (ADR 0015). */
+ * label-only case the audit log exists to capture (ADR 0027). */
 async function renameMaterialSubtitle(page: Page): Promise<string> {
   const { materials } = await adminApi(page, MATERIALS_WITH_TEXTS, {}, MaterialsWithTexts);
   const pamut = materials.find((material) => material.slug === "e2e-pamut");

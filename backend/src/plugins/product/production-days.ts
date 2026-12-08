@@ -1,5 +1,5 @@
-export const CONFIGURATOR_PRODUCTION_DAYS = 21;
-export const READY_MADE_PRODUCTION_DAYS = 7;
+const CONFIGURATOR_PRODUCTION_DAYS = 21;
+const READY_MADE_PRODUCTION_DAYS = 7;
 
 /** The per-kind production-time defaults, resolved from the channel's settings. */
 export interface ProductionDefaults {

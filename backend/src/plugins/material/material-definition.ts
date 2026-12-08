@@ -3,19 +3,19 @@ import {
   type MaterialDefinition,
 } from "../../shared/product-definition/index";
 
-export interface MaterialTranslationInputData {
+interface MaterialTranslationInputData {
   languageCode: string;
   label: string;
   subtitle?: string | null;
   description?: string | null;
 }
 
-export interface MaterialColorTranslationInputData {
+interface MaterialColorTranslationInputData {
   languageCode: string;
   label: string;
 }
 
-export interface MaterialColorInputData {
+interface MaterialColorInputData {
   id: string;
   translations: MaterialColorTranslationInputData[];
   hex?: string | null;

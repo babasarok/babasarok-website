@@ -16,7 +16,7 @@ export const SZAMLAZZ_ACTIONS = {
 export type SzamlazzAction = keyof typeof SZAMLAZZ_ACTIONS;
 
 /** One recorded payment on a queried document (`<kifizetesek><kifizetes>`). */
-export interface AgentPayment {
+interface AgentPayment {
   date: string;
   method: string;
   /** Payment amount in the currency's minor units. */
@@ -48,7 +48,7 @@ export interface AgentQueryRequest {
   orderNumber?: string;
 }
 
-export interface AgentDocumentResult {
+interface AgentDocumentResult {
   ok: true;
   /** The document number Számlázz.hu assigned (szamlaszam). */
   documentNumber: string;

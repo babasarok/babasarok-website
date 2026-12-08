@@ -220,7 +220,7 @@ export async function createCollection(page: Page, name: string, slug: string): 
 }
 
 /** The row cards of a narrow data table (the patched molecule's card layout,
- * ADR 0013). */
+ * ADR 0026). */
 export function tableCards(page: Page): Locator {
   return page.locator('[data-slot="data-table-card"]');
 }

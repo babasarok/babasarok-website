@@ -6,7 +6,7 @@ export const GLS_PREPAID_METHOD_CODE = "gls-elore-utalas";
 export const GLS_CASH_ON_DELIVERY_METHOD_CODE = "gls-utanvet";
 
 /** The EUR channel's Slovak home delivery (ADR 0022 M8): prepaid only, no COD. */
-export const GLS_SK_PREPAID_METHOD_CODE = "gls-sk-home";
+const GLS_SK_PREPAID_METHOD_CODE = "gls-sk-home";
 
 export const GLS_HANDLER_CODE = "gls";
 
@@ -19,7 +19,7 @@ const GLS_METHODS: ReadonlySet<string> = new Set([
 
 const COVERING_PAYMENT_STATES = new Set(["Authorized", "Settled"]);
 
-export interface LabelAddress {
+interface LabelAddress {
   fullName?: string | null;
   streetLine1?: string | null;
   streetLine2?: string | null;

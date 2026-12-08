@@ -1,5 +1,5 @@
 /* Package DataTables need no rules here: below 640px of table width their
-   rows render as cards (the patched DataTable molecule, ADR 0013); wider
+   rows render as cards (the patched DataTable molecule, ADR 0026); wider
    tables keep the package's whitespace-nowrap cells and scroll inside their
    own table-container.
 

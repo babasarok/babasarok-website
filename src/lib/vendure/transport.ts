@@ -9,7 +9,7 @@ export interface ShopTransport {
   getStorefront: () => Promise<StorefrontSelection>;
 }
 
-export interface ShopRequest<Schema extends z.ZodType> {
+interface ShopRequest<Schema extends z.ZodType> {
   query: string;
   variables?: Record<string, unknown>;
   schema: Schema;

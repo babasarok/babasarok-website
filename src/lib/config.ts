@@ -48,7 +48,6 @@ export const getConfig = async (
     pagination: {
       pagerSize: result.data.config.pagination?.pagerSize ?? undefined,
     },
-    fabformURL: result.data.config.fabformURL ?? undefined,
     titleAddition: result.data.config.titleAddition ?? undefined,
     titleSeparator: result.data.config.titleSeparator ?? undefined,
     social: (result.data.config.social ?? []).map((social) => ({

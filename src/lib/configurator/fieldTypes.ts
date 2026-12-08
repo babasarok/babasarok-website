@@ -6,7 +6,7 @@
  * `ConfiguratorField` discriminant). Add a new field type here once and every consumer
  * picks it up; the derived `ProductFieldType` keeps exhaustiveness honest.
  */
-export const PRODUCT_FIELD_TYPES = [
+const PRODUCT_FIELD_TYPES = [
   { value: "input", label: "Szöveg", valueKind: "string" },
   { value: "select", label: "Legördülő", valueKind: "string" },
   { value: "radio", label: "Gombos - egyválasztós", valueKind: "string" },
@@ -16,7 +16,7 @@ export const PRODUCT_FIELD_TYPES = [
   { value: "embroidery", label: "Hímzés", valueKind: "none" },
 ] as const;
 
-export const EMBROIDERY_PRICE_UNITS = [
+const EMBROIDERY_PRICE_UNITS = [
   { value: "flat", label: "Fix ár" },
   { value: "word", label: "Szavanként" },
 ] as const;
@@ -31,7 +31,7 @@ export type EmbroideryPriceUnit = (typeof EMBROIDERY_PRICE_UNITS)[number]["value
  * source of truth for every "toggle/embroidery can't supply a value" check
  * (build-time reference validation, Tina reference pickers, `StringValueField`).
  */
-export type FieldValueKind = (typeof PRODUCT_FIELD_TYPES)[number]["valueKind"];
+type FieldValueKind = (typeof PRODUCT_FIELD_TYPES)[number]["valueKind"];
 
 /** The field types whose stored value is a plain string (issue #15). */
 export type StringValuedFieldType = {
@@ -48,7 +48,7 @@ const VALUE_KIND_BY_TYPE = Object.fromEntries(
 ) as Record<ProductFieldType, FieldValueKind>;
 
 /** The scalar kind {@link ProductFieldType} yields (`string` | `boolean` | `none`). */
-export function fieldValueKind(type: ProductFieldType): FieldValueKind {
+function fieldValueKind(type: ProductFieldType): FieldValueKind {
   return VALUE_KIND_BY_TYPE[type];
 }
 
@@ -63,12 +63,12 @@ export function hasResolvableValue(type: ProductFieldType): boolean {
 }
 
 /** Just the values, as a non-empty tuple for `z.enum`. */
-export const PRODUCT_FIELD_TYPE_VALUES = PRODUCT_FIELD_TYPES.map((t) => t.value) as [
+const PRODUCT_FIELD_TYPE_VALUES = PRODUCT_FIELD_TYPES.map((t) => t.value) as [
   ProductFieldType,
   ...ProductFieldType[],
 ];
 
-export const EMBROIDERY_PRICE_UNIT_VALUES = EMBROIDERY_PRICE_UNITS.map((t) => t.value) as [
+const EMBROIDERY_PRICE_UNIT_VALUES = EMBROIDERY_PRICE_UNITS.map((t) => t.value) as [
   EmbroideryPriceUnit,
   ...EmbroideryPriceUnit[],
 ];

@@ -1,10 +1,6 @@
 import { LanguageCode, PaymentMethodHandler } from "@vendure/core";
-import type { DemandInstrument } from "../../shared/demand";
 import { BarionService } from "./barion.service";
 import { BARION_PAYMENT_METHOD_CODE, BarionPaymentMetadataSchema } from "./barion-shared";
-
-/** The gateway is the demand: no díjbekérő on any Barion branch. */
-export const barionDemand: DemandInstrument = { kind: "gateway" };
 
 let barionService: BarionService | undefined;
 

@@ -2,7 +2,7 @@ import type { AddressInput, CustomerInput } from "./api";
 import type { PaymentMethodId } from "./barion";
 import { requiresAddress, type Order, type OrderAddress, type ShippingQuote } from "./schemas";
 
-export const DEFAULT_COUNTRY = "HU";
+const DEFAULT_COUNTRY = "HU";
 
 /** The `name` of every checkout input: the forms render them, the parsers read them. */
 export const FIELD = {

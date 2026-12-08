@@ -5,7 +5,7 @@ import {
   type SetInstance,
 } from "./set-allocation";
 
-export interface MaterialFieldChoice {
+interface MaterialFieldChoice {
   fieldId: string;
   offeredMaterialIds: readonly string[];
   pickedMaterialId: string;

@@ -3,7 +3,7 @@ import { localizedPath, type Locale } from "@/lib/i18n";
 import { byPopularity } from "./mappers";
 import type { CatalogMaterial, CatalogProduct } from "./mappers";
 
-export const CatalogSearchEntrySchema = z.object({
+const CatalogSearchEntrySchema = z.object({
   title: z.string(),
   url: z.string(),
   section: z.enum(["product", "material"]),

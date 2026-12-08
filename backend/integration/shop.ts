@@ -61,7 +61,7 @@ const AddressSchema = z.object({
   countryCode: z.string().nullable(),
 });
 
-export const OrderSchema = z.object({
+const OrderSchema = z.object({
   code: z.string(),
   state: z.string(),
   totalQuantity: z.number(),
@@ -282,7 +282,7 @@ const VariantsSchema = z.object({
   }),
 });
 
-export async function adminVariant(
+async function adminVariant(
   server: IntegrationServer,
   sku: string
 ): Promise<{ id: string; enabled: boolean; price: number }> {

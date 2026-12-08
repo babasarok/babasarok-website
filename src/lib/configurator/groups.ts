@@ -5,7 +5,7 @@ import type { ConfiguratorProductGroup } from "@/lib/configurator/types";
  * group with a zero or absent amount is "related items" (cross-sell only), not
  * a set. The one home for the set-vs-related rule. See `CONTEXT.md`.
  */
-export function isSet(group: ConfiguratorProductGroup): boolean {
+function isSet(group: ConfiguratorProductGroup): boolean {
   return (group.discount_amount ?? 0) > 0;
 }
 

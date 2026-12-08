@@ -32,7 +32,7 @@ const LOGGER_CONTEXT = "VatModeRatePlugin";
  * owner's switch the moment it is saved.
  */
 @Injectable()
-export class VatModeRateService implements OnApplicationBootstrap {
+class VatModeRateService implements OnApplicationBootstrap {
   constructor(
     private eventBus: EventBus,
     private connection: TransactionalConnection,

@@ -7,7 +7,7 @@ const HANDOVER_CODES = new Set(["1"]);
 const DELIVERED_CODES = new Set(["5", "54", "58", "92"]);
 
 /** 16 no cash, 17 refused, 20 address problem, 23/40 returned to the sender. */
-export const PROBLEM_CODES = ["16", "17", "20", "23", "40"];
+const PROBLEM_CODES = new Set(["16", "17", "20", "23", "40"]);
 
 /** The parcel is physically on its way back to the sender. */
 export const RETURNED_CODES = new Set(["23", "40"]);
@@ -42,7 +42,7 @@ export function glsStatusDecision(statuses: readonly GlsParcelStatus[]): GlsStat
     return { kind: "delivered" };
   }
 
-  if (PROBLEM_CODES.includes(latest.code)) {
+  if (PROBLEM_CODES.has(latest.code)) {
     return { kind: "problem", status: latest };
   }
 
@@ -50,7 +50,7 @@ export function glsStatusDecision(statuses: readonly GlsParcelStatus[]): GlsStat
     return { kind: "delivered" };
   }
 
-  const latestProblem = ordered.findLast((s) => PROBLEM_CODES.includes(s.code));
+  const latestProblem = ordered.findLast((s) => PROBLEM_CODES.has(s.code));
 
   if (latestProblem) {
     return { kind: "problem", status: latestProblem };

@@ -3,11 +3,10 @@ import { STOREFRONTS } from "@babasarok/storefront";
 
 export const STOREFRONT_OVERRIDE_COOKIE = "babasarok-storefront";
 export const StorefrontOverrideCookieSchema = z.enum(["hu", "eur"]);
-export const StorefrontCodeSchema = StorefrontOverrideCookieSchema;
 
-export type StorefrontCode = z.output<typeof StorefrontCodeSchema>;
+export type StorefrontCode = z.output<typeof StorefrontOverrideCookieSchema>;
 
-export const StorefrontSelectionSchema = z.discriminatedUnion("storefront", [
+const StorefrontSelectionSchema = z.discriminatedUnion("storefront", [
   z.object({
     storefront: z.literal("hu"),
     currency: z.literal("HUF"),
@@ -34,7 +33,7 @@ export const HU_SELECTION: StorefrontSelection = {
   token: STOREFRONTS.hu.channel.token,
 };
 
-export const EUR_SELECTION: StorefrontSelection = {
+const EUR_SELECTION: StorefrontSelection = {
   storefront: "eur",
   currency: "EUR",
   token: STOREFRONTS.eur.channel.token,
@@ -45,11 +44,11 @@ export type StorefrontState =
   | { status: "unavailable" }
   | { status: "ready"; selection: StorefrontSelection };
 
-export const STOREFRONT_CODES = ["hu", "eur"] as const satisfies readonly StorefrontCode[];
+const STOREFRONT_CODES = ["hu", "eur"] as const satisfies readonly StorefrontCode[];
 
 /** The delivery countries each storefront's checkout offers — mirrors the
  * backend's STOREFRONTS.deliveryCountries. */
-export const DELIVERY_COUNTRIES = {
+const DELIVERY_COUNTRIES = {
   hu: ["HU"],
   eur: ["SK"],
 } as const satisfies Record<StorefrontCode, readonly string[]>;

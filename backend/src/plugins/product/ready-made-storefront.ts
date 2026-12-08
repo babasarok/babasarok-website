@@ -50,7 +50,7 @@ export function storefrontChannelCode(code: StorefrontCode): string {
   return STOREFRONTS[code].channel.code;
 }
 
-export interface StorefrontVariantMembership {
+interface StorefrontVariantMembership {
   variantId: number;
   assigned: boolean;
 }

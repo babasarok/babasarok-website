@@ -124,7 +124,7 @@ export function makeProduct(opts: ProductOpts = {}): ConfiguratorItem {
  * `makeProduct` opts pass through, and plain `fields` are kept alongside the
  * generated material fields.
  */
-export interface MaterialProductOpts {
+interface MaterialProductOpts {
   values: ProductMaterialValue[];
   offer?: string[][];
   title?: string;

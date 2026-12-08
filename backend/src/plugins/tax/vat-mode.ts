@@ -8,9 +8,9 @@ import { z } from "zod";
  * each order at placement, so an order keeps the treatment it was sold
  * under after the switch.
  */
-export const VAT_MODES = ["aam", "standard"] as const;
+const VAT_MODES = ["aam", "standard"] as const;
 
-export const VatModeSchema = z.enum(VAT_MODES);
+const VatModeSchema = z.enum(VAT_MODES);
 
 export type VatMode = z.output<typeof VatModeSchema>;
 

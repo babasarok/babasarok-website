@@ -4,7 +4,7 @@ import { ProductDefinitionSchema } from "@babasarok/product-definition";
 import { LineVariantOptionsSchema } from "@/lib/catalog/variantOptions";
 import { SetDiscountSchema, SetStateSchema } from "./setDiscounts";
 
-export const OrderLineSchema = z.object({
+const OrderLineSchema = z.object({
   id: z.string(),
   quantity: z.number().int(),
   unitPriceWithTax: z.number(),
@@ -33,7 +33,7 @@ export const OrderLineSchema = z.object({
   }),
 });
 
-export const OrderAddressSchema = z.object({
+const OrderAddressSchema = z.object({
   fullName: z.string().nullable(),
   company: z.string().nullable(),
   streetLine1: z.string().nullable(),

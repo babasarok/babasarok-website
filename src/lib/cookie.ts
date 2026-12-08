@@ -1,6 +1,6 @@
 import z from "astro/zod";
 
-export const cookieSchema = z.object({
+const cookieSchema = z.object({
   name: z.string(),
   domain: z.string(),
   lifetime: z.string(),

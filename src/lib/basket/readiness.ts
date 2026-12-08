@@ -122,7 +122,7 @@ export function orderBlocker(order: Order | null): FieldCheck | undefined {
  * the order, so a returning buyer always re-picks it there. The review step
  * always passes.
  */
-export function furthestStep(
+function furthestStep(
   values: CheckoutValues,
   method?: ShippingQuote,
   payment?: PaymentMethodId

@@ -55,7 +55,6 @@ const translation = {
     details: "Podrobnosti",
   },
   catalog: {
-    loading: "Načítava sa…",
     loadFailed: "Obsah sa teraz nepodarilo načítať.",
     retry: "Skúsiť znova",
     productNotFound: "Tento produkt sa nenašiel.",
@@ -67,7 +66,6 @@ const translation = {
   },
   footer: {
     page: "Stránka",
-    address: "Adresa",
   },
   search: {
     open: "Hľadať",
@@ -138,7 +136,6 @@ const translation = {
     suffix: "Set {{title}}",
     hint: "Kúpte si kusy setu spolu a získate zľavu. Zľava sa zobrazí v košíku.",
     notReady: "Najprv vyplňte údaje tohto produktu, až potom môžete pridať kusy setu.",
-    discounts: "Zľavy na set",
   },
   filters: {
     title: "Filter",
@@ -250,7 +247,6 @@ const translation = {
     setInstances: "{{count}} ks",
     setIncomplete: "zatiaľ nie je kompletný",
     noBilling: "Bez samostatnej fakturačnej adresy",
-    setBadge: "Set",
     payment: {
       label: "Spôsob platby",
       barion: "Online platba (Barion)",

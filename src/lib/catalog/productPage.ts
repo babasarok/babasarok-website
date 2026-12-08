@@ -32,7 +32,7 @@ interface ProductPageBase {
   next: NavLink | undefined;
 }
 
-export interface ConfiguratorProductPageData extends ProductPageBase {
+interface ConfiguratorProductPageData extends ProductPageBase {
   kind: "configurator";
   definition: ProductDefinition;
   configuratorProduct: ConfiguratorProduct;
@@ -43,7 +43,7 @@ export interface ConfiguratorProductPageData extends ProductPageBase {
 }
 
 /** A ready-made product has no configurator and is never a set/related member. */
-export interface ReadyMadeProductPageData extends ProductPageBase {
+interface ReadyMadeProductPageData extends ProductPageBase {
   kind: "ready-made";
   ordering: ReadyMadeOrdering;
 }

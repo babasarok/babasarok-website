@@ -28,7 +28,7 @@ export const GLS_SENDER = {
   email: "bolt@example.com",
 };
 
-export const PlacedSchema = z.object({
+const PlacedSchema = z.object({
   id: z.string(),
   code: z.string(),
   totalWithTax: z.number(),

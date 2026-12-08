@@ -123,7 +123,7 @@ function siteDomains(origins: string[]): string[] {
   return [...new Set(origins.map(toSiteDomain).filter((domain) => domain !== null))];
 }
 
-export interface SmtpConfig {
+interface SmtpConfig {
   host: string;
   port: number;
   user?: string;

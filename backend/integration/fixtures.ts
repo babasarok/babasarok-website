@@ -12,7 +12,7 @@ import { run, type IntegrationServer } from "./harness";
 import { addConfiguratorToStorefront } from "./storefront-membership";
 import { z } from "zod";
 
-export const MATERIALS = ["int-pamut", "int-vaszon", "int-len"] as const;
+const MATERIALS = ["int-pamut", "int-vaszon", "int-len"] as const;
 export type MaterialSlug = (typeof MATERIALS)[number];
 
 const MATERIAL_PRICES: Record<MaterialSlug, number> = {
@@ -21,7 +21,7 @@ const MATERIAL_PRICES: Record<MaterialSlug, number> = {
   "int-len": 1000,
 };
 
-export const COLORS = ["feher", "kek"] as const;
+const COLORS = ["feher", "kek"] as const;
 
 export function materialField(id: string, label: string): object {
   return {

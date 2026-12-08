@@ -26,7 +26,7 @@ export interface PagefindIndexOptions {
   metaCacheTag?: string;
 }
 
-export interface PagefindRankingWeights {
+interface PagefindRankingWeights {
   /** Minimum 0.0; boost for words similar in length to the query terms. */
   termSimilarity?: number;
   /** 0.0–1.0; how much average page length affects ranking. */
@@ -51,9 +51,9 @@ export interface PagefindSearchOptions {
   sort?: Record<string, unknown>;
 }
 
-export type PagefindFilterCounts = Record<string, Record<string, number>>;
+type PagefindFilterCounts = Record<string, Record<string, number>>;
 
-export interface PagefindTimings {
+interface PagefindTimings {
   preload: number;
   search: number;
   total: number;
@@ -70,12 +70,12 @@ export interface PagefindSearchResults {
   timings: PagefindTimings;
 }
 
-export interface PagefindIndexesSearchResults extends Omit<PagefindSearchResults, "timings"> {
+interface PagefindIndexesSearchResults extends Omit<PagefindSearchResults, "timings"> {
   timings: PagefindTimings[];
   search_environment?: string;
 }
 
-export interface PagefindSearchResult {
+interface PagefindSearchResult {
   /** Pagefind's internal id for this page, unique across the site. */
   id: string;
   /** Internal match score used for ranking. */
@@ -86,7 +86,7 @@ export interface PagefindSearchResult {
   data: () => Promise<PagefindSearchFragment>;
 }
 
-export interface PagefindSearchFragment {
+interface PagefindSearchFragment {
   /** Processed URL, including baseUrl when configured. */
   url: string;
   raw_url?: string;
@@ -111,7 +111,7 @@ export interface PagefindSearchFragment {
   anchors: PagefindSearchAnchor[];
 }
 
-export interface PagefindSubResult {
+interface PagefindSubResult {
   /** Heading-derived title; the page's meta.title before the first id-bearing heading. */
   title: string;
   /** The page URL plus the heading's hash; the page URL before the first id-bearing heading. */
@@ -124,7 +124,7 @@ export interface PagefindSubResult {
   anchor?: PagefindSearchAnchor;
 }
 
-export interface PagefindWordLocation {
+interface PagefindWordLocation {
   /** The weight this word was tagged as. */
   weight: number;
   /** Internal score, only meaningful relative to other values in the same result set. */
@@ -133,7 +133,7 @@ export interface PagefindWordLocation {
   location: number;
 }
 
-export interface PagefindSearchAnchor {
+interface PagefindSearchAnchor {
   /** Element type, e.g. `h1`, `div`. */
   element: string;
   id: string;
@@ -142,7 +142,7 @@ export interface PagefindSearchAnchor {
   location: number;
 }
 
-export interface PagefindInstance {
+interface PagefindInstance {
   options: (opts: PagefindIndexOptions) => Promise<void>;
   init: () => Promise<void>;
   destroy: () => Promise<void>;
@@ -157,7 +157,7 @@ export interface PagefindInstance {
   filters: () => Promise<PagefindFilterCounts>;
 }
 
-export interface PagefindApi {
+interface PagefindApi {
   options: (opts: PagefindIndexOptions) => Promise<void>;
   init: () => Promise<void>;
   destroy: () => Promise<void>;

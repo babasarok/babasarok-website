@@ -6,7 +6,7 @@ export interface StepDef {
 }
 
 /** Every step in order; a layout shows the subset `layoutSteps` picks. */
-export const STEPS: readonly StepDef[] = [
+const STEPS: readonly StepDef[] = [
   { id: "basket", labelKey: "checkout.steps.basket" },
   { id: "contact", labelKey: "checkout.steps.contact" },
   { id: "shipping", labelKey: "checkout.steps.shipping" },

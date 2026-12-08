@@ -75,7 +75,7 @@ const PaymentStateResponseSchema = z.object({
 
 const RefundResponseSchema = z.looseObject({});
 
-export function barionApiBase(mode: "test" | "live"): string {
+function barionApiBase(mode: "test" | "live"): string {
   return mode === "test" ? "https://api.test.barion.com" : "https://api.barion.com";
 }
 

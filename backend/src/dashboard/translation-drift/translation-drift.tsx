@@ -9,7 +9,7 @@
  * at build time the dashboard's vite pipeline bundles this file. The typed
  * graphql documents come from the backend's generated schema (src/gql).
  * The lists are stock DataTables: below 640px of table width the patched
- * DataTable molecule renders the rows as cards (ADR 0013), and the page
+ * DataTable molecule renders the rows as cards (ADR 0026), and the page
  * ships no table CSS of its own.
  */
 import { useCallback, useEffect, useState, type ReactElement } from "react";

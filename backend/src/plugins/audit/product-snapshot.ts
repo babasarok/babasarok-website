@@ -9,7 +9,7 @@ const TranslationCustomFieldsSchema = z.object({
 
 /** The translation custom fields, read defensively: Vendure types translation
  * custom fields loosely. */
-export function customFieldsOf(customFields: unknown): {
+function customFieldsOf(customFields: unknown): {
   shortDescription: string | null;
   tagline: string | null;
 } {

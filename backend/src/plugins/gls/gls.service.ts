@@ -34,7 +34,7 @@ export const GLS_MODE: InjectionToken<GlsConfig["mode"]> = Symbol("GLS_MODE");
 const LOG_CONTEXT = "GlsService";
 
 /** The utánvét remainder's payment method (ADR 0021 §4): the cash GLS collected at handover. */
-export const COD_REMAINDER_METHOD = "cod-remainder";
+const COD_REMAINDER_METHOD = "cod-remainder";
 
 /** Where a delivered utánvét order can stand: the deposit recorded, shipped or not yet seen shipped. */
 const REMAINDER_ENTRY_STATES: ReadonlySet<string> = new Set(["DepositPaid", "Shipped"]);

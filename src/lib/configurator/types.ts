@@ -13,18 +13,18 @@ import type { EmbroideryPriceUnit, ProductFieldType } from "@/lib/configurator/f
 import type { ProductType } from "@/lib/product/productTypes";
 
 /** Structured configuration for length-based pricing. */
-export interface LengthBasedPricingConfig {
+interface LengthBasedPricingConfig {
   sourceField: string;
 }
 
-export interface ConfiguratorMaterialColor {
+interface ConfiguratorMaterialColor {
   color_id: string;
   label: string;
   hex: string | undefined | null;
   image: SlimImage | undefined | null;
 }
 
-export interface ConfiguratorMaterial {
+interface ConfiguratorMaterial {
   material_id: string;
   label: string;
   categories: string | undefined | null;
@@ -33,14 +33,14 @@ export interface ConfiguratorMaterial {
   colors: Array<ConfiguratorMaterialColor> | undefined | null;
 }
 
-export interface ConfiguratorFieldItem {
+interface ConfiguratorFieldItem {
   value: string;
   label: string | undefined | null;
   price: number | undefined | null;
   tooltip: string | undefined | null;
 }
 
-export interface ConfiguratorFieldDependency {
+interface ConfiguratorFieldDependency {
   field: string;
   value: string | undefined | null;
 }
@@ -72,12 +72,12 @@ export interface ConfiguratorField {
   items: Array<ConfiguratorFieldItem | undefined | null> | undefined | null;
 }
 
-export interface ConfiguratorProductImage {
+interface ConfiguratorProductImage {
   image: SlimImage | undefined | null;
   description: string | undefined | null;
 }
 
-export interface ConfiguratorProductBannedCombination {
+interface ConfiguratorProductBannedCombination {
   materials:
     | Array<{ material_path: ConfiguratorMaterial | undefined | null } | undefined | null>
     | undefined
@@ -108,7 +108,7 @@ export interface ConfiguratorProduct {
 }
 
 /** A single member of a product group ("set"). */
-export interface ConfiguratorProductGroupMember {
+interface ConfiguratorProductGroupMember {
   product_id: string;
 }
 

@@ -46,7 +46,7 @@ import {
 import { z } from "zod";
 import { modificationExitRefusal } from "./plugins/order-lifecycle/modification-settlement";
 
-export type LifecycleOrderState = "DepositPaid" | "Returned";
+type LifecycleOrderState = "DepositPaid" | "Returned";
 
 const TransitionDataSchema = z.object({ from: z.string(), to: z.string() });
 

@@ -147,7 +147,7 @@ function emailPluginOptions(): EmailPluginOptions | EmailPluginDevModeOptions {
 // after placement (a Barion intent on the placed order, or the bank-transfer
 // park in ArrangingPayment — ADR 0021 §2), so the order must not linger as an
 // active order.
-export class QuoteOrderPlacedStrategy implements OrderPlacedStrategy {
+class QuoteOrderPlacedStrategy implements OrderPlacedStrategy {
   shouldSetAsPlaced(_ctx: RequestContext, fromState: string, toState: string): boolean {
     return fromState === "AddingItems" && toState === "ArrangingPayment";
   }
@@ -159,7 +159,7 @@ export class QuoteOrderPlacedStrategy implements OrderPlacedStrategy {
 // releases or sells the stock (Vendure's default behaviour). The transition
 // guard's stock check locks the same rows, so two simultaneous checkouts
 // cannot both take the last unit.
-export class PlacedOrderStockAllocationStrategy implements StockAllocationStrategy {
+class PlacedOrderStockAllocationStrategy implements StockAllocationStrategy {
   shouldAllocateStock(_ctx: RequestContext, fromState: string, toState: string): boolean {
     return fromState === "AddingItems" && toState === "ArrangingPayment";
   }

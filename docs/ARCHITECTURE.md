@@ -104,7 +104,7 @@ src/
     basket/                 # Active order (Vendure basket), checkout, line kinds and rows
     tracking.ts             # Consent storage + consent-gated GTM / Meta pixel loading
     typeHelpers.ts / cn.ts / uuid.ts / scrollSnapper.ts
-    assets/                 # resolveImage() (index.ts), tinaImageUrl, remarkAssetImages
+    assets/                 # tinaImageUrl, remarkAssetImages
     product/                # Shared by both kinds: product types, product page params
     vendure/                # Shop-API transport + image URLs
     __tests__/              # Vitest specs without a home module
@@ -154,10 +154,8 @@ Images are the most intricate part of the system because Tina stores references
 as **paths** (`/src/assets/...` locally, or `https://assets.tina.io/.../__file/...`
 in cloud builds) while Astro wants `ImageMetadata` objects from `src/assets`.
 
-- `src/lib/assets/index.ts` `resolveImage()` normalizes both forms to a hashed
-  `/_astro/...` asset.
-- `src/lib/assets/remarkAssetImages.ts` rewrites image references inside the
-  Markdown `<Content/>` pipeline.
+- `src/lib/assets/remarkAssetImages.ts` (using `src/lib/assets/tinaImageUrl.ts`)
+  rewrites image references inside the Markdown `<Content/>` pipeline.
 - `scripts/test/no-tina-cloud-urls.ts` is a CI guard that fails the build if any
   `assets.tina.io` URL survives into `dist/`.
 
@@ -236,11 +234,11 @@ close it.
 
 ### 5.2 Image resolution defensiveness
 
-`resolveImage()` normalizing path-string vs Tina-Cloud URL vs content-collection
-`ImageMetadata` is defensive by necessity of two authoring sources. The CI URL
-guard (`scripts/test/no-tina-cloud-urls.ts`) is the backstop for Tina Cloud URLs
-leaking into `dist/`; shrinking the surviving Tina surface (config + non-catalog
-content only) keeps that surface auditable.
+`remarkAssetImages` and `tinaImageUrl` normalize path-string vs Tina-Cloud URLs
+for Markdown content. The CI URL guard (`scripts/test/no-tina-cloud-urls.ts`)
+is the backstop for Tina Cloud URLs leaking into `dist/`; shrinking the
+surviving Tina surface (config + non-catalog content only) keeps that surface
+auditable.
 
 ### 5.4 Build robustness
 
@@ -251,9 +249,7 @@ content only) keeps that surface auditable.
 ### 5.5 Test coverage breadth
 
 Strong unit coverage exists for the order-form pricing/validation logic, and
-checkout E2E covers the order journey end to end. Gaps worth filling:
-image-resolution (`resolveImage`) unit tests — the trickiest, most
-regression-prone code.
+checkout E2E covers the order journey end to end.
 
 ### 5.6 Documentation & onboarding
 
@@ -266,11 +262,9 @@ de-risk onboarding for humans who don't have that memory.
 
 The per-type answers a field needs (value resolution, price contribution, choice
 enumeration, deep-link fill, persistence shape, validation, order-email record)
-are currently re-implemented as a `switch (field.type)` in each consumer, which
-makes a new field type an ~8-file change.
-ADR 0006 moves them into an exhaustive `Record<ProductFieldType, FieldBehavior>`
-(`src/lib/configurator/behavior/`) so implementation coverage is a compile error and
-usage is enforced by a lint rule. (In progress.)
+live in an exhaustive `Record<ProductFieldType, FieldBehavior>`
+(`src/lib/configurator/behavior/`, ADR 0006) covering all eight field kinds, so
+implementation coverage is a compile error and usage is enforced by a lint rule.
 
 ### 5.9 Single source of truth for the remaining discriminants
 

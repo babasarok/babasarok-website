@@ -43,7 +43,7 @@ export function referenceValue(reference: string | null, elapsedMs: number): Ref
   return elapsedMs < DIJBEKERO_POLL_BUDGET_MS ? { kind: "pending" } : { kind: "email" };
 }
 
-export type TransferRowKey =
+type TransferRowKey =
   "beneficiary" | "accountNumber" | "iban" | "swift" | "amount" | "reference" | "deadline";
 
 export interface TransferRow {

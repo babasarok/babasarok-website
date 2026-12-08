@@ -1,6 +1,6 @@
 import type { AddressPart, CheckoutMissing, Refusal } from "../../shared/refusal";
 
-export interface AddressFacts {
+interface AddressFacts {
   street: string;
   houseNumber: string;
   postalCode: string;

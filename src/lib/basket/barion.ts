@@ -10,7 +10,7 @@ import { z } from "zod";
 import { localizedPath, type Locale } from "@/lib/i18n";
 import type { PaymentMethodQuote } from "./schemas";
 
-export const PAYMENT_METHODS = ["barion", "bank-transfer"] as const;
+const PAYMENT_METHODS = ["barion", "bank-transfer"] as const;
 
 export type PaymentMethodId = (typeof PAYMENT_METHODS)[number];
 

@@ -11,7 +11,7 @@ import {
 } from "./helpers";
 
 /**
- * Browser-level e2e for the responsive dashboard tables (ADR 0013): below
+ * Browser-level e2e for the responsive dashboard tables (ADR 0026): below
  * 640px of table width every stock data table renders its rows as cards,
  * through our patches of `@vendure-io/ui`'s DataTable molecule and the
  * `@vendure/dashboard` bridge. The seam is those patches vs. the upstream

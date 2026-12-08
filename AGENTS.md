@@ -219,7 +219,7 @@ max-h-none`); `width: 100%` on a `position: fixed` element stops short of
 - **npm leftovers:** `package-lock.json` is ignored/untracked; don't run
   `npm install`/`npm ci` — it would create a stale npm lockfile.
 - **Patched dependencies (`patches/`):** `@vendure/dashboard` and
-  `@vendure-io/ui` carry pnpm patches (the responsive tables of ADR 0013 plus
+  `@vendure-io/ui` carry pnpm patches (the responsive tables of ADR 0026 plus
   smaller dashboard fixes); `@vendure/core` carries one (a deposit order's
   modification refunds only what was paid beyond the new total — the
   order-lifecycle spec). With pnpm 12.15, `pnpm patch <pkg> --edit-dir <dir>`
@@ -332,7 +332,7 @@ Prioritize using free subagent(s) whenever possible.
 
 ### Issue tracker
 
-Issues live in GitHub Issues for `Gr3q/babasarok-website` (`gh` CLI). See `docs/agents/issue-tracker.md`.
+Issues live in GitHub Issues for `babasarok/babasarok-website` (`gh` CLI). See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
