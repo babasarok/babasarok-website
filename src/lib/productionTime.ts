@@ -9,12 +9,12 @@ export function productionTimeLabel(days: number, translate: Translate): string 
       return translate("productionTime.week");
     }
 
-    return translate("productionTime.weeks", { n: weeks });
+    return translate("productionTime.weeks", { n: weeks, count: weeks });
   }
 
   if (days === 1) {
     return translate("productionTime.day");
   }
 
-  return translate("productionTime.days", { n: days });
+  return translate("productionTime.days", { n: days, count: days });
 }

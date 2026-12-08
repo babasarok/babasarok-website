@@ -162,7 +162,7 @@ beforeAll(async () => {
   catalog = await seedCatalog(server);
 
   const created = await run(
-    server.admin,
+    server.supersetAdmin,
     `mutation($definition: JSON!, $name: String!) {
       createProductDefinition(definition: $definition, name: $name) { productId }
     }`,
@@ -303,7 +303,7 @@ describe("the audit log over the admin write path", () => {
     }
 
     await run(
-      server.admin,
+      server.supersetAdmin,
       `mutation($input: UpdateProductInput!) {
         updateProduct(input: $input) { __typename ... on Product { id } }
       }`,

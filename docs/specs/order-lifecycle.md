@@ -52,9 +52,10 @@ deposit payment). `gls-utanvet` carries the 6 000 Ft deposit.
   The intent row and the recorded Payment carry `role: "deposit"`.
 - **Barion full payment** — the gateway shows the order's lines (after every
   promotion) plus a shipping line in the order's language ("Szállítás" /
-  "Shipping"), summing to the charged total. Barion
+  "Shipping" / "Doprava"), summing to the charged total. Barion
   refuses an item without a description, so every line carries one: its
-  configuration summary, or for a ready-made product without configuration
+  configuration summary in the buyer's language (not the owner's Hungarian
+  `configText`), or for a ready-made product without configuration
   the order reference ("A(z) #<order code> rendelés tétele" / "Item of order #<order code>").
 - **The deposit leaves `ArrangingPayment`** — once a deposit-role payment is
   settled (whatever method recorded it), the order moves to `DepositPaid`.
@@ -156,18 +157,27 @@ without its prefix stops the backend at boot. Every document sends
 The document's language (`szamlaNyelve`) is the order's own language: the
 checkout's language recorded server-side at the placement transition (the
 order's `languageCode` custom field, written from the request's language —
-the site sends it on every shop-API call; a non-Hungarian value makes
-Számlázz.hu issue a bilingual Hungarian + English document). Orders placed
-before the record (null) are Hungarian. The storno request carries no
+the site sends it on every shop-API call). Számlázz.hu words its own labels
+in that language; whether its Hungarian labels appear alongside depends on
+the account's default invoice template, which the request does not set.
+Every line we send is worded in the document's language too: product lines
+carry the variant's name in that language (falling back to the channel's
+default language when the product has no translation), and the shipping,
+deposit and refund-correction lines and the quantity unit come from a
+per-language table (`plugins/invoicing/invoice-text.ts`). The payment method
+(`fizmod`) and the buyer's country stay Hungarian. Orders placed before the
+record (null) are Hungarian. The storno request carries no
 language element — the voided document's language is inherent to it.
 
 Invoice line amounts stay in the order's stored minor units until XML
 serialization. HUF documents keep `penznem` = `Ft` and no exchange-rate
 fields; a foreign-currency document uses the order's ISO currency code and
 the Agent's automatic MNB rate (`arfolyamBank` without `arfolyam`). Each
-serialized amount uses that currency's decimal digits. A queried document's
-major-unit amounts are converted back to minor units only when its
-`devizanem` matches the order; a mismatch is rejected rather than converted.
+serialized amount uses that currency's decimal digits. A queried document
+names its currency the same way (`devizanem` `Ft` for HUF, the ISO code
+otherwise); its major-unit amounts are converted back to minor units only
+when that currency matches the order; a mismatch is rejected rather than
+converted.
 For rate-based lines, net is extracted from gross in minor units, unit net is
 rounded over the quantity, and VAT absorbs the remaining rounding so gross
 stays equal to the order line. Számlázz.hu documents error 260/263 as
@@ -233,11 +243,16 @@ foreign-currency lines ([rounding](https://docs.szamlazz.hu/hu/agent/generating_
 - **Scenario: A pickup order's invoice**
   - WHEN a pickup order (no delivery address) is paid
   - THEN its számla is made out to the billing address
-- **Scenario: The English order's document is bilingual**
-  - WHEN a document is issued for an order placed through the English
-    checkout
-  - THEN the request carries `<szamlaNyelve>en</szamlaNyelve>` — a Hungarian
-    order's carries `hu`
+- **Scenario: The document follows the order's language**
+  - WHEN a document is issued for an order placed through the English or
+    Slovak checkout
+  - THEN the request carries `<szamlaNyelve>en</szamlaNyelve>` /
+    `<szamlaNyelve>sk</szamlaNyelve>` — a Hungarian order's carries `hu`
+- **Scenario: The document's lines follow the order's language**
+  - WHEN a document is issued for a Slovak order whose product has a Slovak
+    name
+  - THEN its product line carries the Slovak name, its shipping line reads
+    "Doprava" and its quantity unit "ks"
 - **Scenario: Production without a key stays silent**
   - WHEN the invoicing config is off in production
   - THEN the plugin boots and no event enqueues a job
@@ -397,6 +412,18 @@ back.
   - WHEN the owner previews or saves a modification whose new total exceeds
     the order's current total
   - THEN it is refused with both totals named, and the order is unchanged
+
+A modification or a draft-order edit prices the order with the dashboard's
+active channel, so it is allowed only in the order's own storefront channel
+(ADR 0022 decision 14). Every order is also visible from the default
+channel, the admin superset (ADR 0025); a HU order is modified only with the
+`hu` channel active, an EUR order only with the `eur` channel.
+
+- **Scenario: An order is modified only in its own channel**
+  - WHEN the owner previews or saves a modification, or edits a draft order,
+    while the dashboard's active channel is not the order's storefront channel
+  - THEN it is refused, naming the channel to switch to, and the order is
+    unchanged
 
 A **settled payment is never cancelled**: the payment process
 (`backend/src/payment-state-process.ts`) closes Vendure's `Settled →

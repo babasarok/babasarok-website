@@ -67,7 +67,7 @@ async function syncedNativeProductId(productId: string): Promise<number> {
 
 async function variantLanguages(nativeProductId: number): Promise<string[]> {
   const { product } = await run(
-    server.admin,
+    server.supersetAdmin,
     `query($id: ID!) { product(id: $id) { variants { translations { languageCode } } } }`,
     { id: String(nativeProductId) },
     NativeSchema
@@ -99,7 +99,7 @@ afterAll(async () => {
 describe("removing a language", () => {
   it("drops it from the generated variant", async () => {
     await run(
-      server.admin,
+      server.supersetAdmin,
       `mutation($definition: JSON!, $name: String!) {
         createProductDefinition(definition: $definition, name: $name) { productId }
       }`,
@@ -110,7 +110,7 @@ describe("removing a language", () => {
     const nativeProductId = await syncedNativeProductId(DEFINITION.id);
 
     await run(
-      server.admin,
+      server.supersetAdmin,
       `mutation($input: UpdateProductInput!) { updateProduct(input: $input) { id } }`,
       {
         input: {

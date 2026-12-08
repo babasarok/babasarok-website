@@ -1,6 +1,6 @@
 export const STOREFRONTS = {
   hu: {
-    channel: { type: "default" },
+    channel: { type: "home", code: "hu", token: "babasarok-hu" },
     currencyCode: "HUF",
     deliveryCountries: ["HU"],
     name: "HU",
@@ -9,7 +9,6 @@ export const STOREFRONTS = {
     channel: { type: "named", code: "eur" },
     currencyCode: "EUR",
     deliveryCountries: ["SK"],
-    availableLanguageCodes: ["en", "hu"],
     name: "EUR",
   },
 } as const;

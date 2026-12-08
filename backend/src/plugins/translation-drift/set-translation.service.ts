@@ -18,7 +18,9 @@ import {
   TransactionalConnection,
   UserInputError,
 } from "@vendure/core";
-import { MaterialService, toLanguageCode } from "../material/material.service";
+import { VENDURE_LANGUAGE_CODES } from "../../language-codes";
+import { isTranslationLanguage, SOURCE_LANGUAGE } from "../../shared/languages";
+import { MaterialService } from "../material/material.service";
 import type { MaterialInputData } from "../material/material-definition";
 import { Material } from "../material/material.entity";
 import { AuditEntryEvent, auditActor } from "../audit/audit.event";
@@ -26,8 +28,12 @@ import { productDetails } from "../audit/details";
 import { huNameOf, readSnapshot } from "../audit/product-snapshot";
 import { ProductDefinitionService } from "../product/product-definition.service";
 import { ProductDefinition } from "../product/product.entity";
-import { withEnAtPath } from "./gaps";
-import { productCustomFieldsOf, translationOf } from "./translation-gap.service";
+import { withTextAtPath } from "./gaps";
+import {
+  productCustomFieldsOf,
+  translationOf,
+  unknownTranslationLanguage,
+} from "./translation-gap.service";
 
 export interface SetTranslationInput {
   entityType: string;
@@ -116,11 +122,15 @@ export class SetTranslationService {
   ) {}
 
   async setTranslation(ctx: RequestContext, input: SetTranslationInput): Promise<boolean> {
-    const language = toLanguageCode(input.languageCode);
-
-    if (language === LanguageCode.hu) {
+    if (input.languageCode === SOURCE_LANGUAGE) {
       throw new UserInputError(HU_IS_SOURCE);
     }
+
+    if (!isTranslationLanguage(input.languageCode)) {
+      throw new UserInputError(unknownTranslationLanguage(input.languageCode));
+    }
+
+    const language = VENDURE_LANGUAGE_CODES[input.languageCode];
 
     const value = input.value.trim();
 
@@ -306,7 +316,7 @@ export class SetTranslationService {
     let patched: unknown;
 
     try {
-      patched = withEnAtPath(row.definition, input.field, language, value, input.expectedHu);
+      patched = withTextAtPath(row.definition, input.field, language, value, input.expectedHu);
     } catch (error: unknown) {
       throw new UserInputError(error instanceof Error ? error.message : String(error));
     }

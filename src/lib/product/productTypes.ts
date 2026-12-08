@@ -8,14 +8,35 @@
  */
 import { defaultLocale, type Locale } from "@/lib/i18n";
 
+type Labels = Readonly<Record<Locale, string>>;
+
 export const PRODUCT_TYPES = [
-  { value: "racsvedo", label: "Rácsvédő", labelEn: "Cot rail cover" },
-  { value: "takaro", label: "Takaró", labelEn: "Blanket" },
-  { value: "lepedo", label: "Lepedő / fektető", labelEn: "Sheet" },
-  { value: "parna", label: "Párna", labelEn: "Pillow" },
-  { value: "babafeszek", label: "Babafészek", labelEn: "Baby nest" },
-  { value: "zsak", label: "Zsák és tároló", labelEn: "Bag and storage" },
-  { value: "kiegeszito", label: "Kiegészítő", labelEn: "Accessories" },
+  {
+    value: "racsvedo",
+    labels: { hu: "Rácsvédő", en: "Cot rail cover", sk: "Mantinel" } satisfies Labels,
+  },
+  { value: "takaro", labels: { hu: "Takaró", en: "Blanket", sk: "Deka" } satisfies Labels },
+  {
+    value: "lepedo",
+    labels: { hu: "Lepedő / fektető", en: "Sheet", sk: "Plachta" } satisfies Labels,
+  },
+  { value: "parna", labels: { hu: "Párna", en: "Pillow", sk: "Vankúš" } satisfies Labels },
+  {
+    value: "babafeszek",
+    labels: { hu: "Babafészek", en: "Baby nest", sk: "Hniezdo pre bábätko" } satisfies Labels,
+  },
+  {
+    value: "zsak",
+    labels: {
+      hu: "Zsák és tároló",
+      en: "Bag and storage",
+      sk: "Vaky a úložné boxy",
+    } satisfies Labels,
+  },
+  {
+    value: "kiegeszito",
+    labels: { hu: "Kiegészítő", en: "Accessories", sk: "Doplnky" } satisfies Labels,
+  },
 ] as const;
 
 export type ProductType = (typeof PRODUCT_TYPES)[number]["value"];
@@ -32,7 +53,7 @@ export function productTypeLabel(type: ProductType, locale: Locale = defaultLoca
   if (!entry) {
     return type;
   }
-  return locale === "hu" ? entry.label : entry.labelEn;
+  return entry.labels[locale];
 }
 
 export function isProductType(type: string): type is ProductType {

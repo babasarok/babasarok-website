@@ -6,7 +6,7 @@ import { Icon } from "astro-icon/components";
 import Base from "@/layouts/Base.astro";
 import FloatingShapes from "@/components/ui/FloatingShapes.astro";
 import { createI18n } from "@/lib/i18next";
-import { localeFromPathname, localizedPath } from "@/lib/i18n";
+import { INTL_LOCALE, localeFromPathname, localizedPath } from "@/lib/i18n";
 
 interface Props {
   post: CollectionEntry<"blog">;
@@ -28,7 +28,7 @@ const tags = Array.isArray(post.data.tags)
     ? [post.data.tags]
     : [];
 
-const dateFormatter = new Intl.DateTimeFormat(locale === "en" ? "en-GB" : "hu-HU", {
+const dateFormatter = new Intl.DateTimeFormat(INTL_LOCALE[locale], {
   year: "numeric",
   month: "long",
   day: "numeric",

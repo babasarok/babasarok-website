@@ -9,6 +9,7 @@
  * 0 / +500 / +1 000 (pamut / vaszon / len) on every material field.
  */
 import { run, type IntegrationServer } from "./harness";
+import { addConfiguratorToStorefront } from "./storefront-membership";
 import { z } from "zod";
 
 export const MATERIALS = ["int-pamut", "int-vaszon", "int-len"] as const;
@@ -207,7 +208,7 @@ async function createProducts(server: IntegrationServer): Promise<Map<ProductId,
 
   for (const product of PRODUCTS) {
     await run(
-      server.admin,
+      server.supersetAdmin,
       `mutation($definition: JSON!, $name: String!) {
         createProductDefinition(definition: $definition, name: $name) { productId }
       }`,
@@ -239,9 +240,13 @@ async function createProducts(server: IntegrationServer): Promise<Map<ProductId,
       await new Promise((resolve) => setTimeout(resolve, 500));
     }
 
-    if (!nativeIds.has(product.definition.id)) {
+    const nativeId = nativeIds.get(product.definition.id);
+
+    if (nativeId === undefined) {
       throw new Error(`${product.definition.id} did not sync in time.`);
     }
+
+    await addConfiguratorToStorefront(server, nativeId, "hu");
   }
 
   return nativeIds;

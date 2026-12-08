@@ -1,4 +1,3 @@
-import { DEFAULT_CHANNEL_CODE } from "@vendure/common/lib/shared-constants";
 import type { RequestContext } from "@vendure/core";
 import {
   definitionForStorefront,
@@ -7,27 +6,38 @@ import {
 } from "../../shared/product-definition/storefront";
 import { STOREFRONTS, type StorefrontCode } from "../../shared/storefront";
 
-export function storefrontForRequestContext(ctx: RequestContext): StorefrontCode | null {
-  if (ctx.channel.code === DEFAULT_CHANNEL_CODE) {
+function storefrontForChannelCode(code: string): StorefrontCode | null {
+  if (code === STOREFRONTS.hu.channel.code) {
     return "hu";
   }
 
-  if (ctx.channel.code === STOREFRONTS.eur.channel.code) {
+  if (code === STOREFRONTS.eur.channel.code) {
     return "eur";
   }
 
   return null;
 }
 
-export function definitionForRequestContext(
+export function storefrontForRequestContext(ctx: RequestContext): StorefrontCode | null {
+  return storefrontForChannelCode(ctx.channel.code);
+}
+
+export function definitionForChannel(
   stored: StoredProductDefinition,
-  ctx: RequestContext
+  channel: { code: string }
 ): StorefrontProductDefinition {
-  const storefront = storefrontForRequestContext(ctx);
+  const storefront = storefrontForChannelCode(channel.code);
 
   if (storefront === null) {
     return null;
   }
 
   return definitionForStorefront(stored, storefront);
+}
+
+export function definitionForRequestContext(
+  stored: StoredProductDefinition,
+  ctx: RequestContext
+): StorefrontProductDefinition {
+  return definitionForChannel(stored, ctx.channel);
 }

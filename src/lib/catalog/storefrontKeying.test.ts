@@ -2,7 +2,7 @@ import { atom } from "nanostores";
 import { describe, expect, it, vi } from "vitest";
 import type { Catalog } from "./index";
 import { createCatalogStore, type CatalogStoreDeps } from "./store";
-import type { StorefrontState } from "@/lib/storefront/policy";
+import { HU_SELECTION, type StorefrontState } from "@/lib/storefront/policy";
 
 function catalogNamed(name: string): Catalog {
   return {
@@ -23,7 +23,7 @@ describe("storefront catalog keying", () => {
   it("loads and caches separate resources for storefront and locale", async () => {
     const storefront = atom<StorefrontState>({
       status: "ready",
-      selection: { storefront: "hu", currency: "HUF" },
+      selection: HU_SELECTION,
     });
     const loadCatalog = vi.fn<CatalogStoreDeps["loadCatalog"]>((market, locale) =>
       Promise.resolve(catalogNamed(`${market}:${locale}`))
@@ -54,7 +54,7 @@ describe("storefront catalog keying", () => {
 
     storefront.set({
       status: "ready",
-      selection: { storefront: "hu", currency: "HUF" },
+      selection: HU_SELECTION,
     });
 
     expect(catalog.get()).toEqual({ status: "ready", value: catalogNamed("hu:hu") });

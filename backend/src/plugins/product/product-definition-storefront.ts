@@ -1,16 +1,8 @@
-import { z } from "zod";
 import {
   missingStorefrontPriceItems,
   missingStorefrontPrices,
   type StoredProductDefinition,
 } from "../../shared/product-definition/index";
-
-export const ConfiguratorStorefrontInputSchema = z.object({
-  productId: z.coerce.number().int().positive(),
-  storefrontCode: z.string(),
-});
-
-export type ConfiguratorStorefrontInput = z.output<typeof ConfiguratorStorefrontInputSchema>;
 
 /**
  * The missing EUR amounts as one display list ("alapár; Szín (piros)"), shared

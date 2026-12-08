@@ -6,7 +6,6 @@
  * with what the shop charges. Pure decisions, no React, no API access;
  * unit-tested by vat-rate.test.ts.
  */
-import { DEFAULT_CHANNEL_CODE } from "@vendure/common/lib/shared-constants";
 import { STOREFRONTS, type StorefrontCode } from "../../shared/storefront";
 
 const STANDARD_TAX_CATEGORY = "Standard Tax";
@@ -34,12 +33,6 @@ export const STOREFRONT_AUTHORED_SIDE: Record<StorefrontCode, "gross" | "net"> =
   eur: "net",
 };
 
-export function storefrontChannelCode(storefront: StorefrontCode): string {
-  const channel = STOREFRONTS[storefront].channel;
-
-  return channel.type === "named" ? channel.code : DEFAULT_CHANNEL_CODE;
-}
-
 /** The storefront channel's effective VAT percent, or null when the rate
  * cannot be resolved (the channel is missing, its `vatMode` is not one of the
  * two modes) — the caller hides the counterpart line instead of guessing. A
@@ -50,7 +43,7 @@ export function storefrontVatPercent(
   taxRates: ReadonlyArray<StorefrontVatRateRow>,
   storefront: StorefrontCode
 ): number | null {
-  const code = storefrontChannelCode(storefront);
+  const code = STOREFRONTS[storefront].channel.code;
   const channel = channels.find((candidate) => candidate.code === code);
 
   if (channel === undefined) {

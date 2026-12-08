@@ -1,17 +1,21 @@
 # Translation drift
 
 Surfaces catalog translation health on a dashboard page ("Fordítások" under
-the catalog navigation): text with no English value, and Hungarian text that
-changed after its English counterpart was last touched. Hungarian (`hu`) is
-the source language ([catalog translations](../agents/catalog-translations.md));
-English (`en`) is the only other language today. Backend plugin:
+the catalog navigation): text with no value in a translation language, and
+Hungarian text that changed after its translation was last touched.
+Hungarian (`hu`) is the source language
+([catalog translations](../agents/catalog-translations.md)); the translation
+languages are the shared language list's others (`backend/src/shared/languages.ts`:
+English `en` and Slovak `sk`). The page's language picker selects the
+language the missing-translation list scans and its fixes write. Backend plugin:
 `backend/src/plugins/translation-drift/`, dashboard:
 `backend/src/dashboard/translation-drift/`.
 
 ## Missing translations
 
-The system SHALL report every translatable catalog field whose Hungarian
-value is non-empty and whose English value is missing or blank, as a gap row
+The system SHALL report, for the requested translation language, every
+translatable catalog field whose Hungarian value is non-empty and whose value
+in that language is missing or blank, as a gap row
 carrying the entity type, business key, display label, field and the
 Hungarian text. The scanned entities and fields: Product (name, description
 and the translation custom fields `shortDescription`, `tagline`), Material
@@ -20,8 +24,12 @@ and the translation custom fields `shortDescription`, `tagline`), Material
 (name, description), Promotion (name, description), Collection (name,
 description), Facet and FacetValue (name). Soft-deleted products, shipping
 methods and promotions are not scanned. The page is readable with the
-catalog-read permission, paged 50 at a time, filterable by entity type.
+catalog-read permission, paged 50 at a time, filterable by entity type. A
+language outside the translation languages is refused.
 
+- **Scenario: Languages are listed independently**
+  - WHEN a product has its Slovak name but no English one
+  - THEN the name is a gap in the English list and not in the Slovak list
 - **Scenario: English row missing entirely**
   - WHEN a product has no `en` translation row
   - THEN its name and description (and non-empty custom fields) are reported
@@ -43,7 +51,8 @@ The system SHALL offer one mutation, `setTranslation`, that writes a single
 translated field of a single entity, routing the write through the owning
 entity's service so the audit rows and the variant re-sync fire as they do on
 a dashboard save. A write must not be possible for the source language
-(`hu`), for an empty value, or for an unknown entity type/field. When the
+(`hu`), for a language outside the translation languages, for an empty
+value, or for an unknown entity type/field. When the
 entity has no translation row for the target language yet, only the name
 field may be written (creating the row); the other fields become writable
 once the row exists, and the created row seeds the slugged entities' slug
@@ -79,9 +88,10 @@ The system SHALL derive stale-translation warnings from the audit log: for
 each audited entity (material, product, product definition, set promotion)
 and translatable field, when the last audit row that changed the Hungarian
 value is newer than the last row that changed the translation's language,
-the translation is presumed drifted. Warning rows show what the Hungarian
-text changed from and to, and the translation as of its last recorded
-change, and are fixable inline through the same `setTranslation` mutation —
+the translation is presumed drifted. Warnings cover every translation
+language at once; each row names its language. Warning rows show what the
+Hungarian text changed from and to, and the translation as of its last
+recorded change, and are fixable inline through the same `setTranslation` mutation —
 definition fixes carry the Hungarian value shown on the warning as the
 expected source. A save that touched both languages in one go is one change
 for both sides and produces no drift; neither do `created`/`synced`/`deleted`

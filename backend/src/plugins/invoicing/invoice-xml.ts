@@ -10,6 +10,8 @@
 import type { InvoiceVat } from "../tax/vat-mode";
 import type { MessageLanguage } from "../../shared/messages";
 import { currencyDigits, toMajorUnits } from "../../shared/currency";
+import { INVOICE_TEXT } from "./invoice-text";
+import { szamlazzCurrencyOf } from "./szamlazz-currency";
 
 export type InvoiceKind = "szamla" | "dijbekero" | "elolegszamla" | "vegszamla" | "helyesbito";
 
@@ -45,8 +47,8 @@ export interface InvoiceRequest {
   prefix: string;
   fizmod: string;
   /**
-   * The document's language (szamlaNyelve): a non-Hungarian value makes
-   * Számlázz.hu issue a bilingual (Hungarian + this language) document.
+   * The document's language (szamlaNyelve): Számlázz.hu words its own labels
+   * in it, and the lines we send are worded in it too.
    */
   language: MessageLanguage;
   /** Whether the document is issued already marked paid (Barion branches). */
@@ -84,11 +86,22 @@ export function netOf(gross: number, vatPercent: number): number {
   return Math.round((gross * 100) / (100 + vatPercent));
 }
 
+/** Számlázz.hu's szamlaNyelve codes (its own list, e.g. Czech is `cz`, not `cs`). */
+const SZAMLA_LANGUAGES = {
+  hu: "hu",
+  en: "en",
+  sk: "sk",
+} as const satisfies Record<MessageLanguage, string>;
+
 export function buildInvoiceXml(request: InvoiceRequest): string {
   const today = isoDate(new Date());
   const kindFlag = KIND_FLAGS[request.kind];
-  const lines = request.lines.map((line) => invoiceLineXml(line, request.currencyCode)).join("\n");
-  const currency = request.currencyCode === "HUF" ? "Ft" : request.currencyCode;
+  const format: LineFormat = {
+    currencyCode: request.currencyCode,
+    unit: INVOICE_TEXT[request.language].unit,
+  };
+  const lines = request.lines.map((line) => invoiceLineXml(line, format)).join("\n");
+  const currency = szamlazzCurrencyOf(request.currencyCode);
   // XSD: xmlszamla.xsd says MNB is automatic; omit <arfolyam>.
   const exchangeRateBank =
     request.currencyCode === "HUF" ? "" : "\n    <arfolyamBank>MNB</arfolyamBank>";
@@ -116,7 +129,7 @@ export function buildInvoiceXml(request: InvoiceRequest): string {
     <fizetesiHataridoDatum>${request.deadline}</fizetesiHataridoDatum>
     <fizmod>${escape(request.fizmod)}</fizmod>
     <penznem>${escape(currency)}</penznem>
-    <szamlaNyelve>${escape(request.language)}</szamlaNyelve>${exchangeRateBank}
+    <szamlaNyelve>${SZAMLA_LANGUAGES[request.language]}</szamlaNyelve>${exchangeRateBank}
     <rendelesSzam>${escape(request.orderCode)}</rendelesSzam>${kindFlag === null ? "" : `\n    <${kindFlag}>true</${kindFlag}>`}${pairing}${corrective}
     <szamlaszamElotag>${escape(request.prefix)}</szamlaszamElotag>${request.paid ? "\n    <fizetve>true</fizetve>" : ""}
     <arresAfa>false</arresAfa>
@@ -138,9 +151,15 @@ ${lines}
 </xmlszamla>`;
 }
 
-function invoiceLineXml(line: InvoiceLine, currencyCode: string): string {
+/** What every line of one document shares. */
+interface LineFormat {
+  currencyCode: string;
+  unit: string;
+}
+
+function invoiceLineXml(line: InvoiceLine, format: LineFormat): string {
   if (line.vat.kind === "aam") {
-    return aamLinesXml(line.name, line.quantity, line.gross, currencyCode);
+    return aamLinesXml(line.name, line.quantity, line.gross, format);
   }
 
   const netTotal = netOf(line.gross, line.vat.percent);
@@ -153,7 +172,7 @@ function invoiceLineXml(line: InvoiceLine, currencyCode: string): string {
     unitNet,
     String(line.vat.percent),
     line.gross - productNet,
-    currencyCode
+    format
   );
 }
 
@@ -162,12 +181,10 @@ function invoiceLineXml(line: InvoiceLine, currencyCode: string): string {
  * so a total that does not divide by the quantity is split into at most two
  * minor-unit prices (the Agent checks unit × quantity = net exactly).
  */
-function aamLinesXml(name: string, quantity: number, gross: number, currencyCode: string): string {
+function aamLinesXml(name: string, quantity: number, gross: number, format: LineFormat): string {
   const parts = splitAtMinorUnit(gross, quantity);
 
-  return parts
-    .map((part) => tetelXml(name, part.quantity, part.unit, "AAM", 0, currencyCode))
-    .join("\n");
+  return parts.map((part) => tetelXml(name, part.quantity, part.unit, "AAM", 0, format)).join("\n");
 }
 
 function splitAtMinorUnit(total: number, quantity: number): { quantity: number; unit: number }[] {
@@ -187,14 +204,14 @@ function tetelXml(
   unitNet: number,
   afakulcs: string,
   vat: number,
-  currencyCode: string
+  { currencyCode, unit }: LineFormat
 ): string {
   const productNet = unitNet * quantity;
 
   return `    <tetel>
       <megnevezes>${escape(name)}</megnevezes>
       <mennyiseg>${quantity}</mennyiseg>
-      <mennyisegiEgyseg>db</mennyisegiEgyseg>
+      <mennyisegiEgyseg>${escape(unit)}</mennyisegiEgyseg>
       <nettoEgysegar>${amountOf(unitNet, currencyCode)}</nettoEgysegar>
       <afakulcs>${afakulcs}</afakulcs>
       <nettoErtek>${amountOf(productNet, currencyCode)}</nettoErtek>

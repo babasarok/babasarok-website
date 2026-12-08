@@ -49,6 +49,7 @@ import { ErrorNotice, rowKey } from "../shared";
 import "./stock-image-sizes.css";
 import { FieldEditor, StorefrontMoneyInput } from "./product-definition-fields";
 import {
+  markConfiguratorSaved,
   publishConfiguratorSave,
   unpublishConfiguratorSave,
 } from "./product-definition-save-store";
@@ -105,8 +106,8 @@ const materialOptionsQuery = graphql(`
   }
 `);
 
-const defaultChannelCurrencyQuery = graphql(`
-  query DefaultChannelCurrency {
+const channelCurrenciesQuery = graphql(`
+  query ChannelCurrencies {
     channels {
       items {
         code
@@ -354,7 +355,7 @@ export function ConfiguratorEditor({
     let active = true;
 
     api
-      .query(defaultChannelCurrencyQuery, {})
+      .query(channelCurrenciesQuery, {})
       .then((result) => {
         if (!active) {
           return;
@@ -879,6 +880,7 @@ export function ConfiguratorEditor({
         setSavedStored(validated);
         setBaseline(snapshotOf(definition, validated.fields, banned));
         setSaved(true);
+        markConfiguratorSaved(definitionId);
         void pollSync(definitionId);
       }
     } catch (err: unknown) {
@@ -974,7 +976,7 @@ export function ConfiguratorEditor({
           <ErrorNotice message="A pénznem betöltése nem sikerült. Frissítsd az oldalt." />
         )}
         {storefront === "hu" && currencyState.status === "ready" && currencyCode === undefined && (
-          <ErrorNotice message="Az alapértelmezett csatorna pénzneme nem érhető el." />
+          <ErrorNotice message="A HU csatorna pénzneme nem érhető el." />
         )}
         {saved && (
           <Alert>

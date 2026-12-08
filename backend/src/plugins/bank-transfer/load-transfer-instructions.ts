@@ -1,13 +1,13 @@
-import type { Order, TransactionalConnection } from "@vendure/core";
-import { Channel, type RequestContext } from "@vendure/core";
+import type { Order, RequestContext, TransactionalConnection } from "@vendure/core";
 import { IssuedDocument } from "../invoicing/issued-document.entity";
+import { loadOrderStorefrontChannel } from "../storefront/order-storefront-channel";
 import { awaitTransferInstructions } from "./await-transfer-instructions";
 import { bankAccountOf } from "./bank-account";
 import { transferInstructions, type TransferInstructions } from "./transfer-instructions";
 
 /**
  * The transfer instructions for a placed order (needs its payments and
- * shipping methods loaded): the channel's account, the deadline counted
+ * shipping methods loaded): its storefront channel's account, the deadline counted
  * from the order's díjbekérő once issued.
  */
 export async function loadTransferInstructions(
@@ -16,14 +16,7 @@ export async function loadTransferInstructions(
   order: Order,
   now: Date
 ): Promise<TransferInstructions | null> {
-  const channel = await connection.getRepository(ctx, Channel).findOne({
-    where: { id: ctx.channelId },
-  });
-
-  if (channel === null) {
-    return null;
-  }
-
+  const channel = await loadOrderStorefrontChannel(connection, ctx, order.id);
   const dijbekero = await connection.getRepository(ctx, IssuedDocument).findOne({
     where: { orderCode: order.code, kind: "dijbekero" },
     order: { issuedAt: "DESC" },

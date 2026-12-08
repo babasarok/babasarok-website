@@ -2,21 +2,20 @@ import { describe, expect, it } from "vitest";
 import { isStorefrontCode, STOREFRONTS } from "./storefront";
 
 describe("storefront records", () => {
-  it("keeps the HU storefront on the default HUF channel with HU delivery", () => {
+  it("keeps the HU storefront on its own HUF channel with HU delivery", () => {
     expect(STOREFRONTS.hu).toEqual({
-      channel: { type: "default" },
+      channel: { type: "home", code: "hu", token: "babasarok-hu" },
       currencyCode: "HUF",
       deliveryCountries: ["HU"],
       name: "HU",
     });
   });
 
-  it("defines the dark EUR storefront for Slovakia", () => {
+  it("defines the EUR storefront for Slovakia", () => {
     expect(STOREFRONTS.eur).toEqual({
       channel: { type: "named", code: "eur" },
       currencyCode: "EUR",
       deliveryCountries: ["SK"],
-      availableLanguageCodes: ["en", "hu"],
       name: "EUR",
     });
   });

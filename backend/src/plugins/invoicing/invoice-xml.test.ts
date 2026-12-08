@@ -272,12 +272,27 @@ describe("buildInvoiceXml", () => {
     expect(xml).toContain("<sendEmail>true</sendEmail>");
   });
 
-  it("issues the document in the request's language: en is bilingual, hu stays Hungarian", () => {
+  it("issues the document in the request's language: en and sk are bilingual, hu stays Hungarian", () => {
     expect(buildInvoiceXml({ ...PAID_SZAMLA, language: "en" })).toContain(
       "<szamlaNyelve>en</szamlaNyelve>"
     );
+    expect(buildInvoiceXml({ ...PAID_SZAMLA, language: "sk" })).toContain(
+      "<szamlaNyelve>sk</szamlaNyelve>"
+    );
     expect(buildInvoiceXml({ ...PAID_SZAMLA, language: "hu" })).toContain(
       "<szamlaNyelve>hu</szamlaNyelve>"
+    );
+  });
+
+  it("words the lines' quantity unit in the document's language", () => {
+    expect(buildInvoiceXml({ ...PAID_SZAMLA, language: "hu" })).toContain(
+      "<mennyisegiEgyseg>db</mennyisegiEgyseg>"
+    );
+    expect(buildInvoiceXml({ ...PAID_SZAMLA, language: "en" })).toContain(
+      "<mennyisegiEgyseg>pcs</mennyisegiEgyseg>"
+    );
+    expect(buildInvoiceXml({ ...PAID_SZAMLA, language: "sk" })).toContain(
+      "<mennyisegiEgyseg>ks</mennyisegiEgyseg>"
     );
   });
 

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ProductDefinitionSchema } from "@babasarok/product-definition";
 import { makeField } from "@/lib/configurator/__fixtures__/item";
 import type { Field } from "@/lib/configurator/item.svelte";
+import { HU_SELECTION } from "@/lib/storefront/policy";
 import { createBasketApi, type BasketApi, type OrderCustomFieldsInput, type Result } from "./api";
 import type { AddressValues, CheckoutValues } from "./checkoutValues";
 import { applySelections, buildLine, buildSelections } from "./configuratorLine";
@@ -547,7 +548,7 @@ describe("createBasketApi", () => {
       fetch: fetchMock,
       apiUrl: "http://x",
       languageCode: "hu",
-      getStorefront: () => Promise.resolve({ storefront: "hu", currency: "HUF" }),
+      getStorefront: () => Promise.resolve(HU_SELECTION),
       tokens: {
         get: () => token,
         set: (_storefront, value) => void (token = value),
@@ -625,6 +626,9 @@ describe("createBasketApi", () => {
     });
 
     expect(result).toMatchObject({ ok: false, failure: { reason: "Magyar ok" } });
+    expect(new Headers(fetchMock.mock.calls[0][1]?.headers).get("vendure-token")).toBe(
+      "babasarok-hu"
+    );
     expect(new Headers(fetchMock.mock.calls[0][1]?.headers).get("authorization")).toBe(
       "Bearer old"
     );
@@ -675,7 +679,7 @@ describe("createBasketApi", () => {
     await Promise.resolve();
     expect(fetch).not.toHaveBeenCalled();
 
-    resolveSelection({ storefront: "hu", currency: "HUF" });
+    resolveSelection(HU_SELECTION);
     await pending;
 
     expect(fetch).toHaveBeenCalledOnce();

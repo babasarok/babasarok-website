@@ -98,8 +98,8 @@ non-catalog Tina content, buyer-visible server messages, and order emails.
    (roadmap principle).
 
 5. **Vendure speaks the page's language, explicitly.** Every shop-API
-   request carries `?languageCode=` mapped from the locale (`hu`, `en` —
-   both present in Vendure's `LanguageCode` enum) AND sets the
+   request carries `?languageCode=` mapped from the locale (`hu`, `en`, `sk`
+   — all present in Vendure's `LanguageCode` enum) AND sets the
    `Accept-Language` header to the same locale: Vendure resolves its own
    text (error messages) by `Accept-Language` first, then `languageCode`,
    so a browser client relying on `languageCode` alone gets its OS locale.

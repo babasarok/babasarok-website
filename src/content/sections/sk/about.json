@@ -1,0 +1,11 @@
+{
+  "enable": true,
+  "title": "## O nás\n",
+  "content": "### Vitajte!\nVyrábame jedinečné, ručne šité výrobky pre bábätká, aby si každý drobček mohol užívať čo najväčšie pohodlie. Každý kúsok vyrobíme podľa vašich predstáv – či ide o výber farieb, alebo o dizajn –, aby dokonale ladil so štýlom vašej detskej izby. Ako mama dvoch detí mám bohaté skúsenosti a pracujem len s materiálmi najvyššej kvality. Sme rodinná firma s mladým a energickým tímom, v ktorom je každý ochotný a flexibilný, aby sme vám mohli dať to najlepšie. Pozrite si naše referenčné práce a presvedčte sa, ako môžeme spríjemniť každodenný život tých najmenších!\n",
+  "button1Name": "Kontakt",
+  "button2Name": "Naše produkty",
+  "button1Target": "contact",
+  "button2Target": "product",
+  "image": "/src/assets/images/about/IMG_5375.webp",
+  "_template": "about_template"
+}

@@ -31,6 +31,7 @@ import { barionRefundLimitMessage, barionRemainingRefundMinorUnits } from "./bar
 import { bankTransferDemand } from "../../bank-transfer-handler";
 import { OrderDemandChosenEvent } from "../invoicing/order-demand-chosen-event";
 import { loadTransferInstructions } from "../bank-transfer/load-transfer-instructions";
+import { loadOrderStorefrontChannel } from "../storefront/order-storefront-channel";
 import { OrderSwitchedToTransferEvent } from "../bank-transfer/order-switched-to-transfer-event";
 import type { TransferInstructions } from "../bank-transfer/transfer-instructions";
 import { encodeRefusal } from "../../shared/refusal";
@@ -58,6 +59,7 @@ import {
 import { BarionAlertEvent } from "./barion-alert-event";
 import { BarionPayment } from "./barion-payment.entity";
 import { paymentLinkTokenMatches } from "./payment-link";
+import { lineConfigurationText } from "../product/line-configuration";
 import { eurChannelTokenFromEnvironment } from "../../env";
 import { STOREFRONTS } from "../../shared/storefront";
 import {
@@ -201,14 +203,18 @@ export class BarionService implements OnApplicationBootstrap {
 
     // Unique per attempt: a retried payment after a failure gets its own id;
     // the client derives the gateway request id from the order code + attempt.
-    const lines = order.lines.map((line) => ({
-      // The entity load carries no translations: the variant name column is
-      // on the translation row, so resolve it for the request's language.
-      name: this.translator.translate(line.productVariant, ctx).name,
-      description: line.customFields.configText ?? null,
-      quantity: line.quantity,
-      proratedLinePriceWithTax: line.proratedLinePriceWithTax,
-    }));
+    // The line's configText is the owner's Hungarian summary; the gateway
+    // describes each line in the buyer's language.
+    const lines = await Promise.all(
+      order.lines.map(async (line) => ({
+        // The entity load carries no translations: the variant name column is
+        // on the translation row, so resolve it for the request's language.
+        name: this.translator.translate(line.productVariant, ctx).name,
+        description: await lineConfigurationText(this.connection, ctx, line, ctx.languageCode),
+        quantity: line.quantity,
+        proratedLinePriceWithTax: line.proratedLinePriceWithTax,
+      }))
+    );
 
     const snapshot = orderSnapshot(order, lines, ctx.languageCode);
     const amount = arrangement.kind === "deposit" ? arrangement.deposit : order.totalWithTax;
@@ -366,19 +372,15 @@ export class BarionService implements OnApplicationBootstrap {
 
     const order = await this.connection.getRepository(ctx, Order).findOne({
       where: { id: orderId },
-      relations: { channels: true },
     });
 
-    // An order belongs to one storefront channel (ADR 0022 decision 1).
-    const orderChannel = order?.channels.at(0);
-
-    if (order === null || orderChannel === undefined) {
+    if (order === null) {
       return [];
     }
 
     const orderChannelCtx = await this.requestContextService.create({
       apiType: "shop",
-      channelOrToken: orderChannel,
+      channelOrToken: await loadOrderStorefrontChannel(this.connection, ctx, order.id),
     });
 
     return this.paymentMethodService.getEligiblePaymentMethods(orderChannelCtx, order);

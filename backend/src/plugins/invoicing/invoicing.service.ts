@@ -3,6 +3,7 @@ import {
   ChannelService,
   EventBus,
   JobQueueService,
+  LanguageCode,
   Logger,
   Order,
   OrderService,
@@ -13,13 +14,14 @@ import {
   RequestContext,
   RequestContextService,
   TransactionalConnection,
-  TranslatorService,
+  translateEntity,
 } from "@vendure/core";
 import type { InjectionToken } from "@nestjs/common";
 import type { JobQueue } from "@vendure/core";
 import { IsNull } from "typeorm";
 import { z } from "zod";
 import { paymentArrangement } from "../../shared/arrangement";
+import { VENDURE_LANGUAGE_CODES } from "../../language-codes";
 import { brandNameForOrder } from "../../shared/brand";
 import { orderLanguage } from "../../shared/messages";
 import { OrderDemandChosenEvent } from "./order-demand-chosen-event";
@@ -60,6 +62,7 @@ import { SzamlazzBusy } from "./retry-later";
 import type { SzamlazzConfig } from "./szamlazz-config";
 import { invoiceVat, orderVatMode, type InvoiceVat, type VatMode } from "../tax/vat-mode";
 import { standardVatRateForChannelDefaultZone } from "../tax/standard-vat-rate";
+import { loadOrderStorefrontChannel } from "../storefront/order-storefront-channel";
 
 export const SZAMLAZZ_AGENT: InjectionToken<SzamlazzAgent> = Symbol("SZAMLAZZ_AGENT");
 
@@ -179,7 +182,6 @@ export class InvoicingService implements OnApplicationBootstrap {
     private readonly jobQueueService: JobQueueService,
     private readonly requestContextService: RequestContextService,
     private readonly channelService: ChannelService,
-    private readonly translator: TranslatorService,
     private readonly orderService: OrderService,
     @Inject(SZAMLAZZ_AGENT) private readonly agent: SzamlazzAgent,
     @Inject(SZAMLAZZ_CONFIG) private readonly config: SzamlazzConfig,
@@ -576,8 +578,7 @@ export class InvoicingService implements OnApplicationBootstrap {
     }
 
     const now = new Date();
-    const mode = orderVatMode(order, ctx.channel);
-    const ratePercent = await this.standardRateForMode(ctx, mode);
+    const { mode, standardRate: ratePercent } = await this.orderVat(ctx, order);
     const request: InvoiceRequest = {
       kind: "helyesbito",
       currencyCode: order.currencyCode,
@@ -593,7 +594,8 @@ export class InvoicingService implements OnApplicationBootstrap {
           order.code,
           refund.total,
           invoiceVat(mode, ratePercent),
-          brandNameForOrder(order.customFields.originDomain)
+          brandNameForOrder(order.customFields.originDomain),
+          orderLanguage(order)
         ),
       ],
       helyesbitettSzamlaszam: target.documentNumber,
@@ -673,8 +675,7 @@ export class InvoicingService implements OnApplicationBootstrap {
   ): Promise<InvoiceRequest | null> {
     const now = new Date();
     const buyer = this.buyerOf(order);
-    const mode = orderVatMode(order, ctx.channel);
-    const standardRate = await this.standardRateForMode(ctx, mode);
+    const { mode, standardRate } = await this.orderVat(ctx, order);
 
     const base = {
       currencyCode: order.currencyCode,
@@ -715,7 +716,8 @@ export class InvoicingService implements OnApplicationBootstrap {
             order.code,
             deposit.amount,
             invoiceVat(mode, standardRate),
-            brandNameForOrder(order.customFields.originDomain)
+            brandNameForOrder(order.customFields.originDomain),
+            base.language
           ),
         ],
       };
@@ -754,12 +756,14 @@ export class InvoicingService implements OnApplicationBootstrap {
                   order.code,
                   arrangement.deposit,
                   invoiceVat(mode, standardRate),
-                  brandNameForOrder(order.customFields.originDomain)
+                  brandNameForOrder(order.customFields.originDomain),
+                  base.language
                 ),
               ]
             : orderInvoiceLines(
-                this.lineSlices(ctx, order, standardRate),
-                this.shippingSlice(ctx, order, standardRate)
+                this.lineSlices(ctx, order, mode, standardRate),
+                base.language,
+                this.shippingSlice(order, mode, standardRate)
               ),
       };
     }
@@ -772,8 +776,9 @@ export class InvoicingService implements OnApplicationBootstrap {
         paid: true,
         deadline: isoDate(now),
         lines: orderInvoiceLines(
-          this.lineSlices(ctx, order, standardRate),
-          this.shippingSlice(ctx, order, standardRate)
+          this.lineSlices(ctx, order, mode, standardRate),
+          base.language,
+          this.shippingSlice(order, mode, standardRate)
         ),
         elolegszamlaNumber: resolved.elolegszamlaNumber,
       };
@@ -804,8 +809,9 @@ export class InvoicingService implements OnApplicationBootstrap {
       paid: true,
       deadline: isoDate(now),
       lines: orderInvoiceLines(
-        this.lineSlices(ctx, order, standardRate),
-        this.shippingSlice(ctx, order, standardRate)
+        this.lineSlices(ctx, order, mode, standardRate),
+        base.language,
+        this.shippingSlice(order, mode, standardRate)
       ),
     };
   }
@@ -828,12 +834,22 @@ export class InvoicingService implements OnApplicationBootstrap {
     });
   }
 
-  private standardRateForMode(ctx: RequestContext, mode: VatMode): Promise<number> {
+  /** The VAT treatment of the order's storefront channel, whatever channel the job runs in. */
+  private async orderVat(
+    ctx: RequestContext,
+    order: Order
+  ): Promise<{ mode: VatMode; standardRate: number }> {
+    const channel = await loadOrderStorefrontChannel(this.connection, ctx, order.id);
+    const mode = orderVatMode(order, channel);
+
     if (mode === "aam") {
-      return Promise.resolve(0);
+      return { mode, standardRate: 0 };
     }
 
-    return standardVatRateForChannelDefaultZone(ctx, this.connection);
+    return {
+      mode,
+      standardRate: await standardVatRateForChannelDefaultZone(ctx.copy(channel), this.connection),
+    };
   }
 
   /**
@@ -842,11 +858,19 @@ export class InvoicingService implements OnApplicationBootstrap {
    * the undiscounted `linePriceWithTax`) under the order's VAT treatment
    * (AAM, or the TaxLine percents).
    */
-  private lineSlices(ctx: RequestContext, order: Order, standardRate: number): OrderLineSlice[] {
-    const mode = orderVatMode(order, ctx.channel);
+  private lineSlices(
+    ctx: RequestContext,
+    order: Order,
+    mode: VatMode,
+    standardRate: number
+  ): OrderLineSlice[] {
+    const languages: [LanguageCode, LanguageCode] = [
+      VENDURE_LANGUAGE_CODES[orderLanguage(order)],
+      ctx.channel.defaultLanguageCode,
+    ];
 
     return order.lines.map((line) => ({
-      name: this.translator.translate(line.productVariant, ctx).name,
+      name: translateEntity(line.productVariant, languages).name,
       quantity: line.quantity,
       gross: line.proratedLinePriceWithTax,
       vat: invoiceVat(mode, vatPercentOf(line.taxLines) ?? standardRate),
@@ -854,8 +878,8 @@ export class InvoicingService implements OnApplicationBootstrap {
   }
 
   private shippingSlice(
-    ctx: RequestContext,
     order: Order,
+    mode: VatMode,
     standardRate: number
   ): { gross: number; vat: InvoiceVat } | undefined {
     if (order.shippingWithTax <= 0) {
@@ -864,10 +888,7 @@ export class InvoicingService implements OnApplicationBootstrap {
 
     return {
       gross: order.shippingWithTax,
-      vat: invoiceVat(
-        orderVatMode(order, ctx.channel),
-        vatPercentOf(order.shippingLines[0]?.taxLines) ?? standardRate
-      ),
+      vat: invoiceVat(mode, vatPercentOf(order.shippingLines[0]?.taxLines) ?? standardRate),
     };
   }
 

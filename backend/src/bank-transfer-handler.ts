@@ -10,6 +10,7 @@ import {
   type TransactionalConnection,
 } from "@vendure/core";
 import type { DemandInstrument } from "./shared/demand";
+import { orderStorefrontChannel } from "./plugins/storefront/order-channel";
 
 export const BANK_TRANSFER_PAYMENT_METHOD_CODE = "bank-transfer";
 
@@ -58,8 +59,8 @@ export const bankTransferChecker = new PaymentMethodEligibilityChecker({
 });
 
 /**
- * Whether the buyer may pay the order by bank transfer: the order's own
- * channel must have the method assigned (the owner's dashboard decision) and
+ * Whether the buyer may pay the order by bank transfer: the order's
+ * storefront channel must have the method assigned (the owner's dashboard decision) and
  * the order's currency must be one the transfer pipeline can settle. The
  * emailed payment link's holder can act from another storefront's session,
  * so the order's channels are the source, never the request's.
@@ -80,11 +81,12 @@ export async function bankTransferAllowed(
     relations: { channels: true },
   });
 
+  const orderChannel = orderStorefrontChannel(order.channels);
+
   return (
     method !== null &&
-    method.channels.some((assigned) =>
-      order.channels.some((channel) => idsAreEqual(assigned.id, channel.id))
-    )
+    orderChannel !== undefined &&
+    method.channels.some((assigned) => idsAreEqual(assigned.id, orderChannel.id))
   );
 }
 

@@ -78,9 +78,11 @@ describe("GLS labels", () => {
 
     await recordBankTransfer(server, order);
 
-    expect(handlerError(await fulfill(server, order))).toContain(
-      "Hiányos a GLS feladó címe (utca, telefonszám)"
-    );
+    const result = await fulfill(server, order);
+
+    expect(handlerError(result)).toContain("Hiányos a GLS feladó címe (utca, telefonszám)");
+    // The dashboard's fulfill dialog shows only the message.
+    expect(result).toMatchObject({ message: handlerError(result) });
   });
 
   it("labels a paid prepaid order: tracking code, private PDF, no cash on delivery", async () => {

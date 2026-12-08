@@ -11,6 +11,7 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { run, startServer, type IntegrationServer } from "./harness";
+import { addReadyMadeToStorefront } from "./storefront-membership";
 import { z } from "zod";
 import {
   activeOrder,
@@ -70,7 +71,7 @@ async function cancelHeldOrders(): Promise<void> {
 
 async function seedReadyMadeProduct(): Promise<void> {
   const product = await run(
-    server.admin,
+    server.supersetAdmin,
     `mutation {
       createProduct(input: { translations: [{ languageCode: hu, name: "Késztermék", slug: "${SLUG}", description: "" }] }) { id }
     }`,
@@ -78,16 +79,20 @@ async function seedReadyMadeProduct(): Promise<void> {
     z.object({ createProduct: z.object({ id: z.string() }) })
   );
 
-  await run(
-    server.admin,
+  const variants = await run(
+    server.supersetAdmin,
     `mutation($productId: ID!) {
       createProductVariants(input: [{ productId: $productId, sku: "${SKU}", price: 4000, stockOnHand: 1, translations: [{ languageCode: hu, name: "Késztermék" }] }]) {
         id sku
       }
     }`,
     { productId: product.createProduct.id },
-    z.unknown()
+    z.object({ createProductVariants: z.tuple([z.object({ id: z.string() })]) })
   );
+
+  await addReadyMadeToStorefront(server, product.createProduct.id, "hu", [
+    { variantId: variants.createProductVariants[0].id, price: 4000 },
+  ]);
 }
 
 async function shopStockLevel(): Promise<string> {

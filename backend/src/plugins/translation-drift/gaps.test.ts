@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { definitionTextGaps, missingTranslation, withEnAtPath } from "./gaps";
+import { definitionTextGaps, missingTranslation, withTextAtPath } from "./gaps";
 
 describe("missingTranslation", () => {
   it("reports a Hungarian source text without an English value", () => {
@@ -33,7 +33,7 @@ describe("definitionTextGaps", () => {
       note: { hu: "Válassz színt" },
     };
 
-    expect(definitionTextGaps(definition)).toEqual([
+    expect(definitionTextGaps(definition, "en")).toEqual([
       { path: "fields.szin.label", hu: "Szín" },
       { path: "fields.szin.options.zold.label", hu: "Zöld" },
       { path: "note", hu: "Válassz színt" },
@@ -52,7 +52,7 @@ describe("definitionTextGaps", () => {
       ],
     };
 
-    expect(definitionTextGaps(definition)).toEqual([
+    expect(definitionTextGaps(definition, "en")).toEqual([
       { path: "fields.felirat.label", hu: "Felirat" },
       { path: "fields.felirat.suggestions.0.label", hu: "Pötty" },
     ]);
@@ -65,37 +65,49 @@ describe("definitionTextGaps", () => {
       name: { hu: "Rácsvédő", en: "Grid protector" },
     };
 
-    expect(definitionTextGaps(definition)).toEqual([]);
+    expect(definitionTextGaps(definition, "en")).toEqual([]);
+  });
+
+  it("reports the gaps of the requested language only", () => {
+    const definition = {
+      name: { hu: "Rácsvédő", en: "Grid protector" },
+      note: { hu: "Válassz színt", sk: "Vyberte farbu" },
+    };
+
+    expect(definitionTextGaps(definition, "sk")).toEqual([{ path: "name", hu: "Rácsvédő" }]);
+    expect(definitionTextGaps(definition, "en")).toEqual([{ path: "note", hu: "Válassz színt" }]);
   });
 });
 
-describe("withEnAtPath", () => {
+describe("withTextAtPath", () => {
   const definition = {
     fields: [{ id: "felirat", label: { hu: "Felirat" } }],
   };
 
   it("sets the language text at the path without touching the rest", () => {
-    const patched = withEnAtPath(definition, "fields.felirat.label", "en", "Label");
+    const patched = withTextAtPath(definition, "fields.felirat.label", "en", "Label");
 
     expect(patched.fields[0].label).toEqual({ hu: "Felirat", en: "Label" });
     expect(definition.fields[0].label).toEqual({ hu: "Felirat" });
   });
 
   it("resolves array segments by item id and falls back to the index", () => {
-    expect(() => withEnAtPath(definition, "fields.0.label", "en", "Index")).not.toThrow();
-    expect(() => withEnAtPath(definition, "fields.felirat.label", "en", "Id")).not.toThrow();
+    expect(() => withTextAtPath(definition, "fields.0.label", "en", "Index")).not.toThrow();
+    expect(() => withTextAtPath(definition, "fields.felirat.label", "en", "Id")).not.toThrow();
   });
 
   it("rejects paths that do not address a localized text", () => {
-    expect(() => withEnAtPath(definition, "fields.felirat.id", "en", "Label")).toThrow();
-    expect(() => withEnAtPath(definition, "fields.9.label", "en", "Label")).toThrow();
-    expect(() => withEnAtPath(definition, "nope", "en", "Label")).toThrow();
+    expect(() => withTextAtPath(definition, "fields.felirat.id", "en", "Label")).toThrow();
+    expect(() => withTextAtPath(definition, "fields.9.label", "en", "Label")).toThrow();
+    expect(() => withTextAtPath(definition, "nope", "en", "Label")).toThrow();
   });
 
   it("rejects the patch when the Hungarian source changed since the listing", () => {
-    expect(() => withEnAtPath(definition, "fields.felirat.label", "en", "Label", "Régi")).toThrow();
     expect(() =>
-      withEnAtPath(definition, "fields.felirat.label", "en", "Label", "Felirat")
+      withTextAtPath(definition, "fields.felirat.label", "en", "Label", "Régi")
+    ).toThrow();
+    expect(() =>
+      withTextAtPath(definition, "fields.felirat.label", "en", "Label", "Felirat")
     ).not.toThrow();
   });
 });

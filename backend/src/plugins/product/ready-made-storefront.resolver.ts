@@ -5,9 +5,10 @@ import {
   type StorefrontMembershipGraph,
 } from "./ready-made-storefront.service";
 
-/** The ready-made storefront membership on the admin API: the data the
- * product page's "Add to <storefront>" card and dialog render, and the one
- * mutation the dialog's save drives (ADR 0023 decision 5, ready-made part). */
+/** The storefront membership on the admin API: the data the product page's
+ * storefront cards render, the removal both cards offer, and the mutations
+ * the ready-made card's dialogs drive — "Add to <storefront>" and "Árak
+ * módosítása" (ADR 0023 decision 5, ADR 0025). */
 @Resolver()
 export class ReadyMadeStorefrontResolver {
   constructor(private readyMadeStorefrontService: ReadyMadeStorefrontService) {}
@@ -28,6 +29,24 @@ export class ReadyMadeStorefrontResolver {
     @Args("input") input: unknown
   ): Promise<StorefrontMembershipGraph> {
     return this.readyMadeStorefrontService.addToStorefront(ctx, input);
+  }
+
+  @Mutation()
+  @Allow(Permission.UpdateCatalog)
+  async removeProductFromStorefront(
+    @Ctx() ctx: RequestContext,
+    @Args("input") input: unknown
+  ): Promise<StorefrontMembershipGraph> {
+    return this.readyMadeStorefrontService.removeFromStorefront(ctx, input);
+  }
+
+  @Mutation()
+  @Allow(Permission.UpdateCatalog)
+  async setStorefrontPrices(
+    @Ctx() ctx: RequestContext,
+    @Args("input") input: unknown
+  ): Promise<StorefrontMembershipGraph> {
+    return this.readyMadeStorefrontService.setStorefrontPrices(ctx, input);
   }
 }
 
@@ -57,11 +76,24 @@ export const readyMadeStorefrontSdl = `
     prices: [StorefrontVariantPriceInput!]!
   }
 
+  input ProductStorefrontInput {
+    productId: ID!
+    storefrontCode: String!
+  }
+
+  input SetStorefrontPricesInput {
+    productId: ID!
+    storefrontCode: String!
+    prices: [StorefrontVariantPriceInput!]!
+  }
+
   extend type Query {
     storefrontMemberships(productId: ID!): [StorefrontMembership!]!
   }
 
   extend type Mutation {
     addProductToStorefront(input: AddProductToStorefrontInput!): StorefrontMembership!
+    removeProductFromStorefront(input: ProductStorefrontInput!): StorefrontMembership!
+    setStorefrontPrices(input: SetStorefrontPricesInput!): StorefrontMembership!
   }
 `;

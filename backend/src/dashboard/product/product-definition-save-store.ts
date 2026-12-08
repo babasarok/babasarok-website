@@ -6,6 +6,7 @@ export interface ConfiguratorSaveHandle {
 }
 
 const handles = new Map<string, ConfiguratorSaveHandle>();
+const savedRevisions = new Map<string, number>();
 const listeners = new Set<() => void>();
 
 function notify(): void {
@@ -52,4 +53,21 @@ export function useConfiguratorDirty(definitionId: string): boolean {
 
 export function useConfiguratorSave(definitionId: string): ConfiguratorSaveHandle | undefined {
   return useSyncExternalStore(subscribe, () => handles.get(definitionId));
+}
+
+/** Tells the product page's blocks that the definition was saved. */
+export function markConfiguratorSaved(definitionId: string): void {
+  savedRevisions.set(definitionId, (savedRevisions.get(definitionId) ?? 0) + 1);
+  notify();
+}
+
+/** Changes whenever the definition is saved on this page. */
+export function useConfiguratorSavedRevision(definitionId: string | null): number {
+  return useSyncExternalStore(subscribe, () => {
+    if (definitionId === null) {
+      return 0;
+    }
+
+    return savedRevisions.get(definitionId) ?? 0;
+  });
 }

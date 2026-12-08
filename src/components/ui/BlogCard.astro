@@ -1,6 +1,7 @@
 ---
 import type { ImageMetadata } from "astro";
 import { Image } from "astro:assets";
+import { INTL_LOCALE, localeFromPathname } from "@/lib/i18n";
 
 interface Props {
   href: string;
@@ -13,7 +14,7 @@ interface Props {
 
 const { href, title, image, date, spacing = "preview" } = Astro.props;
 
-const dateFormatter = new Intl.DateTimeFormat("en-US", {
+const dateFormatter = new Intl.DateTimeFormat(INTL_LOCALE[localeFromPathname(Astro.url.pathname)], {
   year: "numeric",
   month: "long",
   day: "numeric",

@@ -14,8 +14,12 @@ function contextForChannel(code: string): RequestContext {
 }
 
 describe("storefrontForRequestContext", () => {
-  it("maps Vendure's default channel to HU", () => {
-    expect(storefrontForRequestContext(contextForChannel(DEFAULT_CHANNEL_CODE))).toBe("hu");
+  it("maps the HU channel to HU", () => {
+    expect(storefrontForRequestContext(contextForChannel("hu"))).toBe("hu");
+  });
+
+  it("does not map Vendure's default channel, the admin superset", () => {
+    expect(storefrontForRequestContext(contextForChannel(DEFAULT_CHANNEL_CODE))).toBeNull();
   });
 
   it("maps the EUR channel to EUR", () => {

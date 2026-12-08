@@ -217,12 +217,9 @@ export function createBasketApi(deps: BasketApiDeps): BasketApi {
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
       "Accept-Language": language(),
+      "vendure-token": storefront.token,
     };
     const token = deps.tokens.get(storefront.storefront);
-
-    if (storefront.storefront === "eur") {
-      headers["vendure-token"] = storefront.token;
-    }
 
     if (token !== null) {
       headers.Authorization = `Bearer ${token}`;

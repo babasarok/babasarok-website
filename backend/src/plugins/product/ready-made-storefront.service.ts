@@ -2,10 +2,8 @@ import { Injectable, OnApplicationBootstrap } from "@nestjs/common";
 import {
   Channel,
   ChannelService,
-  ConfigService,
   EventBus,
   idsAreEqual,
-  Logger,
   Product,
   ProductOptionGroupService,
   ProductVariant,
@@ -13,7 +11,6 @@ import {
   ProductVariantService,
   ProductService,
   RequestContext,
-  RequestContextService,
   TransactionalConnection,
   UserInputError,
 } from "@vendure/core";
@@ -23,13 +20,16 @@ import { STOREFRONTS, isStorefrontCode, type StorefrontCode } from "../../shared
 import { huName } from "./native-names";
 import {
   AddToStorefrontInputSchema,
-  namedStorefrontChannelCode,
-  namedStorefrontCodes,
+  ProductStorefrontInputSchema,
+  SetStorefrontPricesInputSchema,
+  storefrontChannelCode,
+  storefrontCodes,
   storefrontAdditionPlan,
   validateStorefrontPrices,
+  validateStorefrontPriceEdits,
+  type StorefrontPriceEditError,
   type StorefrontPriceError,
 } from "./ready-made-storefront";
-import { superadminContext } from "./system-context";
 
 export interface StorefrontVariantMembershipGraph {
   variantId: number;
@@ -45,22 +45,26 @@ export interface StorefrontMembershipGraph {
   variants: StorefrontVariantMembershipGraph[];
 }
 
-const LOG_CONTEXT = "ready-made-storefront";
-
 /**
- * The ready-made products' storefront membership (ADR 0023 decision 5,
- * ready-made part): the price is typed when the owner adds the product to the
- * storefront through the dashboard dialog, one transaction assigning the
- * product and its missing variants and writing the storefront currency's
- * `ProductVariantPrice` rows. The stock assign-to-channel mutations are
- * guarded away for storefront channels; this service is the intended path.
+ * The products' storefront membership (ADR 0025: every product is created
+ * in the default channel and joins each storefront, HU included, only through
+ * the storefront card) and the ready-made products' per-storefront prices
+ * (ADR 0023 decision 5): the price is typed when the owner adds the product
+ * to the storefront through the dashboard dialog, one transaction assigning
+ * the product and its missing variants and writing the storefront currency's
+ * `ProductVariantPrice` rows, and changed afterwards through the card's
+ * price-edit dialog. Removal takes the product and its variants out of the
+ * storefront, for both product kinds. The stock assign-to-channel mutations
+ * are guarded away for storefront channels; this service is the intended
+ * path.
  *
  * It also keeps the membership invariant a variant creation would otherwise
  * break: Vendure assigns a newly created variant to every non-default channel
- * its product is in, copying the default channel's price — a HUF number into
- * the EUR price row. The listener removes such a variant from the storefront
- * channels right after creation, so it is not sold there until the owner adds
- * it through the dialog with a typed price.
+ * its product is in, copying the default channel's price. A blocking event
+ * handler removes such a variant from the storefront channels inside the
+ * creating transaction, so it is never sold there until the owner adds it
+ * through the dialog with a typed price; if the removal fails, the creation
+ * fails with it.
  */
 @Injectable()
 export class ReadyMadeStorefrontService implements OnApplicationBootstrap {
@@ -70,19 +74,20 @@ export class ReadyMadeStorefrontService implements OnApplicationBootstrap {
     private optionGroupService: ProductOptionGroupService,
     private productService: ProductService,
     private channelService: ChannelService,
-    private requestContextService: RequestContextService,
-    private configService: ConfigService,
     private eventBus: EventBus
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
-    this.eventBus.ofType(ProductVariantEvent).subscribe((event) => {
-      void this.onVariantsCreated(event);
+    this.eventBus.registerBlockingEventHandler({
+      event: ProductVariantEvent,
+      id: "ready-made-storefront-undo-auto-assign",
+      handler: (event) => this.onVariantsCreated(event),
     });
   }
 
-  /** Every named storefront's membership for the product; a storefront whose
-   * channel is not provisioned is left out, as the sync leaves it alone. */
+  /** Every storefront's membership for the product, HU first; a storefront
+   * whose channel is not provisioned is left out, as the sync leaves it
+   * alone. */
   async memberships(
     ctx: RequestContext,
     nativeProductId: number
@@ -95,7 +100,7 @@ export class ReadyMadeStorefrontService implements OnApplicationBootstrap {
 
     const memberships: StorefrontMembershipGraph[] = [];
 
-    for (const code of namedStorefrontCodes()) {
+    for (const code of storefrontCodes()) {
       const channel = await this.storefrontChannel(ctx, code);
 
       if (channel === null) {
@@ -117,13 +122,6 @@ export class ReadyMadeStorefrontService implements OnApplicationBootstrap {
     }
 
     const storefrontCode: StorefrontCode = parsed.storefrontCode;
-
-    if (STOREFRONTS[storefrontCode].channel.type !== "named") {
-      throw new UserInputError(
-        "Ez az áruház az alapértelmezett csatorna: minden termék már elérhető benne."
-      );
-    }
-
     const channel = await this.storefrontChannel(ctx, storefrontCode);
 
     if (channel === null) {
@@ -138,22 +136,14 @@ export class ReadyMadeStorefrontService implements OnApplicationBootstrap {
       throw new UserInputError(`A termék nem található: ${nativeProductId}.`);
     }
 
-    const generated = await this.connection
-      .getRepository(ctx, ProductDefinition)
-      .findOne({ where: { nativeProductId }, select: { id: true } });
-
-    if (generated !== null) {
-      throw new UserInputError(
-        "A konfigurátoros termék áruház-tagságát a termék oldalán, az áruház kártyáján kezelheted; az árait a definíció szerkesztőjében add meg."
-      );
-    }
+    await this.refuseDefinitionProduct(ctx, nativeProductId);
 
     const membership = this.membershipOf(storefrontCode, channel, product);
     const plan = storefrontAdditionPlan(membership);
 
     if (plan.kind === "fully-in") {
       throw new UserInputError(
-        `A termék már benne van a(z) ${STOREFRONTS[storefrontCode].name} áruházban. Az árakat a változat oldalán, a csatorna árainál módosíthatod.`
+        `A termék már benne van a(z) ${STOREFRONTS[storefrontCode].name} áruházban. Az árakat a kártya „Árak módosítása” gombjával módosíthatod.`
       );
     }
 
@@ -171,27 +161,13 @@ export class ReadyMadeStorefrontService implements OnApplicationBootstrap {
     }
 
     await this.connection.withTransaction(ctx, async (txCtx) => {
-      if (membership.productAssigned) {
-        await this.variantService.assignProductVariantsToChannel(txCtx, {
-          productVariantIds: plan.variantIds,
-          channelId: channel.id,
-          priceFactor: 0,
-        });
-      } else {
-        await this.productService.assignProductsToChannel(txCtx, {
-          productIds: [product.id],
-          channelId: channel.id,
-          priceFactor: 0,
-        });
-      }
+      await this.joinStorefront(txCtx, nativeProductId, membership, plan.variantIds, channel);
 
       const storefrontCtx = txCtx.copy(channel);
 
       for (const [variantId, price] of validation.prices) {
         await this.variantService.update(storefrontCtx, [{ id: variantId, price }]);
       }
-
-      await this.assignOptionGroups(txCtx, variantIds, channel.id);
     });
 
     const reloaded = await this.loadProduct(ctx, nativeProductId);
@@ -201,6 +177,174 @@ export class ReadyMadeStorefrontService implements OnApplicationBootstrap {
     }
 
     return this.membershipOf(storefrontCode, channel, reloaded);
+  }
+
+  /** Takes the product and its variants out of the storefront, whatever its
+   * kind; the storefront card offers it on every product the storefront
+   * sells. */
+  async removeFromStorefront(
+    ctx: RequestContext,
+    input: unknown
+  ): Promise<StorefrontMembershipGraph> {
+    const parsed = ProductStorefrontInputSchema.parse(input);
+
+    if (!isStorefrontCode(parsed.storefrontCode)) {
+      throw new UserInputError(`Ismeretlen áruház: ${parsed.storefrontCode}.`);
+    }
+
+    const storefrontCode: StorefrontCode = parsed.storefrontCode;
+    const channel = await this.storefrontChannel(ctx, storefrontCode);
+
+    if (channel === null) {
+      throw new UserInputError(
+        `A(z) ${STOREFRONTS[storefrontCode].name} áruház nincs előkészítve: a csatornája nem létezik.`
+      );
+    }
+
+    const product = await this.loadProduct(ctx, parsed.productId);
+
+    if (product === null) {
+      throw new UserInputError(`A termék nem található: ${parsed.productId}.`);
+    }
+
+    if (!this.membershipOf(storefrontCode, channel, product).productAssigned) {
+      throw new UserInputError(
+        `A termék nincs a(z) ${STOREFRONTS[storefrontCode].name} áruházban, nincs mit eltávolítani.`
+      );
+    }
+
+    await this.connection.withTransaction(ctx, async (txCtx) => {
+      await this.productService.removeProductsFromChannel(await this.inDefaultChannel(txCtx), {
+        productIds: [product.id],
+        channelId: channel.id,
+      });
+    });
+
+    const reloaded = await this.loadProduct(ctx, parsed.productId);
+
+    if (reloaded === null) {
+      throw new UserInputError(`A termék nem található: ${parsed.productId}.`);
+    }
+
+    return this.membershipOf(storefrontCode, channel, reloaded);
+  }
+
+  /** Assigns the product — or, when it is already in, its missing variants —
+   * to the storefront channel, with the option groups its variants need
+   * there. Runs in the default channel, where every product is visible:
+   * Vendure only assigns entities the active channel can see. The prices are
+   * the caller's to write. */
+  async joinStorefront(
+    txCtx: RequestContext,
+    productId: number,
+    membership: StorefrontMembershipGraph,
+    variantIds: number[],
+    channel: Channel
+  ): Promise<void> {
+    const defaultCtx = await this.inDefaultChannel(txCtx);
+
+    if (membership.productAssigned) {
+      await this.variantService.assignProductVariantsToChannel(defaultCtx, {
+        productVariantIds: variantIds,
+        channelId: channel.id,
+        priceFactor: 0,
+      });
+    } else {
+      await this.productService.assignProductsToChannel(defaultCtx, {
+        productIds: [productId],
+        channelId: channel.id,
+        priceFactor: 0,
+      });
+    }
+
+    await this.assignOptionGroups(
+      defaultCtx,
+      new Set(membership.variants.map((variant) => variant.variantId)),
+      channel.id
+    );
+  }
+
+  private async inDefaultChannel(ctx: RequestContext): Promise<RequestContext> {
+    return ctx.copy(await this.channelService.getDefaultChannel(ctx));
+  }
+
+  /** The price-edit dialog's server call: one transaction writing the typed
+   * prices in the storefront channel's context, so each storefront's rows are
+   * changed from any dashboard channel the owner works in (ADR 0025 — the
+   * card is the one place ready-made prices are set). Editing targets only
+   * variants the storefront already sells; adding is the other dialog's job. */
+  async setStorefrontPrices(
+    ctx: RequestContext,
+    input: unknown
+  ): Promise<StorefrontMembershipGraph> {
+    const parsed = SetStorefrontPricesInputSchema.parse(input);
+    const nativeProductId = parsed.productId;
+
+    if (!isStorefrontCode(parsed.storefrontCode)) {
+      throw new UserInputError(`Ismeretlen áruház: ${parsed.storefrontCode}.`);
+    }
+
+    const storefrontCode: StorefrontCode = parsed.storefrontCode;
+    const channel = await this.storefrontChannel(ctx, storefrontCode);
+
+    if (channel === null) {
+      throw new UserInputError(
+        `A(z) ${STOREFRONTS[storefrontCode].name} áruház nincs előkészítve: a csatornája nem létezik.`
+      );
+    }
+
+    const product = await this.loadProduct(ctx, nativeProductId);
+
+    if (product === null) {
+      throw new UserInputError(`A termék nem található: ${nativeProductId}.`);
+    }
+
+    await this.refuseDefinitionProduct(ctx, nativeProductId);
+
+    const membership = this.membershipOf(storefrontCode, channel, product);
+    const variantIds = new Set(membership.variants.map((variant) => variant.variantId));
+    const assignedVariantIds = new Set(
+      membership.variants.filter((variant) => variant.assigned).map((variant) => variant.variantId)
+    );
+    const validation = validateStorefrontPriceEdits(variantIds, assignedVariantIds, parsed.prices);
+
+    if (validation.kind === "invalid") {
+      throw new UserInputError(priceEditErrorMessage(validation.error, storefrontCode));
+    }
+
+    await this.connection.withTransaction(ctx, async (txCtx) => {
+      const storefrontCtx = txCtx.copy(channel);
+
+      for (const [variantId, price] of validation.prices) {
+        await this.variantService.update(storefrontCtx, [{ id: variantId, price }]);
+      }
+    });
+
+    const reloaded = await this.loadProduct(ctx, nativeProductId);
+
+    if (reloaded === null) {
+      throw new UserInputError(`A termék nem található: ${nativeProductId}.`);
+    }
+
+    return this.membershipOf(storefrontCode, channel, reloaded);
+  }
+
+  /** A configurator (definition) product's prices are the definition's: its
+   * membership and prices are managed on its own card and the editor, never
+   * through the ready-made dialogs. */
+  private async refuseDefinitionProduct(
+    ctx: RequestContext,
+    nativeProductId: number
+  ): Promise<void> {
+    const generated = await this.connection
+      .getRepository(ctx, ProductDefinition)
+      .findOne({ where: { nativeProductId }, select: { id: true } });
+
+    if (generated !== null) {
+      throw new UserInputError(
+        "A konfigurátoros termék áruház-tagságát a termék oldalán, az áruház kártyáján kezelheted; az árait a definíció szerkesztőjében add meg."
+      );
+    }
   }
 
   /** A variant's options only serialize on a storefront whose channel can see
@@ -236,24 +380,8 @@ export class ReadyMadeStorefrontService implements OnApplicationBootstrap {
       return;
     }
 
-    try {
-      const ctx = await superadminContext({
-        connection: this.connection,
-        channelService: this.channelService,
-        requestContextService: this.requestContextService,
-        configService: this.configService,
-      });
-
-      for (const variant of event.entity) {
-        await this.undoStorefrontAutoAssign(ctx, variant);
-      }
-    } catch (error: unknown) {
-      Logger.error(
-        `Az újonnan létrehozott változat áruház-csatornákból való eltávolítása nem sikerült: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
-        LOG_CONTEXT
-      );
+    for (const variant of event.entity) {
+      await this.undoStorefrontAutoAssign(event.ctx, variant);
     }
   }
 
@@ -267,17 +395,17 @@ export class ReadyMadeStorefrontService implements OnApplicationBootstrap {
     });
 
     if (generated === null) {
-      await this.removeFromNamedStorefrontChannels(ctx, variant.id);
+      await this.removeFromStorefrontChannels(ctx, variant.id);
     }
   }
 
   /** A ready-made variant enters a storefront only through the dialog; the
    * creation-time channel copies Vendure made are undone here. */
-  private async removeFromNamedStorefrontChannels(
+  private async removeFromStorefrontChannels(
     ctx: RequestContext,
     variantId: ProductVariant["id"]
   ): Promise<void> {
-    for (const code of namedStorefrontCodes()) {
+    for (const code of storefrontCodes()) {
       const channel = await this.storefrontChannel(ctx, code);
 
       if (channel === null) {
@@ -310,21 +438,15 @@ export class ReadyMadeStorefrontService implements OnApplicationBootstrap {
     });
   }
 
-  /** The named storefront's channel with its zones on the entity — the copied
+  /** The storefront's channel with its zones on the entity — the copied
    * request context's channel decides the active tax zone of the
-   * storefront-side price writes. Null for the default storefront and for a
-   * channel that is not provisioned. */
+   * storefront-side price writes. Both channel kinds resolve by their code;
+   * null for a channel that is not provisioned. */
   async storefrontChannel(ctx: RequestContext, code: StorefrontCode): Promise<Channel | null> {
-    const channelCode = namedStorefrontChannelCode(code);
-
-    if (channelCode === null) {
-      return null;
-    }
-
     // The zones must be on the entity: the copied request context's channel
     // decides the active tax zone of the storefront-side price writes.
     return this.connection.getRepository(ctx, Channel).findOne({
-      where: { code: channelCode },
+      where: { code: storefrontChannelCode(code) },
       relations: { defaultShippingZone: true, defaultTaxZone: true },
     });
   }
@@ -365,8 +487,27 @@ function priceErrorMessage(error: StorefrontPriceError): string {
   }
 
   if (error.kind === "already-assigned") {
-    return `A(z) ${error.variantId} változat már az áruházban van; az árát a változat oldalán módosíthatod.`;
+    return `A(z) ${error.variantId} változat már az áruházban van; az árát a kártya „Árak módosítása” gombjával módosíthatod.`;
   }
 
   return `A(z) ${error.variantId} változat árát is meg kell adni.`;
+}
+
+function priceEditErrorMessage(
+  error: StorefrontPriceEditError,
+  storefrontCode: StorefrontCode
+): string {
+  if (error.kind === "empty") {
+    return "Adj meg legalább egy árat.";
+  }
+
+  if (error.kind === "foreign-variant") {
+    return `A(z) ${error.variantId} változat nem ehhez a termékhez tartozik.`;
+  }
+
+  if (error.kind === "duplicate-variant") {
+    return `A(z) ${error.variantId} változat kétszer szerepel az árak között.`;
+  }
+
+  return `A(z) ${error.variantId} változat nincs a(z) ${STOREFRONTS[storefrontCode].name} áruházban; először add hozzá a Hozzáadás gombbal.`;
 }

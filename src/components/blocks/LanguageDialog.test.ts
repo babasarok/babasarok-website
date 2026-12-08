@@ -6,7 +6,7 @@ import type { StorefrontState } from "@/lib/storefront/policy";
 const storefrontClient = vi.hoisted(() => {
   let current: StorefrontState = {
     status: "ready",
-    selection: { storefront: "hu", currency: "HUF" },
+    selection: { storefront: "hu", currency: "HUF", token: "babasarok-hu" },
   };
   const listeners = new Set<(value: StorefrontState) => void>();
 
@@ -53,7 +53,7 @@ beforeEach(() => {
   });
   storefrontClient.state.set({
     status: "ready",
-    selection: { storefront: "hu", currency: "HUF" },
+    selection: { storefront: "hu", currency: "HUF", token: "babasarok-hu" },
   });
   storefrontClient.chooseStorefront.mockClear();
   storefrontClient.getStorefront.mockClear();

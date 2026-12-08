@@ -5,7 +5,7 @@ import type { Catalog } from "./index";
 import { toProductDetail } from "./mappers";
 import { ProductResponseSchema } from "./schemas";
 import { bothReady, CATALOG_MAX_AGE_MS, createCatalogStore, type CatalogStoreDeps } from "./store";
-import type { StorefrontState } from "@/lib/storefront/policy";
+import { HU_SELECTION, type StorefrontState } from "@/lib/storefront/policy";
 
 function catalogNamed(name: string): Catalog {
   return {
@@ -29,7 +29,7 @@ function setup(overrides: Partial<CatalogStoreDeps> = {}): {
   const clock = { now: 0 };
   const storefront = atom<StorefrontState>({
     status: "ready",
-    selection: { storefront: "hu", currency: "HUF" },
+    selection: HU_SELECTION,
   });
   const deps = {
     clock,

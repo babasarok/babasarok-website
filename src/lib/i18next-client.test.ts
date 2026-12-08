@@ -25,7 +25,7 @@ describe("getClientI18n", () => {
   });
 
   it("falls back to the default locale for unsupported runtime languages", async () => {
-    const instance = await getClientI18n("sk" as never);
+    const instance = await getClientI18n("de" as never);
     expect(instance.t("languageNames.en")).toBe("English");
   });
 });

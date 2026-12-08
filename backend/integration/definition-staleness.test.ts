@@ -4,11 +4,14 @@
  * stock admin API) must flag its definition as stale on both the single
  * definition and the definitions list — the list nests `stale` under
  * `items`, and a selection-sniffing shortcut once missed it there and
- * reported every definition as fresh.
+ * reported every definition as fresh. The verdict must not depend on the
+ * dashboard's active channel: the HU base price is checked against the
+ * default channel's row wherever the dashboard stands (#187).
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { seedCatalog } from "./fixtures";
+import { STOREFRONTS } from "../src/shared/storefront";
 import { run, startServer, type IntegrationServer } from "./harness";
 import { kendo } from "./lines";
 import { setVariantPrice } from "./shop";
@@ -25,6 +28,8 @@ const SingleSchema = z.object({
     driftDetails: z.array(z.object({ kind: z.string() })).nullable(),
   }),
 });
+
+const EUR_CHANNEL_TOKEN = "staleness-eur-int-token";
 
 let server: IntegrationServer;
 
@@ -49,7 +54,7 @@ async function singleStaleness(productId: string): Promise<z.infer<typeof Single
 }
 
 beforeAll(async () => {
-  server = await startServer();
+  server = await startServer({ eurChannelToken: EUR_CHANNEL_TOKEN });
   await seedCatalog(server);
 });
 
@@ -61,6 +66,21 @@ describe("definition staleness", () => {
   it("is fresh right after the sync", async () => {
     expect(await listedStaleness("int-kendo")).toBe(false);
     expect((await singleStaleness("int-kendo")).productDefinition.stale).toBe(false);
+  });
+
+  it("is fresh in every dashboard channel", async () => {
+    try {
+      for (const token of [EUR_CHANNEL_TOKEN, STOREFRONTS.hu.channel.token]) {
+        server.admin.setChannelToken(token);
+
+        expect(await listedStaleness("int-kendo")).toBe(false);
+        expect(await singleStaleness("int-kendo")).toEqual({
+          productDefinition: { stale: false, driftDetails: [] },
+        });
+      }
+    } finally {
+      server.admin.setChannelToken(STOREFRONTS.hu.channel.token);
+    }
   });
 
   it("flags a variant edited outside the sync on the list and on the single definition", async () => {

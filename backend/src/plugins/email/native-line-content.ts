@@ -11,11 +11,13 @@ import { ProductDefinition as ProductDefinitionEntity } from "../product/product
 import { selectionLabels, selectionsOf } from "../product/line-labels";
 import { loadVariantOptionDetails } from "./variant-option-details";
 import type { NativeLineContent } from "./order-email-view";
-import { definitionForRequestContext } from "../storefront/storefront-context";
+import { definitionForChannel } from "../storefront/storefront-context";
+import { loadOrderStorefrontChannel } from "../storefront/order-storefront-channel";
 
 /**
  * Each order line's title and visible configuration from its `selections`
- * and the product's canonical definition, aligned with `order.lines`. The
+ * and the product's canonical definition as the order's storefront prices it,
+ * aligned with `order.lines`. The
  * order's lines must have their product variant and product loaded.
  */
 export async function loadNativeLineContent(
@@ -30,12 +32,13 @@ export async function loadNativeLineContent(
     .find({ where: { nativeProductId: In(productIds) } });
   const definitions = new Map(rows.map((row) => [row.nativeProductId, row.definition]));
   const selections = order.lines.map((line) => selectionsOf(line.customFields.selections));
-  const labels = await selectionLabels(connection, ctx, selections);
+  const labels = await selectionLabels(connection, ctx, selections, ctx.languageCode);
   const variantIds = order.lines.map((line) => Number(line.productVariant.id));
   const optionDetails = await loadVariantOptionDetails(connection, ctx, variantIds);
+  const channel = await loadOrderStorefrontChannel(connection, ctx, order.id);
   const defaults = productionDefaults(
-    ctx.channel.customFields.configuratorProductionDays,
-    ctx.channel.customFields.readyMadeProductionDays
+    channel.customFields.configuratorProductionDays,
+    channel.customFields.readyMadeProductionDays
   );
 
   return order.lines.map((line, index) => {
@@ -44,7 +47,7 @@ export async function loadNativeLineContent(
     const definition =
       stored === undefined
         ? undefined
-        : definitionForRequestContext(StoredProductDefinitionSchema.parse(stored), ctx);
+        : definitionForChannel(StoredProductDefinitionSchema.parse(stored), channel);
     const title = names.get(productId) ?? line.productVariant.name;
     const productionDays = resolveProductionDays(
       line.productVariant.product.customFields.productionDays,

@@ -7,6 +7,7 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { run, startServer, emailsFor, emailText, type IntegrationServer } from "./harness";
+import { addReadyMadeToStorefront } from "./storefront-membership";
 import { z } from "zod";
 import {
   activeOrder,
@@ -68,7 +69,7 @@ async function cancelHeldOrders(): Promise<void> {
 
 async function seedOptionProduct(): Promise<void> {
   const product = await run(
-    server.admin,
+    server.supersetAdmin,
     `mutation {
       createProduct(input: { translations: [{ languageCode: hu, name: "Késztermék mérettel", slug: "int-kesz-opcio", description: "" }] }) { id }
     }`,
@@ -77,7 +78,7 @@ async function seedOptionProduct(): Promise<void> {
   );
 
   const group = await run(
-    server.admin,
+    server.supersetAdmin,
     `mutation {
       createProductOptionGroup(input: {
         code: "int-meret"
@@ -98,7 +99,7 @@ async function seedOptionProduct(): Promise<void> {
   );
 
   await run(
-    server.admin,
+    server.supersetAdmin,
     `mutation($productId: ID!, $groupId: ID!) {
       addOptionGroupToProduct(productId: $productId, optionGroupId: $groupId) { id }
     }`,
@@ -113,8 +114,8 @@ async function seedOptionProduct(): Promise<void> {
     throw new Error("The option group did not seed both options.");
   }
 
-  await run(
-    server.admin,
+  const variants = await run(
+    server.supersetAdmin,
     `mutation($productId: ID!, $smallOptionId: ID!, $largeOptionId: ID!) {
       createProductVariants(input: [
         { productId: $productId, sku: "${S_SKU}", price: 4000, stockOnHand: 1, optionIds: [$smallOptionId], translations: [{ languageCode: hu, name: "Késztermék mérettel S" }] }
@@ -122,13 +123,20 @@ async function seedOptionProduct(): Promise<void> {
       ]) { id sku }
     }`,
     { productId: product.createProduct.id, smallOptionId: small.id, largeOptionId: large.id },
-    z.unknown()
+    z.object({
+      createProductVariants: z.tuple([z.object({ id: z.string() }), z.object({ id: z.string() })]),
+    })
   );
+
+  await addReadyMadeToStorefront(server, product.createProduct.id, "hu", [
+    { variantId: variants.createProductVariants[0].id, price: 4000 },
+    { variantId: variants.createProductVariants[1].id, price: 6000 },
+  ]);
 }
 
 async function seedPlainProduct(): Promise<void> {
   const product = await run(
-    server.admin,
+    server.supersetAdmin,
     `mutation {
       createProduct(input: { translations: [{ languageCode: hu, name: "Késztermék egyszerű", slug: "int-kesz-egyszeru", description: "" }] }) { id }
     }`,
@@ -136,16 +144,20 @@ async function seedPlainProduct(): Promise<void> {
     z.object({ createProduct: z.object({ id: z.string() }) })
   );
 
-  await run(
-    server.admin,
+  const variants = await run(
+    server.supersetAdmin,
     `mutation($productId: ID!) {
       createProductVariants(input: [{ productId: $productId, sku: "${PLAIN_SKU}", price: 2000, stockOnHand: 2, translations: [{ languageCode: hu, name: "Késztermék egyszerű" }] }]) {
         id sku
       }
     }`,
     { productId: product.createProduct.id },
-    z.unknown()
+    z.object({ createProductVariants: z.tuple([z.object({ id: z.string() })]) })
   );
+
+  await addReadyMadeToStorefront(server, product.createProduct.id, "hu", [
+    { variantId: variants.createProductVariants[0].id, price: 2000 },
+  ]);
 }
 
 async function placeOrder(shopper: Shopper): Promise<Order> {

@@ -218,6 +218,15 @@ describe("placing an order with the native sequence", () => {
     }
   });
 
+  it("summarises an English buyer's lines in Hungarian for the owner", async () => {
+    const order = await placeNativeOrder(0, "en");
+    const summaries = await settledLineSummaries(server, order.code);
+    const configTexts = summaries.map((line) => line.configText ?? "");
+
+    expect(configTexts).toContainEqual(expect.stringContaining("Szegély: Igen"));
+    expect(configTexts.join("\n")).not.toContain("Yes");
+  });
+
   it("charges the delivery below the free-shipping threshold and says so in both emails", async () => {
     const order = await placeNativeOrder(0);
 

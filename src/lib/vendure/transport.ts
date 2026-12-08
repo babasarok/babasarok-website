@@ -35,11 +35,8 @@ export function createShopQuery(transport: ShopTransport): ShopQuery {
     const headers = new Headers({
       "Content-Type": "application/json",
       "Accept-Language": languageCode,
+      "vendure-token": storefront.token,
     });
-
-    if (storefront.storefront === "eur") {
-      headers.set("vendure-token", storefront.token);
-    }
 
     const response = await transport.fetch(url, {
       method: "POST",

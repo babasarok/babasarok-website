@@ -15,7 +15,7 @@ import { devProxy } from "./integrations/dev-proxy";
 import { i18nPreload } from "./integrations/i18n-preload";
 import { vendureDashboard } from "./integrations/vendure-dashboard";
 import { previewApiUrl } from "./src/lib/preview-url";
-import { defaultLocale, locales } from "./src/lib/i18n";
+import { defaultLocale, HREFLANG, locales } from "./src/lib/i18n";
 
 const site = process.env.SITE_URL || "https://babasarok.net";
 
@@ -37,13 +37,14 @@ export default defineConfig({
   redirects: { "/home": "/" },
   // Catalog HTML pages are static shells whose islands load the catalog in the
   // browser (ADR 0017); only these on-demand endpoints are edge-cached. Route
-  // rules support no globs, so every rule carries its /hu/ and /en/ mirrors
+  // rules support no globs, so every rule carries its per-locale mirrors
   // (ADR 0024).
   cache: { provider: cacheCloudflare() },
   routeRules: {
     "/search-index.json": { maxAge: 60, swr: 300 },
-    "/hu/search-index.json": { maxAge: 60, swr: 300 },
-    "/en/search-index.json": { maxAge: 60, swr: 300 },
+    ...Object.fromEntries(
+      locales.map((locale) => [`/${locale}/search-index.json`, { maxAge: 60, swr: 300 }])
+    ),
     "/sitemap-catalog.xml": { maxAge: 3600 },
   },
   i18n: {
@@ -64,10 +65,10 @@ export default defineConfig({
     // urls; the checkout is no landing page and the /en/ tree is a live
     // duplicate of the bare English canonical (ADR 0024) — neither is listed.
     // The i18n option emits xhtml:link alternates per URL (sitemap-method
-    // hreflang, ADR 0015): unprefixed urls get en, /hu/ urls get hu-HU.
+    // hreflang, ADR 0015) from the locales' HREFLANG tags.
     sitemap({
       customSitemaps: [`${site}/sitemap-catalog.xml`],
-      i18n: { defaultLocale, locales: { hu: "hu-HU", en: "en" } },
+      i18n: { defaultLocale, locales: { ...HREFLANG } },
       filter: (page) => {
         const { pathname } = new URL(page);
         return !/\/checkout\/?$/.test(pathname) && !pathname.startsWith("/en/");
@@ -139,6 +140,9 @@ export default defineConfig({
           new URL("backend/src/shared/storefront.ts", import.meta.url)
         ),
         "@babasarok/brand": fileURLToPath(new URL("backend/src/shared/brand.ts", import.meta.url)),
+        "@babasarok/languages": fileURLToPath(
+          new URL("backend/src/shared/languages.ts", import.meta.url)
+        ),
       },
     },
     // Bundle @tinacms/astro into the SSR build instead of resolving it
