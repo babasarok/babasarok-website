@@ -17,6 +17,7 @@ const BABASAROK_PIXEL = "1683952989437942";
 
 test("no consent, no measurement requests", async ({ page }) => {
   const requests = trackRequests(page, MEASUREMENT_REQUEST);
+  const errors = trackErrors(page);
 
   await page.goto("/");
 
@@ -28,13 +29,14 @@ test("no consent, no measurement requests", async ({ page }) => {
   await page.waitForTimeout(2000);
 
   expect(requests, "measurement requests before any consent").toEqual([]);
-  expect(trackErrors(page), "errors on an unconsented page").toEqual([]);
+  expect(errors, "errors on an unconsented page").toEqual([]);
 });
 
 test("accepting all loads GTM and the babasarok pixel", async ({ page }) => {
   const gtm = trackRequests(page, /googletagmanager\.com\/gtm\.js/);
   const fbevents = trackRequests(page, /connect\.facebook\.net\/en_US\/fbevents\.js/);
   const beacons = trackRequests(page, /facebook\.com\/tr/);
+  const errors = trackErrors(page);
 
   await page.goto("/");
   await dismissRegionDialog(page);
@@ -46,5 +48,5 @@ test("accepting all loads GTM and the babasarok pixel", async ({ page }) => {
     .poll(() => beaconOf(beacons, "PageView").id, { timeout: 10_000 })
     .toBe(BABASAROK_PIXEL);
 
-  expect(trackErrors(page), "errors from the consent-gated trackers").toEqual([]);
+  expect(errors, "errors from the consent-gated trackers").toEqual([]);
 });

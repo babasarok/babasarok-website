@@ -17,7 +17,9 @@ describe("imageUrl", () => {
   });
 
   it("replaces an existing preset instead of stacking", () => {
-    expect(imageUrl("source/a.jpg?preset=tiny", "card-lg", BASE)).toContain("preset=card-lg");
+    expect(imageUrl("source/a.jpg?preset=tiny", "card-lg", BASE)).toBe(
+      "https://api.example/assets/source/a.jpg?preset=card-lg&format=webp&q=75&fpx=0.5&fpy=0.5"
+    );
   });
 
   it("center-crops crop presets without a focal point", () => {

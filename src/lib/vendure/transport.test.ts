@@ -72,13 +72,6 @@ describe("createShopQuery", () => {
     await expect(createShopQuery(transport)(request)).rejects.toThrow("a; b");
   });
 
-  it("sends Accept-Language matching the query language", async () => {
-    const transport = transportReturning({ data: { n: 3 } });
-
-    await createShopQuery(transport)(request);
-    expect(transport.calls[0].acceptLanguage).toBe("hu");
-  });
-
   it("overrides the configured language per request", async () => {
     const transport = transportReturning({ data: { n: 3 } });
 

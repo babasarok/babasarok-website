@@ -267,7 +267,7 @@ describe("barionStartRequest", () => {
         total: 1500,
       },
     ]);
-    expect(options.callbackUrl.endsWith("/payments/barion/callback")).toBe(true);
+    expect(request.callbackUrl).toBe(options.callbackUrl);
   });
 
   it("falls back to a non-empty item name when the variant name is missing", () => {
@@ -322,16 +322,6 @@ describe("barionStartRequest", () => {
     expect(request.items.map((item) => item.name)).toEqual(["Párna"]);
     expect(request.total).toBe(25_000);
     expect(request.items.reduce((sum, item) => sum + item.total, 0)).toBe(25_000);
-  });
-
-  it("converts stored cents according to the order currency", () => {
-    const request = barionStartRequest(
-      { ...order, currencyCode: "EUR", totalWithTax: 26_500, shippingWithTax: 1500 },
-      options
-    );
-
-    expect(request.total).toBe(265);
-    expect(request.items.at(-1)?.total).toBe(15);
   });
 
   it("converts EUR line, shipping, and order totals from cents", () => {

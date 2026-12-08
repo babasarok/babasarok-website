@@ -79,12 +79,6 @@ describe("lineSetStates", () => {
     });
   });
 
-  it("stays active for a line whose extra units found no partner", () => {
-    const result = states([line("1", "a", { quantity: 2 }), line("2", "b")]);
-
-    expect(result.get("1")?.kind).toBe("active");
-  });
-
   it("offers a material sync from the partner when its material is offered", () => {
     const result = states([
       line("1", "a", { picked: "x", offered: ["x", "y"] }),

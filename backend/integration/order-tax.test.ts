@@ -1,12 +1,14 @@
 /**
- * Seam: the channel's VAT mode (plugins/tax) vs. Vendure's order calculator.
- * Booting seeds the default zone's TaxRate to the VAT mode's effective rate
- * (0 while the shop is alanyi adómentes) and the catalog's tax category, and
- * moves the shipping methods onto the VAT-mode calculator. While the shop is
- * alanyi adómentes (the default) a placed order carries no VAT; after the
- * owner's switch to standard — which the VatModeRatePlugin follows onto the
- * rate row — it extracts 27% on lines and shipping. The buyer's gross prices
- * never move. TaxRate values are percents in Vendure (27 = 27%).
+ * Seam: the channel's VAT mode (plugins/tax) vs. Vendure's catalog price
+ * surfaces and order calculator. Booting seeds the default zone's TaxRate to
+ * the VAT mode's effective rate (0 while the shop is alanyi adómentes) and the
+ * catalog's tax category, and moves the shipping methods onto the VAT-mode
+ * calculator. While the shop is alanyi adómentes (the default) catalog
+ * variants and placed orders carry no VAT; after the owner's switch to
+ * standard — which the VatModeRatePlugin follows onto the rate row — catalog
+ * prices and orders extract 27% on lines and shipping, and switching back
+ * restores AAM. The buyer's gross prices never move. TaxRate values are
+ * percents in Vendure (27 = 27%).
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -26,6 +28,8 @@ import {
 
 let server: IntegrationServer;
 
+const KENDO_PRICE = 400;
+
 const AdminTaxRatesSchema = z.object({
   taxRates: z.object({
     items: z.array(
@@ -43,6 +47,22 @@ const AdminTaxRatesSchema = z.object({
 const ADMIN_TAX_RATES_QUERY = `query {
   taxRates { items { name value enabled zone { name } category { name } } }
 }`;
+
+const VariantSchema = z.object({
+  price: z.number(),
+  priceWithTax: z.number(),
+  taxRateApplied: z.object({ value: z.number() }),
+});
+
+const ProductSchema = z.object({
+  product: z.object({ variants: z.array(VariantSchema) }).nullable(),
+});
+
+const KENDO_PRICE_QUERY = `query {
+  product(slug: "int-kendo") { variants { price priceWithTax taxRateApplied { value } } }
+}`;
+
+type TaxRateRow = z.output<typeof AdminTaxRatesSchema>["taxRates"]["items"][number];
 
 const OrderTaxSchema = z.object({
   orders: z.object({
@@ -124,6 +144,52 @@ afterAll(async () => {
   await server.stop();
 });
 
+async function defaultZoneRateRow(): Promise<TaxRateRow> {
+  const data = await run(server.admin, ADMIN_TAX_RATES_QUERY, {}, AdminTaxRatesSchema);
+  const row = data.taxRates.items.find(
+    (item) => item.zone.name === "babasarok-default" && item.category.name === "Standard Tax"
+  );
+
+  if (row === undefined) {
+    throw new Error("The default zone has no Standard TaxRate row.");
+  }
+
+  return row;
+}
+
+async function settledDefaultZoneRate(expectation: { value: number; name: string }): Promise<void> {
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    const row = await defaultZoneRateRow();
+
+    if (row.enabled && row.value === expectation.value && row.name === expectation.name) {
+      return;
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+
+  throw new Error(
+    `The default zone's TaxRate did not reach ${expectation.name} (${String(expectation.value)}) in 10 s.`
+  );
+}
+
+async function kendoVariant(): Promise<z.output<typeof VariantSchema>> {
+  const shop = server.newShopSession();
+  const data = await run(shop, KENDO_PRICE_QUERY, {}, ProductSchema);
+
+  if (data.product === null) {
+    throw new Error("The shop API returned no product for slug int-kendo.");
+  }
+
+  const variant = data.product.variants.at(0);
+
+  if (variant === undefined) {
+    throw new Error("The fixture product has no variant.");
+  }
+
+  return variant;
+}
+
 async function placedOrderTax(): Promise<
   z.output<typeof OrderTaxSchema>["orders"]["items"][number]
 > {
@@ -140,9 +206,7 @@ async function placedOrderTax(): Promise<
 
 describe("the VAT mode's tax lines", () => {
   it("seeds the VAT mode's effective rate for the catalog's category and the default zone", async () => {
-    const data = await run(server.admin, ADMIN_TAX_RATES_QUERY, {}, AdminTaxRatesSchema);
-
-    const rate = data.taxRates.items.find((item) => item.zone.name === "babasarok-default");
+    const rate = await defaultZoneRateRow();
 
     expect(rate).toMatchObject({
       name: "HU ÁFA 0%",
@@ -163,6 +227,12 @@ describe("the VAT mode's tax lines", () => {
   });
 
   it("extracts no VAT while the shop is alanyi adómentes, the buyer's prices unchanged", async () => {
+    const variant = await kendoVariant();
+
+    expect(variant.taxRateApplied.value).toBe(0);
+    expect(variant.price).toBe(KENDO_PRICE);
+    expect(variant.priceWithTax).toBe(KENDO_PRICE);
+
     const order = await placedOrderTax();
     const linesTotal = order.lines.reduce((sum, line) => sum + line.linePriceWithTax, 0);
 
@@ -173,18 +243,27 @@ describe("the VAT mode's tax lines", () => {
     expect(order.lines.every((line) => line.taxRate === 0)).toBe(true);
   });
 
-  it("extracts 27% on lines and shipping once the owner switches to standard", async () => {
+  it("extracts 27% on catalog prices, lines and shipping once the owner switches to standard, and restores AAM on switch-back", async () => {
     await setChannelVatMode(server, "standard");
 
     try {
+      await settledDefaultZoneRate({ value: 27, name: "HU ÁFA 27%" });
+
+      const standardVariant = await kendoVariant();
+
+      expect(standardVariant.taxRateApplied.value).toBe(27);
+      expect(standardVariant.priceWithTax).toBe(KENDO_PRICE);
+      expect(standardVariant.price).toBeLessThan(KENDO_PRICE);
+      expect(Math.abs(standardVariant.priceWithTax / standardVariant.price - 1.27)).toBeLessThan(
+        0.01
+      );
+
       const order = await placedOrderTax();
       const linesTotal = order.lines.reduce((sum, line) => sum + line.linePriceWithTax, 0);
 
       expect(order.shippingLines[0]?.priceWithTax).toBe(2500);
       expect(order.totalWithTax).toBe(linesTotal + 2500);
 
-      // Product lines and shipping land as two entries (different description);
-      // both must be the 27% rate — nothing at 0% may remain.
       expect(order.taxSummary).toHaveLength(2);
 
       for (const entry of order.taxSummary) {
@@ -199,5 +278,13 @@ describe("the VAT mode's tax lines", () => {
     } finally {
       await setChannelVatMode(server, "aam");
     }
+
+    await settledDefaultZoneRate({ value: 0, name: "HU ÁFA 0%" });
+
+    const restoredVariant = await kendoVariant();
+
+    expect(restoredVariant.taxRateApplied.value).toBe(0);
+    expect(restoredVariant.price).toBe(KENDO_PRICE);
+    expect(restoredVariant.priceWithTax).toBe(KENDO_PRICE);
   });
 });

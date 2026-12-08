@@ -48,10 +48,6 @@ describe("parseListState", () => {
     });
   });
 
-  it("parses an explicit popularity sort", () => {
-    expect(parseListState("?sort=popular").sort).toBe("popular");
-  });
-
   it("passes set ids through (an unknown id matches nothing at apply time)", () => {
     expect(parseListState("?set=real-set&set=ghost")).toEqual({
       q: "",

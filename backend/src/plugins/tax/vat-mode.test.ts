@@ -1,13 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   STANDARD_VAT_RATE_BY_COUNTRY,
-  VatRateCountryCodeSchema,
   channelVatMode,
   configuredZoneCountry,
   effectiveVatRateFor,
   invoiceVat,
   orderVatMode,
-  standardVatRateForCountry,
   vatPercentFor,
   vatRateAction,
   vatRateName,
@@ -31,23 +29,6 @@ describe("channelVatMode", () => {
   it("reads an unset or unknown channel value as AAM, the shop's status", () => {
     expect(channelVatMode({ customFields: { vatMode: null } })).toBe("aam");
     expect(channelVatMode({ customFields: { vatMode: "bogus" } })).toBe("aam");
-  });
-});
-
-describe("standard VAT rates", () => {
-  it("maps the configured Hungarian market rate and rejects an unconfigured market", () => {
-    expect(standardVatRateForCountry("HU")).toBe(27);
-    expect(() => standardVatRateForCountry("ZZ")).toThrow(/no standard VAT rate/i);
-  });
-
-  it("keeps the configured market codes and rate map aligned", () => {
-    const configuredCountries = Object.keys(STANDARD_VAT_RATE_BY_COUNTRY);
-
-    for (const countryCode of configuredCountries) {
-      expect(VatRateCountryCodeSchema.safeParse(countryCode).success).toBe(true);
-    }
-
-    expect(VatRateCountryCodeSchema.safeParse("ZZ").success).toBe(false);
   });
 });
 

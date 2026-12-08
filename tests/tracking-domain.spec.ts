@@ -17,6 +17,7 @@ const SITE_PORT = 4321;
 
 test("the bellacot.eu domain loads the Bellacot pixel", async ({ page }) => {
   const beacons = trackRequests(page, /facebook\.com\/tr/);
+  const errors = trackErrors(page);
 
   await page.goto(`http://bellacot.eu:${SITE_PORT}/`);
   await dismissRegionDialog(page);
@@ -26,5 +27,5 @@ test("the bellacot.eu domain loads the Bellacot pixel", async ({ page }) => {
     .poll(() => beaconOf(beacons, "PageView").id, { timeout: 10_000 })
     .toBe(BELLACOT_PIXEL);
 
-  expect(trackErrors(page), "errors from the consent-gated trackers").toEqual([]);
+  expect(errors, "errors from the consent-gated trackers").toEqual([]);
 });

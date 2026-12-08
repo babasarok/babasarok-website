@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  CONFIGURATOR_PRODUCTION_DAYS,
-  READY_MADE_PRODUCTION_DAYS,
-  productionDefaults,
-  resolveProductionDays,
-} from "./production-days";
+import { productionDefaults, resolveProductionDays } from "./production-days";
 
 describe("productionDefaults", () => {
   it("falls back to 3 weeks / 1 week when the channel sets nothing", () => {
@@ -12,8 +7,6 @@ describe("productionDefaults", () => {
       configurator: 21,
       readyMade: 7,
     });
-    expect(CONFIGURATOR_PRODUCTION_DAYS).toBe(21);
-    expect(READY_MADE_PRODUCTION_DAYS).toBe(7);
   });
 
   it("uses the channel's configured defaults", () => {

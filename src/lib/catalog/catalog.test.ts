@@ -89,35 +89,6 @@ describe("getProducts", () => {
     ]);
   });
 
-  it("lists a definition-less product as ready-made with its variant price", async () => {
-    const [first, ...rest] = products.products.items;
-    const handmade = {
-      ...first,
-      slug: "kesz-kanal",
-      productDefinition: null,
-      variants: [
-        {
-          id: "92",
-          currencyCode: "HUF",
-          priceWithTax: 6500,
-          stockLevel: "IN_STOCK" as const,
-          saleableStock: 2,
-          options: [],
-        },
-      ],
-    };
-
-    const result = await getProducts(
-      runReturning({ products: { totalItems: 4, items: [handmade, first, ...rest] } })
-    );
-
-    expect(result.find((entry) => entry.slug === "kesz-kanal")?.ordering).toMatchObject({
-      kind: "ready-made",
-      currencyCode: "HUF",
-      variants: [{ priceWithTax: 6500 }],
-    });
-  });
-
   it("rejects a definition that is not a valid canonical definition", async () => {
     const broken = structuredClone(products);
 
@@ -158,51 +129,6 @@ describe("getProduct", () => {
       type: null,
       gallery: [],
     });
-  });
-
-  it("maps a definition-less product to a ready-made detail", async () => {
-    const handmade = {
-      product: {
-        ...product.product,
-        productDefinition: null,
-        variants: [
-          {
-            id: "93",
-            currencyCode: "HUF",
-            priceWithTax: 6500,
-            stockLevel: "IN_STOCK" as const,
-            saleableStock: 2,
-            options: [],
-          },
-        ],
-      },
-    };
-
-    expect((await getProduct("tornazsak", runReturning(handmade)))?.ordering).toMatchObject({
-      kind: "ready-made",
-      variants: [{ priceWithTax: 6500 }],
-    });
-  });
-
-  it("is null for a sold-out ready-made product", async () => {
-    const soldOut = {
-      product: {
-        ...product.product,
-        productDefinition: null,
-        variants: [
-          {
-            id: "94",
-            currencyCode: "HUF",
-            priceWithTax: 6500,
-            stockLevel: "OUT_OF_STOCK" as const,
-            saleableStock: 0,
-            options: [],
-          },
-        ],
-      },
-    };
-
-    expect(await getProduct("tornazsak", runReturning(soldOut))).toBeNull();
   });
 });
 

@@ -8,8 +8,8 @@ describe("barionRefundLimitMessage", () => {
     );
   });
 
-  it("computes the remaining amount from the payment ledger in minor units", () => {
+  it("clamps the remaining refundable amount at zero", () => {
     expect(barionRemainingRefundMinorUnits(1999, 500)).toBe(1499);
-    expect(barionRemainingRefundMinorUnits(1999, 1999)).toBe(0);
+    expect(barionRemainingRefundMinorUnits(1999, 2500)).toBe(0);
   });
 });

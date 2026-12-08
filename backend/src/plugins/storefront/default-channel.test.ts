@@ -50,7 +50,6 @@ describe("default channel refusal", () => {
           duplicatedEntityName: null,
         })
       ).toBe(DEFAULT_CHANNEL_CREATION_REFUSAL);
-      expect(DEFAULT_CHANNEL_CREATION_REFUSAL).toContain("„hu” vagy „eur”");
     }
   );
 

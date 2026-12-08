@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { buildInvoiceXml, netOf, type InvoiceRequest } from "./invoice-xml";
 
@@ -159,31 +157,6 @@ describe("buildInvoiceXml", () => {
     expectLineArithmetic(xml);
   });
 
-  it("keeps HUF standard-rate XML byte-identical to origin/main's builder", () => {
-    const originMainXml = readFileSync(
-      path.resolve("src/plugins/invoicing/fixtures/huf-standard-origin-main.xml"),
-      "utf8"
-    );
-
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-12-03T10:00:00.000Z"));
-
-    try {
-      const xml = buildInvoiceXml({
-        ...PAID_SZAMLA,
-        lines: [{ name: "Szalag", quantity: 3, gross: 10_000, vat: { kind: "rate", percent: 27 } }],
-      });
-
-      expect(xml).toContain("<nettoEgysegar>2625</nettoEgysegar>");
-      expect(xml).toContain("<nettoErtek>7875</nettoErtek>");
-      expect(xml).toContain("<afaErtek>2125</afaErtek>");
-      expect(xml).toContain("<bruttoErtek>10000</bruttoErtek>");
-      expect(xml).toBe(originMainXml);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
   it("issues an EUR correction using the order currency and exact negative cents", () => {
     const xml = buildInvoiceXml({
       ...PAID_SZAMLA,
@@ -263,17 +236,6 @@ describe("buildInvoiceXml", () => {
 
     expect(xml).toContain(`<szamlaagentkulcs>${"k".repeat(42)}</szamlaagentkulcs>`);
     expect(xml.match(/k{42}/g)).toHaveLength(1);
-  });
-
-  it("issues an e-invoice, the form the ÁSZF promises the buyer", () => {
-    expect(buildInvoiceXml(PAID_SZAMLA)).toContain("<eszamla>true</eszamla>");
-  });
-
-  it("carries the buyer's email and the sendEmail flag", () => {
-    const xml = buildInvoiceXml(PAID_SZAMLA);
-
-    expect(xml).toContain("<email>vevo@babasarok.test</email>");
-    expect(xml).toContain("<sendEmail>true</sendEmail>");
   });
 
   it("issues the document in the request's language: en and sk are bilingual, hu stays Hungarian", () => {

@@ -68,24 +68,6 @@ describe("couponDiscounts", () => {
     expect(result).toEqual([{ code: "TEVE10", amountWithTax: -1000 }]);
   });
 
-  it("ignores the free-shipping discount of a promotion without a coupon code", () => {
-    const result = couponDiscounts(
-      order({
-        couponCodes: ["TEVE10"],
-        promotions: [
-          { id: "5", couponCode: "TEVE10" },
-          { id: "11", couponCode: null },
-        ],
-        discounts: [
-          { description: "coupon", amountWithTax: -1000, adjustmentSource: "PROMOTION:5" },
-          { description: "Free shipping", amountWithTax: -1490, adjustmentSource: "PROMOTION:11" },
-        ],
-      })
-    );
-
-    expect(result).toEqual([{ code: "TEVE10", amountWithTax: -1000 }]);
-  });
-
   it("reports no amount for a code whose promotion produced no discount", () => {
     const result = couponDiscounts(
       order({

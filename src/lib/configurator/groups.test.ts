@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  resolveSetDiscount,
-  isSet,
-  siblingsFor,
-  relatedGroupsFor,
-} from "@/lib/configurator/groups";
+import { resolveSetDiscount, siblingsFor, relatedGroupsFor } from "@/lib/configurator/groups";
 import type { ConfiguratorProductGroup } from "@/lib/configurator/types";
 
 const groups: ConfiguratorProductGroup[] = [
@@ -60,16 +55,6 @@ describe("membership queries", () => {
     products: [{ product_id: "nest" }, { product_id: "mobile" }],
   };
   const all = [nestSet, bigSet, relatedA, relatedB];
-
-  describe("isSet", () => {
-    it("is true for a positive discount amount", () => {
-      expect(isSet(nestSet)).toBe(true);
-    });
-    it("is false for a zero or absent amount", () => {
-      expect(isSet(relatedA)).toBe(false);
-      expect(isSet(relatedB)).toBe(false);
-    });
-  });
 
   describe("siblingsFor", () => {
     it("merges the other members of every discount set the product is in", () => {

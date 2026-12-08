@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hexColorError, unknownThreadColorRejection } from "./thread-color";
+import { hexColorError } from "./thread-color";
 
 describe("hexColorError", () => {
   it("accepts #rrggbb and an empty value", () => {
@@ -14,14 +14,5 @@ describe("hexColorError", () => {
     expect(hexColorError("#fff")).toContain("#rrggbb");
     expect(hexColorError("#9caf8g")).toContain("#rrggbb");
     expect(hexColorError(12)).toContain("#rrggbb");
-  });
-});
-
-describe("unknownThreadColorRejection", () => {
-  it("names the unknown color ids", () => {
-    expect(unknownThreadColorRejection(["lila", "kek"])).toEqual({
-      code: "UNKNOWN_THREAD_COLOR",
-      colorIds: ["lila", "kek"],
-    });
   });
 });

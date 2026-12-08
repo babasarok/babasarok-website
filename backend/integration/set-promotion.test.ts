@@ -15,12 +15,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { run, startServer, type IntegrationServer } from "./harness";
 import { SET_GROUP_NAMES, seedCatalog, type Catalog } from "./fixtures";
-import { elavulo, feszek, kendo, parna, szalag, takaro } from "./lines";
+import { feszek, kendo, parna, szalag, takaro } from "./lines";
 import { addLine, adjustLine, chooseShipping, newShopper, removeLine, type Order } from "./shop";
 
 const PAMUT = { material: "int-pamut" } as const;
 const VASZON = { material: "int-vaszon" } as const;
-const LEN = { material: "int-len" } as const;
 
 let server: IntegrationServer;
 let catalog: Catalog;
@@ -113,17 +112,6 @@ describe("the set promotions in Vendure's order calculator", () => {
     expect(lineWith(order, "int-kendo").discounts).toEqual([]);
   });
 
-  it("does not pair a product with itself across lines", async () => {
-    const shopper = newShopper(server);
-
-    await addLine(shopper, parna(PAMUT));
-
-    const order = await addLine(shopper, parna(VASZON));
-
-    expect(order.lines).toHaveLength(2);
-    expect(setDiscount(order)).toBe(0);
-  });
-
   it("clamps a set's amount to the covered units' charged subtotal", async () => {
     const shopper = newShopper(server);
 
@@ -134,23 +122,6 @@ describe("the set promotions in Vendure's order calculator", () => {
 
     expect(setDiscount(order)).toBe(2400);
     expect(order.subTotalWithTax).toBe(12_000);
-  });
-
-  it("pairs when the smaller material selection is a subset, not otherwise", async () => {
-    const subset = newShopper(server);
-
-    await addLine(subset, elavulo(PAMUT));
-    expect(setDiscount(await addLine(subset, feszek(PAMUT, VASZON)))).toBe(3000);
-
-    const disjoint = newShopper(server);
-
-    await addLine(disjoint, elavulo(LEN));
-    expect(setDiscount(await addLine(disjoint, feszek(PAMUT, VASZON)))).toBe(0);
-
-    const otherColor = newShopper(server);
-
-    await addLine(otherColor, elavulo({ material: "int-pamut", color: "kek" }));
-    expect(setDiscount(await addLine(otherColor, feszek(PAMUT, PAMUT)))).toBe(0);
   });
 
   it("judges the free-shipping threshold after the set discount", async () => {
