@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { GLS_CONFIG_ENV_KEYS } from "../backend/src/plugins/gls/gls-config";
 import { GLS_ACCOUNT_KEYS, runtimeEnvFragment, withoutRuntimeKeys } from "./deploy-runtime-env";
 
 const LIVE = {
@@ -156,17 +156,7 @@ describe("withoutRuntimeKeys", () => {
 });
 
 describe("the GLS account keys", () => {
-  // The deploy allowlist derives the names under the `${prefix}_HU_*`
-  // convention while `gls-config.ts` pins them as literals — this guard
-  // fails when the two sides drift apart.
-  it("are the names gls-config.ts reads, so the two sides may not drift", () => {
-    const source = readFileSync(
-      new URL("../backend/src/plugins/gls/gls-config.ts", import.meta.url),
-      "utf8"
-    );
-
-    for (const key of GLS_ACCOUNT_KEYS) {
-      expect(source).toContain(`"${key}"`);
-    }
+  it("match the names gls-config.ts reads, so the two sides may not drift", () => {
+    expect([...GLS_ACCOUNT_KEYS].sort()).toEqual([...GLS_CONFIG_ENV_KEYS].sort());
   });
 });
