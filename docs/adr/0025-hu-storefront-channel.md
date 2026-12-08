@@ -1,8 +1,6 @@
 # ADR 0025 — The HU storefront on its own channel; the default channel as the admin superset
 
-Status: proposed (2026-12-07; the owner accepted the direction in
-[#183](https://github.com/babasarok/babasarok-website/issues/183) — set
-`accepted` once this text is reviewed)
+Status: accepted
 
 Supersedes [ADR 0022](0022-channel-per-market-rollout.md) decision 1's "the
 HU storefront is the default channel", amends decision 9 (the storefront
