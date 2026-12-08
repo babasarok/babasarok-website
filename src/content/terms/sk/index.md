@@ -100,6 +100,10 @@ Objednávateľ si môže vybrať z nasledujúcich spôsobov platby:
 - Bankovým prevodom vopred: prevodom na číslo účtu uvedené v potvrdzujúcom e-maile Poskytovateľa (platba sa považuje za uhradenú pripísaním na účet Poskytovateľa);
 - Na dobierku pri doručení poštou alebo kuriérom: splnením platobnej povinnosti (v hotovosti alebo platobnou kartou) u kuriéra pri prevzatí Produktu.
 
+##### II.3.1.3. Fakturácia
+
+Poskytovateľ vystavuje k objednávke elektronickú faktúru (e-faktúru) prostredníctvom systému Számlázz.hu a zasiela ju na e-mailovú adresu, ktorú uviedol Objednávateľ. Prijatím týchto VOP Objednávateľ súhlasí s prijímaním elektronických faktúr. E-faktúra je overená kvalifikovaným elektronickým podpisom; jej vytlačená kópia sa nepovažuje za hodnovernú faktúru.
+
 ### II.3.2. Spracovanie objednávok
 
 Poskytovateľ týmto informuje Objednávateľa, že objednávky Produktov je možné zadávať kedykoľvek, ALE spracovanie objednávok prebieha od 11:00 do 18:00.
