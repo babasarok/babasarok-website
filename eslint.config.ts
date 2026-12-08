@@ -24,6 +24,7 @@ import {
   historyStateFiles,
   historyStateSelectors,
 } from "./eslint/history-state";
+import { integrationApiUrlFiles, integrationApiUrlSelectors } from "./eslint/integration-api-url";
 import {
   hungarianTextAllowlist,
   localizedPathAllowlist,
@@ -269,6 +270,12 @@ export default defineConfig([
     ignores: historyStateAllowlist,
     rules: {
       "no-restricted-syntax": ["error", ...historyStateSelectors],
+    },
+  },
+  {
+    files: integrationApiUrlFiles,
+    rules: {
+      "no-restricted-syntax": ["error", ...integrationApiUrlSelectors],
     },
   },
   {

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { FakeGlsClient } from "./fake-gls-client";
 import type { GlsClient } from "./gls-client";
+import { LIVE_KEYS, TEST_KEYS } from "./gls-env-keys";
 import {
   createMyGlsClient,
   LABEL_FORMATS,
@@ -14,18 +15,6 @@ export type GlsConfig =
   | { mode: MyGlsEnvironment; credentials: MyGlsCredentials; labelFormat: LabelFormat };
 
 type EnvSource = Readonly<Record<string, string | undefined>>;
-
-const LIVE_KEYS = {
-  accountId: "MYGLS_HU_ACCOUNT_ID",
-  email: "MYGLS_HU_EMAIL",
-  password: "MYGLS_HU_PASSWORD",
-} as const;
-
-const TEST_KEYS = {
-  accountId: "TEST_MYGLS_HU_ACCOUNT_ID",
-  email: "TEST_MYGLS_HU_EMAIL",
-  password: "TEST_MYGLS_HU_PASSWORD",
-} as const;
 
 type CredentialKeys = typeof LIVE_KEYS | typeof TEST_KEYS;
 

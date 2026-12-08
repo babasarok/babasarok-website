@@ -94,6 +94,50 @@ jobs:
       - uses: ./.github/actions/setup
       - run: pnpm -C backend run test:integration
 
+  # API-level contract tests between the site's shop-API queries/schemas and the
+  # live Vendure backend. Needs only the built backend + postgres (no site build).
+  shop-api-contract:
+    name: Shop API Contract
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: babasarok
+          POSTGRES_PASSWORD: babasarok
+          POSTGRES_DB: babasarok_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: pnpm -C backend run build
+      - name: Boot e2e backend
+        working-directory: backend
+        run: |
+          pnpm run e2e:server &
+          for i in $(seq 1 120); do
+            if curl -sf http://localhost:4000/health > /dev/null; then
+              echo "e2e backend is up"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "e2e backend failed to start" >&2
+          exit 1
+      - name: Run catalog and basket contract tests
+        run: |
+          CATALOG_CONTRACT_API_URL=http://localhost:4000 pnpm exec vitest run src/lib/catalog/contract.test.ts
+          BASKET_CONTRACT_API_URL=http://localhost:4000 pnpm exec vitest run src/lib/basket/contract.test.ts
+      - name: Stop e2e backend
+        if: always()
+        run: pkill -f "e2e-server.ts" || true
+
   # Real production build (`npm run build` -> `tinacms build`, talks to Tina
   # Cloud). The resulting `dist/` is uploaded so the guard jobs below can reuse
   # it without rebuilding.
@@ -204,33 +248,6 @@ jobs:
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
       - run: pnpm run test:dashboard-e2e
-
-      # API-level check against the freshly booted e2e backend (the dashboard
-      # e2e run above tears its own webServer down, so :4000 is free again):
-      # the site's catalog contract test. The e2e seed knows materials only —
-      # with no products in the catalog the test's getProduct() leg is skipped.
-      - name: Boot e2e backend
-        working-directory: backend
-        run: |
-          pnpm run e2e:server &
-          for i in $(seq 1 120); do
-            if curl -sf http://localhost:4000/health > /dev/null; then
-              echo "e2e backend is up"
-              exit 0
-            fi
-            sleep 2
-          done
-          echo "e2e backend failed to start" >&2
-          exit 1
-
-      - name: Run catalog and basket contract tests
-        run: |
-          CATALOG_CONTRACT_API_URL=http://localhost:4000 pnpm exec vitest run src/lib/catalog/contract.test.ts
-          BASKET_CONTRACT_API_URL=http://localhost:4000 pnpm exec vitest run src/lib/basket/contract.test.ts
-
-      - name: Stop e2e backend
-        if: always()
-        run: pkill -f "e2e-server.ts" || true
 
   # Real-browser e2e for the basket and checkout (tests/checkout). Same shape
   # as dashboard-e2e — its own runner lets the two suites boot their own

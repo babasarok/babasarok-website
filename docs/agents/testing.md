@@ -1,9 +1,9 @@
 # Test authoring
 
-Read [maintenance.md](maintenance.md) first: it explains why every rule must
-be guarded by a check. This document covers _where_ a check lives. Read it
-before adding or changing a test or a check, or before shipping behaviour that
-needs one.
+Read [maintenance.md](maintenance.md) first: it explains which rules earn a
+check and why. This document covers _where_ a check lives. Read it before
+adding or changing a test or a check, or before shipping behaviour that needs
+one.
 
 ## The order
 
@@ -28,7 +28,10 @@ Valid reasons to fall back a level:
 - **Can't express it** — e.g. a type can't narrow a computed string, so that
   check is an ESLint rule.
 - **Tests the wrong thing** — e.g. asserting on implementation details where
-  behaviour matters, or a jsdom test of something that depends on layout.
+  behaviour matters, a jsdom test of something that depends on layout, or
+  having to mock away internal modules/stores just to stay at a lower level.
+  If keeping a test at the unit or component level means mocking out the seam
+  you are trying to verify, move up to integration or E2E instead.
 - **Hard to maintain** — a judgement call, not a rule: discuss it with the
   owner (would a refactor make the earlier level viable?) instead of deciding
   alone, and record the agreed reason in the test file's header comment.
@@ -68,14 +71,14 @@ behaviour with one owner: unit-test it there, don't re-prove it across the seam.
 
 ## What each level is for
 
-| Level       | Good for                                                                          | Not for                                                  |
-| ----------- | --------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Types       | Illegal states, required props, "only built through X"                            | Runtime data (pair it with a zod schema)                 |
-| ESLint      | Patterns types can't see (`.astro`/`.svelte` markup, forbidden imports)           | Anything a type could express                            |
-| Unit        | Pure decisions, parsing, formatting, allocation, pricing                          | DOM wiring, layout, Vendure behaviour                    |
-| Component   | Rendered output, event wiring, island state transitions                           | Layout/scroll (jsdom has none), routing, real navigation |
-| Integration | Our Vendure plugins inside Vendure's order flow, migrations, seeding, emails      | Pure logic a unit test covers; anything in the browser   |
-| E2E         | Real browser behaviour: islands hydrating, sessions, navigation, cross-page flows | Anything a cheaper level can already prove               |
+| Level       | Good for                                                                                     | Not for                                                                          |
+| ----------- | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Types       | Illegal states, required props, "only built through X"                                       | Runtime data (pair it with a zod schema)                                         |
+| ESLint      | Patterns types can't see (`.astro`/`.svelte` markup, forbidden imports, source-level guards) | Anything a type could express                                                    |
+| Unit        | Pure decisions, parsing, formatting, allocation, pricing                                     | DOM wiring, layout, Vendure behaviour, reading source files as text (use ESLint) |
+| Component   | Rendered output, event wiring, island state transitions                                      | Layout/scroll (jsdom has none), routing, real navigation                         |
+| Integration | Our Vendure plugins inside Vendure's order flow, migrations, seeding, emails                 | Pure logic a unit test covers; anything in the browser                           |
+| E2E         | Real browser behaviour: islands hydrating, sessions, navigation, cross-page flows            | Anything a cheaper level can already prove                                       |
 
 ## Where tests live
 
@@ -94,7 +97,8 @@ behaviour with one owner: unit-test it there, don't re-prove it across the seam.
 Contract tests need a shop API serving the **current** schema, e.g.
 `pnpm -C backend run e2e:server` (`http://localhost:4000`). Both
 `src/lib/catalog/contract.test.ts` and `src/lib/basket/contract.test.ts` run
-in CI inside the `dashboard-e2e` job against the freshly booted e2e backend.
+in CI in the dedicated `shop-api-contract` job against the freshly booted e2e
+backend (with a seeded product so `getProduct()` and `getMaterial()` both run).
 
 Playwright only collects `*.spec.ts`; `*.test.ts` belongs to Vitest.
 

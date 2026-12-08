@@ -14,6 +14,11 @@ anything it doesn't check can be broken by someone who didn't know better, so
 knowledge that lives only in someone's head, a comment or a doc is not
 protected.
 
+**Be proportional.** Not every convention earns an automated check: weigh the
+likelihood and cost of breakage against the cost of maintaining the check.
+Guard invariants that are easy to violate by accident and expensive to catch
+late; skip brittle meta-tests for trivial or low-risk rules.
+
 A check that blocks must also guide. Its failure message says **what is
 wrong, why it matters and how to fix it**, and links the convention (spec,
 ADR, AGENTS.md section) when there is one. A failure that only says "no" sends
