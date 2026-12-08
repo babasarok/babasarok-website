@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { TransferInstructionsSchema, transferRows } from "./transfer";
+import {
+  DIJBEKERO_POLL_BUDGET_MS,
+  referenceValue,
+  TransferInstructionsSchema,
+  transferRows,
+} from "./transfer";
 
 const INSTRUCTIONS = TransferInstructionsSchema.parse({
   beneficiary: "Koncsolné Halmi Noémi Mária",
@@ -27,10 +32,10 @@ describe("transferRows", () => {
     });
   });
 
-  it("leaves out the reference row before the díjbekérő exists", () => {
+  it("keeps the reference row (empty) before the díjbekérő exists — the panel fills its value", () => {
     const rows = transferRows({ ...INSTRUCTIONS, reference: null }, "hu");
 
-    expect(rows.map((row) => row.key)).not.toContain("reference");
+    expect(values(rows).reference).toBe("");
     expect(TransferInstructionsSchema.safeParse({ ...INSTRUCTIONS, reference: null }).success).toBe(
       true
     );
@@ -63,5 +68,24 @@ describe("transferRows", () => {
     expect(
       TransferInstructionsSchema.safeParse({ ...INSTRUCTIONS, deadline: "soon" }).success
     ).toBe(false);
+  });
+});
+
+describe("referenceValue", () => {
+  it("carries the díjbekérő's number once issued", () => {
+    expect(referenceValue("D-BABW-46", 0)).toEqual({ kind: "number", value: "D-BABW-46" });
+    expect(referenceValue("D-BABW-46", DIJBEKERO_POLL_BUDGET_MS)).toEqual({
+      kind: "number",
+      value: "D-BABW-46",
+    });
+  });
+
+  it("stays pending while the díjbekérő has not issued, inside the budget", () => {
+    expect(referenceValue(null, 0)).toEqual({ kind: "pending" });
+    expect(referenceValue(null, DIJBEKERO_POLL_BUDGET_MS - 1)).toEqual({ kind: "pending" });
+  });
+
+  it("falls back to the email wording once the budget ran out", () => {
+    expect(referenceValue(null, DIJBEKERO_POLL_BUDGET_MS)).toEqual({ kind: "email" });
   });
 });

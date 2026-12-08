@@ -271,7 +271,9 @@ const translation = {
       reference: "Payment reference",
       deadline: "Pay by",
       referenceNote:
-        "Enter the pro forma's (díjbekérő's) number as the payment reference, so we can match your payment automatically. You'll find it in the email that sent the pro forma.",
+        "Enter the pro forma's (díjbekérő's) number as the payment reference, so we can match your payment automatically.",
+      referenceByEmail: "You'll get the number in the email that sends the pro forma.",
+      referencePending: "Loading…",
     },
   },
   order: {
