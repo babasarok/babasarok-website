@@ -157,22 +157,15 @@ test("the storefront card offers adding once the product page creates its first 
 }) => {
   await login(page, "/products");
 
-  const product = await adminApi(
-    page,
-    CREATE_PRODUCT,
-    {
-      input: {
-        translations: [
-          { languageCode: "hu", name: "E2E Új késztermék", slug: "e2e-kesz-uj", description: "" },
-        ],
-      },
-    },
-    CreatedProduct
-  );
   const huRow = storefrontRow(page, "HU-áruház");
 
-  await test.step("a product without variants has nothing to add", async () => {
-    await page.goto(`/dashboard/products/${product.createProduct.id}`);
+  await test.step("a product created on the new-product page has nothing to add", async () => {
+    await page.goto("/dashboard/products/new");
+    await page.getByLabel("Product name", { exact: true }).fill("E2E Új késztermék");
+    await expect(page.getByLabel("Slug", { exact: true })).toHaveValue("e2e-uj-kesztermek");
+    await page.getByRole("button", { name: "Létrehozás", exact: true }).click();
+
+    await page.waitForURL(/\/dashboard\/products\/\d+$/);
     await expect(huRow).toBeVisible();
     await expect(huRow.getByRole("button", { name: "Hozzáadás…" })).toHaveCount(0);
   });
@@ -180,6 +173,7 @@ test("the storefront card offers adding once the product page creates its first 
   await test.step("the variant created on the page enables adding without a reload", async () => {
     const created = waitForMutation(page, "CreateProductVariants");
 
+    await page.getByRole("button", { name: /Simple product/ }).click();
     await page.getByTestId("variant-sku-input").fill("e2e-kesz-uj-a");
     await page.getByRole("button", { name: "Create variant" }).click();
     await created;
