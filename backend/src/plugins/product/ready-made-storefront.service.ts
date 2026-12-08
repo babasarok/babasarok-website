@@ -2,10 +2,8 @@ import { Injectable, OnApplicationBootstrap } from "@nestjs/common";
 import {
   Channel,
   ChannelService,
-  ConfigService,
   EventBus,
   idsAreEqual,
-  Logger,
   Product,
   ProductOptionGroupService,
   ProductVariant,
@@ -13,7 +11,6 @@ import {
   ProductVariantService,
   ProductService,
   RequestContext,
-  RequestContextService,
   TransactionalConnection,
   UserInputError,
 } from "@vendure/core";
@@ -33,7 +30,6 @@ import {
   type StorefrontPriceEditError,
   type StorefrontPriceError,
 } from "./ready-made-storefront";
-import { superadminContext } from "./system-context";
 
 export interface StorefrontVariantMembershipGraph {
   variantId: number;
@@ -48,8 +44,6 @@ export interface StorefrontMembershipGraph {
   productAssigned: boolean;
   variants: StorefrontVariantMembershipGraph[];
 }
-
-const LOG_CONTEXT = "ready-made-storefront";
 
 /**
  * The products' storefront membership (ADR 0025: every product is created
@@ -66,10 +60,11 @@ const LOG_CONTEXT = "ready-made-storefront";
  *
  * It also keeps the membership invariant a variant creation would otherwise
  * break: Vendure assigns a newly created variant to every non-default channel
- * its product is in, copying the default channel's price. The listener
- * removes such a variant from the storefront channels right after creation,
- * so it is not sold there until the owner adds it through the dialog with a
- * typed price.
+ * its product is in, copying the default channel's price. A blocking event
+ * handler removes such a variant from the storefront channels inside the
+ * creating transaction, so it is never sold there until the owner adds it
+ * through the dialog with a typed price; if the removal fails, the creation
+ * fails with it.
  */
 @Injectable()
 export class ReadyMadeStorefrontService implements OnApplicationBootstrap {
@@ -79,14 +74,14 @@ export class ReadyMadeStorefrontService implements OnApplicationBootstrap {
     private optionGroupService: ProductOptionGroupService,
     private productService: ProductService,
     private channelService: ChannelService,
-    private requestContextService: RequestContextService,
-    private configService: ConfigService,
     private eventBus: EventBus
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
-    this.eventBus.ofType(ProductVariantEvent).subscribe((event) => {
-      void this.onVariantsCreated(event);
+    this.eventBus.registerBlockingEventHandler({
+      event: ProductVariantEvent,
+      id: "ready-made-storefront-undo-auto-assign",
+      handler: (event) => this.onVariantsCreated(event),
     });
   }
 
@@ -385,23 +380,8 @@ export class ReadyMadeStorefrontService implements OnApplicationBootstrap {
       return;
     }
 
-    try {
-      const ctx = await superadminContext({
-        connection: this.connection,
-        requestContextService: this.requestContextService,
-        configService: this.configService,
-      });
-
-      for (const variant of event.entity) {
-        await this.undoStorefrontAutoAssign(ctx, variant);
-      }
-    } catch (error: unknown) {
-      Logger.error(
-        `Az újonnan létrehozott változat áruház-csatornákból való eltávolítása nem sikerült: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
-        LOG_CONTEXT
-      );
+    for (const variant of event.entity) {
+      await this.undoStorefrontAutoAssign(event.ctx, variant);
     }
   }
 
