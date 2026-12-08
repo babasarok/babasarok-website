@@ -100,6 +100,10 @@ The Customer may choose from the following payment options:
 - By bank transfer in advance: by transferring to the account number given in the Service Provider's confirmation e-mail (which qualifies as performed upon credit to the Service Provider's account);
 - Cash on delivery for delivery by post or courier: by fulfilling the payment obligation (cash or bank card) to the courier when taking over the Product.
 
+##### II.3.1.3. Invoicing
+
+The Service Provider issues an electronic invoice (e-invoice) for the order through the Számlázz.hu system and sends it to the e-mail address given by the Customer. By accepting this GTC, the Customer consents to receiving electronic invoices. The e-invoice is authenticated with a qualified electronic signature; a printed copy of it does not qualify as an authentic invoice.
+
 ### II.3.2. Order processing
 
 The Service Provider hereby informs the Customer that orders for the Products may be placed at any time, BUT the processing of the orders takes place from 11:00 in the morning until 18:00 in the afternoon.

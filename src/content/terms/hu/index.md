@@ -100,6 +100,10 @@ Megrendelő az alábbi fizetési lehetőségek közül választhat:
 - Előre utalással: a Szolgáltató általi visszaigazoló e-mail-ben közölt számlaszámra történő utalással (mely Szolgáltató számláján történő jóváírással minősül teljesítettnek)
 - Utánvéttel postai vagy futárral történt szállítás esetén: a Termék átvételekor, futár részér történő (készpénzes vagy bankkártyás) fizetési kötelezettség teljesítésével.
 
+##### II.3.1.3. Számlázás
+
+A Szolgáltató a megrendelésről elektronikus számlát (e-számlát) állít ki a Számlázz.hu rendszerén keresztül, és azt a Megrendelő által megadott e-mail címre küldi meg. A Megrendelő a jelen ÁSZF elfogadásával hozzájárul az elektronikus számla befogadásához. Az e-számla minősített elektronikus aláírással hitelesített; kinyomtatott példánya nem minősül hiteles számlának.
+
 ### II.3.2. Megrendelés feldolgozása
 
 Szolgáltató ezúton tájékoztatja a Megrendelőt, hogy a Termékek megrendelésének a leadása bármikor történhet, DE a megrendelések feldolgozása délelőtt 11 óra 00 perctől kezdődően, egészen délután 18 óra 00 percig történik.
