@@ -63,7 +63,10 @@
 
       if (elapsed >= DIJBEKERO_POLL_BUDGET_MS) {
         stop();
+        return;
       }
+
+      void poll();
     }, DIJBEKERO_POLL_INTERVAL_MS);
 
     return () => stop();
