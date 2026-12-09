@@ -1,16 +1,12 @@
 import type { GlsParcelStatus } from "./gls-client";
 
-/** Status 1: the parcel is handed over to GLS — the buyer's "shipped" email may go out. */
-const HANDOVER_CODES = new Set(["1"]);
+const HANDOVER_CODES: ReadonlySet<number> = new Set([1]);
 
-/** 5/54/58/92: delivered (in person, to a ParcelShop/ParcelLocker, or picked up). */
-const DELIVERED_CODES = new Set(["5", "54", "58", "92"]);
+const DELIVERED_CODES: ReadonlySet<number> = new Set([5, 54, 58, 92]);
 
-/** 16 no cash, 17 refused, 20 address problem, 23/40 returned to the sender. */
-const PROBLEM_CODES = new Set(["16", "17", "20", "23", "40"]);
+const PROBLEM_CODES: ReadonlySet<number> = new Set([16, 17, 20, 23, 40]);
 
-/** The parcel is physically on its way back to the sender. */
-export const RETURNED_CODES = new Set(["23", "40"]);
+const RETURNED_CODES: ReadonlySet<number> = new Set([23, 40]);
 
 export type GlsStatusAction =
   | { kind: "delivered" }
@@ -18,18 +14,15 @@ export type GlsStatusAction =
   | { kind: "shipped" }
   | { kind: "none" };
 
-/** Whether the parcel ever reached GLS's network. */
-export function wasHandedOver(statuses: readonly GlsParcelStatus[]): boolean {
-  return statuses.some((s) => HANDOVER_CODES.has(s.code));
+export function isReturnedStatus(code: string): boolean {
+  const numeric = parseStatusCode(code);
+  return numeric !== null && RETURNED_CODES.has(numeric);
 }
 
-/**
- * The poll's pure decision, from the parcel's full status history ordered
- * oldest to newest. The latest status decides: a delivery is delivered, a
- * problem status is that problem. Earlier statuses matter only when the
- * latest one is transit noise (a delivery or problem stays the verdict, a
- * re-attempt's transit codes keep an earlier problem visible).
- */
+export function wasHandedOver(statuses: readonly GlsParcelStatus[]): boolean {
+  return statuses.some((s) => hasCode(HANDOVER_CODES, s.code));
+}
+
 export function glsStatusDecision(statuses: readonly GlsParcelStatus[]): GlsStatusAction {
   const ordered = orderedByDate(statuses);
   const latest = ordered.at(-1);
@@ -38,29 +31,44 @@ export function glsStatusDecision(statuses: readonly GlsParcelStatus[]): GlsStat
     return { kind: "none" };
   }
 
-  if (DELIVERED_CODES.has(latest.code)) {
+  if (hasCode(DELIVERED_CODES, latest.code)) {
     return { kind: "delivered" };
   }
 
-  if (PROBLEM_CODES.has(latest.code)) {
+  if (hasCode(PROBLEM_CODES, latest.code)) {
     return { kind: "problem", status: latest };
   }
 
-  if (ordered.some((s) => DELIVERED_CODES.has(s.code))) {
+  if (ordered.some((s) => hasCode(DELIVERED_CODES, s.code))) {
     return { kind: "delivered" };
   }
 
-  const latestProblem = ordered.findLast((s) => PROBLEM_CODES.has(s.code));
+  const latestProblem = ordered.findLast((s) => hasCode(PROBLEM_CODES, s.code));
 
   if (latestProblem) {
     return { kind: "problem", status: latestProblem };
   }
 
-  if (ordered.some((s) => HANDOVER_CODES.has(s.code))) {
+  if (ordered.some((s) => hasCode(HANDOVER_CODES, s.code))) {
     return { kind: "shipped" };
   }
 
   return { kind: "none" };
+}
+
+function hasCode(codes: ReadonlySet<number>, raw: string): boolean {
+  const numeric = parseStatusCode(raw);
+  return numeric !== null && codes.has(numeric);
+}
+
+function parseStatusCode(raw: string): number | null {
+  const trimmed = raw.trim();
+
+  if (!/^\d+$/.test(trimmed)) {
+    return null;
+  }
+
+  return Number(trimmed);
 }
 
 /** Stable sort by status date; unparseable dates keep their original order. */

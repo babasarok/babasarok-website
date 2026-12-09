@@ -24,7 +24,7 @@ import {
 } from "./gls-label-request";
 import { GlsParcel } from "./gls-parcel.entity";
 import { GlsParcelProblemEvent } from "./gls-parcel-problem-event";
-import { glsStatusDecision, RETURNED_CODES, wasHandedOver } from "./gls-status-decision";
+import { glsStatusDecision, isReturnedStatus, wasHandedOver } from "./gls-status-decision";
 import { glsSenderAddress } from "./gls-sender";
 
 export const GLS_CLIENT: InjectionToken<GlsClient> = Symbol("GLS_CLIENT");
@@ -361,7 +361,7 @@ export class GlsService {
     // A parcel returned to sender (23/40) is the automatic `Returned` flag —
     // the state entry is the flag; the owner's exits (cancel or re-fulfill)
     // are manual, no auto-cancel (ADR 0021 §4).
-    if (RETURNED_CODES.has(action.status.code) && order.state === "Shipped") {
+    if (isReturnedStatus(action.status.code) && order.state === "Shipped") {
       const transition = await this.orderService.transitionToState(ctx, order.id, "Returned");
 
       if (isGraphQlErrorResult(transition)) {
