@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { GlsParcelStatus } from "./gls-client";
-import { glsStatusDecision, isReturnedStatus, wasHandedOver } from "./gls-status-decision";
+import {
+  glsStatusDecision,
+  isReturnedStatus,
+  unexpectedStatuses,
+  wasHandedOver,
+} from "./gls-status-decision";
 
 function status(code: string, date: number | null, description = ""): GlsParcelStatus {
   return { code, date, description };
@@ -100,5 +105,16 @@ describe("glsStatusDecision", () => {
     expect(isReturnedStatus("40")).toBe(true);
     expect(isReturnedStatus("05")).toBe(false);
     expect(isReturnedStatus("0.1")).toBe(false);
+  });
+
+  it("flags non-pre-handover or unparseable status codes as unexpected", () => {
+    expect(unexpectedStatuses([status("51", 100), status("86", 200)])).toEqual([]);
+    expect(unexpectedStatuses([status("051", 100)])).toEqual([]);
+    expect(unexpectedStatuses([status("51", 100), status("0.1", 200)])).toEqual([
+      status("0.1", 200),
+    ]);
+    expect(unexpectedStatuses([status("99", 300, "ismeretlen")])).toEqual([
+      status("99", 300, "ismeretlen"),
+    ]);
   });
 });

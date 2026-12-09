@@ -3,9 +3,11 @@ import { EmailEventListener } from "@vendure/email-plugin";
 import { env } from "../../env";
 import { messages, orderLanguage } from "../../shared/messages";
 import { loadNativeLineContent } from "../email/native-line-content";
+import { maintainerCc } from "../email/email-settings";
 import { orderEmailSettings, orderOriginDomain } from "../email/order-emails";
 import { emailProducts } from "../email/order-email-view";
 import { GlsParcelProblemEvent } from "./gls-parcel-problem-event";
+import { GlsPollFailureEvent } from "./gls-poll-failure-event";
 import { GlsParcelShippedEvent } from "./gls-shipped-event";
 
 /** The GLS parcel's public tracking page (verified 2026-11-21; GLS serves it in English only). */
@@ -79,5 +81,34 @@ export const glsProblemHandler = new EmailEventListener("gls-parcel-problem")
     subject: event.data.subject,
     fromAddress: event.data.orderEmailFrom,
     adminOrderUrl: event.data.adminOrderUrl,
+    brand: event.data.brand,
+  }));
+
+export const glsPollFailureHandler = new EmailEventListener("gls-poll-failure")
+  .on(GlsPollFailureEvent)
+  .loadData(async ({ event, injector }) => {
+    const connection = injector.get(TransactionalConnection);
+    const adminBase = env.adminUrl.replace(/\/$/, "");
+    const originDomain = event.order
+      ? await orderOriginDomain(connection, event.ctx, event.order.id)
+      : null;
+
+    return {
+      subject: messages(LanguageCode.hu).glsPollFailureSubject(event.order?.code),
+      adminUrl: event.order ? `${adminBase}/orders/${event.order.id}` : `${adminBase}/orders`,
+      ...(await orderEmailSettings(injector, event.ctx, originDomain)),
+    };
+  })
+  .setRecipient((event) => event.data.ownerEmail)
+  .setOptionalAddressFields((event) => maintainerCc(event.data))
+  .setFrom("{{ fromAddress }}")
+  .setSubject("{{ subject }}")
+  .setTemplateVars((event) => ({
+    orderCode: event.order?.code ?? "",
+    parcelNumber: event.order?.parcelNumber ?? "",
+    detail: event.detail,
+    subject: event.data.subject,
+    fromAddress: event.data.orderEmailFrom,
+    adminUrl: event.data.adminUrl,
     brand: event.data.brand,
   }));

@@ -8,11 +8,17 @@ const PROBLEM_CODES: ReadonlySet<number> = new Set([16, 17, 20, 23, 40]);
 
 const RETURNED_CODES: ReadonlySet<number> = new Set([23, 40]);
 
+const PRE_HANDOVER_CODES: ReadonlySet<number> = new Set([51, 86]);
+
 export type GlsStatusAction =
   | { kind: "delivered" }
   | { kind: "problem"; status: GlsParcelStatus }
   | { kind: "shipped" }
   | { kind: "none" };
+
+export function unexpectedStatuses(statuses: readonly GlsParcelStatus[]): GlsParcelStatus[] {
+  return statuses.filter((s) => !hasCode(PRE_HANDOVER_CODES, s.code));
+}
 
 export function isReturnedStatus(code: string): boolean {
   const numeric = parseStatusCode(code);

@@ -2,6 +2,7 @@ import { TransactionalConnection } from "@vendure/core";
 import { EmailEventListener } from "@vendure/email-plugin";
 import { env } from "../../env";
 import { messages } from "../../shared/messages";
+import { maintainerCc } from "../email/email-settings";
 import { orderEmailSettings, orderOriginDomain } from "../email/order-emails";
 import { SzamlazzFlagEvent } from "./szamlazz-flag-event";
 
@@ -25,6 +26,7 @@ export const szamlazzFlagHandler = new EmailEventListener("szamlazz-flag")
     };
   })
   .setRecipient((event) => event.data.ownerEmail)
+  .setOptionalAddressFields((event) => maintainerCc(event.data))
   .setFrom("{{ fromAddress }}")
   .setSubject("{{ subject }}")
   .setTemplateVars((event) => ({

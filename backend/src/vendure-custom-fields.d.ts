@@ -15,6 +15,7 @@ declare module "@vendure/core/dist/entity/custom-entity-fields" {
   interface CustomGlobalSettingsFields {
     orderEmailFroms: string[] | null;
     shopOwnerEmail: string | null;
+    maintainerEmail: string | null;
     glsSender: Partial<
       Record<
         "name" | "street" | "houseNumber" | "city" | "zipCode" | "countryCode" | "phone" | "email",

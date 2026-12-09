@@ -48,6 +48,7 @@ export async function orderEmailSettings(
       env.orderEmailFrom
     ),
     ownerEmail: settings.customFields.shopOwnerEmail ?? env.shopOwnerEmail,
+    maintainerEmail: settings.customFields.maintainerEmail?.trim() || env.maintainerEmail,
     brand: getBrandIdentity(brandFromHost(originDomain)),
   };
 }
@@ -116,6 +117,7 @@ function onNativeOrderPlaced(
       subject: string;
       orderEmailFrom: string;
       ownerEmail: string;
+      maintainerEmail: string | null;
       brand: BrandIdentity;
       view: OrderEmailView;
       deposit: string | undefined;

@@ -41,6 +41,10 @@ const hu = {
     `Utalási adatok a rendelésedhez: ${orderCode}`,
   glsShippedSubject: (orderCode: string): string => `Rendelésed úton van: ${orderCode}`,
   glsProblemSubject: (orderCode: string): string => `GLS-probléma a(z) ${orderCode} rendelésnél`,
+  glsPollFailureSubject: (orderCode?: string): string =>
+    orderCode
+      ? `GLS státusz-lekérdezési hiba a(z) ${orderCode} rendelésnél`
+      : "GLS státusz-lekérdezési hiba",
   szamlazzFlagSubject: (orderCode: string): string =>
     `Számlázz.hu-figyelmeztetés a(z) ${orderCode} rendelésnél`,
   barionAlertSubject: (orderCode: string): string =>
@@ -71,6 +75,8 @@ const en: Messages = {
   transferDetailsSubject: (orderCode) => `Bank transfer details for your order: ${orderCode}`,
   glsShippedSubject: (orderCode) => `Your order is on its way: ${orderCode}`,
   glsProblemSubject: (orderCode) => `GLS problem with order ${orderCode}`,
+  glsPollFailureSubject: (orderCode) =>
+    orderCode ? `GLS status poll failure for order ${orderCode}` : "GLS status poll failure",
   szamlazzFlagSubject: (orderCode) => `Számlázz.hu attention for order ${orderCode}`,
   barionAlertSubject: (orderCode) => `Barion payment attention for order ${orderCode}`,
 };
@@ -97,6 +103,10 @@ const sk: Messages = {
   transferDetailsSubject: (orderCode) => `Platobné údaje k vašej objednávke: ${orderCode}`,
   glsShippedSubject: (orderCode) => `Vaša objednávka je na ceste: ${orderCode}`,
   glsProblemSubject: (orderCode) => `Problém s GLS pri objednávke ${orderCode}`,
+  glsPollFailureSubject: (orderCode) =>
+    orderCode
+      ? `Chyba načítania stavu GLS pri objednávke ${orderCode}`
+      : "Chyba načítania stavu GLS",
   szamlazzFlagSubject: (orderCode) => `Upozornenie Számlázz.hu pri objednávke ${orderCode}`,
   barionAlertSubject: (orderCode) => `Upozornenie na platbu Barion pri objednávke ${orderCode}`,
 };
