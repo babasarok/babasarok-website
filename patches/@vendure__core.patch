@@ -23,3 +23,60 @@ index ad8ea646414c1a8b84acbdd0d769e180ae586b7a..aaec306234046510a44a55ad3f5bbb99
              // If there are multiple refunds, we select the largest one as the
              // "primary" refund to associate with the OrderModification.
              const primaryRefund = refundInputs.slice().sort((a, b) => (b.amount || 0) - (a.amount || 0))[0];
+diff --git a/dist/service/services/role.service.js b/dist/service/services/role.service.js
+index 63b1519d5fedfdcd87888fa998daa03d5e89065e..2bd50324091114e42a28e26537bffc046f3fe16e 100644
+--- a/dist/service/services/role.service.js
++++ b/dist/service/services/role.service.js
+@@ -23,6 +23,7 @@ const errors_1 = require("../../common/error/errors");
+ const instrument_decorator_1 = require("../../common/instrument-decorator");
+ const utils_1 = require("../../common/utils");
+ const config_service_1 = require("../../config/config.service");
++const vendure_logger_1 = require("../../config/logger/vendure-logger");
+ const find_options_array_to_object_1 = require("../../connection/find-options-array-to-object");
+ const transactional_connection_1 = require("../../connection/transactional-connection");
+ const channel_entity_1 = require("../../entity/channel/channel.entity");
+@@ -378,7 +379,9 @@ let RoleService = class RoleService {
+         const assignablePermissions = this.getAllAssignablePermissions();
+         try {
+             const superAdminRole = await this.getSuperAdminRole();
+-            superAdminRole.permissions = assignablePermissions;
++            // babasarok patch: preserve existing permissions (e.g. plugin-registered ones)
++            // when booting without all plugins, while still adding any newly registered ones.
++            superAdminRole.permissions = (0, unique_1.unique)([...superAdminRole.permissions, ...assignablePermissions]);
+             await this.connection.rawConnection.getRepository(role_entity_1.Role).save(superAdminRole, { reload: false });
+         }
+         catch (_a) {
+@@ -422,8 +425,9 @@ let RoleService = class RoleService {
+         for (const role of roles) {
+             const invalidPermissions = role.permissions.filter(p => !assignablePermissions.includes(p));
+             if (invalidPermissions.length) {
+-                role.permissions = role.permissions.filter(p => assignablePermissions.includes(p));
+-                await this.connection.rawConnection.getRepository(role_entity_1.Role).save(role);
++                // babasarok patch: never silently strip permissions from stored roles
++                // when booting without a plugin (e.g. DashboardPlugin); warn instead.
++                vendure_logger_1.Logger.warn(`Role "${role.code}" has permissions not registered in this process (${invalidPermissions.join(', ')}); leaving them untouched.`);
+             }
+         }
+     }
+diff --git a/dist/service/services/shipping-method.service.js b/dist/service/services/shipping-method.service.js
+index bb9d00b7d16e48c8f08a2cf2f35d9d17f5c07bb9..0d57cd3ba4e9678ea49aa9d98cb367277cb316ae 100644
+--- a/dist/service/services/shipping-method.service.js
++++ b/dist/service/services/shipping-method.service.js
+@@ -216,12 +216,13 @@ let ShippingMethodService = class ShippingMethodService {
+         const activeShippingMethods = await this.connection.rawConnection.getRepository(shipping_method_entity_1.ShippingMethod).find({
+             where: { deletedAt: (0, typeorm_1.IsNull)() },
+         });
++        const { fulfillmentHandlers } = this.configService.shippingOptions;
+         for (const method of activeShippingMethods) {
+             const handlerCode = method.fulfillmentHandlerCode;
+-            const verifiedHandlerCode = this.ensureValidFulfillmentHandlerCode(method.code, handlerCode);
+-            if (handlerCode !== verifiedHandlerCode) {
+-                method.fulfillmentHandlerCode = verifiedHandlerCode;
+-                await this.connection.rawConnection.getRepository(shipping_method_entity_1.ShippingMethod).save(method);
++            if (!fulfillmentHandlers.some(h => h.code === handlerCode)) {
++                // babasarok patch: never silently overwrite a ShippingMethod's
++                // fulfillmentHandlerCode when booting without its plugin (e.g. GlsPlugin).
++                vendure_logger_1.Logger.error(`The ShippingMethod "${method.code}" references an unregistered FulfillmentHandler "${handlerCode}"; leaving it untouched.`);
+             }
+         }
+     }

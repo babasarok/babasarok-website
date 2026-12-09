@@ -214,10 +214,8 @@ export const config: VendureConfig = {
     tokenMethod: ["cookie", "bearer"],
     cookieOptions: { secret: env.tokenSecret },
     superadminCredentials: {
-      identifier: env.superadmin.email ?? "admin@babasarok.local",
-      // Vendure's own superadmin bootstrap (AdministratorService.initAdministrators)
-      // consumes these; an empty password would skip the loud dev warning.
-      password: env.superadmin.password ?? "superadmin",
+      identifier: env.superadmin.email,
+      password: env.superadmin.password,
     },
   },
   orderOptions: {

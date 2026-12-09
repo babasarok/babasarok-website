@@ -26,8 +26,8 @@ const EnvSchema = z
     SHOP_COUNTRY_CODE: VatRateCountryCodeSchema.default("HU"),
     SHOP_COUNTRY_NAME: z.string().min(1).default("Magyarország"),
     ADMIN_URL: z.string().min(1).default("http://localhost:4321/dashboard"),
-    SUPERADMIN_EMAIL: z.string().min(3).optional(),
-    SUPERADMIN_PASSWORD: z.string().min(8).optional(),
+    SUPERADMIN_EMAIL: z.string().min(3),
+    SUPERADMIN_PASSWORD: z.string().min(8),
     // The spacing of the retries Számlázz.hu asks for (×attempt); the
     // integration suite sets 0.
     SZAMLAZZ_RETRY_DELAY_SECONDS: z.coerce.number().int().nonnegative().default(120),
@@ -64,17 +64,6 @@ const EnvSchema = z
           message: "CLOUDFLARE_ACCOUNT_ID is required when EMAIL_TRANSPORT=cloudflare",
         });
       }
-    }
-
-    if (
-      value.NODE_ENV === "production" &&
-      (!value.SUPERADMIN_EMAIL || !value.SUPERADMIN_PASSWORD)
-    ) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["SUPERADMIN_EMAIL"],
-        message: "SUPERADMIN_EMAIL and SUPERADMIN_PASSWORD are required in production",
-      });
     }
   });
 
