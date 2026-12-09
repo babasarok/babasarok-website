@@ -129,7 +129,7 @@ account (account id `b64cf6f65472d9a85a44d39f7a68c81a`).
   `DEPLOY_SSH_KEY`, `PUBLIC_VENDURE_API_URL` (prod: `https://api.babasarok.net`;
   previews: none fixed — the preview build command derives
   `https://api-<slug>.babasarok.net` via `the shared previewSlug() helper (src/lib/preview-slug.ts)`), plus
-  `TINA_CMS_*`, `GTM_ID`, `SITE_URL`.
+  `TINA_CMS_*`, `GTM_ID`, `BARION_PIXEL_ID` (optional, Base Barion Pixel), `SITE_URL`.
 - **Concurrency:** paid plan allows parallel builds that don't cancel each
   other; the per-stack `flock` + commit-timestamp guard on the box makes
   that safe (infra-setup §6.5).

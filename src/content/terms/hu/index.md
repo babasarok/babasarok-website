@@ -96,9 +96,12 @@ Szállítás díjszabása a csomagküldő szolgálat árai alapján kerül kisz�
 
 Megrendelő az alábbi fizetési lehetőségek közül választhat:
 
+- Online bankkártyás vagy Barion-egyenleges fizetéssel a Barion rendszerén keresztül;
 - Személyesen a Szolgáltató székhelyén: akár készpénzben, akár utalással;
 - Előre utalással: a Szolgáltató általi visszaigazoló e-mail-ben közölt számlaszámra történő utalással (mely Szolgáltató számláján történő jóváírással minősül teljesítettnek)
 - Utánvéttel postai vagy futárral történt szállítás esetén: a Termék átvételekor, futár részér történő (készpénzes vagy bankkártyás) fizetési kötelezettség teljesítésével.
+
+Az online bankkártyás és egyéb fizetési módok a Barion rendszerén keresztül valósulnak meg. A bankkártya, illetve egyéb fizetéssel kapcsolatos adatok a kereskedőhöz nem jutnak el. A szolgáltatást nyújtó Barion Payment Zrt. a Magyar Nemzeti Bank felügyelete alatt álló intézmény, engedélyének száma: H-EN-I-1064/2013.
 
 ##### II.3.1.3. Számlázás
 
