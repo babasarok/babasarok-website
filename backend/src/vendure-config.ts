@@ -39,7 +39,11 @@ import { vatModeShippingCalculator } from "./plugins/tax/vat-mode-shipping-calcu
 import { VatModeTaxLineCalculationStrategy } from "./plugins/tax/vat-mode-tax-line-strategy";
 import { VatModeRatePlugin } from "./plugins/tax/vat-mode-rate.plugin";
 import { GlsPlugin } from "./plugins/gls/gls.plugin";
-import { glsProblemHandler, glsShippedHandler } from "./plugins/gls/gls-emails";
+import {
+  glsPollFailureHandler,
+  glsProblemHandler,
+  glsShippedHandler,
+} from "./plugins/gls/gls-emails";
 import { glsStatusPollTask } from "./plugins/gls/gls-poll-task";
 import { BarionPlugin } from "./plugins/barion/barion.plugin";
 import { barionReconcileTask } from "./plugins/barion/barion-reconcile-task";
@@ -98,6 +102,7 @@ function emailPluginOptions(): EmailPluginOptions | EmailPluginDevModeOptions {
       nativeOrderNotificationHandler,
       glsShippedHandler,
       glsProblemHandler,
+      glsPollFailureHandler,
       szamlazzFlagHandler,
       barionAlertHandler,
       transferDetailsHandler,
@@ -453,6 +458,19 @@ export const config: VendureConfig = {
             languageCode: LanguageCode.hu,
             value:
               "Ide megy az értesítés minden új rendelésről, mindkét domainről. Üresen hagyva a kiszolgálón beállított cím marad érvényben.",
+          },
+        ],
+        nullable: true,
+      },
+      {
+        name: "maintainerEmail",
+        type: "string",
+        label: [{ languageCode: LanguageCode.hu, value: "Karbantartói e-mail cím" }],
+        description: [
+          {
+            languageCode: LanguageCode.hu,
+            value:
+              "Ide megy másolat a váratlan technikai hibákról (pl. ismeretlen GLS státuszkódok, sorozatos GLS lekérdezési hibák). Üresen hagyva csak a tulaj kap értesítést (vagy a kiszolgáló MAINTAINER_EMAIL címe).",
           },
         ],
         nullable: true,

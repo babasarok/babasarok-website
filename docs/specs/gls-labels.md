@@ -138,9 +138,20 @@ order — from the parcel's full status history:
   problem (the re-attempt succeeded), while a problem after a delivery is
   reported.
 
-The verdict SHALL be a pure decision over the date-ordered history; the poll
-SHALL NOT retry on a failed call beyond the next scheduled run, and SHALL log
-unexpected GLS errors while ignoring error 26.
+The verdict SHALL be a pure decision over the date-ordered history (integer
+status codes matched numerically so zero-padded wire strings such as `"01"` and
+`"05"` match `"1"` and `"5"`). The poll SHALL NOT retry on a failed call beyond
+the next scheduled run, and SHALL alert the owner — CCing the global settings'
+maintainer email (`maintainerEmail`, falling back to `MAINTAINER_EMAIL`) when
+configured — with a private order note when tied to a parcel:
+
+- after 3 consecutive failed `GetParcelListStatuses` polls (e.g. expired
+  credentials, sustained outage, schema drift), once until a poll succeeds
+  again;
+- on per-parcel GLS errors other than error 26, once per distinct error code;
+- on fulfillment transition failures, once per target state;
+- when a parcel has statuses outside the known pre-handover codes (`51`, `86`)
+  that still produce no status decision, once per set of unexpected codes.
 
 - **Scenario: Utánvét delivered**
   - WHEN GLS reports a utánvét parcel delivered while the order's payments do

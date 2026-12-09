@@ -5,6 +5,7 @@ import {
   type GlsParcelRequest,
   type GlsParcelStatus,
   type GlsParcelStatuses,
+  type GlsStatusError,
 } from "./gls-client";
 
 export interface FakeParcel {
@@ -22,6 +23,8 @@ const BOOT_OFFSET_RANGE = 1_000_000_000;
 export class FakeGlsClient implements GlsClient {
   private readonly created = new Map<number, FakeParcel>();
   private readonly statuses = new Map<number, GlsParcelStatus[]>();
+  private readonly parcelErrors = new Map<number, { code: number; description: string }>();
+  private statusCallError: Error | null = null;
   private nextIndex = 0;
 
   constructor(private readonly bootOffset = Date.now() % BOOT_OFFSET_RANGE) {}
@@ -32,7 +35,20 @@ export class FakeGlsClient implements GlsClient {
 
   /** The polling tests' seam: GLS's own network is what reports these in production. */
   setStatuses(parcelNumber: number | string, statuses: readonly GlsParcelStatus[]): void {
+    this.parcelErrors.delete(Number(parcelNumber));
     this.statuses.set(Number(parcelNumber), [...statuses]);
+  }
+
+  setParcelStatusError(parcelNumber: number | string, code: number, description: string): void {
+    this.parcelErrors.set(Number(parcelNumber), { code, description });
+  }
+
+  clearParcelStatusError(parcelNumber: number | string): void {
+    this.parcelErrors.delete(Number(parcelNumber));
+  }
+
+  setStatusCallError(error: Error | null): void {
+    this.statusCallError = error;
   }
 
   async createLabel(parcel: GlsParcelRequest): Promise<GlsLabel> {
@@ -60,31 +76,47 @@ export class FakeGlsClient implements GlsClient {
 
   async getParcelStatuses(
     parcelNumbers: readonly number[]
-  ): Promise<{ parcels: GlsParcelStatuses[]; errors: [] }> {
-    return {
-      parcels: parcelNumbers.flatMap((parcelNumber) => {
-        const statuses = this.statuses.get(parcelNumber) ?? [];
+  ): Promise<{ parcels: GlsParcelStatuses[]; errors: GlsStatusError[] }> {
+    if (this.statusCallError) {
+      throw this.statusCallError;
+    }
 
-        if (statuses.length === 0) {
-          return [];
-        }
+    const errors: GlsStatusError[] = [];
+    const parcels: GlsParcelStatuses[] = [];
 
-        const parcel = [...this.created.values()].find((p) => p.parcelNumber === parcelNumber);
+    for (const parcelNumber of parcelNumbers) {
+      const parcel = [...this.created.values()].find((p) => p.parcelNumber === parcelNumber);
 
-        if (!parcel) {
-          return [];
-        }
+      if (!parcel) {
+        continue;
+      }
 
-        return [
-          {
-            parcelNumber: parcel.parcelNumber,
-            clientReference: parcel.request.clientReference,
-            statuses: [...statuses],
-          },
-        ];
-      }),
-      errors: [],
-    };
+      const parcelError = this.parcelErrors.get(parcelNumber);
+
+      if (parcelError) {
+        errors.push({
+          code: parcelError.code,
+          description: parcelError.description,
+          parcelIds: [parcel.parcelId],
+          clientReferences: [parcel.request.clientReference],
+        });
+        continue;
+      }
+
+      const statuses = this.statuses.get(parcelNumber) ?? [];
+
+      if (statuses.length === 0) {
+        continue;
+      }
+
+      parcels.push({
+        parcelNumber: parcel.parcelNumber,
+        clientReference: parcel.request.clientReference,
+        statuses: [...statuses],
+      });
+    }
+
+    return { parcels, errors };
   }
 }
 

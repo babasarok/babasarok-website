@@ -24,7 +24,13 @@ import {
 } from "./gls-label-request";
 import { GlsParcel } from "./gls-parcel.entity";
 import { GlsParcelProblemEvent } from "./gls-parcel-problem-event";
-import { glsStatusDecision, RETURNED_CODES, wasHandedOver } from "./gls-status-decision";
+import { GlsPollFailureEvent } from "./gls-poll-failure-event";
+import {
+  glsStatusDecision,
+  isReturnedStatus,
+  unexpectedStatuses,
+  wasHandedOver,
+} from "./gls-status-decision";
 import { glsSenderAddress } from "./gls-sender";
 
 export const GLS_CLIENT: InjectionToken<GlsClient> = Symbol("GLS_CLIENT");
@@ -49,6 +55,8 @@ const NOT_YET_HANDED_OVER_CODE = 26;
 /** GetParcelListStatuses takes at most 100 parcel numbers per call. */
 const STATUS_BATCH_SIZE = 100;
 
+const CONSECUTIVE_POLL_FAILURE_THRESHOLD = 3;
+
 export interface GlsLabelFile {
   fileName: string;
   base64: string;
@@ -56,6 +64,9 @@ export interface GlsLabelFile {
 
 @Injectable()
 export class GlsService {
+  private consecutivePollFailures = 0;
+  private pollFailureAlerted = false;
+
   constructor(
     private readonly connection: TransactionalConnection,
     private readonly eventBus: EventBus,
@@ -203,20 +214,57 @@ export class GlsService {
   async pollStatuses(ctx: RequestContext): Promise<void> {
     const parcels = await this.pollableParcels(ctx);
 
-    for (const batch of batches(parcels, STATUS_BATCH_SIZE)) {
-      const result = await this.client
-        .getParcelStatuses(batch.map((p) => Number(p.parcelNumber)))
-        .catch((error: unknown) => {
-          Logger.error(`A GLS státusz-lekérdezés nem sikerült: ${errorText(error)}`, LOG_CONTEXT);
-          return null;
-        });
+    if (parcels.length === 0) {
+      return;
+    }
 
-      if (!result) {
+    let firstBatchError: string | null = null;
+
+    for (const batch of batches(parcels, STATUS_BATCH_SIZE)) {
+      let result: GlsStatusBatch;
+
+      try {
+        result = await this.client.getParcelStatuses(batch.map((p) => Number(p.parcelNumber)));
+      } catch (error: unknown) {
+        const reason = errorText(error);
+        Logger.error(`A GLS státusz-lekérdezés nem sikerült: ${reason}`, LOG_CONTEXT);
+
+        if (firstBatchError === null) {
+          firstBatchError = reason;
+        }
+
         continue;
       }
 
       await this.applyStatusBatch(ctx, batch, result);
     }
+
+    if (firstBatchError !== null) {
+      await this.recordBatchPollFailure(ctx, firstBatchError);
+      return;
+    }
+
+    this.consecutivePollFailures = 0;
+    this.pollFailureAlerted = false;
+  }
+
+  private async recordBatchPollFailure(ctx: RequestContext, reason: string): Promise<void> {
+    this.consecutivePollFailures += 1;
+
+    if (
+      this.consecutivePollFailures < CONSECUTIVE_POLL_FAILURE_THRESHOLD ||
+      this.pollFailureAlerted
+    ) {
+      return;
+    }
+
+    this.pollFailureAlerted = true;
+
+    const detail =
+      `A GLS státusz-lekérdezés ${this.consecutivePollFailures} egymást követő alkalommal nem sikerült.\n` +
+      `Utolsó hiba: ${reason}`;
+
+    await this.eventBus.publish(new GlsPollFailureEvent(ctx, detail));
   }
 
   private async applyStatusBatch(
@@ -224,11 +272,27 @@ export class GlsService {
     batch: readonly GlsParcel[],
     result: GlsStatusBatch
   ): Promise<void> {
+    const byParcelId = new Map(batch.map((p) => [p.parcelId, p]));
+
     for (const error of result.errors.filter((e) => e.code !== NOT_YET_HANDED_OVER_CODE)) {
       Logger.warn(
         `A GLS státusz-lekérdezés hibát adott: ${error.code}: ${error.description} (${error.parcelIds.join(", ")})`,
         LOG_CONTEXT
       );
+
+      for (const parcelId of error.parcelIds) {
+        const parcel = byParcelId.get(parcelId);
+
+        if (!parcel) {
+          continue;
+        }
+
+        const detail =
+          `A GLS státusz-lekérdezés hibát adott a(z) ${parcel.parcelNumber} csomagra: ` +
+          `${error.code}: ${error.description || "ismeretlen hiba"}.`;
+
+        await this.notifyParcelPollFailure(ctx, parcel, `gls-error:${error.code}`, detail);
+      }
     }
 
     const errored = new Set(result.errors.flatMap((e) => e.parcelIds));
@@ -295,6 +359,26 @@ export class GlsService {
     const action = glsStatusDecision(wire.statuses);
 
     if (action.kind === "none") {
+      const unexpected = unexpectedStatuses(wire.statuses);
+
+      if (unexpected.length > 0) {
+        const codes = [...new Set(unexpected.map((s) => s.code))].toSorted();
+        const summary = unexpected
+          .map((s) => (s.description ? `${s.code} (${s.description})` : s.code))
+          .join(", ");
+        const detail =
+          `A(z) ${parcel.parcelNumber} GLS-csomagra ismeretlen vagy feldolgozatlan státuszkód érkezett: ${summary}. ` +
+          `A rendelés állapota nem frissült automatikusan — ellenőrizd a MyGLS-ben.`;
+
+        Logger.warn(detail, LOG_CONTEXT);
+        await this.notifyParcelPollFailure(
+          ctx,
+          parcel,
+          `unexpected-status:${codes.join(",")}`,
+          detail
+        );
+      }
+
       return;
     }
 
@@ -361,7 +445,7 @@ export class GlsService {
     // A parcel returned to sender (23/40) is the automatic `Returned` flag —
     // the state entry is the flag; the owner's exits (cancel or re-fulfill)
     // are manual, no auto-cancel (ADR 0021 §4).
-    if (RETURNED_CODES.has(action.status.code) && order.state === "Shipped") {
+    if (isReturnedStatus(action.status.code) && order.state === "Shipped") {
       const transition = await this.orderService.transitionToState(ctx, order.id, "Returned");
 
       if (isGraphQlErrorResult(transition)) {
@@ -406,11 +490,52 @@ export class GlsService {
     const result = await this.fulfillmentService.transitionToState(ctx, fulfillment.id, state);
 
     if (isGraphQlErrorResult(result)) {
-      Logger.error(
-        `A(z) ${parcel.parcelNumber} GLS-csomag teljesítése nem állítható ${state} állapotba: ${result.message}`,
+      const detail = `A(z) ${parcel.parcelNumber} GLS-csomag teljesítése nem állítható ${state} állapotba: ${result.message}`;
+      Logger.error(detail, LOG_CONTEXT);
+      await this.notifyParcelPollFailure(ctx, parcel, `transition:${state}`, detail);
+    }
+  }
+
+  private async notifyParcelPollFailure(
+    ctx: RequestContext,
+    parcel: GlsParcel,
+    dedupKey: string,
+    detail: string
+  ): Promise<void> {
+    if (parcel.problemNotifiedCode === dedupKey) {
+      return;
+    }
+
+    const order = await this.connection
+      .getRepository(ctx, Order)
+      .findOne({ where: { id: parcel.orderId } });
+
+    if (!order) {
+      Logger.warn(
+        `A(z) ${parcel.parcelNumber} GLS-csomag rendelése (${parcel.orderId}) nem található.`,
         LOG_CONTEXT
       );
+      return;
     }
+
+    await this.connection
+      .getRepository(ctx, GlsParcel)
+      .update({ id: parcel.id }, { problemNotifiedCode: dedupKey, problemNotifiedAt: new Date() });
+    parcel.problemNotifiedCode = dedupKey;
+
+    await this.eventBus.publish(
+      new GlsPollFailureEvent(ctx, detail, {
+        id: String(parcel.orderId),
+        code: order.code,
+        parcelNumber: parcel.parcelNumber,
+      })
+    );
+
+    await this.orderService.addNoteToOrder(ctx, {
+      id: parcel.orderId,
+      isPublic: false,
+      note: detail,
+    });
   }
 
   /**

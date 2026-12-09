@@ -3,8 +3,21 @@ import type { BrandIdentity } from "../../shared/brand";
 export interface OrderEmailSettings {
   orderEmailFrom: string;
   ownerEmail: string;
+  maintainerEmail: string | null;
   /** The brand of the order's origin domain: the templates' name/URL source. */
   brand: BrandIdentity;
+}
+
+export function maintainerCc(
+  settings: Pick<OrderEmailSettings, "ownerEmail" | "maintainerEmail">
+): { cc?: string } {
+  const cc = settings.maintainerEmail;
+
+  if (!cc || cc === settings.ownerEmail) {
+    return {};
+  }
+
+  return { cc };
 }
 
 /** The domain of a From entry ("Babasarok <orders@babasarok.net>" or a bare address). */

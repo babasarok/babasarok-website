@@ -127,6 +127,7 @@ export async function startServer(): Promise<IntegrationServer> {
 const EmailFileSchema = z.object({
   subject: z.string(),
   recipient: z.string(),
+  cc: z.string().optional(),
   body: z.string(),
 });
 

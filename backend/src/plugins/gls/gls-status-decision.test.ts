@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { GlsParcelStatus } from "./gls-client";
-import { glsStatusDecision } from "./gls-status-decision";
+import {
+  glsStatusDecision,
+  isReturnedStatus,
+  unexpectedStatuses,
+  wasHandedOver,
+} from "./gls-status-decision";
 
 function status(code: string, date: number | null, description = ""): GlsParcelStatus {
   return { code, date, description };
@@ -9,11 +14,16 @@ function status(code: string, date: number | null, description = ""): GlsParcelS
 describe("glsStatusDecision", () => {
   it("does nothing before hand-over", () => {
     expect(glsStatusDecision([])).toEqual({ kind: "none" });
+    expect(glsStatusDecision([status("51", 100, "Csomag rögzítve")])).toEqual({ kind: "none" });
     expect(glsStatusDecision([status("0.1", 100)])).toEqual({ kind: "none" });
   });
 
-  it("ships on hand-over", () => {
+  it("ships on hand-over (both unpadded and zero-padded wire codes)", () => {
     expect(glsStatusDecision([status("1", 100, "átadva a GLS-nek")])).toEqual({ kind: "shipped" });
+    expect(glsStatusDecision([status("01", 100, "GLS központban regisztrálva")])).toEqual({
+      kind: "shipped",
+    });
+    expect(wasHandedOver([status("01", 100)])).toBe(true);
   });
 
   it("ships on transit after hand-over", () => {
@@ -22,12 +32,27 @@ describe("glsStatusDecision", () => {
     ).toEqual({ kind: "shipped" });
   });
 
-  it("delivers on every delivered code", () => {
-    for (const code of ["5", "54", "58", "92"]) {
-      expect(glsStatusDecision([status("1", 100), status(code, 200)])).toEqual({
+  it("delivers on every delivered code (including zero-padded 05)", () => {
+    for (const code of ["5", "05", "54", "58", "92"]) {
+      expect(glsStatusDecision([status("01", 100), status(code, 200)])).toEqual({
         kind: "delivered",
       });
     }
+  });
+
+  it("handles a live MyGLS newest-first history with zero-padded codes", () => {
+    expect(
+      glsStatusDecision([
+        status("05", 1_796_737_938_000, "Kiszállítva"),
+        status("04", 1_796_714_634_000, "Csomag kiszállítás alatt"),
+        status("10", 1_796_713_724_000, "Rollkarte check"),
+        status("03", 1_796_710_616_000, "Csomag a kiszállító depóban"),
+        status("27", 1_796_684_556_000, "Kis csomag"),
+        status("01", 1_796_684_556_000, "GLS központban regisztrálva"),
+        status("86", 1_796_656_303_000, "Lehívás - felvett csomag"),
+        status("51", 1_796_633_041_007, "Csomag rögzítve"),
+      ])
+    ).toEqual({ kind: "delivered" });
   });
 
   it("delivered beats an earlier problem (the re-attempt succeeded)", () => {
@@ -72,5 +97,24 @@ describe("glsStatusDecision", () => {
       kind: "problem",
       status: status("23", 100),
     });
+  });
+
+  it("recognizes returned status codes regardless of leading zeros", () => {
+    expect(isReturnedStatus("23")).toBe(true);
+    expect(isReturnedStatus("023")).toBe(true);
+    expect(isReturnedStatus("40")).toBe(true);
+    expect(isReturnedStatus("05")).toBe(false);
+    expect(isReturnedStatus("0.1")).toBe(false);
+  });
+
+  it("flags non-pre-handover or unparseable status codes as unexpected", () => {
+    expect(unexpectedStatuses([status("51", 100), status("86", 200)])).toEqual([]);
+    expect(unexpectedStatuses([status("051", 100)])).toEqual([]);
+    expect(unexpectedStatuses([status("51", 100), status("0.1", 200)])).toEqual([
+      status("0.1", 200),
+    ]);
+    expect(unexpectedStatuses([status("99", 300, "ismeretlen")])).toEqual([
+      status("99", 300, "ismeretlen"),
+    ]);
   });
 });

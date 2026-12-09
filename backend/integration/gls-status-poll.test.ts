@@ -410,6 +410,109 @@ describe("GLS status poll", () => {
   it("polls through a run with no GLS parcels at all", async () => {
     await expect(poll()).resolves.toBeUndefined();
   });
+
+  it("alerts owner and maintainer on unexpected status codes, deduplicated per code set", async () => {
+    await run(
+      server.admin,
+      `mutation($input: UpdateGlobalSettingsInput!) {
+        updateGlobalSettings(input: $input) {
+          ... on GlobalSettings { id }
+        }
+      }`,
+      { input: { customFields: { maintainerEmail: "dev@babasarok.test" } } },
+      z.object({ updateGlobalSettings: z.object({ id: z.string() }) })
+    );
+
+    const { order, trackingCode } = await fulfilledOrder("gls-elore-utalas");
+
+    gls.setStatuses(trackingCode, [status("99", 100, "Ismeretlen új kód")]);
+    await poll();
+
+    const firstEmails = await emailsFor(order.code, 3);
+    const failureEmail = firstEmails.find((e) =>
+      e.subject.includes("GLS státusz-lekérdezési hiba")
+    );
+
+    expect(failureEmail).toBeDefined();
+    expect(failureEmail?.recipient).toBe("rendeles@babasarok.test");
+    expect(failureEmail?.cc).toBe("dev@babasarok.test");
+    expect(emailText(failureEmail?.body ?? "")).toContain("99 (Ismeretlen új kód)");
+
+    await poll();
+
+    const repeatEmails = (await emailsFor(order.code, 3)).filter((e) =>
+      e.subject.includes("GLS státusz-lekérdezési hiba")
+    );
+
+    expect(repeatEmails).toHaveLength(1);
+
+    gls.setStatuses(trackingCode, [status("01", 100), status("05", 200, "Kiszállítva")]);
+    await poll();
+    expect((await orderState(order)).state).toBe("Delivered");
+  });
+
+  it("alerts owner and maintainer on per-parcel non-26 GLS errors, deduplicated per error code", async () => {
+    const { order, trackingCode } = await fulfilledOrder("gls-elore-utalas");
+
+    gls.setParcelStatusError(trackingCode, 9, "Invalid parcel");
+    await poll();
+
+    const firstEmails = await emailsFor(order.code, 3);
+    const failureEmail = firstEmails.find((e) =>
+      e.subject.includes("GLS státusz-lekérdezési hiba")
+    );
+
+    expect(failureEmail).toBeDefined();
+    expect(failureEmail?.cc).toBe("dev@babasarok.test");
+    expect(emailText(failureEmail?.body ?? "")).toContain("9: Invalid parcel");
+
+    await poll();
+
+    const repeatEmails = (await emailsFor(order.code, 3)).filter((e) =>
+      e.subject.includes("GLS státusz-lekérdezési hiba")
+    );
+
+    expect(repeatEmails).toHaveLength(1);
+
+    gls.clearParcelStatusError(trackingCode);
+    gls.setStatuses(trackingCode, [status("01", 100), status("05", 200)]);
+    await poll();
+    expect((await orderState(order)).state).toBe("Delivered");
+  });
+
+  it("alerts once after 3 consecutive batch poll failures and resets after recovery", async () => {
+    const { order, trackingCode } = await fulfilledOrder("gls-elore-utalas");
+    const marker = `timeout-${Date.now()}`;
+
+    gls.setStatusCallError(new Error(`GLS did not answer getParcelStatuses (${marker})`));
+
+    await poll();
+    await poll();
+    await poll();
+    await poll();
+
+    let batchOnly: Awaited<ReturnType<typeof emailsFor>> = [];
+
+    await expect
+      .poll(async () => {
+        const all = await emailsFor("gls_statusz-lekerdezesi_hiba", 1);
+
+        batchOnly = all.filter(
+          (e) => e.subject === "GLS státusz-lekérdezési hiba" && e.body.includes(marker)
+        );
+        return batchOnly.length;
+      })
+      .toBe(1);
+
+    expect(batchOnly[0]?.recipient).toBe("rendeles@babasarok.test");
+    expect(batchOnly[0]?.cc).toBe("dev@babasarok.test");
+    expect(emailText(batchOnly[0]?.body ?? "")).toContain("3 egymást követő alkalommal");
+
+    gls.setStatusCallError(null);
+    gls.setStatuses(trackingCode, [status("01", 100), status("05", 200)]);
+    await poll();
+    expect((await orderState(order)).state).toBe("Delivered");
+  });
 });
 
 describe("glsStatusPollTask wiring", () => {
