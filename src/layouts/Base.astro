@@ -13,7 +13,7 @@ import {
 import "../styles/global.css";
 
 import { ClientRouter } from "astro:transitions";
-import { GTM_ID } from "astro:env/client";
+import { BARION_PIXEL_ID, GTM_ID } from "astro:env/client";
 import { getCollection, getEntry } from "astro:content";
 import ConsentBanner from "@/components/blocks/ConsentBanner.svelte";
 import { HOST_TO_BRAND, brandFromRequest, getBrand } from "@/lib/brand";
@@ -83,6 +83,19 @@ const altTitle = title.replaceAll(brand.name, altBrand.name);
         window.dataLayer.push(arguments);
       };
     </script>
+    {
+      BARION_PIXEL_ID && (
+        <noscript>
+          <img
+            height="1"
+            width="1"
+            style="display:none"
+            alt=""
+            src={`https://pixel.barion.com/a.gif?ba_pixel_id=${encodeURIComponent(BARION_PIXEL_ID)}&ev=contentView&noscript=1`}
+          />
+        </noscript>
+      )
+    }
 
     <!-- SEO -->
     <title data-brand-alt={altTitle}>{title}</title>
@@ -181,6 +194,12 @@ const altTitle = title.replaceAll(brand.name, altBrand.name);
 
         event.to = negotiatedUrl(event.to, preferredLocale()) ?? event.to;
       });
+    </script>
+    <script>
+      import { BARION_PIXEL_ID } from "astro:env/client";
+      import { loadBarionPixel } from "@/lib/barionPixel";
+
+      loadBarionPixel(BARION_PIXEL_ID);
     </script>
     <script>
       import { errorDetails, reportClientError } from "@/lib/errorReport";

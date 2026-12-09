@@ -96,9 +96,12 @@ Delivery charges are calculated on the basis of the parcel service's tariffs —
 
 The Customer may choose from the following payment options:
 
+- Online payment by bank card or Barion balance via the Barion system;
 - In person at the Service Provider's seat: either in cash or by transfer;
 - By bank transfer in advance: by transferring to the account number given in the Service Provider's confirmation e-mail (which qualifies as performed upon credit to the Service Provider's account);
 - Cash on delivery for delivery by post or courier: by fulfilling the payment obligation (cash or bank card) to the courier when taking over the Product.
+
+Online bank card payments are executed via the Barion system. The merchant does not get and store any payment data (such as bank card, bank account, or digital wallet details). Barion Payment Inc., the provider of this service, is an institution under the authority of the Central Bank of Hungary, its license number is: H-EN-I-1064/2013.
 
 ##### II.3.1.3. Invoicing
 

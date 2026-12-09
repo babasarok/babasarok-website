@@ -171,6 +171,11 @@ export default defineConfig({
         access: "public",
         optional: false,
       }),
+      BARION_PIXEL_ID: envField.string({
+        context: "client",
+        access: "public",
+        optional: true,
+      }),
       // Vendure shop API the checkout island submits orders to.
       PUBLIC_VENDURE_API_URL: envField.string({
         context: "client",

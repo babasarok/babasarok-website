@@ -949,12 +949,13 @@ from the start:
   human-gated, and unverified accounts carry limits until full KYC
   (which triggers at volume thresholds or staff decision).
 - **Barion Pixel** (from the live registration checklist, added
-  2026-11-27): the base Pixel must be placed on the shop for fraud
-  prevention and the privacy notice must disclose it — the same
-  consent-gated pattern as the Meta pixel (`src/lib/tracking.ts`), plus
-  accepting Barion's additional GT&C for the Pixel in the Barion UI.
-  Owner task (T&C acceptance) + a small site slice; **do not submit the
-  live shop for approval before the privacy notice covers the Pixel**.
+  2026-11-27): the Base Pixel is mandatory for fraud prevention on Barion's
+  legitimate interest (not consent-gated — only the optional Full Pixel is
+  marketing/consent-gated). Wired in `src/layouts/Base.astro` via the
+  optional `BARION_PIXEL_ID` build variable and disclosed in the privacy
+  notice (`hu`/`en`/`sk`). Owner task: accept Barion's additional GT&C for
+  the Pixel in the Barion UI and set `BARION_PIXEL_ID` in Cloudflare
+  Workers Builds before submitting the live shop for approval.
 - **Logo strip of accepted payment methods** on the main page and the
   payments page (registration checklist): the payment step's method cards
   are the natural place for the checkout half; the main-page strip is a

@@ -96,9 +96,12 @@ Poplatky za doručenie sa vypočítavajú podľa cenníka zásielkovej služby �
 
 Objednávateľ si môže vybrať z nasledujúcich spôsobov platby:
 
+- Online platbou platobnou kartou alebo zo zostatku na účte Barion prostredníctvom systému Barion;
 - Osobne v sídle Poskytovateľa: v hotovosti alebo prevodom;
 - Bankovým prevodom vopred: prevodom na číslo účtu uvedené v potvrdzujúcom e-maile Poskytovateľa (platba sa považuje za uhradenú pripísaním na účet Poskytovateľa);
 - Na dobierku pri doručení poštou alebo kuriérom: splnením platobnej povinnosti (v hotovosti alebo platobnou kartou) u kuriéra pri prevzatí Produktu.
+
+Online platby platobnou kartou a ďalšie platobné metódy sa uskutočňujú prostredníctvom systému Barion. Údaje o platobnej karte ani iné platobné údaje sa k obchodníkovi nedostanú a obchodník ich neukladá. Poskytovateľom tejto služby je spoločnosť Barion Payment Zrt., inštitúcia pod dohľadom Maďarskej národnej banky (Magyar Nemzeti Bank), číslo licencie: H-EN-I-1064/2013.
 
 ##### II.3.1.3. Fakturácia
 

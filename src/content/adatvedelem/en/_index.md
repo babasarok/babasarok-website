@@ -5,12 +5,24 @@ cookieBannerText: "This site uses cookies to measure visits and order conversion
 cookieCategories:
   - key: necessary
     label: "Strictly necessary cookies"
-    description: "These cookies are essential for the basic functions of the website. We use local storage to store your consent decision."
+    description: "These cookies and storage entries are essential for the basic functions of the website (storing your consent choice, storefront/currency preference, active checkout session) and for payment fraud prevention (Base Barion Pixel)."
     locked: true
     cookies:
       - name: "dataProtectionConsent"
         domain: "babasarok.net"
         lifetime: "Until you change your choice"
+      - name: "babasarok-storefront"
+        domain: "babasarok.net"
+        lifetime: "1 year"
+      - name: "session"
+        domain: "api.babasarok.net"
+        lifetime: "Session"
+      - name: "ba_vid, ba_vid.*"
+        domain: "barion.com"
+        lifetime: "1.5 years from last update"
+      - name: "ba_sid, ba_sid.*"
+        domain: "barion.com"
+        lifetime: "30 minutes"
   - key: analytics
     label: "Analytics cookies"
     description: "They help us understand how the website is used so that we can improve the user experience. (Google Analytics)"
@@ -39,15 +51,23 @@ This privacy notice (hereinafter: the notice) explains what personal data we pro
 
 ## 2. What data we process and why
 
-### Orders and quote requests
+### Orders, invoicing and quote requests
 
-When you place an order or request a quote on the "Checkout" page, you send us the following data: name, e-mail address, phone number (if you provide one), delivery address (if the chosen delivery method requires it), any message, and the contents of the basket (the selected products and their settings, together with the price calculation).
+When you place an order or request a quote on the "Checkout" page, you send us the following data: name, e-mail address, phone number, delivery address (if the chosen delivery method requires it), billing name and address, optionally company name and tax number, any message, and the contents of the basket (the selected products and their settings, together with the price calculation).
 
-The legal basis of the processing is that it is necessary for entering into the contract and essential for performing the order (Article 6(1)(b) GDPR).
+The legal basis of the processing is entering into and performing the contract (Article 6(1)(b) GDPR), and for issuing and retaining invoices, compliance with a legal obligation (Article 6(1)(c) GDPR under applicable accounting and tax laws).
+
+### Online payment (Barion)
+
+If you choose online bank card or Barion balance payment, the payment is processed through **Barion Payment Inc. (Barion Payment Zrt.)**, which acts as an independent data controller. We pass the data required to execute the transaction and 3D Secure authentication (name, e-mail address, phone number, billing and shipping address, order items and total) to Barion (legal basis: performance of a contract, Article 6(1)(b) GDPR). Bank card and other payment details never reach us and are processed solely by Barion under its own [Privacy Notice](https://www.barion.com/en/privacy-notice/).
+
+### Fraud prevention (Base Barion Pixel)
+
+The site runs the **Base Barion Pixel** to detect and prevent bank card payment fraud. **Barion Payment Inc.** acts as an independent data controller on the basis of its legitimate interest in fraud prevention (Article 6(1)(f) GDPR); therefore it does not require marketing consent, and data collected by the Base Pixel is not used for marketing purposes. Barion uses your browser's digital fingerprint and session data to filter fraudulent sessions on this site and across other merchants using Barion Smart Gateway. Full details are in chapter 5.4 of [Barion's Privacy Notice](https://www.barion.com/en/privacy-notice/).
 
 ### Visiting the site and contact
 
-The contact page only shows our contact details; visiting the page in itself does not collect personal data. The content of your order in progress stays in your browser's local storage and only reaches us when you place the order.
+The contact page only shows our contact details; visiting the page in itself does not collect contact personal data. The content of your order in progress and your language preference stay in your browser's local/session storage, and order data only reaches our server when you use checkout.
 
 ### Measurement tools (only with your consent)
 
@@ -60,25 +80,40 @@ The legal basis for the measurement is your consent. These tools store cookies o
 
 You can modify or withdraw your consent at any time with the "Change consent" button below; the withdrawal takes effect immediately (the measurements no longer start), and it does not affect the validity of the consent-based processing that took place before the withdrawal.
 
-## 3. Cookies
+## 3. Cookies and browser storage
 
-Our own site does not use cookies for its operation. If you consent to the measurement tools, the following cookies may end up on your device:
+### Strictly necessary cookies and storage
+
+These are required for site operation and payment fraud prevention, so they are active without marketing consent:
+
+- **`babasarok-storefront`** (`babasarok.net`, 1 year): remembers a manually chosen storefront/currency (HU/EUR).
+- **`session`** (`api.babasarok.net`, session): identifies your active checkout/order session with our shop server.
+- **`dataProtectionConsent`** (local storage, until you change your choice): stores your cookie consent decision.
+- **`ba_vid` and `ba_vid.*`** (Barion Payment Inc., 1.5 years from last update): detects fraud during online payments through Barion Smart Gateway based on your browser's digital fingerprint and browsing habits across sessions. Each visit extends the expiry by 1.5 years; processing is based on Barion's legitimate interest in fraud prevention.
+- **`ba_sid` and `ba_sid.*`** (Barion Payment Inc., 30 minutes): identifies your browser session on this site and across websites for Barion Smart Gateway fraud prevention.
+
+### Measurement cookies (only with your consent)
+
+If you consent to the measurement tools, the following cookies may end up on your device:
 
 - **Google cookies** (`_ga`, `_ga_*`, `_gcl_*`): set by Google, for at most 2 years; for analytics and ad-measurement purposes.
 - **Meta cookies** (`_fbp`: 30 days; `_fbc`, `_fr`: at most 365 days): set by Meta, for ad-measurement purposes.
 
-## 4. Where your data goes (processors)
+## 4. Where your data goes (processors and independent controllers)
 
-- **Our own webshop system (Vendure)** — we store the orders and quote requests on our own self-hosted server (Hetzner, Germany); the confirmation e-mails go through Cloudflare's e-mail sending service.
-- **Cloudflare** — the hosting and delivery of the site (CDN) and the sending of the order confirmation e-mails happen through it; the requests (e.g. the IP address) are processed under a data processing agreement with a short retention period.
-- **Google LLC** and **Meta Platforms Inc.** — measurement tools, details in section 2.
+- **Our own webshop system (Vendure) — Hetzner Online GmbH** (Germany, data processor) — we store orders and quote requests on our own self-hosted server.
+- **Cloudflare, Inc.** (data processor) — hosting and delivery of the site (CDN), short-lived client error logs, sending order confirmation e-mails (Cloudflare Email Sending), and Email Routing (forwarding customer replies to the operator's Gmail mailbox — **Google LLC**).
+- **Barion Payment Inc. (Barion Payment Zrt.)** (H-1117 Budapest, Irinyi József utca 4–20., reg. no. 01-10-048552, Central Bank of Hungary license no. H-EN-I-1064/2013, [Privacy Notice](https://www.barion.com/en/privacy-notice/)) — **independent data controller** for online payment processing and Base Barion Pixel fraud prevention.
+- **KBOSS.hu Kft. (Számlázz.hu)** (H-1031 Budapest, Záhony utca 7., reg. no. 01-09-303201, tax no. 13421739-2-41) — **data processor** for issuing e-invoices and proformas, including statutory reporting to the Hungarian Tax Authority (**NAV Online Számla**).
+- **GLS General Logistics Systems Hungary Kft.** (H-2351 Alsónémedi, GLS Európa utca 2., privacy contact: `adatvedelem@gls-hungary.com`) — **independent data controller** (postal service provider) for parcel delivery (name, delivery address, e-mail, phone number, and COD amount where applicable).
+- **Google LLC** and **Meta Platforms Inc.** — consent-gated measurement tools, details in section 2.
 
 ## 5. How long we store the data
 
-- **Orders and quote requests:** if the order is fulfilled, we keep it for 8 years (the mandatory accounting and tax record retention period) and delete it afterwards; if a quote does not lead to an order, we delete it after 12 months.
-- **Consent:** stored in your browser and deleted immediately when you change your choice.
-- **Measurement cookies:** for the periods listed in section 3, at the providers.
-- **Cloudflare request data:** for a short period, according to Cloudflare's publicly available retention policy.
+- **Orders and invoicing data:** if the order is fulfilled, we keep it for 8 years (the mandatory accounting and tax record retention period) and delete it afterwards; if a quote does not lead to an order, we delete it after 12 months.
+- **Consent:** stored in your browser and updated/deleted immediately when you change your choice.
+- **Necessary and measurement cookies:** for the periods listed in section 3, and under Barion's Privacy Notice.
+- **Cloudflare request and error-log data:** for a short period, according to Cloudflare's publicly available retention policy.
 
 ## 6. Your rights
 
@@ -88,4 +123,4 @@ You may request information about, the rectification, erasure or restriction of 
 
 The data controller may modify this notice at any time in line with changes in the processing or the legal environment. The version in force is the notice published on this page.
 
-_Last modified: 16 October 2026._
+_Last modified: 9 December 2026._
