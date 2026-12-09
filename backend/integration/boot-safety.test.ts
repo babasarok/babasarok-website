@@ -15,6 +15,7 @@ import {
   Role,
   ShippingMethod,
   TransactionalConnection,
+  User,
 } from "@vendure/core";
 import { z } from "zod";
 import { config as appConfig } from "../dist/vendure-config";
@@ -65,7 +66,13 @@ describe("boot without plugins", () => {
       apiOptions: {
         port: appConfig.apiOptions.port,
       },
-      authOptions: appConfig.authOptions,
+      authOptions: {
+        ...appConfig.authOptions,
+        superadminCredentials: {
+          identifier: "stray@babasarok.local",
+          password: "superadmin-fallback",
+        },
+      },
       dbConnectionOptions: {
         ...appConfig.dbConnectionOptions,
         logging: false,
@@ -98,6 +105,12 @@ describe("boot without plugins", () => {
         .findOne({ where: { code: customRole.code } });
 
       expect(savedCustomRole?.permissions).toContain("ReadDashboardGlobalViews");
+
+      const straySuperAdmin = await connection
+        .getRepository(User)
+        .findOne({ where: { identifier: "stray@babasarok.local" } });
+
+      expect(straySuperAdmin).toBeNull();
     } finally {
       await worker.app.close();
     }

@@ -5,6 +5,8 @@ import {
   type TransactionalConnection,
   User,
 } from "@vendure/core";
+import { SUPER_ADMIN_ROLE_CODE } from "@vendure/common/lib/shared-constants";
+import { IsNull } from "typeorm";
 
 export interface SystemContextServices {
   connection: TransactionalConnection;
@@ -17,10 +19,16 @@ export interface SystemContextServices {
  * (the sync's jobs, event listeners). */
 export async function superadminContext(services: SystemContextServices): Promise<RequestContext> {
   const identifier = services.configService.authOptions.superadminCredentials.identifier;
-  const superAdmin = await services.connection.rawConnection.getRepository(User).findOne({
-    where: { identifier },
-    relations: { roles: { channels: true } },
-  });
+  const userRepo = services.connection.rawConnection.getRepository(User);
+  const superAdmin =
+    (await userRepo.findOne({
+      where: { identifier, deletedAt: IsNull() },
+      relations: { roles: { channels: true } },
+    })) ??
+    (await userRepo.findOne({
+      where: { deletedAt: IsNull(), roles: { code: SUPER_ADMIN_ROLE_CODE } },
+      relations: { roles: { channels: true } },
+    }));
 
   if (superAdmin === null) {
     throw new Error(`Vendure's SuperAdmin account could not be found: ${identifier}`);

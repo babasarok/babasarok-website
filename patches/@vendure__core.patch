@@ -23,6 +23,40 @@ index ad8ea646414c1a8b84acbdd0d769e180ae586b7a..aaec306234046510a44a55ad3f5bbb99
              // If there are multiple refunds, we select the largest one as the
              // "primary" refund to associate with the OrderModification.
              const primaryRefund = refundInputs.slice().sort((a, b) => (b.amount || 0) - (a.amount || 0))[0];
+diff --git a/dist/service/services/administrator.service.js b/dist/service/services/administrator.service.js
+index ce67002a1429f8c3bab5fa2b220647f9e2a1422d..4e9f5ca60bb897f32a331c3be0de4e787df6edee 100644
+--- a/dist/service/services/administrator.service.js
++++ b/dist/service/services/administrator.service.js
+@@ -19,6 +19,7 @@ const errors_1 = require("../../common/error/errors");
+ const generated_graphql_admin_errors_1 = require("../../common/error/generated-graphql-admin-errors");
+ const utils_1 = require("../../common/utils");
+ const config_1 = require("../../config");
++const vendure_logger_1 = require("../../config/logger/vendure-logger");
+ const find_options_array_to_object_1 = require("../../connection/find-options-array-to-object");
+ const transactional_connection_1 = require("../../connection/transactional-connection");
+ const administrator_entity_1 = require("../../entity/administrator/administrator.entity");
+@@ -515,8 +516,20 @@ let AdministratorService = class AdministratorService {
+             },
+         });
+         if (!superAdminUser) {
+-            const ctx = await this.requestContextService.create({ apiType: 'admin' });
+             const superAdminRole = await this.roleService.getSuperAdminRole();
++            const existingSuperAdmin = await this.connection.rawConnection.getRepository(user_entity_1.User).findOne({
++                where: {
++                    deletedAt: (0, typeorm_1.IsNull)(),
++                    roles: { id: superAdminRole.id },
++                },
++            });
++            if (existingSuperAdmin) {
++                // babasarok patch: never silently create a second SuperAdmin (e.g. a dev
++                // fallback like admin@babasarok.local) when a SuperAdmin already exists.
++                vendure_logger_1.Logger.warn(`SuperAdmin "${superadminCredentials.identifier}" not found, but active SuperAdmin "${existingSuperAdmin.identifier}" already exists; refusing to create a second SuperAdmin.`);
++                return;
++            }
++            const ctx = await this.requestContextService.create({ apiType: 'admin' });
+             const administrator = new administrator_entity_1.Administrator({
+                 emailAddress: superadminCredentials.identifier,
+                 firstName: 'Super',
 diff --git a/dist/service/services/role.service.js b/dist/service/services/role.service.js
 index 63b1519d5fedfdcd87888fa998daa03d5e89065e..2bd50324091114e42a28e26537bffc046f3fe16e 100644
 --- a/dist/service/services/role.service.js
