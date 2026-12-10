@@ -81,6 +81,49 @@ const ManualPaymentOrderSchema = z.object({
 
 type ManualPaymentOrder = z.infer<typeof ManualPaymentOrderSchema>;
 
+interface DialogLabels {
+  addPayment: string;
+  dialogTitle: string;
+  dialogDescription: (amount: string) => string;
+  paymentMethod: string;
+  searchPaymentMethods: string;
+  transactionId: string;
+  enterTransactionId: string;
+  skipInvoice: string;
+  cancel: string;
+  adding: string;
+  submitWithAmount: (amount: string) => string;
+}
+
+const LABELS: Record<"en" | "hu", DialogLabels> = {
+  en: {
+    addPayment: "Add payment",
+    dialogTitle: "Add payment to order",
+    dialogDescription: (amount) => `Add a manual payment of ${amount}`,
+    paymentMethod: "Payment method",
+    searchPaymentMethods: "Search payment methods...",
+    transactionId: "Transaction ID",
+    enterTransactionId: "Enter transaction ID",
+    skipInvoice: "Skip invoice issuance (already invoiced)",
+    cancel: "Cancel",
+    adding: "Adding...",
+    submitWithAmount: (amount) => `Add payment (${amount})`,
+  },
+  hu: {
+    addPayment: "Fizetés hozzáadása",
+    dialogTitle: "Fizetés hozzáadása a megrendeléshez",
+    dialogDescription: (amount) => `Manuális fizetés hozzáadása: ${amount}`,
+    paymentMethod: "Fizetési mód",
+    searchPaymentMethods: "Fizetési módok keresése...",
+    transactionId: "Tranzakció ID",
+    enterTransactionId: "Adja meg a tranzakció ID-t",
+    skipInvoice: "Ne állítson ki számlát (már számlázva)",
+    cancel: "Mégse",
+    adding: "Hozzáadás folyamatban...",
+    submitWithAmount: (amount) => `Fizetés hozzáadása (${amount})`,
+  },
+};
+
 const FAILED_PAYMENT_STATES = new Set(["Cancelled", "Declined", "Error"]);
 
 function outstandingAmountOf(order: ManualPaymentOrder): number {
@@ -142,11 +185,13 @@ export function ManualPaymentActionBarItem({
     return null;
   }
 
+  const labels = i18n.locale.startsWith("hu") ? LABELS.hu : LABELS.en;
+
   const paymentMethodSelectorConfig = createRelationSelectorConfig({
     listQuery: paymentMethodsDocument,
     idKey: "code",
     labelKey: "name",
-    placeholder: i18n._("Search payment methods..."),
+    placeholder: labels.searchPaymentMethods,
     multiple: false,
     label: (item: { name: string; code: string }) => `${item.name} (${item.code})`,
   });
@@ -197,9 +242,6 @@ export function ManualPaymentActionBarItem({
   }
 
   const formattedAmount = formatCurrency(outstanding, order.currencyCode);
-  const skipInvoiceLabel = i18n.locale.startsWith("hu")
-    ? "Ne állítson ki számlát (már számlázva)"
-    : "Skip invoice issuance (already invoiced)";
 
   return (
     <>
@@ -211,7 +253,7 @@ export function ManualPaymentActionBarItem({
           setOpen(true);
         }}
       >
-        {i18n._("Add payment")}
+        {labels.addPayment}
       </Button>
       <Dialog
         open={open}
@@ -223,14 +265,12 @@ export function ManualPaymentActionBarItem({
       >
         <DialogContent className="sm:max-w-[500px]">
           <DialogHeader>
-            <DialogTitle>{i18n._("Add payment to order")}</DialogTitle>
-            <DialogDescription>
-              {i18n._("Add a manual payment of {0}", { 0: formattedAmount })}
-            </DialogDescription>
+            <DialogTitle>{labels.dialogTitle}</DialogTitle>
+            <DialogDescription>{labels.dialogDescription(formattedAmount)}</DialogDescription>
           </DialogHeader>
           <form onSubmit={(event) => void submit(event)} className="space-y-4">
             <div className="space-y-2">
-              <label className="text-sm leading-none font-medium">{i18n._("Payment method")}</label>
+              <label className="text-sm leading-none font-medium">{labels.paymentMethod}</label>
               <RelationSelector
                 config={paymentMethodSelectorConfig}
                 value={method}
@@ -244,13 +284,13 @@ export function ManualPaymentActionBarItem({
             </div>
             <div className="space-y-2">
               <label htmlFor="manual-payment-tx" className="text-sm leading-none font-medium">
-                {i18n._("Transaction ID")}
+                {labels.transactionId}
               </label>
               <Input
                 id="manual-payment-tx"
                 value={transactionId}
                 disabled={submitting}
-                placeholder={i18n._("Enter transaction ID")}
+                placeholder={labels.enterTransactionId}
                 onChange={(event) => {
                   setTransactionId(event.target.value);
                 }}
@@ -264,17 +304,15 @@ export function ManualPaymentActionBarItem({
                   setSkipInvoice(checked);
                 }}
               />
-              {skipInvoiceLabel}
+              {labels.skipInvoice}
             </label>
             {problem && <ErrorNotice message={problem} />}
             <DialogFooter>
               <Button type="button" variant="outline" disabled={submitting} onClick={resetAndClose}>
-                {i18n._("Cancel")}
+                {labels.cancel}
               </Button>
               <Button type="submit" disabled={!method || submitting}>
-                {submitting
-                  ? i18n._("Adding...")
-                  : i18n._("Add payment ({0})", { 0: formattedAmount })}
+                {submitting ? labels.adding : labels.submitWithAmount(formattedAmount)}
               </Button>
             </DialogFooter>
           </form>
