@@ -586,7 +586,7 @@ index a6032e122baa573d665674221c1a569e2717493a..2e372a0ab09f641b0c6eb957eae9fef3
                      chartData={chartData.values}
                      dataLabel={dataTypeLabel}
 diff --git a/src/lib/framework/layout-engine/page-layout.tsx b/src/lib/framework/layout-engine/page-layout.tsx
-index 9b734d06d10c37078f6416316dd736e1025b4ee7..be0cb99b8acbc67a9fac47945d4497a4d5695ccb 100644
+index 9b734d06d10c37078f6416316dd736e1025b4ee7..56e8b7222b92677862dcaeaeddaee7d5b8788aec 100644
 --- a/src/lib/framework/layout-engine/page-layout.tsx
 +++ b/src/lib/framework/layout-engine/page-layout.tsx
 @@ -498,8 +498,16 @@ export function PageActionBar({
@@ -607,6 +607,15 @@ index 9b734d06d10c37078f6416316dd736e1025b4ee7..be0cb99b8acbc67a9fac47945d4497a4
      }
  
      // When the page provides its own actions, the primary slot is taken (e.g. Update/Save),
+@@ -521,7 +529,7 @@ export function PageActionBar({
+                 <ActionBarItemWrapper
+                     key={`ext-${extItem.id ?? extItem.pageId}-${index}`}
+                     itemId={itemId}
+-                    demotePrimary={hasPageProvidedActions}
++                    demotePrimary={hasPageProvidedActions && extItem.position?.order !== 'replace'}
+                 >
+                     <PageActionBarItem item={extItem} page={page} />
+                 </ActionBarItemWrapper>
 diff --git a/src/lib/hooks/use-local-format.ts b/src/lib/hooks/use-local-format.ts
 index c9734ec029885a5dd8200af4c6c27a885d0dd154..594f97f3c943d586eb1fe84ce9a61d8c2b46efe7 100644
 --- a/src/lib/hooks/use-local-format.ts
