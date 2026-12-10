@@ -40,7 +40,8 @@ export class OrderLifecycleService {
   async recordDepositPayment(
     ctx: RequestContext,
     orderId: ID,
-    transactionId?: string
+    transactionId?: string,
+    skipInvoice = false
   ): Promise<Order> {
     const order = await this.connection.getRepository(ctx, Order).findOne({
       where: { id: orderId },
@@ -65,11 +66,17 @@ export class OrderLifecycleService {
       );
     }
 
+    const metadata: Record<string, unknown> = { role: "deposit" };
+
+    if (skipInvoice) {
+      metadata["skipInvoice"] = true;
+    }
+
     await this.paymentService.createManualPayment(ctx, order, arrangement.deposit, {
       orderId: order.id,
       method: "bank-transfer",
       transactionId: transactionId ?? undefined,
-      metadata: { role: "deposit" },
+      metadata,
     });
 
     const transition = await this.orderService.transitionToState(ctx, order.id, "DepositPaid");

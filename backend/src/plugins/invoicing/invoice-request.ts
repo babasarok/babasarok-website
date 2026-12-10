@@ -36,6 +36,10 @@ export function fizmodForMethod(methodCode: string): string | undefined {
   return undefined;
 }
 
+export function isInvoiceSkipped(payment?: { metadata?: Record<string, unknown> }): boolean {
+  return payment?.metadata?.["skipInvoice"] === true;
+}
+
 export interface OrderLineSlice {
   name: string;
   quantity: number;

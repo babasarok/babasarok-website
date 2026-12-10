@@ -34,6 +34,7 @@ import {
   depositLine,
   fizmodForMethod,
   invoiceBuyer,
+  isInvoiceSkipped,
   isoDate,
   orderInvoiceLines,
   settledDocumentKind,
@@ -465,6 +466,23 @@ export class InvoicingService implements OnApplicationBootstrap {
         `A(z) ${data.orderCode} rendelés nem található — dokumentum nem kiállítható.`,
         LOG_CONTEXT
       );
+      return;
+    }
+
+    if (isInvoiceSkipped(triggeringPayment(order, data.kind))) {
+      const label = DOCUMENT_NAMES[data.kind];
+
+      Logger.info(
+        `A(z) ${order.code} rendelés ${label} kiállítása kihagyva (skipInvoice).`,
+        LOG_CONTEXT
+      );
+
+      await this.orderService.addNoteToOrder(ctx, {
+        id: order.id,
+        note: `A(z) ${label} kiállítása kihagyva (kézi fizetés).`,
+        isPublic: false,
+      });
+
       return;
     }
 
@@ -1093,4 +1111,16 @@ function settledDepositPayment(order: Order): Payment | undefined {
 
 function settledPayment(order: Order): Payment | undefined {
   return order.payments.findLast((payment) => payment.state === "Settled");
+}
+
+function triggeringPayment(order: Order, kind: InvoiceKind): Payment | undefined {
+  if (kind === "elolegszamla") {
+    return settledDepositPayment(order);
+  }
+
+  if (kind === "szamla") {
+    return settledPayment(order);
+  }
+
+  return undefined;
 }
