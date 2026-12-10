@@ -193,7 +193,7 @@ jobs:
   test-hydration:
     name: Test Hydration
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
@@ -218,7 +218,7 @@ jobs:
   dashboard-e2e:
     name: Dashboard E2E
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:17-alpine
@@ -255,7 +255,7 @@ jobs:
   checkout-e2e:
     name: Checkout E2E
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:17-alpine
