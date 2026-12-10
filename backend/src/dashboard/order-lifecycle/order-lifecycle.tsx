@@ -29,6 +29,7 @@ import {
 } from "@vendure/dashboard";
 import { graphql } from "@/gql";
 import { ErrorNotice } from "../shared";
+import { Checkbox } from "@/vdb/components/ui/checkbox.js";
 import { useLocalFormat } from "@/vdb/hooks/use-local-format.js";
 import {
   refundPolicyStatus,
@@ -36,8 +37,12 @@ import {
 } from "../../plugins/order-lifecycle/refund-policy";
 
 const recordDepositMutation = graphql(`
-  mutation RecordDepositPayment($orderId: ID!, $transactionId: String) {
-    recordDepositPayment(orderId: $orderId, transactionId: $transactionId) {
+  mutation RecordDepositPayment($orderId: ID!, $transactionId: String, $skipInvoice: Boolean) {
+    recordDepositPayment(
+      orderId: $orderId
+      transactionId: $transactionId
+      skipInvoice: $skipInvoice
+    ) {
       id
       state
     }
@@ -136,6 +141,7 @@ function OrderLifecycleBlock({ context }: { context: PageContextValue }): ReactE
   const { formatCurrency } = useLocalFormat();
   const info = orderInfo(context);
   const [busy, setBusy] = useState<"deposit" | "fulfillment" | null>(null);
+  const [skipInvoice, setSkipInvoice] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
   if (info === null) {
@@ -150,7 +156,7 @@ function OrderLifecycleBlock({ context }: { context: PageContextValue }): ReactE
     setProblem(null);
 
     try {
-      await api.query(recordDepositMutation, { orderId });
+      await api.query(recordDepositMutation, { orderId, skipInvoice });
       globalThis.location.reload();
     } catch (error) {
       setProblem(
@@ -182,18 +188,30 @@ function OrderLifecycleBlock({ context }: { context: PageContextValue }): ReactE
   return (
     <div className="flex flex-col gap-3">
       {depositRecordable && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-sm">
-            Előleg: <strong>{formatCurrency(deposit, currencyCode)}</strong>
-          </span>
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={busy !== null}
-            onClick={() => void recordDeposit()}
-          >
-            Előleg rögzítése
-          </Button>
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-sm">
+              Előleg: <strong>{formatCurrency(deposit, currencyCode)}</strong>
+            </span>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={busy !== null}
+              onClick={() => void recordDeposit()}
+            >
+              Előleg rögzítése
+            </Button>
+          </div>
+          <label className="text-muted-foreground flex items-center gap-2 text-xs">
+            <Checkbox
+              checked={skipInvoice}
+              disabled={busy !== null}
+              onCheckedChange={(checked) => {
+                setSkipInvoice(checked);
+              }}
+            />
+            Ne állítson ki számlát (már számlázva)
+          </label>
         </div>
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">

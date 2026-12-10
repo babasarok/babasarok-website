@@ -64,10 +64,16 @@ deposit payment). `gls-utanvet` carries the 6 000 Ft deposit.
   identically.
 - **The dashboard's deposit recording** — the dashboard's manual-payment
   action records only the exact deficit, so the 6 000 Ft deposit has its own
-  `recordDepositPayment(orderId)` admin mutation (the order-lifecycle
-  plugin): it records the variant's deposit as a settled `bank-transfer`
-  payment and moves the order to `DepositPaid`. It refuses non-deposit
-  orders and orders that already left `ArrangingPayment`.
+  `recordDepositPayment(orderId, transactionId, skipInvoice)` admin mutation
+  (the order-lifecycle plugin): it records the variant's deposit as a settled
+  `bank-transfer` payment and moves the order to `DepositPaid`. It refuses
+  non-deposit orders and orders that already left `ArrangingPayment`.
+- **Skipping invoice issuance on manual payments** — both the dashboard's
+  manual-payment dialog (`addManualPaymentToOrder` with
+  `metadata: { skipInvoice: true }`) and `recordDepositPayment(..., skipInvoice: true)`
+  allow recording a payment that was already invoiced outside Vendure: the
+  invoicing job skips calling Számlázz.hu for that transition and records a
+  private order note instead (no alert email, no `IssuedDocument` row).
 - **The COD remainder's settle-on-delivery leg** — automatic, on the GLS
   delivery (GLS delivers a utánvét parcel only against the courier's
   collection; the [gls-labels spec](gls-labels.md)): from `Shipped` through

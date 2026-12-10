@@ -5,6 +5,7 @@ import {
   depositLine,
   fizmodForMethod,
   invoiceBuyer,
+  isInvoiceSkipped,
   isoDate,
   orderInvoiceLines,
   settledDocumentKind,
@@ -43,6 +44,17 @@ describe("fizmodForMethod", () => {
 
   it("refuses an unknown method instead of inventing a NAV value", () => {
     expect(fizmodForMethod("cod-mystery")).toBeUndefined();
+  });
+});
+
+describe("isInvoiceSkipped", () => {
+  it("is true only when metadata.skipInvoice is strictly true", () => {
+    expect(isInvoiceSkipped({ metadata: { skipInvoice: true } })).toBe(true);
+    expect(isInvoiceSkipped({ metadata: { skipInvoice: false } })).toBe(false);
+    expect(isInvoiceSkipped({ metadata: { skipInvoice: "true" } })).toBe(false);
+    expect(isInvoiceSkipped({ metadata: {} })).toBe(false);
+    expect(isInvoiceSkipped({})).toBe(false);
+    expect(isInvoiceSkipped()).toBe(false);
   });
 });
 

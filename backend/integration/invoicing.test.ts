@@ -65,8 +65,8 @@ const IntentSchema = z.object({
   createBarionPaymentIntent: z.object({ paymentId: z.string() }),
 });
 
-const DEPOSIT_MUTATION = `mutation($orderId: ID!, $transactionId: String) {
-  recordDepositPayment(orderId: $orderId, transactionId: $transactionId) { id state }
+const DEPOSIT_MUTATION = `mutation($orderId: ID!, $transactionId: String, $skipInvoice: Boolean) {
+  recordDepositPayment(orderId: $orderId, transactionId: $transactionId, skipInvoice: $skipInvoice) { id state }
 }`;
 
 const LifecycleSchema = z.object({
@@ -1032,6 +1032,88 @@ describe("A document Számlázz.hu refuses", () => {
     expect(
       await waitForOwnerNote(placed.id, "A Számlázz.hu elutasította a(z) számla kiállítását")
     ).toContain("hibakód 71");
+    expect(await documents.find({ where: { orderCode: order.code } })).toEqual([]);
+  });
+});
+
+describe("Skipping invoice issuance on manual payments", () => {
+  it("skips számla issuance on a manual payment with metadata.skipInvoice", async () => {
+    const { order } = await placedOrder("gls-elore-utalas");
+    const placed = await adminOrder(order.code);
+
+    const settled = await run(
+      server.admin,
+      REMAINDER_MUTATION,
+      {
+        input: {
+          orderId: placed.id,
+          method: "bank-transfer",
+          transactionId: "LEGACY-INV-213",
+          metadata: { skipInvoice: true },
+        },
+      },
+      RemainderSchema
+    );
+
+    expect(settled.addManualPaymentToOrder).toEqual({
+      __typename: "Order",
+      state: "PaymentSettled",
+    });
+
+    expect(
+      await waitForOwnerNote(placed.id, "A(z) számla kiállítása kihagyva (kézi fizetés).")
+    ).toBeDefined();
+    expect(await documents.find({ where: { orderCode: order.code } })).toEqual([]);
+  });
+
+  it("skips számla issuance when settling a deposit-branch order manually with metadata.skipInvoice", async () => {
+    const { order } = await placedOrder("gls-utanvet");
+    const placed = await adminOrder(order.code);
+
+    const settled = await run(
+      server.admin,
+      REMAINDER_MUTATION,
+      {
+        input: {
+          orderId: placed.id,
+          method: "bank-transfer",
+          transactionId: "LEGACY-COD-213",
+          metadata: { skipInvoice: true },
+        },
+      },
+      RemainderSchema
+    );
+
+    expect(settled.addManualPaymentToOrder).toEqual({
+      __typename: "Order",
+      state: "PaymentSettled",
+    });
+
+    expect(
+      await waitForOwnerNote(placed.id, "A(z) számla kiállítása kihagyva (kézi fizetés).")
+    ).toBeDefined();
+    expect(await documents.find({ where: { orderCode: order.code } })).toEqual([]);
+  });
+
+  it("skips előlegszámla issuance when recordDepositPayment runs with skipInvoice", async () => {
+    const { order } = await placedOrder("gls-utanvet");
+    const placed = await adminOrder(order.code);
+
+    const recorded = await run(
+      server.admin,
+      DEPOSIT_MUTATION,
+      {
+        orderId: placed.id,
+        transactionId: "LEGACY-DEP-213",
+        skipInvoice: true,
+      },
+      LifecycleSchema
+    );
+
+    expect(recorded.recordDepositPayment?.state).toBe("DepositPaid");
+    expect(
+      await waitForOwnerNote(placed.id, "A(z) előlegszámla kiállítása kihagyva (kézi fizetés).")
+    ).toBeDefined();
     expect(await documents.find({ where: { orderCode: order.code } })).toEqual([]);
   });
 });
