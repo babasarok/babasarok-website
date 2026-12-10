@@ -34,64 +34,6 @@ index b21dbc9100f0a16faf5420c7762a97bd8d90e3b7..46b259f431bc036f9862d3229369214c
                        }))
                      : [
                            {
-diff --git a/src/app/routes/_authenticated/_orders/components/add-manual-payment-dialog.tsx b/src/app/routes/_authenticated/_orders/components/add-manual-payment-dialog.tsx
-index 77127244453f02ec3eeec95b666c57b6ad7eedd3..c4700371ff5a9f40fefe74938050909c3918d760 100644
---- a/src/app/routes/_authenticated/_orders/components/add-manual-payment-dialog.tsx
-+++ b/src/app/routes/_authenticated/_orders/components/add-manual-payment-dialog.tsx
-@@ -4,6 +4,7 @@ import {
- } from '@/vdb/components/data-input/relation-selector.js';
- import { FormFieldWrapper } from '@/vdb/components/shared/form-field-wrapper.js';
- import { Button } from '@/vdb/components/ui/button.js';
-+import { Checkbox } from '@/vdb/components/ui/checkbox.js';
- import {
-     Dialog,
-     DialogContent,
-@@ -34,6 +35,7 @@ interface AddManualPaymentDialogProps {
- interface FormData {
-     method: string;
-     transactionId: string;
-+    skipInvoice: boolean;
- }
- 
- export function AddManualPaymentDialog({ order, onSuccess }: Readonly<AddManualPaymentDialogProps>) {
-@@ -66,6 +68,7 @@ export function AddManualPaymentDialog({ order, onSuccess }: Readonly<AddManualP
-         defaultValues: {
-             method: '',
-             transactionId: '',
-+            skipInvoice: false,
-         },
-     });
-     const method = form.watch('method');
-@@ -78,7 +81,7 @@ export function AddManualPaymentDialog({ order, onSuccess }: Readonly<AddManualP
-                     orderId: order.id,
-                     method: data.method,
-                     transactionId: data.transactionId || undefined,
--                    metadata: {},
-+                    metadata: data.skipInvoice ? { skipInvoice: true } : {},
-                 },
-             });
-             setOpen(false);
-@@ -163,6 +166,20 @@ export function AddManualPaymentDialog({ order, onSuccess }: Readonly<AddManualP
-                                     <Input {...field} placeholder={t`Enter transaction ID`} />
-                                 )}
-                             />
-+                            <FormFieldWrapper
-+                                control={form.control}
-+                                name="skipInvoice"
-+                                render={({ field }) => (
-+                                    <label className="flex items-center gap-2 text-sm">
-+                                        <Checkbox
-+                                            checked={field.value}
-+                                            onCheckedChange={checked => field.onChange(checked === true)}
-+                                            disabled={isSubmitting}
-+                                        />
-+                                        <Trans>Skip invoice issuance (already invoiced)</Trans>
-+                                    </label>
-+                                )}
-+                            />
-                             <DialogFooter>
-                                 <Button type="button" variant="outline" onClick={handleCancel}>
-                                     <Trans>Cancel</Trans>
 diff --git a/src/app/routes/_authenticated/_orders/components/order-modification-preview-dialog.tsx b/src/app/routes/_authenticated/_orders/components/order-modification-preview-dialog.tsx
 index 52b8de65f7f4e2f3ec04c201871872bdef6fe959..c4ce7af76eb833f30a111e777cd3095782f17131 100644
 --- a/src/app/routes/_authenticated/_orders/components/order-modification-preview-dialog.tsx
@@ -252,10 +194,10 @@ index 0015bf719ac54bfb726b819609689d945a18985a..0b4cbcf6eec38857e14de7250090878c
      );
  }
 diff --git a/src/i18n/locales/en.po b/src/i18n/locales/en.po
-index ec4ed9ca789c9408d1d5b510c12b8415efc60c70..b12d5a4599e3914e84da96af1ba7030047f25bea 100644
+index ec4ed9ca789c9408d1d5b510c12b8415efc60c70..9acdaf19c55c00cef9d98b31b21df522e39ee789 100644
 --- a/src/i18n/locales/en.po
 +++ b/src/i18n/locales/en.po
-@@ -7411,3 +7411,23 @@ msgstr "Successfully updated API key"
+@@ -7411,3 +7411,19 @@ msgstr "Successfully updated API key"
  #: src/lib/components/layout/manage-languages-dialog.tsx
  msgid "These languages will be available for all channels to use"
  msgstr "These languages will be available for all channels to use"
@@ -275,15 +217,11 @@ index ec4ed9ca789c9408d1d5b510c12b8415efc60c70..b12d5a4599e3914e84da96af1ba70300
 +#: src/lib/components/data-table/data-table.tsx
 +msgid "Descending"
 +msgstr "Descending"
-+
-+#: src/app/routes/_authenticated/_orders/components/add-manual-payment-dialog.tsx
-+msgid "Skip invoice issuance (already invoiced)"
-+msgstr "Skip invoice issuance (already invoiced)"
 diff --git a/src/i18n/locales/hu.po b/src/i18n/locales/hu.po
-index 6097c803d50e44318412d99b237b3e8bd6bd7f51..0851658c35a07667c51b42e31993ed384bd87730 100644
+index 6097c803d50e44318412d99b237b3e8bd6bd7f51..a63aad1fe17900570804ac2ef375bd127206e548 100644
 --- a/src/i18n/locales/hu.po
 +++ b/src/i18n/locales/hu.po
-@@ -7394,3 +7394,23 @@ msgstr "API key sikeresen frissítve"
+@@ -7394,3 +7394,19 @@ msgstr "API key sikeresen frissítve"
  #: src/lib/components/layout/manage-languages-dialog.tsx
  msgid "These languages will be available for all channels to use"
  msgstr "Ezek a nyelvek minden csatorna számára elérhetők lesznek"
@@ -303,10 +241,6 @@ index 6097c803d50e44318412d99b237b3e8bd6bd7f51..0851658c35a07667c51b42e31993ed38
 +#: src/lib/components/data-table/data-table.tsx
 +msgid "Descending"
 +msgstr "Csökkenő"
-+
-+#: src/app/routes/_authenticated/_orders/components/add-manual-payment-dialog.tsx
-+msgid "Skip invoice issuance (already invoiced)"
-+msgstr "Ne állítson ki számlát (már számlázva)"
 diff --git a/src/lib/components/data-input/money-input-utils.spec.ts b/src/lib/components/data-input/money-input-utils.spec.ts
 index a4ed94a24b81e9c0cc38928ad81063a82aa7ee4a..f035a075f9176ca4f5ae60c8881fbeb0e7cfb9d2 100644
 --- a/src/lib/components/data-input/money-input-utils.spec.ts

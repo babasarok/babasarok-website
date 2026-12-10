@@ -29,6 +29,7 @@ import {
 } from "@vendure/dashboard";
 import { graphql } from "@/gql";
 import { ErrorNotice } from "../shared";
+import { ManualPaymentActionBarItem } from "./manual-payment-dialog";
 import { Checkbox } from "@/vdb/components/ui/checkbox.js";
 import { useLocalFormat } from "@/vdb/hooks/use-local-format.js";
 import {
@@ -384,6 +385,13 @@ function CancelOrderMenuItem({ context }: { context: PageContextValue }): ReactE
 // Extensions load for side effects only.
 defineDashboardExtension({
   actionBarItems: [
+    {
+      pageId: "order-detail",
+      id: "manual-payment-with-skip-invoice",
+      position: { itemId: "add-payment-button", order: "replace" },
+      component: ManualPaymentActionBarItem,
+      requiresPermission: ["UpdateOrder"],
+    },
     {
       pageId: "order-detail",
       type: "dropdown",
