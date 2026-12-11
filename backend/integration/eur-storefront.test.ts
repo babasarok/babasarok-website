@@ -89,6 +89,7 @@ describe("EUR storefront provisioning", () => {
       "gls-elore-utalas",
       "gls-sk-home",
       "gls-utanvet",
+      "posta",
       "szemelyes",
     ]);
     expect(defaultChannelRow.promotions).toHaveLength(1);

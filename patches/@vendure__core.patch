@@ -57,6 +57,26 @@ index ce67002a1429f8c3bab5fa2b220647f9e2a1422d..4e9f5ca60bb897f32a331c3be0de4e78
              const administrator = new administrator_entity_1.Administrator({
                  emailAddress: superadminCredentials.identifier,
                  firstName: 'Super',
+diff --git a/dist/service/services/order.service.js b/dist/service/services/order.service.js
+index cecf983dccb0944ae5caac5d5b694dcb843c7a31..6ace6fa39609f6fb60583e115d471f6975e100be 100644
+--- a/dist/service/services/order.service.js
++++ b/dist/service/services/order.service.js
+@@ -1349,7 +1349,14 @@ let OrderService = class OrderService {
+         freshManualOrder.payments = existingPayments;
+         const amount = freshManualOrder.totalWithTax - (0, order_utils_1.totalCoveredByPayments)(freshManualOrder);
+         const modifications = await this.getOrderModifications(ctx, freshManualOrder.id);
+-        const unsettledModifications = modifications.filter(m => !m.isSettled);
++        // babasarok patch: a decrease settled without a refund — the money
++        // paid stays within the order's new total (the deposit-aware rule
++        // the lifecycle order process implements) — does not block a
++        // payment recording.
++        const paid = (0, order_utils_1.totalCoveredByPayments)(freshManualOrder);
++        const unsettledModifications = modifications.filter(
++            m => !m.isSettled && !(m.priceChange < 0 && paid <= freshManualOrder.totalWithTax)
++        );
+         if (0 < unsettledModifications.length) {
+             const outstandingModificationsTotal = (0, shared_utils_1.summate)(unsettledModifications, 'priceChange');
+             if (outstandingModificationsTotal !== amount) {
 diff --git a/dist/service/services/role.service.js b/dist/service/services/role.service.js
 index 63b1519d5fedfdcd87888fa998daa03d5e89065e..2bd50324091114e42a28e26537bffc046f3fe16e 100644
 --- a/dist/service/services/role.service.js

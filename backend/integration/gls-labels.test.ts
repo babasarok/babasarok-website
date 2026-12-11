@@ -197,6 +197,7 @@ describe("GLS labels", () => {
       "gls-csomagpont": "gls",
       "gls-elore-utalas": "gls",
       "gls-utanvet": "gls",
+      posta: "posta",
       szemelyes: "manual-fulfillment",
     });
   });

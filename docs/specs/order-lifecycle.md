@@ -16,11 +16,11 @@ transition graph. `Order.state` is a plain `String!` in both APIs.
 
 | From               | To                                                                                                                                         |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `ArrangingPayment` | + `DepositPaid`                                                                                                                            |
+| `ArrangingPayment` | + `DepositPaid`, `Modifying`                                                                                                               |
 | `DepositPaid`      | `PaymentSettled`, `PartiallyShipped`, `Shipped`, `PartiallyDelivered`, `Delivered`, `Cancelled`, `Modifying`, `ArrangingAdditionalPayment` |
 | `Shipped`          | + `Returned`                                                                                                                               |
 | `Returned`         | `Cancelled`, `Shipped`, `Modifying`                                                                                                        |
-| `Modifying`        | + `DepositPaid`, `Returned` — only the state the modification was entered from (the order's history)                                       |
+| `Modifying`        | + `DepositPaid`, `Returned`, `ArrangingPayment` — only the state the modification was entered from (the order's history)                   |
 
 - **Scenario: A modification returns to the deposit branch**
   - WHEN the owner opens a modification on a `DepositPaid` (or `Returned`)
@@ -28,6 +28,12 @@ transition graph. `Order.state` is a plain `String!` in both APIs.
   - THEN the order returns to the state it came from; an order that entered
     the modification from another state cannot move into `DepositPaid` or
     `Returned` this way
+- **Scenario: A modification opens on the unpaid order**
+  - WHEN the owner opens a modification on a placed order still in
+    `ArrangingPayment` (the Magyar Posta dummy's shipping-method switch,
+    [magyar-posta spec](magyar-posta.md))
+  - THEN the modification works, lowers the total without a refund while
+    nothing is paid, and returns the order to `ArrangingPayment`
 
 ## The arrangement
 
@@ -397,10 +403,11 @@ beyond the new total (never less than zero): a fully paid order refunds the
 whole decrease as before, while a `DepositPaid` order whose new total still
 covers the deposit needs no refund — the decrease comes off the unpaid
 remainder the courier collects. Vendure requires a refund for every
-decrease, so `@vendure/core` (the OrderModifier) and `@vendure/dashboard`
-(the modification preview's required refund) carry pnpm patches for this,
-and Vendure's `checkModificationPayments` is switched off in favour of the
-same deposit-aware rule in the lifecycle order process.
+decrease, so `@vendure/core` (the OrderModifier, and the manual payment
+recording the same way) and `@vendure/dashboard` (the modification preview's
+required refund) carry pnpm patches for this, and Vendure's
+`checkModificationPayments` is switched off in favour of the same
+deposit-aware rule in the lifecycle order process.
 
 - **Scenario: A deposit order's decrease within the remainder**
   - WHEN the owner removes items from a `DepositPaid` order and the new total

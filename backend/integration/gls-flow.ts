@@ -37,7 +37,7 @@ const PlacedSchema = z.object({
 
 export type Placed = z.output<typeof PlacedSchema>;
 
-const FulfillResultSchema = z.object({
+export const FulfillResultSchema = z.object({
   addFulfillmentToOrder: z.union([
     z.object({
       __typename: z.literal("Fulfillment"),

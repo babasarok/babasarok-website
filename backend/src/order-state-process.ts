@@ -14,6 +14,12 @@
  *   to sender (problem codes 23/40); the automatic act stops at the flag.
  *   Owner exits: `Cancelled` (deposit kept per the refund policy) or back
  *   into the fulfillment path (`Shipped` after re-fulfillment).
+ * - **`ArrangingPayment → Modifying`** — the Magyar Posta dummy's switch
+ *   (docs/specs/magyar-posta.md): a posta order can change its shipping
+ *   method only through a modification, and the owner makes the switch
+ *   while the order is unpaid — the buyer then pays the corrected total, no
+ *   refund needed. The way back is the state the modification was entered
+ *   from, like the custom states' returns.
  *
  * An owner's order modification opened on either state returns to it: the
  * default process lets `Modifying` exit only into its own states, so the way
@@ -50,6 +56,10 @@ type LifecycleOrderState = "DepositPaid" | "Returned";
 
 const TransitionDataSchema = z.object({ from: z.string(), to: z.string() });
 
+/** The states an order modification can return to: the custom ones and the one the Magyar Posta switch enters from. */
+const MODIFYING_RETURN_STATES = ["DepositPaid", "Returned", "ArrangingPayment"] as const;
+const MODIFYING_RETURN_STATE_SET: ReadonlySet<string> = new Set(MODIFYING_RETURN_STATES);
+
 class LifecycleOrderProcess implements OrderProcess<LifecycleOrderState> {
   private connection: TransactionalConnection | undefined;
 
@@ -57,8 +67,9 @@ class LifecycleOrderProcess implements OrderProcess<LifecycleOrderState> {
     ArrangingPayment: {
       // Deposits ride every recording path (the Barion callback, the IPN,
       // the dashboard): the order leaves the un-shippable ArrangingPayment
-      // for DepositPaid — payment-method-agnostic.
-      to: ["DepositPaid"],
+      // for DepositPaid — payment-method-agnostic. Modifying serves the
+      // Magyar Posta dummy's shipping-method switch on the unpaid order.
+      to: ["DepositPaid", "Modifying"],
     },
     DepositPaid: {
       to: [
@@ -82,9 +93,9 @@ class LifecycleOrderProcess implements OrderProcess<LifecycleOrderState> {
       to: ["Cancelled", "Shipped", "Modifying"],
     },
     Modifying: {
-      // The way back to the custom state the modification was entered from
+      // The way back to the state the modification was entered from
       // (the default process offers only its own states).
-      to: ["DepositPaid", "Returned"],
+      to: [...MODIFYING_RETURN_STATES],
     },
   };
 
@@ -107,7 +118,7 @@ class LifecycleOrderProcess implements OrderProcess<LifecycleOrderState> {
       return paymentRefusal;
     }
 
-    if (toState !== "DepositPaid" && toState !== "Returned") {
+    if (!MODIFYING_RETURN_STATE_SET.has(toState)) {
       return undefined;
     }
 
