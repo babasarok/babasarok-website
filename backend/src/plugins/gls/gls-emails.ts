@@ -6,13 +6,38 @@ import { loadNativeLineContent } from "../email/native-line-content";
 import { maintainerCc } from "../email/email-settings";
 import { orderEmailSettings, orderOriginDomain } from "../email/order-emails";
 import { emailProducts } from "../email/order-email-view";
+import { GlsParcelArrivedEvent } from "./gls-arrived-event";
 import { GlsParcelProblemEvent } from "./gls-parcel-problem-event";
 import { GlsPollFailureEvent } from "./gls-poll-failure-event";
+import type { PickupPointSnapshot } from "./gls-pickup-point";
 import { GlsParcelShippedEvent } from "./gls-shipped-event";
 
 /** The GLS parcel's public tracking page (verified 2026-11-21; GLS serves it in English only). */
 function glsTrackingUrl(parcelNumber: string): string {
   return `https://gls-group.eu/HU/en/parcel-tracking?match=${parcelNumber}`;
+}
+
+/**
+ * The pickup point the templates name: the address one string (name,
+ * street with the house number, city) and whether it is a parcellocker
+ * (the templates' 0–24 hint).
+ */
+export interface PickupPointEmailView {
+  address: string;
+  isLocker: boolean;
+}
+
+function pickupPointView(point: PickupPointSnapshot | null): PickupPointEmailView | null {
+  if (!point) {
+    return null;
+  }
+
+  const houseNumber = point.houseNumber === null ? "" : ` ${point.houseNumber}`;
+
+  return {
+    address: `${point.name}, ${point.street}${houseNumber}, ${point.city}`,
+    isLocker: point.type === "parcel-locker",
+  };
 }
 
 /**
@@ -39,6 +64,7 @@ export const glsShippedHandler = new EmailEventListener("gls-shipped")
       subject: messages(orderLanguage(order)).glsShippedSubject(order.code),
       parcelNumber: event.parcelNumber,
       products: emailProducts(order, await loadNativeLineContent(connection, event.ctx, order)),
+      pickupPoint: pickupPointView(order.customFields.pickupPoint),
       ...(await orderEmailSettings(injector, event.ctx, order.customFields.originDomain ?? null)),
     };
   })
@@ -50,6 +76,47 @@ export const glsShippedHandler = new EmailEventListener("gls-shipped")
     parcelNumber: event.data.parcelNumber,
     trackingUrl: glsTrackingUrl(event.data.parcelNumber),
     products: event.data.products,
+    pickupPoint: event.data.pickupPoint,
+    subject: event.data.subject,
+    fromAddress: event.data.orderEmailFrom,
+    brand: event.data.brand,
+  }));
+
+/**
+ * The buyer learns the parcel waits at their pickup point, in the order's
+ * own language: the poll published the event with a context rebuilt at
+ * that language, so the loader picks the template variant and the subject
+ * reads the order's recorded language.
+ */
+export const glsArrivedHandler = new EmailEventListener("gls-arrived")
+  .on(GlsParcelArrivedEvent)
+  .loadData(async ({ event, injector }) => {
+    const connection = injector.get(TransactionalConnection);
+    const order = await connection.getRepository(event.ctx, Order).findOne({
+      where: { id: event.orderId },
+      relations: { customer: true },
+    });
+
+    if (!order) {
+      throw new Error(`No order ${event.orderId} for GLS parcel ${event.parcelNumber}`);
+    }
+
+    return {
+      orderCode: order.code,
+      buyerEmail: order.customer?.emailAddress ?? "",
+      subject: messages(orderLanguage(order)).glsArrivedSubject(order.code),
+      parcelNumber: event.parcelNumber,
+      pickupPoint: pickupPointView(order.customFields.pickupPoint),
+      ...(await orderEmailSettings(injector, event.ctx, order.customFields.originDomain ?? null)),
+    };
+  })
+  .setRecipient((event) => event.data.buyerEmail)
+  .setFrom("{{ fromAddress }}")
+  .setSubject("{{ subject }}")
+  .setTemplateVars((event) => ({
+    orderCode: event.data.orderCode,
+    parcelNumber: event.data.parcelNumber,
+    pickupPoint: event.data.pickupPoint,
     subject: event.data.subject,
     fromAddress: event.data.orderEmailFrom,
     brand: event.data.brand,

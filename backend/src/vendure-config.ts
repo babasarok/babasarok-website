@@ -41,6 +41,7 @@ import { VatModeTaxLineCalculationStrategy } from "./plugins/tax/vat-mode-tax-li
 import { VatModeRatePlugin } from "./plugins/tax/vat-mode-rate.plugin";
 import { GlsPlugin } from "./plugins/gls/gls.plugin";
 import {
+  glsArrivedHandler,
   glsPollFailureHandler,
   glsProblemHandler,
   glsShippedHandler,
@@ -102,6 +103,7 @@ function emailPluginOptions(): EmailPluginOptions | EmailPluginDevModeOptions {
       nativeOrderConfirmationHandler,
       nativeOrderNotificationHandler,
       glsShippedHandler,
+      glsArrivedHandler,
       glsProblemHandler,
       glsPollFailureHandler,
       szamlazzFlagHandler,

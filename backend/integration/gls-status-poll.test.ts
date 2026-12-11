@@ -6,14 +6,16 @@
  * Vendure's; the config wiring itself is asserted at the bottom):
  * hand-over ships and emails the buyer, a delivery closes the order and drops
  * the label (a utánvét delivery first records the remainder the courier
- * collected), and problem statuses email the owner once per problem code.
+ * collected), a pickup-point arrival emails the buyer once per parcel (a
+ * point parcel's 59 closes the order), and problem statuses email the owner
+ * once per problem code.
  */
 import { ChannelService, DefaultSchedulerPlugin, RequestContextService } from "@vendure/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { seedCatalog } from "./fixtures";
 import { emailsFor, emailText, run, startServer, type IntegrationServer } from "./harness";
-import { szalag } from "./lines";
+import { parna, szalag } from "./lines";
 import {
   fulfill,
   GLS_SENDER,
@@ -24,6 +26,14 @@ import {
   transitionOrder,
   type Placed,
 } from "./gls-flow";
+import {
+  addLine,
+  chooseShipping,
+  newShopper,
+  setCustomer,
+  setOrderNotes,
+  transitionTo,
+} from "./shop";
 import { FakeGlsClient } from "../dist/plugins/gls/fake-gls-client";
 import { glsStatusPollTask } from "../dist/plugins/gls/gls-poll-task";
 import { GLS_CLIENT, GlsService } from "../dist/plugins/gls/gls.service";
@@ -33,6 +43,28 @@ import { config } from "../dist/vendure-config";
 
 let server: IntegrationServer;
 let gls: FakeGlsClient;
+
+const SPAR_POINT = "1052-NOGROUPGRP01";
+
+const LOCKER_POINT = "1117-NOGROUPGRP02";
+
+const SET_POINT = `mutation($pointId: String!) {
+  setOrderPickupPoint(pointId: $pointId) { order { code } refusal { reason } }
+}`;
+
+const SetPointSchema = z.object({
+  setOrderPickupPoint: z.object({
+    order: z.object({ code: z.string() }).nullable(),
+    refusal: z.object({ reason: z.string() }).nullable(),
+  }),
+});
+
+const PointOrderSchema = z.object({
+  id: z.string(),
+  code: z.string(),
+  totalWithTax: z.number(),
+  lines: z.array(z.object({ id: z.string(), quantity: z.number() })),
+});
 
 function status(
   code: string,
@@ -114,6 +146,55 @@ const OrderStateSchema = z.object({
     .loose(),
 });
 
+/**
+ * A fulfilled csomagpont order through the checkout the readiness gate
+ * guards: the customer is in, no shipping address — the point is what the
+ * parcel delivers to.
+ */
+async function fulfilledPointOrder(
+  pointId: string,
+  languageCode?: string
+): Promise<{ order: Placed; fulfillmentId: string; trackingCode: string }> {
+  const shopper = newShopper(server, languageCode);
+
+  await addLine(shopper, parna({ material: "int-pamut" }));
+  await setCustomer(shopper);
+  await chooseShipping(shopper, "gls-csomagpont");
+  await setOrderNotes(shopper, { message: "", termsAccepted: true });
+
+  const stored = await run(shopper.client, SET_POINT, { pointId }, SetPointSchema);
+
+  if (stored.setOrderPickupPoint.refusal !== null || stored.setOrderPickupPoint.order === null) {
+    throw new Error(`setOrderPickupPoint refused: ${JSON.stringify(stored.setOrderPickupPoint)}`);
+  }
+
+  const placed = await transitionTo(shopper, "ArrangingPayment");
+
+  if ("refusal" in placed) {
+    throw new Error(JSON.stringify(placed.refusal));
+  }
+
+  const data = await run(
+    server.admin,
+    `query($code: String!) {
+      orders(options: { filter: { code: { eq: $code } } }) { items { id code totalWithTax lines { id quantity } } }
+    }`,
+    { code: placed.order.code },
+    z.object({ orders: z.object({ items: z.tuple([PointOrderSchema]) }) })
+  );
+
+  const order = data.orders.items[0];
+  await recordBankTransfer(server, order);
+
+  const result = await fulfill(server, order);
+
+  if (!("trackingCode" in result)) {
+    throw new Error(`fulfillment refused: ${JSON.stringify(result)}`);
+  }
+
+  return { order, fulfillmentId: result.id, trackingCode: result.trackingCode };
+}
+
 async function orderState(order: Placed): Promise<z.output<typeof OrderStateSchema>["order"]> {
   const data = await run(
     server.admin,
@@ -136,6 +217,34 @@ async function hasLabel(fulfillmentId: string): Promise<boolean> {
   );
 
   return data.glsLabel !== null;
+}
+
+/** The private notes the poll (and the owner) left on the order. */
+async function privateNotes(order: Placed): Promise<string[]> {
+  const notes = await run(
+    server.admin,
+    `query($id: ID!) {
+      order(id: $id) { history { items { type isPublic data } } }
+    }`,
+    { id: order.id },
+    z.object({
+      order: z.object({
+        history: z.object({
+          items: z.array(
+            z.object({
+              type: z.string(),
+              isPublic: z.boolean(),
+              data: z.record(z.string(), z.unknown()),
+            })
+          ),
+        }),
+      }),
+    })
+  );
+
+  return notes.order.history.items
+    .filter((item) => item.type === "ORDER_NOTE" && !item.isPublic)
+    .map((item) => String(item.data.note));
 }
 
 /** The owner's problem emails for the order, once at least `total` emails of any kind exist. */
@@ -350,31 +459,9 @@ describe("GLS status poll", () => {
     expect(firstProblem?.body).toContain("17");
     expect(firstProblem?.body).toContain("A címzett elutasította a csomagot.");
 
-    const notes = await run(
-      server.admin,
-      `query($id: ID!) {
-        order(id: $id) { history { items { type isPublic data } } }
-      }`,
-      { id: order.id },
-      z.object({
-        order: z.object({
-          history: z.object({
-            items: z.array(
-              z.object({
-                type: z.string(),
-                isPublic: z.boolean(),
-                data: z.record(z.string(), z.unknown()),
-              })
-            ),
-          }),
-        }),
-      })
-    );
-    const note = notes.order.history.items.find(
-      (item) => item.type === "ORDER_NOTE" && !item.isPublic
-    );
+    const notes = await privateNotes(order);
 
-    expect(String(note?.data.note)).toContain("GLS 17");
+    expect(notes.some((note) => note.includes("GLS 17"))).toBe(true);
 
     await poll();
 
@@ -405,6 +492,138 @@ describe("GLS status poll", () => {
     const state = await orderState(order);
 
     expect(state.state).toBe("Returned");
+  });
+
+  it("emails the point parcel's buyer the ready-for-pickup email once, and 59 closes the order", async () => {
+    const { order, fulfillmentId, trackingCode } = await fulfilledPointOrder(SPAR_POINT);
+
+    gls.setStatuses(trackingCode, [
+      status("1", 100, "A csomagot átadtuk a GLS-nek."),
+      status("55", 200, "A csomag elérhető a ParcelShopban."),
+    ]);
+    await poll();
+
+    // confirmation + owner notification + the buyer's shipped email + the ready-for-pickup email
+    const emails = await emailsFor(order.code, 4);
+    const arrived = emails.find((e) => e.subject.startsWith("Csomagod átvehető"));
+
+    expect(arrived).toBeDefined();
+
+    if (!arrived) {
+      return;
+    }
+
+    expect(arrived.recipient).toBe("vevo@example.com");
+
+    const body = emailText(arrived.body);
+
+    expect(body).toContain("SPAR, Váci utca 10, Budapest");
+    expect(body).not.toContain("0–24");
+
+    const shipped = emails.find((e) => e.subject.startsWith("Rendelésed úton van"));
+
+    expect(emailText(shipped?.body ?? "")).toContain("SPAR, Váci utca 10, Budapest");
+
+    expect(await privateNotes(order)).toEqual([expect.stringContaining("átvehető a csomagponton")]);
+
+    gls.setStatuses(trackingCode, [
+      status("1", 100),
+      status("55", 200),
+      status("56", 300, "A csomag a ParcelShopban tárolva."),
+    ]);
+    await poll();
+
+    const again = (await emailsFor(order.code, 4)).filter((e) =>
+      e.subject.startsWith("Csomagod átvehető")
+    );
+
+    expect(again).toHaveLength(1);
+
+    gls.setStatuses(trackingCode, [
+      status("1", 100),
+      status("55", 200),
+      status("56", 300),
+      status("59", 400, "Parcelshop pickup."),
+    ]);
+    await poll();
+
+    const closed = await orderState(order);
+
+    expect(closed.state).toBe("Delivered");
+    expect(closed.fulfillments.find((f) => f.id === fulfillmentId)).toMatchObject({
+      state: "Delivered",
+    });
+    expect(await hasLabel(fulfillmentId)).toBe(false);
+  });
+
+  it("emails an English order's buyer the English ready-for-pickup email", async () => {
+    const { order, trackingCode } = await fulfilledPointOrder(SPAR_POINT, "en");
+
+    gls.setStatuses(trackingCode, [status("1", 100), status("55", 200)]);
+    await poll();
+
+    const emails = await emailsFor(order.code, 4);
+    const arrived = emails.find((e) => e.subject.startsWith("Your parcel is ready for pickup"));
+
+    expect(arrived).toBeDefined();
+    expect(emailText(arrived?.body ?? "")).toContain(
+      "You can pick the parcel up at: SPAR, Váci utca 10, Budapest"
+    );
+    expect(emailText(arrived?.body ?? "")).not.toContain("A csomag átvehető itt:");
+  });
+
+  it("names the locker's 0–24 availability in the ready-for-pickup email", async () => {
+    const { order, trackingCode } = await fulfilledPointOrder(LOCKER_POINT);
+
+    gls.setStatuses(trackingCode, [
+      status("1", 100),
+      status("401", 200, "A csomagautomata telített."),
+      status("97", 300, "A csomag elhelyezve a csomagautomatában."),
+    ]);
+    await poll();
+
+    const emails = await emailsFor(order.code, 4);
+    const arrived = emails.find((e) => e.subject.startsWith("Csomagod átvehető"));
+
+    expect(emailText(arrived?.body ?? "")).toContain(
+      "Körvasút sor csomagautomata, Körvasút sor 25, Budapest"
+    );
+    expect(emailText(arrived?.body ?? "")).toContain("0–24");
+  });
+
+  it("emails the owner once per problem code on storage-time exceeded and 23 returns the order", async () => {
+    const { order, trackingCode } = await fulfilledPointOrder(SPAR_POINT);
+
+    gls.setStatuses(trackingCode, [
+      status("1", 100),
+      status("55", 200),
+      status("57", 300, "A csomag elérte a maximális tárolási időt a ParcelShopban."),
+    ]);
+    await poll();
+
+    // confirmation + owner notification + the buyer's shipped email + the problem email
+    const first = await problemEmails(order.code, 4);
+
+    expect(first).toHaveLength(1);
+    expect(first.at(0)?.body).toContain("57");
+
+    await poll();
+
+    expect(await problemEmails(order.code, 4)).toHaveLength(1);
+
+    gls.setStatuses(trackingCode, [
+      status("1", 100),
+      status("55", 200),
+      status("57", 300),
+      status("23", 400, "Visszaküldve a feladónak."),
+    ]);
+    await poll();
+
+    const returned = await problemEmails(order.code, 5);
+
+    expect(returned).toHaveLength(2);
+    expect(returned.at(1)?.body).toContain("23");
+    expect((await orderState(order)).state).toBe("Returned");
   });
 
   it("polls through a run with no GLS parcels at all", async () => {

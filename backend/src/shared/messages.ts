@@ -40,6 +40,7 @@ const hu = {
   transferDetailsSubject: (orderCode: string): string =>
     `Utalási adatok a rendelésedhez: ${orderCode}`,
   glsShippedSubject: (orderCode: string): string => `Rendelésed úton van: ${orderCode}`,
+  glsArrivedSubject: (orderCode: string): string => `Csomagod átvehető: ${orderCode}`,
   glsProblemSubject: (orderCode: string): string => `GLS-probléma a(z) ${orderCode} rendelésnél`,
   glsPollFailureSubject: (orderCode?: string): string =>
     orderCode
@@ -74,6 +75,7 @@ const en: Messages = {
   orderNotificationSubject: (orderCode) => `New order: ${orderCode}`,
   transferDetailsSubject: (orderCode) => `Bank transfer details for your order: ${orderCode}`,
   glsShippedSubject: (orderCode) => `Your order is on its way: ${orderCode}`,
+  glsArrivedSubject: (orderCode) => `Your parcel is ready for pickup: ${orderCode}`,
   glsProblemSubject: (orderCode) => `GLS problem with order ${orderCode}`,
   glsPollFailureSubject: (orderCode) =>
     orderCode ? `GLS status poll failure for order ${orderCode}` : "GLS status poll failure",
@@ -102,6 +104,7 @@ const sk: Messages = {
   orderNotificationSubject: (orderCode) => `Nová objednávka: ${orderCode}`,
   transferDetailsSubject: (orderCode) => `Platobné údaje k vašej objednávke: ${orderCode}`,
   glsShippedSubject: (orderCode) => `Vaša objednávka je na ceste: ${orderCode}`,
+  glsArrivedSubject: (orderCode) => `Vaša zásielka je pripravená na vyzdvihnutie: ${orderCode}`,
   glsProblemSubject: (orderCode) => `Problém s GLS pri objednávke ${orderCode}`,
   glsPollFailureSubject: (orderCode) =>
     orderCode

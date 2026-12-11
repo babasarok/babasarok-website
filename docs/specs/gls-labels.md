@@ -4,8 +4,9 @@ Lets the owner create the GLS parcel label for a placed order from the
 dashboard, through Vendure's native fulfillment ("Fulfill order") with the
 `gls` fulfillment handler, against the MyGLS API
 ([ADR 0020](../adr/0020-gls-labels-via-mygls-api.md)). Tracking the parcel
-afterwards (shipped/delivered, problem statuses, the buyer's "shipped"
-email) is the polling worker's, added in ADR 0020's S3.
+afterwards (shipped/delivered, the pickup-point arrival, problem statuses, the
+buyer's "shipped" and "ready for pickup" emails) is the polling worker's,
+added in ADR 0020's S3.
 
 ## Requirements
 
@@ -159,10 +160,22 @@ order — from the parcel's full status history:
   buyer in the order's own language (the checkout's language recorded at
   placement; Hungarian for orders placed before the record) the parcel
   number and the tracking link
-  `https://gls-group.eu/HU/en/parcel-tracking?match=<csomagszám>`. The
-  transition also happens for a problem parcel that was already handed over;
-  it never happens for a parcel the history marks delivered.
-- delivered (5/54/58/92) SHALL mark the fulfillment `Delivered` — Vendure
+  `https://gls-group.eu/HU/en/parcel-tracking?match=<csomagszám>`; when the
+  order carries a recorded pickup point, the shipped email also names it
+  (name, street with the house number, city). The transition also happens
+  for a problem or arrival parcel that was already handed over; it never
+  happens for a parcel the history marks delivered.
+- an arrival at the pickup point (55 delivered at the ParcelShop, 56 stored
+  in the ParcelShop, 97 placed in a parcellocker) SHALL email the buyer once
+  per parcel in the order's own language — naming the pickup point from the
+  order's recorded snapshot (name, street with the house number, city; a
+  0–24 hint for a locker) and asking them to bring the pickup code and an
+  ID, GLS's own notification naming the code's details — and record a
+  private note on the order. It moves nothing: the parcel is already
+  `Shipped` (or the pre-handover transition above marks it so). A later
+  arrival status never repeats the email.
+- delivered (5/54/58/92; 59 the parcelshop pickup, a point parcel's
+  delivery) SHALL mark the fulfillment `Delivered` — Vendure
   closes the order — and drop the stored label PDF, once the order's
   authorized and settled payments cover its total. GLS delivers a utánvét
   parcel only against the courier's collection, so for a deposit-bearing
@@ -174,7 +187,9 @@ order — from the parcel's full status history:
   [order-lifecycle spec](order-lifecycle.md)). Any other order its payments
   do not cover holds in `Shipped`, logged.
 - a problem status (16 no cash, 17 refused, 20 address problem, 23/40
-  returned) SHALL email the owner (the channel's notification address) once
+  returned, 57 the pickup point's maximum storage time exceeded, 401/402/404
+  parcellocker capacity, oversize and technical problems) SHALL email the
+  owner (the channel's notification address) once
   per distinct problem code — a new code notifies again, the same code never
   repeats — and record a private note on the order. A refused or unpaid COD
   parcel never reaches "delivered": the refusal path is what these statuses
@@ -184,8 +199,10 @@ order — from the parcel's full status history:
   are manual ([order-lifecycle spec](order-lifecycle.md)).
 - statuses after the latest delivery or problem (transit noise) SHALL NOT
   change the verdict; a delivery anywhere in the history wins over an earlier
-  problem (the re-attempt succeeded), while a problem after a delivery is
-  reported.
+  problem (the re-attempt succeeded), and so does an arrival after an earlier
+  problem (the locker was full, then took the parcel); an arrival after a
+  delivery changes nothing, while a problem after a delivery or an arrival is
+  reported (the parcel no longer waits at the point).
 
 The verdict SHALL be a pure decision over the date-ordered history (integer
 status codes matched numerically so zero-padded wire strings such as `"01"` and
@@ -219,3 +236,21 @@ configured — with a private order note when tied to a parcel:
   - THEN the buyer got the shipped email (the parcel did travel), the owner
     gets one problem email for code 17 with GLS's description, and the order
     carries a private note; a later status 23 emails again
+- **Scenario: Ready for pickup, once**
+  - WHEN a point parcel's history reaches the pickup point (1 then 55, later
+    also 56)
+  - THEN the buyer got exactly one ready-for-pickup email in the order's
+    language, naming the recorded point, the order carries a private note,
+    and the fulfillment stays Shipped
+- **Scenario: Point parcel picked up**
+  - WHEN GLS reports 59 after the arrival
+  - THEN the fulfillment and the order are Delivered and the PDF is dropped
+    — point orders are prepaid, so no remainder is recorded
+- **Scenario: Storage time exceeded**
+  - WHEN GLS reports 57 after an arrival
+  - THEN the owner gets one problem email for 57 (a later 23 emails again)
+    and the return moves a Shipped order to Returned
+- **Scenario: Home parcels unaffected**
+  - WHEN a home-delivery parcel reports only home-delivery and transit codes
+  - THEN its verdicts are exactly as before — the point statuses never
+    override a delivery or a reported problem

@@ -35,6 +35,11 @@
               lenti gombra kattintva, vagy a(z)
               <strong>{{parcelNumber}}</strong>
               szám megadásával.</p>
+            {{#if pickupPoint}}
+              <p style="margin:0 0 12px 0;">A csomagot a(z)
+                <strong>{{pickupPoint.address}}</strong>
+                átvételi pontba kézbesítjük.</p>
+            {{/if}}
             <p style="margin:0 0 24px 0;">
               <a
                 href="{{{trackingUrl}}}"
