@@ -402,6 +402,7 @@ const translation = {
     email: "Kérem, add meg az email címed.",
     terms: "Az ÁSZF elfogadása kötelező.",
     method: "Kérem, válassz egy szállítási módot.",
+    pickupPoint: "Kérem, válassz egy csomagpontot.",
     payment: "Kérem, válassz fizetési módot.",
     street: "Kérjük, add meg az utcát.",
     houseNumber: "Kérjük, add meg a házszámot.",

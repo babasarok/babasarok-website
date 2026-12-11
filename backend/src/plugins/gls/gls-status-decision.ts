@@ -35,34 +35,37 @@ export function wasHandedOver(statuses: readonly GlsParcelStatus[]): boolean {
 
 export function glsStatusDecision(statuses: readonly GlsParcelStatus[]): GlsStatusAction {
   const ordered = orderedByDate(statuses);
-  const latest = ordered.at(-1);
 
-  if (!latest) {
+  if (ordered.length === 0) {
     return { kind: "none" };
   }
 
-  if (hasCode(DELIVERED_CODES, latest.code)) {
-    return { kind: "delivered" };
+  const latestCriticalIndex = ordered.findLastIndex(
+    (s) => hasCode(DELIVERED_CODES, s.code) || hasCode(PROBLEM_CODES, s.code)
+  );
+
+  if (latestCriticalIndex !== -1) {
+    const latestCritical = ordered[latestCriticalIndex];
+
+    if (hasCode(DELIVERED_CODES, latestCritical.code)) {
+      return { kind: "delivered" };
+    }
+
+    const arrival = ordered
+      .slice(latestCriticalIndex + 1)
+      .find((s) => hasCode(ARRIVAL_CODES, s.code));
+
+    if (arrival) {
+      return { kind: "arrival", status: arrival };
+    }
+
+    return { kind: "problem", status: latestCritical };
   }
 
-  if (hasCode(PROBLEM_CODES, latest.code)) {
-    return { kind: "problem", status: latest };
-  }
-
-  if (ordered.some((s) => hasCode(DELIVERED_CODES, s.code))) {
-    return { kind: "delivered" };
-  }
-
-  const arrival = firstArrivalAfterLatestCritical(ordered);
+  const arrival = ordered.find((s) => hasCode(ARRIVAL_CODES, s.code));
 
   if (arrival) {
     return { kind: "arrival", status: arrival };
-  }
-
-  const latestProblem = ordered.findLast((s) => hasCode(PROBLEM_CODES, s.code));
-
-  if (latestProblem) {
-    return { kind: "problem", status: latestProblem };
   }
 
   if (ordered.some((s) => hasCode(HANDOVER_CODES, s.code))) {
@@ -75,21 +78,6 @@ export function glsStatusDecision(statuses: readonly GlsParcelStatus[]): GlsStat
 function hasCode(codes: ReadonlySet<number>, raw: string): boolean {
   const numeric = parseStatusCode(raw);
   return numeric !== null && codes.has(numeric);
-}
-
-/**
- * The first pickup-point arrival after the latest delivery/problem: an
- * earlier arrival the history later turned problematic (storage time
- * exceeded) is superseded by the problem — the parcel no longer waits.
- */
-function firstArrivalAfterLatestCritical(
-  ordered: readonly GlsParcelStatus[]
-): GlsParcelStatus | undefined {
-  const latestCritical = ordered.findLastIndex(
-    (s) => hasCode(DELIVERED_CODES, s.code) || hasCode(PROBLEM_CODES, s.code)
-  );
-
-  return ordered.slice(latestCritical + 1).find((s) => hasCode(ARRIVAL_CODES, s.code));
 }
 
 function parseStatusCode(raw: string): number | null {

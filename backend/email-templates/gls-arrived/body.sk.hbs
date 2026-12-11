@@ -25,8 +25,10 @@
             <p style="margin:0 0 12px 0;">Dobrá správa: zásielka k vašej objednávke
               <strong>{{orderCode}}</strong>
               dorazila na odberné miesto! 📦</p>
-            <p style="margin:0 0 12px 0;">Zásielku si môžete vyzdvihnúť tu:
-              <strong>{{pickupPoint.address}}</strong></p>
+            {{#if pickupPoint}}
+              <p style="margin:0 0 12px 0;">Zásielku si môžete vyzdvihnúť tu:
+                <strong>{{pickupPoint.address}}</strong></p>
+            {{/if}}
             {{#if pickupPoint.isLocker}}
               <p style="margin:0 0 12px 0;">Parcelomat je dostupný 0–24.</p>
             {{/if}}

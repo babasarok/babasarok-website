@@ -409,6 +409,7 @@ const translation = {
     email: "Please enter your email address.",
     terms: "Accepting the GTC is required.",
     method: "Please choose a shipping method.",
+    pickupPoint: "Please choose a pickup point.",
     payment: "Please choose a payment method.",
     street: "Please enter the street.",
     houseNumber: "Please enter the house number.",

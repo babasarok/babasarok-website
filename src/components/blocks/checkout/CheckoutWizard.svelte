@@ -171,7 +171,8 @@
           steps,
           method,
           stepFromHash(globalThis.location.hash.slice(1)),
-          paymentMethod
+          paymentMethod,
+          order.customFields?.pickupPoint
         );
 
     if (globalThis.location.hash.slice(1) !== step) {
@@ -305,7 +306,7 @@
     }
 
     if (id === "shipping") {
-      return shippingCheck(addressFromForm(data), method);
+      return shippingCheck(addressFromForm(data), method, order?.customFields?.pickupPoint);
     }
 
     if (id === "billing") {
@@ -436,17 +437,28 @@
 
       if (!taken) {
         error = "errors.changeFailed";
+        return false;
       }
 
-      return taken;
+      if (fieldError?.field === "method" || fieldError?.field === "pickupPoint") {
+        fieldError = undefined;
+      }
+
+      return true;
     } finally {
       methodPending = false;
     }
   }
 
   /** The picker's save: queued after the method save, its refusal worded in the picker. */
-  function onPickupPoint(pointId: string): Promise<PickupPointSave> {
-    return saves.pickupPoint(pointId);
+  async function onPickupPoint(pointId: string): Promise<PickupPointSave> {
+    const result = await saves.pickupPoint(pointId);
+
+    if (result.taken && fieldError?.field === "pickupPoint") {
+      fieldError = undefined;
+    }
+
+    return result;
   }
 
   function loadDeliveryPoints(

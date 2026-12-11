@@ -25,8 +25,10 @@
             <p style="margin:0 0 12px 0;">Jó hírek: a(z)
               <strong>{{orderCode}}</strong>
               számú rendelésed csomagja megérkezett az átvételi pontra! 📦</p>
-            <p style="margin:0 0 12px 0;">A csomag átvehető itt:
-              <strong>{{pickupPoint.address}}</strong></p>
+            {{#if pickupPoint}}
+              <p style="margin:0 0 12px 0;">A csomag átvehető itt:
+                <strong>{{pickupPoint.address}}</strong></p>
+            {{/if}}
             {{#if pickupPoint.isLocker}}
               <p style="margin:0 0 12px 0;">A csomagautomata 0–24 órában érhető el.</p>
             {{/if}}

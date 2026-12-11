@@ -1,5 +1,11 @@
 import type { PaymentMethodId } from "./barion";
-import { requiresAddress, type Order, type ShippingQuote } from "./schemas";
+import {
+  requiresAddress,
+  requiresPickupPoint,
+  type Order,
+  type PickupPoint,
+  type ShippingQuote,
+} from "./schemas";
 import {
   billingUsesOwnFields,
   type AddressValues,
@@ -67,10 +73,15 @@ function addressMissingPart(address: AddressValues): FieldCheck | undefined {
 
 export function shippingCheck(
   address: AddressValues,
-  method?: ShippingQuote
+  method?: ShippingQuote,
+  pickupPoint?: PickupPoint | null
 ): FieldCheck | undefined {
   if (method === undefined) {
     return { field: "method", message: "blockers.method" };
+  }
+
+  if (requiresPickupPoint(method) && (pickupPoint === undefined || pickupPoint === null)) {
+    return { field: "pickupPoint", message: "blockers.pickupPoint" };
   }
 
   if (requiresAddress(method)) {
@@ -125,13 +136,14 @@ export function orderBlocker(order: Order | null): FieldCheck | undefined {
 function furthestStep(
   values: CheckoutValues,
   method?: ShippingQuote,
-  payment?: PaymentMethodId
+  payment?: PaymentMethodId,
+  pickupPoint?: PickupPoint | null
 ): StepId {
   if (contactCheck(values.contact) !== undefined) {
     return "contact";
   }
 
-  if (shippingCheck(values.address, method) !== undefined) {
+  if (shippingCheck(values.address, method, pickupPoint) !== undefined) {
     return "shipping";
   }
 
@@ -156,9 +168,10 @@ export function entryStep(
   steps: readonly StepDef[],
   method?: ShippingQuote,
   hashStep?: StepId,
-  payment?: PaymentMethodId
+  payment?: PaymentMethodId,
+  pickupPoint?: PickupPoint | null
 ): StepId {
-  const furthest = furthestStep(values, method, payment);
+  const furthest = furthestStep(values, method, payment, pickupPoint);
   const derived = furthest === "contact" ? steps[0].id : furthest;
 
   if (hashStep === undefined) {

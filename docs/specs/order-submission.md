@@ -81,11 +81,12 @@ The system SHALL offer delivery as native Vendure shipping methods, seeded at
 backend start if missing (looked up by code, deleted rows included, never
 overwritten):
 
-| Code               | Name (hu)                                         | Price (Ft, gross) | `requiresAddress` | `deposit` |
-| ------------------ | ------------------------------------------------- | ----------------- | ----------------- | --------- |
-| `gls-elore-utalas` | GLS házhozszállítás                               | 2 500             | true              | 0         |
-| `gls-utanvet`      | GLS házhozszállítás utánvéttel (előleg szükséges) | 3 500             | true              | 6 000     |
-| `szemelyes`        | Személyes átvétel Telkibányán                     | 0                 | false             | 0         |
+| Code               | Name (hu)                                         | Price (Ft, gross) | `requiresAddress` | `requiresPickupPoint` | `deposit` |
+| ------------------ | ------------------------------------------------- | ----------------- | ----------------- | --------------------- | --------- |
+| `gls-elore-utalas` | GLS házhozszállítás                               | 2 500             | true              | false                 | 0         |
+| `gls-utanvet`      | GLS házhozszállítás utánvéttel (előleg szükséges) | 3 500             | true              | false                 | 6 000     |
+| `szemelyes`        | Személyes átvétel Telkibányán                     | 0                 | false             | false                 | 0         |
+| `gls-csomagpont`   | GLS CsomagPont / CsomagAutomata                   | 2 500             | false             | true                  | 0         |
 
 The `deposit` column is the variant's payment arrangement ([ADR
 0021](../adr/0021-barion-payment-integration.md) §1, the
@@ -121,9 +122,11 @@ order with a message in the request language unless: it has at least one
 line, none of which has an `invalidReason`; it has a customer
 (`setCustomerForOrder`); a shipping method is selected; the `termsAccepted`
 custom field is true (given for every order, never persisted across visits);
-and, when the selected method `requiresAddress`, the shipping address has a
+when the selected method `requiresAddress`, the shipping address has a
 non-empty street (`streetLine1`), house number (`streetLine2`), postcode
-(`postalCode`) and city. The refusal names the missing address parts. Orders
+(`postalCode`) and city (the refusal names the missing address parts); and,
+when the selected method `requiresPickupPoint`, a chosen pickup point
+(`pickupPoint`) is recorded (otherwise the refusal names `PICKUP_POINT`). Orders
 created by the legacy mutation are exempt (they carry `deliveryMethodName`).
 Line validation on add/adjust is the order-basket spec's shop-API line
 validation.

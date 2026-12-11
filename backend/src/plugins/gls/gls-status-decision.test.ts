@@ -87,6 +87,36 @@ describe("glsStatusDecision", () => {
         status("55", 300),
       ])
     ).toEqual({ kind: "delivered" });
+    expect(
+      glsStatusDecision([
+        status("1", 100),
+        status("59", 200, "Parcelshop pickup"),
+        status("55", 300),
+        status("31", 400, "szállítás alatt"),
+      ])
+    ).toEqual({ kind: "delivered" });
+  });
+
+  it("reports a problem after a delivery even with trailing transit noise", () => {
+    expect(
+      glsStatusDecision([
+        status("1", 100),
+        status("5", 200, "kézbesítve"),
+        status("16", 300, "nem volt készpénz"),
+        status("31", 400, "szállítás alatt"),
+      ])
+    ).toEqual({ kind: "problem", status: status("16", 300, "nem volt készpénz") });
+  });
+
+  it("delivered beats an earlier problem even with trailing transit noise", () => {
+    expect(
+      glsStatusDecision([
+        status("1", 100),
+        status("17", 200, "címzett elutasította"),
+        status("5", 300),
+        status("31", 400, "szállítás alatt"),
+      ])
+    ).toEqual({ kind: "delivered" });
   });
 
   it("a problem after an arrival is reported (the parcel no longer waits)", () => {

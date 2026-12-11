@@ -40,6 +40,14 @@ function pickupPointView(point: PickupPointSnapshot | null): PickupPointEmailVie
   };
 }
 
+function orderPickupPointView(order: Order): PickupPointEmailView | null {
+  if (order.shippingLines.at(0)?.shippingMethod.customFields.requiresPickupPoint !== true) {
+    return null;
+  }
+
+  return pickupPointView(order.customFields.pickupPoint);
+}
+
 /**
  * The buyer learns the parcel is on its way, in the order's own language:
  * the relayed event's context carries it, so the loader picks the template
@@ -51,7 +59,11 @@ export const glsShippedHandler = new EmailEventListener("gls-shipped")
     const connection = injector.get(TransactionalConnection);
     const order = await connection.getRepository(event.ctx, Order).findOne({
       where: { id: event.orderId },
-      relations: { customer: true, lines: { productVariant: { product: true } } },
+      relations: {
+        customer: true,
+        lines: { productVariant: { product: true } },
+        shippingLines: { shippingMethod: true },
+      },
     });
 
     if (!order) {
@@ -64,7 +76,7 @@ export const glsShippedHandler = new EmailEventListener("gls-shipped")
       subject: messages(orderLanguage(order)).glsShippedSubject(order.code),
       parcelNumber: event.parcelNumber,
       products: emailProducts(order, await loadNativeLineContent(connection, event.ctx, order)),
-      pickupPoint: pickupPointView(order.customFields.pickupPoint),
+      pickupPoint: orderPickupPointView(order),
       ...(await orderEmailSettings(injector, event.ctx, order.customFields.originDomain ?? null)),
     };
   })
@@ -94,7 +106,7 @@ export const glsArrivedHandler = new EmailEventListener("gls-arrived")
     const connection = injector.get(TransactionalConnection);
     const order = await connection.getRepository(event.ctx, Order).findOne({
       where: { id: event.orderId },
-      relations: { customer: true },
+      relations: { customer: true, shippingLines: { shippingMethod: true } },
     });
 
     if (!order) {
@@ -106,7 +118,7 @@ export const glsArrivedHandler = new EmailEventListener("gls-arrived")
       buyerEmail: order.customer?.emailAddress ?? "",
       subject: messages(orderLanguage(order)).glsArrivedSubject(order.code),
       parcelNumber: event.parcelNumber,
-      pickupPoint: pickupPointView(order.customFields.pickupPoint),
+      pickupPoint: orderPickupPointView(order),
       ...(await orderEmailSettings(injector, event.ctx, order.customFields.originDomain ?? null)),
     };
   })

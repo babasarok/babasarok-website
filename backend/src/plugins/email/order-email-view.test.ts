@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { PickupPointSnapshot } from "../gls/gls-pickup-point";
 import {
   addressLines,
   billingView,
@@ -243,6 +244,115 @@ describe("orderEmailView", () => {
     );
 
     expect(view.deliveryPrice).toBe("free");
+  });
+
+  it("renders the pickup point in deliveryAddress without treating it as billing sameAsDelivery", () => {
+    const pickupPoint: PickupPointSnapshot = {
+      id: "1052-NOGROUPGRP01",
+      type: "parcel-shop",
+      name: "SPAR",
+      street: "Váci utca",
+      houseNumber: "10",
+      houseNumberInfo: null,
+      city: "Budapest",
+      zipCode: "1052",
+      countryCode: "HU",
+    };
+
+    const view = orderEmailView(
+      order({
+        shippingLines: [
+          {
+            shippingMethod: {
+              name: "GLS CsomagPont / CsomagAutomata",
+              customFields: { requiresPickupPoint: true },
+            },
+            priceWithTax: 2500,
+            discountedPriceWithTax: 2500,
+          },
+        ],
+        shippingAddress: unset,
+        billingAddress: {
+          fullName: "Kovács Béla",
+          company: null,
+          streetLine1: "Fő u.",
+          streetLine2: "1.",
+          postalCode: "3894",
+          city: "Telkibánya",
+        },
+        customFields: { taxNumber: null, pickupPoint },
+      }),
+      content,
+      money,
+      "hu"
+    );
+
+    expect(view.deliveryAddress).toEqual(["SPAR", "Váci utca 10", "1052 Budapest"]);
+    expect(view.billing).toEqual({
+      sameAsDelivery: false,
+      lines: ["Kovács Béla", "Fő u. 1.", "3894 Telkibánya"],
+      taxNumber: "",
+    });
+
+    const withoutBilling = orderEmailView(
+      order({
+        shippingLines: [
+          {
+            shippingMethod: {
+              name: "GLS CsomagPont / CsomagAutomata",
+              customFields: { requiresPickupPoint: true },
+            },
+            priceWithTax: 2500,
+            discountedPriceWithTax: 2500,
+          },
+        ],
+        shippingAddress: unset,
+        billingAddress: unset,
+        customFields: { taxNumber: null, pickupPoint },
+      }),
+      content,
+      money,
+      "hu"
+    );
+
+    expect(withoutBilling.deliveryAddress).toEqual(["SPAR", "Váci utca 10", "1052 Budapest"]);
+    expect(withoutBilling.billing).toBeUndefined();
+  });
+
+  it("ignores a stale pickupPoint on a home-delivery order", () => {
+    const view = orderEmailView(
+      order({
+        shippingLines: [
+          {
+            shippingMethod: {
+              name: "GLS házhozszállítás",
+              customFields: { requiresPickupPoint: false },
+            },
+            priceWithTax: 2500,
+            discountedPriceWithTax: 2500,
+          },
+        ],
+        customFields: {
+          taxNumber: null,
+          pickupPoint: {
+            id: "1052-NOGROUPGRP01",
+            type: "parcel-shop",
+            name: "SPAR",
+            street: "Váci utca",
+            houseNumber: "10",
+            houseNumberInfo: null,
+            city: "Budapest",
+            zipCode: "1052",
+            countryCode: "HU",
+          },
+        },
+      }),
+      content,
+      money,
+      "hu"
+    );
+
+    expect(view.deliveryAddress).toEqual(["Rózsa utca 12.", "3900 Szerencs"]);
   });
 });
 

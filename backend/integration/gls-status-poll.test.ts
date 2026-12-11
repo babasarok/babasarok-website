@@ -30,6 +30,7 @@ import {
   addLine,
   chooseShipping,
   newShopper,
+  setAddress,
   setCustomer,
   setOrderNotes,
   transitionTo,
@@ -492,6 +493,65 @@ describe("GLS status poll", () => {
     const state = await orderState(order);
 
     expect(state.state).toBe("Returned");
+  });
+
+  it("does not include a stale pickup point in a home-delivery order's shipped email", async () => {
+    const shopper = newShopper(server);
+
+    await addLine(shopper, parna({ material: "int-pamut" }));
+    await setCustomer(shopper);
+    await chooseShipping(shopper, "gls-csomagpont");
+
+    const stored = await run(shopper.client, SET_POINT, { pointId: SPAR_POINT }, SetPointSchema);
+
+    if (stored.setOrderPickupPoint.refusal !== null || stored.setOrderPickupPoint.order === null) {
+      throw new Error(`setOrderPickupPoint refused: ${JSON.stringify(stored.setOrderPickupPoint)}`);
+    }
+
+    await chooseShipping(shopper, "gls-elore-utalas");
+    await setAddress(shopper, { fullName: "Kovács Béla", phoneNumber: "+36301234567" });
+    await setOrderNotes(shopper, { message: "", termsAccepted: true });
+
+    const placed = await transitionTo(shopper, "ArrangingPayment");
+
+    if ("refusal" in placed) {
+      throw new Error(JSON.stringify(placed.refusal));
+    }
+
+    const data = await run(
+      server.admin,
+      `query($code: String!) {
+        orders(options: { filter: { code: { eq: $code } } }) { items { id code totalWithTax lines { id quantity } } }
+      }`,
+      { code: placed.order.code },
+      z.object({ orders: z.object({ items: z.tuple([PointOrderSchema]) }) })
+    );
+    const order = data.orders.items[0];
+
+    await recordBankTransfer(server, order);
+
+    const result = await fulfill(server, order);
+
+    if (!("trackingCode" in result)) {
+      throw new Error(`fulfillment refused: ${JSON.stringify(result)}`);
+    }
+
+    gls.setStatuses(result.trackingCode, [status("1", 100, "A csomagot átadtuk a GLS-nek.")]);
+    await poll();
+
+    const emails = await emailsFor(order.code, 3);
+    const shipped = emails.find((e) => e.subject.startsWith("Rendelésed úton van"));
+
+    expect(shipped).toBeDefined();
+
+    if (!shipped) {
+      return;
+    }
+
+    const body = emailText(shipped.body);
+
+    expect(body).not.toContain("SPAR");
+    expect(body).not.toContain("Váci utca 10");
   });
 
   it("emails the point parcel's buyer the ready-for-pickup email once, and 59 closes the order", async () => {

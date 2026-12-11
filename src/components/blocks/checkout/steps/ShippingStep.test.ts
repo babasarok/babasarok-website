@@ -5,6 +5,7 @@
 // address-gated method.
 import { cleanup, render, screen } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { FieldCheck } from "@/lib/basket/readiness";
 import type { PickupPoint, ShippingQuote } from "@/lib/basket/schemas";
 import type { StorefrontState } from "@/lib/storefront/policy";
 
@@ -58,7 +59,8 @@ const METHODS: ShippingQuote[] = [
 
 function renderShipping(
   selectedId?: string,
-  pickupPoint?: PickupPoint
+  pickupPoint?: PickupPoint,
+  error?: FieldCheck
 ): ReturnType<typeof render<typeof ShippingStep>> {
   return render(ShippingStep, {
     props: {
@@ -71,6 +73,7 @@ function renderShipping(
       pending: false,
       currencyCode: "HUF",
       pickupPoint,
+      error,
       onPickupPoint: () => Promise.resolve({ taken: true, refusal: null }),
       loadPoints: () => Promise.resolve({ ok: true, value: [] }),
       onMethod: () => Promise.resolve(true),
@@ -181,5 +184,20 @@ describe("ShippingStep destination-first layout and address collapse", () => {
 
     expect(card.textContent).toContain("SPAR");
     expect(card.textContent).toContain("1052 Budapest");
+  });
+
+  it("shows the pickup-point alert without opening the address form", async () => {
+    renderShipping("gls-point", undefined, {
+      field: "pickupPoint",
+      message: "blockers.pickupPoint",
+    });
+
+    const alert = await screen.findByRole("alert");
+
+    expect(alert.textContent).toContain("csomagpont");
+
+    const street = screen.queryByLabelText(/^Utca/);
+
+    expect(street?.closest("[aria-hidden='true']")).not.toBeNull();
   });
 });

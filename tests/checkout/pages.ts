@@ -528,6 +528,20 @@ export async function expectPickupPointHidden(page: Page): Promise<void> {
   );
 }
 
+/** Continuing from Szállítás without a chosen pickup point stays on the step and alerts. */
+export async function expectShippingBlockedByPickupPoint(page: Page): Promise<void> {
+  const shipping = step(page, "shipping");
+
+  await shipping.getByRole("button", { name: /Tovább a számlázáshoz/ }).click();
+  await expect(page).toHaveURL(/#shipping$/);
+  await expect(shipping.getByRole("alert")).toContainText("csomagpont");
+  await expect(collapsedSection(shipping.getByLabel(/^Utca/))).toHaveCount(1);
+}
+
+export async function expectShippingAlertHidden(page: Page): Promise<void> {
+  await expect(step(page, "shipping").getByRole("alert")).toHaveCount(0);
+}
+
 /**
  * The GLS CsomagPont picker: opens the dialog, filters the fake points by
  * postcode and picks one — the setOrderPickupPoint mutation rides the queue

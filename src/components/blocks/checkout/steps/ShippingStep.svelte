@@ -70,7 +70,9 @@
   const METHOD_INPUT = "shippingMethod";
 
   const method = $derived(selectedMethod(methods, selectedId));
-  const addressError = $derived(error !== undefined && error.field !== "method");
+  const addressError = $derived(
+    error !== undefined && error.field !== "method" && error.field !== "pickupPoint"
+  );
   // The address form belongs to the chosen method: it opens when the method
   // needs one, not before — the storefront's own country is saved on arrival,
   // which is what makes the delivery methods eligible in the first place. A
@@ -202,6 +204,12 @@
           onPick={onPickupPoint}
         />
       </Collapse>
+
+      {#if error?.field === "pickupPoint"}
+        <p class="text-sm text-danger-500" role="alert">
+          {translateMessage(i18n, error.message)}
+        </p>
+      {/if}
 
       <Collapse open={showAddress}>
         <div class="flex flex-col gap-2 pt-2">

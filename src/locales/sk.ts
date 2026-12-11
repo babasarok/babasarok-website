@@ -422,6 +422,7 @@ const translation = {
     email: "Zadajte prosím svoju e-mailovú adresu.",
     terms: "Súhlas s obchodnými podmienkami je povinný.",
     method: "Vyberte prosím spôsob doručenia.",
+    pickupPoint: "Vyberte prosím odberné miesto.",
     payment: "Vyberte prosím spôsob platby.",
     street: "Zadajte prosím ulicu.",
     houseNumber: "Zadajte prosím číslo domu.",
