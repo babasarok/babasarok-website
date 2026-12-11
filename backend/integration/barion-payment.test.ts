@@ -69,19 +69,8 @@ const DEPOSIT_MUTATION = `mutation($orderId: ID!, $transactionId: String) {
   recordDepositPayment(orderId: $orderId, transactionId: $transactionId) { id state }
 }`;
 
-const STARTED_MUTATION = `mutation($orderId: ID!) {
-  markFulfillmentStarted(orderId: $orderId) { id customFields { fulfillmentStartedAt } }
-}`;
-
 const LifecycleSchema = z.object({
   recordDepositPayment: z.object({ id: z.string(), state: z.string() }).optional().nullable(),
-});
-
-const StartedSchema = z.object({
-  markFulfillmentStarted: z.object({
-    id: z.string(),
-    customFields: z.object({ fulfillmentStartedAt: z.string().nullable() }),
-  }),
 });
 
 beforeAll(async () => {
@@ -541,33 +530,6 @@ describe("Barion full-prepay", () => {
 
     expect(refused).toBeInstanceOf(Error);
     expect((refused as Error).message).toContain("teljes előre fizetés");
-  });
-
-  it("stamps the fulfillment-started boundary once", async () => {
-    const { order } = await placedOrder(server);
-    const current = await paymentsOf(server, order.code);
-
-    const stamped = await run(
-      server.admin,
-      STARTED_MUTATION,
-      { orderId: current.id },
-      StartedSchema
-    );
-
-    expect(stamped.markFulfillmentStarted.customFields.fulfillmentStartedAt).toBeTruthy();
-
-    const first = stamped.markFulfillmentStarted.customFields.fulfillmentStartedAt;
-
-    await new Promise((resolve) => setTimeout(resolve, 1100));
-
-    const repeated = await run(
-      server.admin,
-      STARTED_MUTATION,
-      { orderId: current.id },
-      StartedSchema
-    );
-
-    expect(repeated.markFulfillmentStarted.customFields.fulfillmentStartedAt).toBe(first);
   });
 });
 

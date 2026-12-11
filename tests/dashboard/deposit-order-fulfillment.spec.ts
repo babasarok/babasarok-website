@@ -138,13 +138,6 @@ const SET_STOCK = `mutation SetStockE2E($input: UpdateProductVariantInput!) {
   updateProductVariants(input: [$input]) { id }
 }`;
 
-const CANCEL_ORDER = `mutation CancelOrderE2E($orderId: ID!) {
-  cancelOrder(input: { orderId: $orderId }) {
-    ... on Order { state }
-    ... on ErrorResult { errorCode message }
-  }
-}`;
-
 const ORDER_STATE = `query OrderStateE2E($id: ID!) {
   order(id: $id) { state totalWithTax payments { state refunds { id } } }
 }`;
@@ -158,8 +151,6 @@ const OrderState = z.object({
     ),
   }),
 });
-
-const CancelledOrder = z.object({ cancelOrder: z.object({ state: z.literal("Cancelled") }) });
 
 /** Throws when the shop API returned an error variant; resolves the Order. */
 function orderOf(step: string, result: OrderResult): { id: string; state?: string | undefined } {
@@ -300,32 +291,10 @@ test("a DepositPaid deposit order offers fulfillment despite the outstanding rem
     await page.goto(`/dashboard/orders/${orderId}`);
 
     await expect(page.getByRole("button", { name: "Fulfill order" })).toBeVisible();
-
-    // The owner's deposit-branch blocks (ADR 0021 §4, §7) sit on this page.
-    await expect(page.getByText("Munkafolyamat", { exact: true })).toBeVisible();
     await expect(page.getByText("Visszatérítés", { exact: true })).toBeVisible();
-
-    await page.getByRole("button", { name: "Gyártás elindítva" }).click();
-
-    await expect(page.getByText(/^Gyártás elindítva: /)).toBeVisible();
-    await expect(page.getByRole("button", { name: "Gyártás elindítva" })).toHaveCount(0);
+    await expect(page.getByText("Munkafolyamat", { exact: true })).toHaveCount(0);
   } finally {
     await guest.dispose();
-  }
-
-  // A cancelled order is never produced: its fulfillment-start action is disabled.
-  const cancelledBuyer = await playwright.request.newContext();
-
-  try {
-    const cancelledId = await placeCodDepositOrder(cancelledBuyer, variantId);
-
-    await adminApi(page, CANCEL_ORDER, { orderId: cancelledId }, CancelledOrder);
-    await page.goto(`/dashboard/orders/${cancelledId}`);
-
-    await expect(page.getByText("A rendelés törölve van", { exact: false })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Gyártás elindítva" })).toBeDisabled();
-  } finally {
-    await cancelledBuyer.dispose();
   }
 });
 

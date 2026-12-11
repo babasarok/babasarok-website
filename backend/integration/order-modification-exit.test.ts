@@ -400,58 +400,10 @@ describe("COD modifications, GLS delivery, auto-settlement, live label guard, an
     expect(String(vegszamla.amount)).toBe("6000");
   });
 
-  it("blocks deposit refund via modifyOrder after fulfillmentStartedAt while unsettled, and allows deposit refund after settlement", async () => {
-    const unsettled = await placeOrder(server, "gls-utanvet", [szalag(120, 2), szalag(150)]);
-
-    expect(await recordDeposit(server, unsettled)).toBe("DepositPaid");
-
-    await run(
-      server.admin,
-      `mutation($orderId: ID!) { markFulfillmentStarted(orderId: $orderId) { id } }`,
-      { orderId: unsettled.id },
-      z.object({ markFulfillmentStarted: z.object({ id: z.string() }) })
-    );
-
-    const unsettledPayments = (await orderStateAndPayments(unsettled)).payments;
-    const depositPayment = unsettledPayments.find((p) => p.metadata["role"] === "deposit");
-
-    if (depositPayment === undefined) {
-      throw new Error("Expected deposit payment");
-    }
-
-    expect(await transitionOrder(server, unsettled, "Modifying")).toBe("Modifying");
-
-    const modifyRefused = await run(
-      server.admin,
-      MODIFY,
-      {
-        input: {
-          orderId: unsettled.id,
-          dryRun: false,
-          adjustOrderLines: [
-            { orderLineId: lineWith(unsettled, 2), quantity: 1 },
-            { orderLineId: lineWith(unsettled, 1), quantity: 0 },
-          ],
-          refunds: [{ paymentId: depositPayment.id, amount: 100, reason: "Teszt" }],
-        },
-      },
-      ModifyResult
-    ).catch((error: unknown) => error);
-
-    expect(modifyRefused).toBeInstanceOf(Error);
-    expect((modifyRefused as Error).message).toContain("COD-előleg nem visszatéríthető");
-
-    // Settled/delivered COD order with fulfillmentStartedAt: deposit refund IS allowed even after cancel for return.
+  it("allows deposit refund on a settled/cancelled COD order", async () => {
     const delivered = await placeOrder(server, "gls-utanvet", [szalag(120, 2)]);
 
     expect(await recordDeposit(server, delivered)).toBe("DepositPaid");
-
-    await run(
-      server.admin,
-      `mutation($orderId: ID!) { markFulfillmentStarted(orderId: $orderId) { id } }`,
-      { orderId: delivered.id },
-      z.object({ markFulfillmentStarted: z.object({ id: z.string() }) })
-    );
 
     await transitionOrder(server, delivered, "ArrangingAdditionalPayment");
     await run(

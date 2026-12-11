@@ -13,15 +13,24 @@
  *   comes through the detail-document extension below. A line of an order
  *   placed before ADR 0016 also names its historical variant.
  */
-import { defineDashboardExtension } from "@vendure/dashboard";
+import type { ReactElement } from "react";
+import { defineDashboardExtension, type PageContextValue } from "@vendure/dashboard";
 import { z } from "zod";
 import { graphql } from "@/gql";
 import { DetailPageButton } from "@/vdb/components/shared/detail-page-button.js";
+import { buildOrderMetadataView } from "./order-metadata";
 
 const orderDetailExtension = graphql(`
   query GetOrderExtension($id: ID!) {
     order(id: $id) {
       id
+      customFields {
+        message
+        paymentChoice
+        languageCode
+        originDomain
+        vatMode
+      }
       lines {
         productVariant {
           id
@@ -47,8 +56,51 @@ const ProductVariantCellSchema = z.object({
   product: z.object({ id: z.string(), name: z.string() }).nullish(),
 });
 
-// Extensions load for side effects only.
+function OrderMetadataBlock({ context }: { context: PageContextValue }): ReactElement | null {
+  const view = buildOrderMetadataView(context.entity);
+
+  if (view === null) {
+    return null;
+  }
+
+  return (
+    <div className="flex flex-col gap-4 text-sm">
+      {view.message !== null && (
+        <div className="flex flex-col gap-1">
+          <span className="text-muted-foreground text-xs">Vevői megjegyzés</span>
+          <p className="bg-muted/40 rounded-md border px-3 py-2 break-words whitespace-pre-wrap">
+            {view.message}
+          </p>
+        </div>
+      )}
+      {view.items.length > 0 && (
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
+          {view.items.map((item) => (
+            <div key={item.label} className="flex flex-col gap-0.5">
+              <dt className="text-muted-foreground text-xs">{item.label}</dt>
+              <dd className="font-medium break-words">{item.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </div>
+  );
+}
+
 defineDashboardExtension({
+  pageBlocks: [
+    {
+      id: "order-metadata",
+      title: "Rendelés adatai",
+      location: {
+        pageId: "order-detail",
+        column: "main",
+        position: { blockId: "custom-fields", order: "before" },
+      },
+      component: OrderMetadataBlock,
+      shouldRender: (context) => buildOrderMetadataView(context.entity) !== null,
+    },
+  ],
   dataTables: [
     {
       pageId: "order-detail",
