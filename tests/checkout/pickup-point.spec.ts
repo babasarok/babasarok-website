@@ -11,6 +11,7 @@ import {
   choosePickupPoint,
   continueFromShipping,
   expectOrderPlaced,
+  expectPickupMapVisible,
   expectPickupPointHidden,
   expectPickupPointRequired,
   expectShippingAlertHidden,
@@ -18,6 +19,7 @@ import {
   fillContact,
   fillPickupBilling,
   goToCheckoutInApp,
+  openPickupDialog,
   openProductFromList,
   pickupSummary,
 } from "./pages";
@@ -40,6 +42,8 @@ test("a GLS CsomagPont order is blocked at Szállítás without a point and carr
   await expectPickupPointRequired(page);
   await expectShippingBlockedByPickupPoint(page);
 
+  await openPickupDialog(page);
+  await expectPickupMapVisible(page);
   await choosePickupPoint(page, /SPAR/);
   await expectShippingAlertHidden(page);
 

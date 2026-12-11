@@ -240,6 +240,10 @@ const translation = {
       retry: "Try again",
       hours: "Opening hours",
       open24: "0–24",
+      list: "List",
+      map: "Map",
+      select: "Select",
+      mapLabel: "Map of GLS pickup points",
       types: {
         "parcel-shop": "Parcel shop",
         "parcel-locker": "Parcel locker",
