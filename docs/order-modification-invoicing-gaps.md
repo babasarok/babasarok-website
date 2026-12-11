@@ -2,7 +2,7 @@
 
 Code-verified map of what the backend handles, what is **already guarded** (crossed out with `~~…~~`), and what is **unguarded / silently broken** across order modifications, additional payments, partial/full refunds, COD + deposits, GLS labels, and Számlázz.hu invoicing.
 
-Related open issues: **#173** (additional payments after up-modification), **#184** (Barion wallet-funded refunds), **#176** (non-HUF transfer IPN).
+Related open issues: **#173** (additional payments after up-modification), **#176** (non-HUF transfer IPN), **#221** (manual Számlázz.hu amendment after post-invoice buyer edits), **#222** (itemized helyesbítő lines). Fixed in PR #220: **#184** (Barion wallet-funded refunds).
 
 ---
 
@@ -13,12 +13,12 @@ Items with `~~strikethrough~~` are **already blocked by a server/UI guard** (the
 1. ~~**Raise an order total via Modify Order** (any payment method, any state).~~ — **Guarded:** `ModificationPriceGuardInterceptor` (`backend/src/plugins/order-lifecycle/modification-price-guard.interceptor.ts`) blocks preview and save with a Hungarian message telling the owner to cancel with a full refund instead. (Tracked in **#173**.)
 2. ~~**Modify a COD order after the deposit is paid — even a 0 Ft edit or a price decrease — if GLS will deliver it.**~~ — **Fixed:** `modificationExitRefusal` allows `Modifying → ArrangingAdditionalPayment` whenever `paid < orderTotal`, so GLS delivery settlement (`Shipped → Modifying → ArrangingAdditionalPayment → PaymentSettled → végszámla → Delivered`) completes normally after prior modifications.
 3. ~~**Lower a COD order's total to `≤ deposit` (≤ 6 000 Ft).**~~ — **Fixed:** exiting `Modifying → DepositPaid` when `totalCoveredByPayments(order) >= order.totalWithTax` immediately transitions `DepositPaid → PaymentSettled` and fires `vegszamla`. `RefundPolicyGuardInterceptor` also guards `modifyOrder` so lowering below the deposit cannot bypass the `fulfillmentStartedAt` deposit lock.
-4. **Expect automatic invoicing when refunding a COD remainder (`cod-remainder`), partial or full.** — **Unguarded (COD); unknown `fizmod` now alerts.** `fizmodForMethod("cod-remainder")` returns `undefined` → invoicing records a private order note and fires a `SzamlazzFlagEvent` owner alert email (no longer silent), but still issues no automatic helyesbítő/stornó. Owner must transfer the money manually _and_ issue the correction/stornó in Számlázz.hu by hand.
+4. ~~**Expect automatic invoicing when refunding a COD remainder (`cod-remainder`), partial or full.**~~ — **Accepted gap:** made-to-order products do not carry standard post-delivery refund criteria, so `cod-remainder` is not refunded in practice. `"cod-remainder"` remains intentionally unmapped in `fizmodForMethod`; if a refund is ever settled against it, invoicing records a private order note and fires a `SzamlazzFlagEvent` owner alert email for manual handling in Számlázz.hu.
 5. ~~**Refund a Barion wallet-funded (`Balance`) payment.**~~ — **Fixed (#184).** Barion refund verification counts `Refund`, `RefundToBankCard`, and `RefundToBankAccount` (subtracting `StornoUnSuccessful…` reversals), gateway I/O runs outside the `pessimistic_write` lock, and unconfirmed refunds record what Barion reports and alert the owner (`BarionAlertEvent` + private note) instead of throwing and rolling back.
 6. ~~**Modify an unpaid bank-transfer order and expect an updated díjbekérő or transfer email.**~~ — **Fixed.** `ArrangingPayment ↔ Modifying` is enabled, `issuedNumber` ignores withdrawn díjbekérők, and completing a modification in `ArrangingPayment` withdraws the stale díjbekérő, issues a fresh one for the updated total/arrangement, and re-sends the transfer-details email.
 7. ~~**Switch an unpaid bank-transfer order from Prepaid (e.g. Magyar Posta) to COD (`gls-utanvet`) and silently drop deposit overpayment.**~~ — **Fixed:** `ArrangingPayment → Modifying` re-issues the díjbekérő for the updated arrangement, and if an overpayment still arrives on a deposit-arrangement IPN, `depositReconciliation` reports `excess` and `SzamlazzPaymentsService` records a private order note and fires a `SzamlazzFlagEvent` owner alert email.
 8. ~~**Record a COD deposit with `skipInvoice: true` and expect an automatic végszámla later.**~~ — **Legacy-only:** `skipInvoice: true` exists solely for orders placed between 2026-11-29 and 2026-12-02 (when GLS was live before payments/invoicing were wired up); nothing else should use it.
-9. **Edit billing address / buyer details / VAT / `fizmod` after an invoice is issued and expect Számlázz.hu to update.** — **Unguarded.** No invoice is amended or reissued on order edits, and there are no manual invoice/stornó/proforma buttons in the dashboard.
+9. **Edit billing address / buyer details / VAT / `fizmod` after an invoice is issued and expect Számlázz.hu to update.** — **Warned / tracked (#221).** No invoice is amended or reissued on order edits, and there are no manual invoice/stornó/proforma mutation buttons in the dashboard (the read-only **Számlák** block displays a warning when a settlement invoice exists).
 10. ~~**Auto-refund or auto-stornó when cancelling a paid order.**~~ — **Guarded / explicitly warned:** the cancel confirmation dialog (`backend/src/dashboard/order-lifecycle/order-lifecycle.tsx:361-380`) states that money does not move and must be refunded separately afterwards, and `settledPaymentProcess` blocks cancelling settled payments.
 11. ~~**Modify an order after a GLS label exists without cancelling the label first.**~~ — **Guarded:** `ModificationPriceGuardInterceptor` refuses `modifyOrder` (preview and save) while a live (`state !== "Cancelled" && state !== "Delivered"`) GLS fulfillment exists.
 12. ~~**Refund a COD deposit after delivery / after production starts:**~~ — **Fixed:**
@@ -98,18 +98,17 @@ Legend: **✅ Handled** · **⚠️ Partial / Manual** · **🛡️ Guarded (blo
 ### D. Missing Számlázz.hu capabilities
 
 - ~~**Re-issue / update díjbekérő:**~~ fixed for unpaid order modifications (`issuedNumber` ignores withdrawn rows; `reissue-dijbekero` deletes stale díjbekérő, issues fresh one, and re-sends transfer email).
-- **Dashboard manual invoicing actions:** none exist (no GraphQL mutations, resolvers, or UI in `invoicing.plugin.ts`).
+- **Dashboard manual invoicing actions:** read-only **Számlák** block exists (`orderIssuedDocuments`), but no manual stornó/reissue/proforma mutations (#221).
 - **Payment recording (`kifiz` / `creditEntry`) on open documents:** declared in `szamlazz-agent.ts`, never invoked.
-- **`skipInvoice: true` on COD deposit → automatic végszámla:** fails permanently (`DocumentNotReady` 5×) because `resolveKind` requires an `elolegszamla` row.
-- **Additional-payment (`ArrangingAdditionalPayment`) invoicing:** no delta díjbekérő, no IPN reconciliation outside `ArrangingPayment`, and `issuedNumber` blocks any second `szamla`/`vegszamla`.
-- **Helyesbítő line detail:** always one generic negative line (`-refund.total`), not itemized per line.
+- **Additional-payment (`ArrangingAdditionalPayment`) invoicing:** no delta díjbekérő, no IPN reconciliation outside `ArrangingPayment`, and `issuedNumber` blocks any second `szamla`/`vegszamla` (#173).
+- **Helyesbítő line detail:** always one generic negative line (`-refund.total`), not itemized per line (#222).
 - **PDF storage/download:** disabled (`<szamlaLetoltes>false</szamlaLetoltes>`).
 
 ---
 
 ## 4. Code-level root causes (status)
 
-1. **Missing `cod-remainder` refund invoicing (COD — pending owner confirmation of `fizmod`):** `backend/src/plugins/invoicing/invoice-request.ts` (`fizmodForMethod` omits `"cod-remainder"`) + `invoicing.service.ts` (unknown `fizmod` records a private order note + `SzamlazzFlagEvent` instead of silently returning).
+1. ~~**Missing `cod-remainder` refund invoicing (accepted gap):**~~ made-to-order products are not refunded after COD delivery; `"cod-remainder"` stays intentionally unmapped in `fizmodForMethod`, and `invoicing.service.ts` flags any unexpected refund with a private order note + `SzamlazzFlagEvent` alert instead of failing silently.
 2. ~~**Any modification on a COD order breaks GLS delivery settlement:**~~ fixed in `modification-settlement.ts` (`Modifying → ArrangingAdditionalPayment` allowed whenever `paid < orderTotal`).
 3. ~~**Down-modifying a COD order to `≤ deposit` never issues a végszámla:**~~ fixed in `order-lifecycle.service.ts` (automatic `DepositPaid → PaymentSettled` transition when exiting `Modifying → DepositPaid` with `totalCoveredByPayments(order) >= order.totalWithTax`).
 4. ~~**GLS COD is refund-blind (COD):**~~ fixed in `gls-label-request.ts` and `gls.service.ts` (`coveredAmount` subtracts settled refunds; `payments.refunds` hydrated).

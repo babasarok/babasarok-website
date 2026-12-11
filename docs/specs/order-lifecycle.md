@@ -533,6 +533,11 @@ The COD deposit's kept money never fires a document: the gate blocked the
 refund, and the előlegszámla stays valid. When a refund does settle against
 a deposit payment (fulfillment not started — allowed), the előlegszámla
 follows the same stornó/helyesbítő rule as any other settlement document.
+Refunding a `cod-remainder` payment after delivery is an **accepted gap**:
+made-to-order products do not carry standard post-delivery refund criteria,
+so `"cod-remainder"` stays intentionally unmapped in `fizmodForMethod`; if a
+refund ever settles against it, invoicing flags the order (private note +
+`SzamlazzFlagEvent` alert email) for manual handling in Számlázz.hu.
 Issuance is idempotent per refund: the IssuedDocument row carries the
 refund's id (`refundId`), so a repeated settle event or re-enqueued job
 issues nothing. A settlement document that has not appeared yet gives back
