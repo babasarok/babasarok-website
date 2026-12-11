@@ -245,6 +245,7 @@ const translation = {
     sameAsShipping: "Rovnaká ako doručovacia adresa",
     fullName: "Meno a priezvisko *",
     pickupBillingNote: "Aj pri osobnom prevzatí potrebujeme vašu adresu kvôli faktúre.",
+    codMinTotal: "Dostupné od hodnoty produktov {{amount}} (výška zálohy)",
     pickup: {
       note: "Vyberte odberné miesto alebo balíkomat, na ktorý objednávku doručíme.",
       choose: "Vybrať odberné miesto",
@@ -258,7 +259,6 @@ const translation = {
       loading: "Načítava sa…",
       loadFailed: "Odberné miesta teraz nie je možné načítať.",
       retry: "Skúsiť znova",
-      cardPayment: "Platba kartou na mieste",
       hours: "Otváracie hodiny",
       open24: "0–24",
       types: {

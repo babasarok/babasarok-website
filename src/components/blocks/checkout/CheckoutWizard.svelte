@@ -767,6 +767,7 @@
                           {methodPending}
                           pending={advancing}
                           currencyCode={order.currencyCode}
+                          subTotalWithTax={order.subTotalWithTax}
                           pickupPoint={order.customFields?.pickupPoint ?? undefined}
                           {onPickupPoint}
                           loadPoints={loadDeliveryPoints}

@@ -1,5 +1,10 @@
 <script lang="ts">
   import { untrack } from "svelte";
+  import {
+    createVirtualizer,
+    measureElement as defaultMeasureElement,
+    observeElementRect as defaultObserveElementRect,
+  } from "@tanstack/svelte-virtual";
   import Icon from "@iconify/svelte";
   import Dialog from "@/components/ui/Dialog.svelte";
   import I18nGate from "@/components/ui/I18nGate.svelte";
@@ -30,6 +35,9 @@
 
   let { locale, country, selected, loadPoints, onPick }: Props = $props();
 
+  const ESTIMATED_ROW_HEIGHT = 84;
+
+  let scrollEl = $state<HTMLDivElement | null>(null);
   let dialogOpen = $state(false);
   let points = $state<GlsDeliveryPoint[] | null>(null);
   let loading = $state(false);
@@ -58,6 +66,65 @@
 
     return sortByDistance(matching, position);
   });
+
+  const virtualizer = createVirtualizer<HTMLDivElement, HTMLLIElement>({
+    count: 0,
+    getScrollElement: () => scrollEl,
+    estimateSize: () => ESTIMATED_ROW_HEIGHT,
+    overscan: 8,
+    initialRect: { width: 400, height: 384 },
+    observeElementRect: (instance, cb) =>
+      defaultObserveElementRect(instance, (rect) => {
+        if (rect.height > 0) {
+          cb(rect);
+        }
+      }),
+    measureElement: (element, entry, instance) => {
+      const measured = defaultMeasureElement(element, entry, instance);
+
+      if (measured > 0) {
+        return measured;
+      }
+
+      return ESTIMATED_ROW_HEIGHT;
+    },
+  });
+
+  $effect(() => {
+    const items = visible;
+    const element = scrollEl;
+
+    untrack(() => {
+      $virtualizer.setOptions({
+        count: items.length,
+        getScrollElement: () => element,
+        getItemKey: (index) => items[index]?.id ?? index,
+      });
+    });
+  });
+
+  $effect(() => {
+    const resetKey = `${query}:${position?.latitude ?? ""}:${position?.longitude ?? ""}`;
+
+    untrack(() => {
+      if (scrollEl !== null && resetKey.length > 0) {
+        scrollEl.scrollTop = 0;
+      }
+    });
+  });
+
+  function measureRow(node: HTMLLIElement): { update: () => void; destroy: () => void } {
+    untrack(() => $virtualizer.measureElement(node));
+
+    return {
+      update() {
+        untrack(() => $virtualizer.measureElement(node));
+      },
+      destroy() {
+        untrack(() => $virtualizer.measureElement(null));
+      },
+    };
+  }
 
   function cachedPoint(snapshot: PickupPoint | undefined): GlsDeliveryPoint | undefined {
     if (snapshot === undefined || points === null) {
@@ -316,38 +383,41 @@
           {:else if visible.length === 0}
             <p class="text-sm text-brown-600">{i18n.t("checkout.pickup.empty")}</p>
           {:else}
-            <ul class="flex max-h-96 flex-col gap-1 overflow-y-auto" data-testid="pickup-list">
-              {#each visible as point (point.id)}
-                <li>
-                  <button
-                    type="button"
-                    data-testid={`pickup-point-${point.id}`}
-                    class="flex w-full flex-col gap-0.5 rounded-lg border border-brown-200 bg-white px-3 py-2 text-left text-sm transition-all hover:border-brown-400 disabled:cursor-not-allowed disabled:opacity-60"
-                    disabled={saving}
-                    onclick={() => void choose(point, close)}
-                  >
-                    <span class="flex items-center justify-between gap-2">
-                      <span class="font-medium text-body">{point.name}</span>
-                      <span
-                        class="shrink-0 rounded-full bg-brown-100 px-2 py-0.5 text-xs text-brown-700"
+            <div class="max-h-96 overflow-y-auto" data-testid="pickup-list" bind:this={scrollEl}>
+              <ul class="relative w-full" style:height={`${$virtualizer.getTotalSize()}px`}>
+                {#each $virtualizer.getVirtualItems() as row (row.key)}
+                  {@const point = visible.at(row.index)}
+                  {#if point !== undefined}
+                    <li
+                      data-index={row.index}
+                      use:measureRow
+                      class="absolute top-0 left-0 w-full pb-1"
+                      style:transform={`translateY(${row.start}px)`}
+                    >
+                      <button
+                        type="button"
+                        data-testid={`pickup-point-${point.id}`}
+                        class="flex w-full flex-col gap-0.5 rounded-lg border border-brown-200 bg-white px-3 py-2 text-left text-sm transition-all hover:border-brown-400 disabled:cursor-not-allowed disabled:opacity-60"
+                        disabled={saving}
+                        onclick={() => void choose(point, close)}
                       >
-                        {badgeLabel(point, i18n)}
-                      </span>
-                    </span>
+                        <span class="flex items-center justify-between gap-2">
+                          <span class="font-medium text-body">{point.name}</span>
+                          <span
+                            class="shrink-0 rounded-full bg-brown-100 px-2 py-0.5 text-xs text-brown-700"
+                          >
+                            {badgeLabel(point, i18n)}
+                          </span>
+                        </span>
 
-                    <span class="text-body">{streetLine(point)}</span>
-                    <span class="text-body">{point.zipCode} {point.city}</span>
-
-                    {#if point.cardPaymentAllowed}
-                      <span class="flex items-center gap-1 text-xs text-brown-600">
-                        <Icon icon="mdi:credit-card-outline" class="shrink-0" />
-                        {i18n.t("checkout.pickup.cardPayment")}
-                      </span>
-                    {/if}
-                  </button>
-                </li>
-              {/each}
-            </ul>
+                        <span class="text-body">{streetLine(point)}</span>
+                        <span class="text-body">{point.zipCode} {point.city}</span>
+                      </button>
+                    </li>
+                  {/if}
+                {/each}
+              </ul>
+            </div>
           {/if}
         </div>
       {/snippet}

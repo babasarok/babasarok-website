@@ -218,6 +218,7 @@ const translation = {
     sameAsShipping: "Azonos a szállítási címmel",
     fullName: "Név *",
     pickupBillingNote: "Személyes átvétel esetén is szükségünk van a címedre a számlához.",
+    codMinTotal: "Minimum {{amount}} termékértéktől elérhető (előleg összege)",
     pickup: {
       note: "Válaszd ki a csomagpontot vagy csomagautomatát, ahova kézbesítjük a rendelést.",
       choose: "Csomagpont kiválasztása",
@@ -231,7 +232,6 @@ const translation = {
       loading: "Betöltés…",
       loadFailed: "A csomagpontok most nem tölthetők be.",
       retry: "Újrapróbálás",
-      cardPayment: "Bankkártyás fizetés a helyszínen",
       hours: "Nyitvatartás",
       open24: "0–24",
       types: {

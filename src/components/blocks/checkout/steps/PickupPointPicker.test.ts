@@ -162,7 +162,7 @@ describe("PickupPointPicker", () => {
     expect(loadPoints).toHaveBeenCalledWith("HU", false);
   });
 
-  it("shows the round-the-clock locker as 0–24 and the card payment hint", async () => {
+  it("shows the round-the-clock locker as 0–24 without a card payment badge", async () => {
     renderPicker();
 
     const dialog = await openDialog();
@@ -170,13 +170,48 @@ describe("PickupPointPicker", () => {
     await waitFor(() => {
       expect(dialog.textContent).toContain("0–24");
     });
-    expect(screen.getByTestId("pickup-point-1052-NOGROUPGRP01").textContent).toContain(
+    expect(screen.getByTestId("pickup-point-1052-NOGROUPGRP01").textContent).not.toContain(
       "Bankkártyás fizetés a helyszínen"
     );
     expect(screen.getByTestId("pickup-point-1117-NOGROUPGRP02").textContent).toContain("0–24");
     expect(screen.getByTestId("pickup-point-1052-NOGROUPGRP01").textContent).toContain(
       "Csomagpont"
     );
+  });
+
+  it("virtualizes a large list while keeping search across every point", async () => {
+    const manyPoints: GlsDeliveryPoint[] = Array.from({ length: 500 }, (_, index) => ({
+      id: `point-${index}`,
+      type: "parcel-shop",
+      name: index === 450 ? "Szeged Különleges Pont" : `Pont ${index}`,
+      street: "Fő utca",
+      houseNumber: String(index + 1),
+      houseNumberInfo: null,
+      city: index === 450 ? "Szeged" : "Budapest",
+      zipCode: index === 450 ? "6720" : String(1000 + (index % 900)),
+      countryCode: "HU",
+      cardPaymentAllowed: true,
+      codHandler: true,
+      openingHours: RETAIL,
+      latitude: 47.49,
+      longitude: 19.04,
+    }));
+
+    renderPicker({ loadPoints: () => Promise.resolve(ok(manyPoints)) });
+
+    await openDialog();
+    await waitFor(() => {
+      expect(screen.getAllByRole("listitem").length).toBeGreaterThan(0);
+    });
+
+    expect(screen.getAllByRole("listitem").length).toBeLessThan(50);
+
+    await fireEvent.input(screen.getByTestId("pickup-search"), { target: { value: "Szeged" } });
+
+    await waitFor(() => {
+      expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    });
+    expect(screen.getByTestId("pickup-point-point-450")).not.toBeNull();
   });
 
   it("filters the rows by postcode and city, and shows an empty verdict", async () => {

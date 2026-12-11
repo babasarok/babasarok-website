@@ -224,6 +224,7 @@ const translation = {
     sameAsShipping: "Same as the shipping address",
     fullName: "Name *",
     pickupBillingNote: "Even for personal pickup we need your address for the invoice.",
+    codMinTotal: "Available from {{amount}} product total (deposit amount)",
     pickup: {
       note: "Choose the parcel shop or locker your order is delivered to.",
       choose: "Choose a pickup point",
@@ -237,7 +238,6 @@ const translation = {
       loading: "Loading…",
       loadFailed: "The pickup points cannot be loaded right now.",
       retry: "Try again",
-      cardPayment: "Card payment on the spot",
       hours: "Opening hours",
       open24: "0–24",
       types: {
