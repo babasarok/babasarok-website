@@ -345,12 +345,12 @@
             <Button
               type="button"
               variant="outlined"
-              class="h-9 px-3"
+              class="inline-flex h-9 items-center gap-1.5 px-3"
               onclick={sortByClosest}
               disabled={locating}
               aria-busy={locating}
             >
-              <Icon icon="mdi:map-marker-radius-outline" class="text-base" />
+              <Icon icon="mdi:map-marker-radius-outline" class="shrink-0 text-base" />
               {#if locating}
                 {i18n.t("checkout.pickup.locating")}
               {:else}
@@ -383,7 +383,11 @@
           {:else if visible.length === 0}
             <p class="text-sm text-brown-600">{i18n.t("checkout.pickup.empty")}</p>
           {:else}
-            <div class="max-h-96 overflow-y-auto" data-testid="pickup-list" bind:this={scrollEl}>
+            <div
+              class="max-h-96 overflow-y-auto pr-1"
+              data-testid="pickup-list"
+              bind:this={scrollEl}
+            >
               <ul class="relative w-full" style:height={`${$virtualizer.getTotalSize()}px`}>
                 {#each $virtualizer.getVirtualItems() as row (row.key)}
                   {@const point = visible.at(row.index)}
@@ -397,7 +401,7 @@
                       <button
                         type="button"
                         data-testid={`pickup-point-${point.id}`}
-                        class="flex w-full flex-col gap-0.5 rounded-lg border border-brown-200 bg-white px-3 py-2 text-left text-sm transition-all hover:border-brown-400 disabled:cursor-not-allowed disabled:opacity-60"
+                        class="flex w-full cursor-pointer flex-col gap-0.5 rounded-lg border border-brown-200 bg-white px-3 py-2 text-left text-sm transition-all hover:border-brown-400 hover:bg-brown-50/60 disabled:cursor-not-allowed disabled:opacity-60"
                         disabled={saving}
                         onclick={() => void choose(point, close)}
                       >
