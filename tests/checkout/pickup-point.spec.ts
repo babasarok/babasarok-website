@@ -11,6 +11,7 @@ import {
   choosePickupPoint,
   continueFromShipping,
   expectOrderPlaced,
+  expectPickupMapVisible,
   expectPickupPointHidden,
   expectPickupPointRequired,
   expectShippingAlertHidden,
@@ -18,8 +19,10 @@ import {
   fillContact,
   fillPickupBilling,
   goToCheckoutInApp,
+  openPickupDialog,
   openProductFromList,
   pickupSummary,
+  switchPickupDialogTab,
 } from "./pages";
 import { createProduct } from "./helpers";
 
@@ -40,6 +43,8 @@ test("a GLS CsomagPont order is blocked at Szállítás without a point and carr
   await expectPickupPointRequired(page);
   await expectShippingBlockedByPickupPoint(page);
 
+  await openPickupDialog(page);
+  await expectPickupMapVisible(page);
   await choosePickupPoint(page, /SPAR/);
   await expectShippingAlertHidden(page);
 
@@ -71,4 +76,49 @@ test("the picker's state follows the delivery method: a method without a point s
 
   await chooseDelivery(page, /CsomagPont/);
   await expectPickupPointRequired(page);
+});
+
+test("on mobile the pickup dialog stays inside the viewport and loads the map tab without worker errors", async ({
+  page,
+}) => {
+  const workerErrors: string[] = [];
+
+  page.on("console", (msg) => {
+    if (msg.type() === "error" && msg.text().includes("Worker failed to load")) {
+      workerErrors.push(msg.text());
+    }
+  });
+  page.on("pageerror", (err) => {
+    workerErrors.push(err.message);
+  });
+
+  await openProductFromList(page, /E2E Párna/);
+  await chooseOption(page, /50x50/);
+  await addToBasket(page);
+  await goToCheckoutInApp(page);
+  await fillContact(page);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await chooseDelivery(page, /CsomagPont/);
+  await expectPickupPointRequired(page);
+
+  const dialog = await openPickupDialog(page);
+  const dialogBox = await dialog.boundingBox();
+  const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+
+  expect(scrollWidth).toBeLessThanOrEqual(390);
+  expect(dialogBox).not.toBeNull();
+  expect(dialogBox?.y ?? -1).toBeGreaterThanOrEqual(0);
+  expect((dialogBox?.y ?? 999) + (dialogBox?.height ?? 999)).toBeLessThanOrEqual(844);
+  expect(dialogBox?.width ?? 0).toBeGreaterThan(280);
+  expect(dialogBox?.width ?? 999).toBeLessThanOrEqual(390);
+
+  await switchPickupDialogTab(page, "map");
+  await expectPickupMapVisible(page);
+
+  const mapBox = await dialog.getByTestId("pickup-map").boundingBox();
+
+  expect(mapBox?.width ?? 0).toBeGreaterThan(200);
+  expect(mapBox?.height ?? 0).toBeGreaterThan(200);
+  expect(workerErrors).toEqual([]);
 });

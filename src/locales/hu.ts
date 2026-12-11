@@ -234,6 +234,10 @@ const translation = {
       retry: "Újrapróbálás",
       hours: "Nyitvatartás",
       open24: "0–24",
+      list: "Lista",
+      map: "Térkép",
+      select: "Kiválasztás",
+      mapLabel: "GLS csomagpontok térképe",
       types: {
         "parcel-shop": "Csomagpont",
         "parcel-locker": "Csomagautomata",

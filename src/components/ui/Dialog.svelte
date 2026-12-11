@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { cn } from "@/lib/cn";
   import { randomUUID } from "@/lib/uuid";
 
   interface Props {
@@ -10,6 +11,7 @@
     onClose?: () => void;
     open?: boolean;
     onOpenChange?: (open: boolean) => void;
+    class?: string;
   }
 
   let {
@@ -19,6 +21,7 @@
     onClose,
     open = false,
     onOpenChange,
+    class: className,
   }: Props = $props();
 
   const id = randomUUID();
@@ -54,7 +57,10 @@
   {id}
   closedby="any"
   aria-label={ariaLabel}
-  class="m-auto w-[calc(100vw-2rem)] max-w-lg rounded-2xl border-0 bg-white p-5 shadow-xl overscroll-contain"
+  class={cn(
+    "m-auto max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-lg overflow-y-auto rounded-2xl border-0 bg-white p-5 shadow-xl overscroll-contain",
+    className
+  )}
 >
   {@render content(close)}
 </dialog>

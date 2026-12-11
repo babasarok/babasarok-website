@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { onMount, untrack } from "svelte";
   import {
     createVirtualizer,
     measureElement as defaultMeasureElement,
@@ -10,6 +10,7 @@
   import I18nGate from "@/components/ui/I18nGate.svelte";
   import TextInput from "@/components/ui/TextInput.svelte";
   import Button from "@/components/ui/ActionButton.svelte";
+  import { cn } from "@/lib/cn";
   import type { i18n as I18n } from "i18next";
   import type { Locale } from "@/lib/i18n";
   import { translateMessage } from "@/lib/i18next-client";
@@ -19,9 +20,11 @@
     isRoundTheClock,
     pointMatchesSearch,
     sortByDistance,
+    streetLine,
     type GeoPosition,
   } from "@/lib/basket/pickupPoints";
   import type { GlsDeliveryPoint, PickupPoint } from "@/lib/basket/schemas";
+  import PickupPointMap from "./PickupPointMap.svelte";
 
   interface Props {
     locale: Locale;
@@ -37,8 +40,32 @@
 
   const ESTIMATED_ROW_HEIGHT = 84;
 
+  let isWide = $state(false);
   let scrollEl = $state<HTMLDivElement | null>(null);
   let dialogOpen = $state(false);
+  let draftPointId = $state<string | undefined>();
+  let mobileView = $state<"list" | "map">("list");
+  const showMap = $derived(dialogOpen && (isWide || mobileView === "map"));
+
+  onMount(() => {
+    if (typeof globalThis.matchMedia !== "function") {
+      return;
+    }
+
+    const queryList = globalThis.matchMedia("(min-width: 64rem)");
+
+    isWide = queryList.matches;
+
+    function onMediaChange(event: MediaQueryListEvent): void {
+      isWide = event.matches;
+    }
+
+    queryList.addEventListener("change", onMediaChange);
+
+    return () => {
+      queryList.removeEventListener("change", onMediaChange);
+    };
+  });
   let points = $state<GlsDeliveryPoint[] | null>(null);
   let loading = $state(false);
   let loadFailed = $state(false);
@@ -55,6 +82,14 @@
   const openingHours = $derived(
     chosen?.openingHours.filter((entry) => entry.open.trim() !== "") ?? []
   );
+
+  const draftPoint = $derived.by(() => {
+    if (draftPointId === undefined || points === null) {
+      return;
+    }
+
+    return points.find((point) => point.id === draftPointId);
+  });
 
   const visible = $derived.by(() => {
     if (points === null) {
@@ -168,8 +203,32 @@
     points = result.value;
   }
 
+  function openDialog(): void {
+    draftPointId = selected?.id;
+    mobileView = "list";
+    dialogOpen = true;
+  }
+
   function openChanged(open: boolean): void {
     dialogOpen = open;
+  }
+
+  function selectFromMap(point: GlsDeliveryPoint): void {
+    draftPointId = point.id;
+
+    const index = visible.findIndex((candidate) => candidate.id === point.id);
+
+    if (index !== -1) {
+      $virtualizer.scrollToIndex(index, { align: "center" });
+    }
+  }
+
+  async function confirmPick(close: () => void): Promise<void> {
+    if (draftPoint === undefined) {
+      return;
+    }
+
+    await choose(draftPoint, close);
   }
 
   async function choose(point: GlsDeliveryPoint, close: () => void): Promise<void> {
@@ -228,12 +287,6 @@
     return i18n.t(`checkout.pickup.types.${type}`);
   }
 
-  function streetLine(point: GlsDeliveryPoint | PickupPoint): string {
-    return [point.street, point.houseNumber, point.houseNumberInfo]
-      .filter((part) => part !== null && part !== "")
-      .join(" ");
-  }
-
   // The dialog lives inside the checkout form: Enter in the search field
   // must not submit the wizard's step.
   function preventSearchSubmit(event: KeyboardEvent): void {
@@ -256,7 +309,7 @@
             type="button"
             variant="contained"
             class="flex h-11 items-center gap-2 px-4 uppercase"
-            onclick={() => (dialogOpen = true)}
+            onclick={openDialog}
           >
             <Icon icon="mdi:map-marker-radius-outline" class="text-lg" />
             {i18n.t("checkout.pickup.choose")}
@@ -297,7 +350,7 @@
           <button
             type="button"
             class="cursor-pointer self-start text-sm font-medium text-brown-500 underline transition-colors hover:text-brown-700"
-            onclick={() => (dialogOpen = true)}
+            onclick={openDialog}
           >
             {i18n.t("checkout.modify")}
           </button>
@@ -317,6 +370,7 @@
       aria-label={i18n.t("checkout.pickup.choose")}
       open={dialogOpen}
       onOpenChange={openChanged}
+      class="max-w-5xl"
     >
       {#snippet content(close)}
         <div class="flex flex-col gap-3" data-testid="pickup-dialog">
@@ -332,100 +386,197 @@
             </button>
           </div>
 
-          <label class="flex flex-col gap-1 text-sm font-medium text-body">
-            {i18n.t("checkout.pickup.search")}
-            <TextInput
-              type="search"
-              data-testid="pickup-search"
-              placeholder={i18n.t("checkout.pickup.searchPlaceholder")}
-              autocomplete="off"
-              onkeydown={preventSearchSubmit}
-              bind:value={query}
-            />
-          </label>
-
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <Button
+          <div
+            role="tablist"
+            class="grid grid-cols-2 rounded-lg border border-brown-200 bg-brown-50 p-1 lg:hidden"
+          >
+            <button
               type="button"
-              variant="outlined"
-              class="inline-flex h-9 items-center gap-1.5 px-3"
-              onclick={sortByClosest}
-              disabled={locating}
-              aria-busy={locating}
+              role="tab"
+              aria-selected={mobileView === "list"}
+              data-testid="pickup-view-list"
+              class={cn(
+                "cursor-pointer rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+                mobileView === "list"
+                  ? "bg-white text-dark shadow-xs"
+                  : "text-brown-600 hover:text-dark"
+              )}
+              onclick={() => (mobileView = "list")}
             >
-              <Icon icon="mdi:map-marker-radius-outline" class="shrink-0 text-base" />
-              {#if locating}
-                {i18n.t("checkout.pickup.locating")}
-              {:else}
-                {i18n.t("checkout.pickup.closest")}
-              {/if}
-            </Button>
+              {i18n.t("checkout.pickup.list")}
+            </button>
 
-            {#if geoNotice}
-              <p class="text-xs text-brown-600" role="status" data-testid="pickup-geo-notice">
-                {i18n.t("checkout.pickup.closestFailed")}
-              </p>
-            {/if}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mobileView === "map"}
+              data-testid="pickup-view-map"
+              class={cn(
+                "cursor-pointer rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+                mobileView === "map"
+                  ? "bg-white text-dark shadow-xs"
+                  : "text-brown-600 hover:text-dark"
+              )}
+              onclick={() => (mobileView = "map")}
+            >
+              {i18n.t("checkout.pickup.map")}
+            </button>
           </div>
 
-          {#if loading}
-            <p class="text-sm text-brown-600">{i18n.t("checkout.pickup.loading")}</p>
-          {:else if loadFailed}
-            <div class="flex flex-col items-start gap-2">
-              <p class="text-sm text-danger-500">{i18n.t("checkout.pickup.loadFailed")}</p>
+          <div class="flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(0,22rem)_1fr] lg:gap-4">
+            <div class={cn("flex flex-col gap-3", mobileView === "map" && "hidden lg:flex")}>
+              <label class="flex flex-col gap-1 text-sm font-medium text-body">
+                {i18n.t("checkout.pickup.search")}
+                <TextInput
+                  type="search"
+                  data-testid="pickup-search"
+                  placeholder={i18n.t("checkout.pickup.searchPlaceholder")}
+                  autocomplete="off"
+                  onkeydown={preventSearchSubmit}
+                  bind:value={query}
+                />
+              </label>
 
-              <Button
-                type="button"
-                variant="outlined"
-                class="h-9 px-3"
-                onclick={() => void ensurePoints(true)}
-              >
-                {i18n.t("checkout.pickup.retry")}
-              </Button>
-            </div>
-          {:else if visible.length === 0}
-            <p class="text-sm text-brown-600">{i18n.t("checkout.pickup.empty")}</p>
-          {:else}
-            <div
-              class="max-h-96 overflow-y-auto pr-1"
-              data-testid="pickup-list"
-              bind:this={scrollEl}
-            >
-              <ul class="relative w-full" style:height={`${$virtualizer.getTotalSize()}px`}>
-                {#each $virtualizer.getVirtualItems() as row (row.key)}
-                  {@const point = visible.at(row.index)}
-                  {#if point !== undefined}
-                    <li
-                      data-index={row.index}
-                      use:measureRow
-                      class="absolute top-0 left-0 w-full pb-1"
-                      style:transform={`translateY(${row.start}px)`}
-                    >
-                      <button
-                        type="button"
-                        data-testid={`pickup-point-${point.id}`}
-                        class="flex w-full cursor-pointer flex-col gap-0.5 rounded-lg border border-brown-200 bg-white px-3 py-2 text-left text-sm transition-all hover:border-brown-400 hover:bg-brown-50/60 disabled:cursor-not-allowed disabled:opacity-60"
-                        disabled={saving}
-                        onclick={() => void choose(point, close)}
-                      >
-                        <span class="flex items-center justify-between gap-2">
-                          <span class="font-medium text-body">{point.name}</span>
-                          <span
-                            class="shrink-0 rounded-full bg-brown-100 px-2 py-0.5 text-xs text-brown-700"
-                          >
-                            {badgeLabel(point, i18n)}
-                          </span>
-                        </span>
-
-                        <span class="text-body">{streetLine(point)}</span>
-                        <span class="text-body">{point.zipCode} {point.city}</span>
-                      </button>
-                    </li>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <Button
+                  type="button"
+                  variant="outlined"
+                  class="inline-flex h-9 items-center gap-1.5 px-3"
+                  onclick={sortByClosest}
+                  disabled={locating}
+                  aria-busy={locating}
+                >
+                  <Icon icon="mdi:map-marker-radius-outline" class="shrink-0 text-base" />
+                  {#if locating}
+                    {i18n.t("checkout.pickup.locating")}
+                  {:else}
+                    {i18n.t("checkout.pickup.closest")}
                   {/if}
-                {/each}
-              </ul>
+                </Button>
+
+                {#if geoNotice}
+                  <p class="text-xs text-brown-600" role="status" data-testid="pickup-geo-notice">
+                    {i18n.t("checkout.pickup.closestFailed")}
+                  </p>
+                {/if}
+              </div>
+
+              {#if loading}
+                <p class="text-sm text-brown-600">{i18n.t("checkout.pickup.loading")}</p>
+              {:else if loadFailed}
+                <div class="flex flex-col items-start gap-2">
+                  <p class="text-sm text-danger-500">{i18n.t("checkout.pickup.loadFailed")}</p>
+
+                  <Button
+                    type="button"
+                    variant="outlined"
+                    class="h-9 px-3"
+                    onclick={() => void ensurePoints(true)}
+                  >
+                    {i18n.t("checkout.pickup.retry")}
+                  </Button>
+                </div>
+              {:else if visible.length === 0}
+                <p class="text-sm text-brown-600">{i18n.t("checkout.pickup.empty")}</p>
+              {:else}
+                <div
+                  class="max-h-96 overflow-y-auto pr-1"
+                  data-testid="pickup-list"
+                  bind:this={scrollEl}
+                >
+                  <ul class="relative w-full" style:height={`${$virtualizer.getTotalSize()}px`}>
+                    {#each $virtualizer.getVirtualItems() as row (row.key)}
+                      {@const point = visible.at(row.index)}
+                      {#if point !== undefined}
+                        <li
+                          data-index={row.index}
+                          use:measureRow
+                          class="absolute top-0 left-0 w-full pb-1"
+                          style:transform={`translateY(${row.start}px)`}
+                        >
+                          <button
+                            type="button"
+                            data-testid={`pickup-point-${point.id}`}
+                            aria-pressed={draftPointId === point.id}
+                            class={cn(
+                              "flex w-full cursor-pointer flex-col gap-0.5 rounded-lg border px-3 py-2 text-left text-sm transition-all disabled:cursor-not-allowed disabled:opacity-60",
+                              draftPointId === point.id
+                                ? "border-brown-600 bg-brown-50 ring-1 ring-brown-500"
+                                : "border-brown-200 bg-white hover:border-brown-400 hover:bg-brown-50/60"
+                            )}
+                            disabled={saving}
+                            onclick={() => {
+                              draftPointId = point.id;
+                            }}
+                          >
+                            <span class="flex items-center justify-between gap-2">
+                              <span class="font-medium text-body">{point.name}</span>
+                              <span
+                                class="shrink-0 rounded-full bg-brown-100 px-2 py-0.5 text-xs text-brown-700"
+                              >
+                                {badgeLabel(point, i18n)}
+                              </span>
+                            </span>
+
+                            <span class="text-body">{streetLine(point)}</span>
+                            <span class="text-body">{point.zipCode} {point.city}</span>
+                          </button>
+                        </li>
+                      {/if}
+                    {/each}
+                  </ul>
+                </div>
+              {/if}
             </div>
-          {/if}
+
+            <div class={cn("h-96 lg:h-[30rem]", mobileView === "list" && "hidden lg:block")}>
+              {#if showMap}
+                <PickupPointMap
+                  points={visible}
+                  activeId={draftPointId}
+                  {position}
+                  filtered={query.trim() !== ""}
+                  labels={{
+                    open24: i18n.t("checkout.pickup.open24"),
+                    types: {
+                      "parcel-shop": typeLabel("parcel-shop", i18n),
+                      "parcel-locker": typeLabel("parcel-locker", i18n),
+                      depot: typeLabel("depot", i18n),
+                    },
+                    mapLabel: i18n.t("checkout.pickup.mapLabel"),
+                  }}
+                  onSelect={selectFromMap}
+                />
+              {/if}
+            </div>
+          </div>
+
+          <div
+            class="flex flex-wrap items-center justify-between gap-3 border-t border-brown-200 pt-3"
+          >
+            {#if draftPoint !== undefined}
+              <div class="flex min-w-0 flex-col text-sm">
+                <span class="truncate font-medium text-dark">{draftPoint.name}</span>
+                <span class="truncate text-xs text-body">
+                  {streetLine(draftPoint)}, {draftPoint.zipCode}
+                  {draftPoint.city}
+                </span>
+              </div>
+            {:else}
+              <p class="text-sm text-brown-600">{i18n.t("checkout.pickup.note")}</p>
+            {/if}
+
+            <Button
+              type="button"
+              variant="contained"
+              class="h-10 shrink-0 px-5 uppercase"
+              data-testid="pickup-confirm"
+              disabled={draftPoint === undefined || saving}
+              onclick={() => void confirmPick(close)}
+            >
+              {i18n.t("checkout.pickup.select")}
+            </Button>
+          </div>
         </div>
       {/snippet}
     </Dialog>

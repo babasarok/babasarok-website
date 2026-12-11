@@ -542,18 +542,39 @@ export async function expectShippingAlertHidden(page: Page): Promise<void> {
   await expect(step(page, "shipping").getByRole("alert")).toHaveCount(0);
 }
 
+export async function openPickupDialog(page: Page): Promise<Locator> {
+  const shipping = step(page, "shipping");
+
+  await shipping.getByRole("button", { name: "Csomagpont kiválasztása" }).click();
+
+  return shipping.getByRole("dialog", { name: "Csomagpont kiválasztása" });
+}
+
+export async function expectPickupMapVisible(page: Page): Promise<void> {
+  const dialog = step(page, "shipping").getByRole("dialog", { name: "Csomagpont kiválasztása" });
+
+  await expect(dialog.getByTestId("pickup-map")).toBeVisible();
+}
+
+export async function switchPickupDialogTab(page: Page, tab: "list" | "map"): Promise<void> {
+  const dialog = step(page, "shipping").getByRole("dialog", { name: "Csomagpont kiválasztása" });
+
+  await dialog.getByTestId(`pickup-view-${tab}`).click();
+}
+
 /**
- * The GLS CsomagPont picker: opens the dialog, filters the fake points by
- * postcode and picks one — the setOrderPickupPoint mutation rides the queue
- * after the method save.
+ * The GLS CsomagPont picker: opens the dialog (if not already open), filters the
+ * fake points by postcode and picks one — the setOrderPickupPoint mutation rides
+ * the queue after the method save.
  */
 export async function choosePickupPoint(page: Page, point: RegExp): Promise<void> {
   const shipping = step(page, "shipping");
   const saved = shopMutation(page, "setOrderPickupPoint");
-
-  await shipping.getByRole("button", { name: "Csomagpont kiválasztása" }).click();
-
   const dialog = shipping.getByRole("dialog", { name: "Csomagpont kiválasztása" });
+
+  if (!(await dialog.isVisible())) {
+    await openPickupDialog(page);
+  }
 
   await expect(dialog.getByTestId("pickup-list").locator("li")).toHaveCount(6);
   await expect(dialog.getByText("0–24").first()).toBeVisible();
@@ -562,6 +583,7 @@ export async function choosePickupPoint(page: Page, point: RegExp): Promise<void
   await expect(dialog.getByTestId("pickup-list").locator("li")).toHaveCount(1);
 
   await dialog.getByRole("button", { name: point }).click();
+  await dialog.getByTestId("pickup-confirm").click();
   await saved;
 }
 
