@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { HistoryEntryType } from "@vendure/common/lib/generated-types";
 import {
   buyerAddress,
   deadlineIn,
@@ -7,6 +8,7 @@ import {
   invoiceBuyer,
   isInvoiceSkipped,
   isoDate,
+  modifiedInLastModifyingSession,
   orderInvoiceLines,
   settledDocumentKind,
   vatPercentOf,
@@ -199,5 +201,51 @@ describe("withdrawsDijbekero", () => {
     expect(withdrawsDijbekero("Cancelled", [{ ...transfer, state: "Declined" }])).toBe(true);
     expect(withdrawsDijbekero("Shipped", [])).toBe(false);
     expect(withdrawsDijbekero("ArrangingPayment", [])).toBe(false);
+  });
+});
+
+describe("modifiedInLastModifyingSession", () => {
+  it("is true when an ORDER_MODIFIED entry sits after entering Modifying", () => {
+    expect(
+      modifiedInLastModifyingSession([
+        {
+          type: HistoryEntryType.ORDER_STATE_TRANSITION,
+          data: { from: "Modifying", to: "ArrangingPayment" },
+        },
+        { type: HistoryEntryType.ORDER_MODIFIED, data: { modificationId: 5 } },
+        {
+          type: HistoryEntryType.ORDER_STATE_TRANSITION,
+          data: { from: "ArrangingPayment", to: "Modifying" },
+        },
+      ])
+    ).toBe(true);
+  });
+
+  it("is false when Modifying was exited without saving a modification, even if an earlier session modified the order", () => {
+    expect(
+      modifiedInLastModifyingSession([
+        {
+          type: HistoryEntryType.ORDER_STATE_TRANSITION,
+          data: { from: "Modifying", to: "ArrangingPayment" },
+        },
+        {
+          type: HistoryEntryType.ORDER_STATE_TRANSITION,
+          data: { from: "ArrangingPayment", to: "Modifying" },
+        },
+        {
+          type: HistoryEntryType.ORDER_STATE_TRANSITION,
+          data: { from: "Modifying", to: "ArrangingPayment" },
+        },
+        { type: HistoryEntryType.ORDER_MODIFIED, data: { modificationId: 2 } },
+        {
+          type: HistoryEntryType.ORDER_STATE_TRANSITION,
+          data: { from: "ArrangingPayment", to: "Modifying" },
+        },
+      ])
+    ).toBe(false);
+  });
+
+  it("is false when there is no Modifying transition in history", () => {
+    expect(modifiedInLastModifyingSession([])).toBe(false);
   });
 });

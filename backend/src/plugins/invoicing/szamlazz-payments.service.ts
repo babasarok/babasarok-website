@@ -220,6 +220,20 @@ export class SzamlazzPaymentsService {
 
     if (decision.kind === "record-deposit") {
       await this.orderLifecycle.recordDepositPayment(ctx, order.id, state.documentNumber);
+
+      if (decision.excess > 0) {
+        const arrangement = paymentArrangement(order);
+        const deposit = arrangement.kind === "deposit" ? arrangement.deposit : 0;
+        const cumulative = state.payments.reduce((sum, payment) => sum + payment.amount, 0);
+
+        await this.flag(
+          ctx,
+          order,
+          state,
+          `A(z) ${state.documentNumber} dokumentumon az előlegnél magasabb összeg érkezett: ${formatMoney(cumulative, order.currencyCode, "hu-HU")} a(z) ${formatMoney(deposit, order.currencyCode, "hu-HU")} előleg helyett (${formatMoney(decision.excess, order.currencyCode, "hu-HU")} többlet) — az előleget rögzítettük, a többletet kézzel kell kezelni.`
+        );
+      }
+
       return;
     }
 

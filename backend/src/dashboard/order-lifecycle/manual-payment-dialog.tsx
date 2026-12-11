@@ -306,6 +306,13 @@ export function ManualPaymentActionBarItem({
               />
               {labels.skipInvoice}
             </label>
+            {skipInvoice && (
+              <p className="border-warning-border bg-warning/10 text-warning rounded-md border px-3 py-2 text-xs">
+                Figyelem: a számlázás kihagyása a teljes rendelésre vonatkozik, nem csak erre a
+                fizetésre — a későbbi végszámlát, stornót vagy helyesbítőt is kézzel kell majd
+                kezelni a Számlázz.hu-ban.
+              </p>
+            )}
             {problem && <ErrorNotice message={problem} />}
             <DialogFooter>
               <Button type="button" variant="outline" disabled={submitting} onClick={resetAndClose}>

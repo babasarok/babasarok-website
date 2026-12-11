@@ -242,28 +242,22 @@ export function createBarionApiClient(options: BarionApiClientOptions): BarionCl
         RefundResponseSchema
       );
 
-      // The refund response is not the ledger: the money's verdict is the
-      // fresh payment state, whose Succeeded refund transactions are Barion's
-      // own cumulative refund record.
-      const confirmed = await this.getPaymentState(request.paymentId);
-      const confirmedRefundedMinorUnits = refundedTransactionsMinorUnits(
-        confirmed.transactions,
-        request.currencyCode
-      );
+      let confirmedRefundedMinorUnits = refundedBeforeMinorUnits;
+      let confirmed = false;
 
-      if (confirmedRefundedMinorUnits - refundedBeforeMinorUnits < request.totalMinorUnits) {
-        throw new BarionError("refundPayment", {
-          kind: "rejected",
-          errors: [
-            {
-              code: "RefundNotConfirmed",
-              description: "The payment state does not show the requested refund.",
-            },
-          ],
-        });
+      try {
+        const fresh = await this.getPaymentState(request.paymentId);
+        confirmedRefundedMinorUnits = refundedTransactionsMinorUnits(
+          fresh.transactions,
+          request.currencyCode
+        );
+        confirmed =
+          confirmedRefundedMinorUnits - refundedBeforeMinorUnits >= request.totalMinorUnits;
+      } catch {
+        confirmed = false;
       }
 
-      return { refundedMinorUnits: confirmedRefundedMinorUnits };
+      return { refundedMinorUnits: confirmedRefundedMinorUnits, confirmed };
     },
   };
 }
@@ -365,26 +359,33 @@ function startBody(request: BarionStartPaymentRequest, posKey: string): WireStar
 
 const REFUNDABLE_TYPES = new Set(["CardPayment", "Shop", "BankTransferPayment"]);
 
-/** The transaction type Barion records each card refund as. */
-const REFUND_TRANSACTION_TYPES = new Set(["RefundToBankCard"]);
+const REFUND_TRANSACTION_TYPES = new Set(["Refund", "RefundToBankCard", "RefundToBankAccount"]);
 
-/** Barion's own refund ledger: the total already refunded to the buyer, read
- * from the payment state's Succeeded refund transactions. */
+function isRefundReversalType(type: string): boolean {
+  return type.startsWith("StornoUnSuccessful");
+}
+
 function refundedTransactionsMinorUnits(
   transactions: BarionPaymentTransaction[],
   currencyCode: string
 ): number {
-  return transactions.reduce((sum, transaction) => {
-    if (transaction.type === null || !REFUND_TRANSACTION_TYPES.has(transaction.type)) {
+  const net = transactions.reduce((sum, transaction) => {
+    if (transaction.type === null || transaction.status !== "Succeeded") {
       return sum;
     }
 
-    if (transaction.status !== "Succeeded") {
-      return sum;
+    if (REFUND_TRANSACTION_TYPES.has(transaction.type)) {
+      return sum + toMinorUnits(transaction.total, currencyCode);
     }
 
-    return sum + toMinorUnits(transaction.total, currencyCode);
+    if (isRefundReversalType(transaction.type)) {
+      return sum - toMinorUnits(transaction.total, currencyCode);
+    }
+
+    return sum;
   }, 0);
+
+  return Math.max(0, net);
 }
 
 /**

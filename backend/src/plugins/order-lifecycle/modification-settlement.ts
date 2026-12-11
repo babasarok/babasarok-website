@@ -40,6 +40,10 @@ export function modificationExitRefusal(
   );
 
   if (toState === "ArrangingAdditionalPayment") {
+    if (paid < orderTotal) {
+      return undefined;
+    }
+
     if (settled.length > 0 && settled.every(Boolean)) {
       return "message.cannot-transition-no-additional-payments-needed";
     }

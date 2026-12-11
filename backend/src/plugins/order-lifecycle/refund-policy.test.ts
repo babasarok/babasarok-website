@@ -4,8 +4,13 @@ import { depositRefundRefused, refundPolicyStatus } from "./refund-policy";
 describe("the deposit-refund gate (ADR 0021 §7)", () => {
   const started = new Date("2026-11-20T10:00:00Z");
 
-  it("refuses the deposit refund once fulfillment started", () => {
+  it("refuses the deposit refund once fulfillment started while unsettled", () => {
     expect(depositRefundRefused({ metadata: { role: "deposit" } }, started)).toBe(true);
+    expect(depositRefundRefused({ metadata: { role: "deposit" } }, started, false)).toBe(true);
+  });
+
+  it("allows the deposit refund once the order has settled in full", () => {
+    expect(depositRefundRefused({ metadata: { role: "deposit" } }, started, true)).toBe(false);
   });
 
   it("allows the deposit refund while fulfillment has not started", () => {
@@ -83,6 +88,18 @@ describe("the order page's refund-policy status", () => {
         settledDeposits: 1,
         settledNonDeposits: 1,
         refundableTotal: 20_000,
+      })
+    ).toBe("partial-only");
+  });
+
+  it("says partial-only when a started deposit-only order has already settled in full", () => {
+    expect(
+      refundPolicyStatus({
+        fulfillmentStarted: true,
+        settledDeposits: 1,
+        settledNonDeposits: 0,
+        refundableTotal: 6000,
+        orderSettled: true,
       })
     ).toBe("partial-only");
   });

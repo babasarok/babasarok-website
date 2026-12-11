@@ -1,4 +1,5 @@
 import type { Order, RequestContext, TransactionalConnection } from "@vendure/core";
+import { IsNull } from "typeorm";
 import { IssuedDocument } from "../invoicing/issued-document.entity";
 import { loadOrderStorefrontChannel } from "../storefront/order-storefront-channel";
 import { awaitTransferInstructions } from "./await-transfer-instructions";
@@ -18,7 +19,7 @@ export async function loadTransferInstructions(
 ): Promise<TransferInstructions | null> {
   const channel = await loadOrderStorefrontChannel(connection, ctx, order.id);
   const dijbekero = await connection.getRepository(ctx, IssuedDocument).findOne({
-    where: { orderCode: order.code, kind: "dijbekero" },
+    where: { orderCode: order.code, kind: "dijbekero", withdrawnAt: IsNull() },
     order: { issuedAt: "DESC" },
   });
 

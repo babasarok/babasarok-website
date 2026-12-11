@@ -100,7 +100,7 @@ export class GlsService {
       where: { id: orders[0].id },
       relations: {
         lines: true,
-        payments: true,
+        payments: { refunds: true },
         customer: true,
         fulfillments: true,
         shippingLines: { shippingMethod: true },
@@ -672,7 +672,7 @@ export class GlsService {
   private async paymentsCoverTotal(ctx: RequestContext, parcel: GlsParcel): Promise<boolean> {
     const order = await this.connection
       .getRepository(ctx, Order)
-      .findOne({ where: { id: parcel.orderId }, relations: { payments: true } });
+      .findOne({ where: { id: parcel.orderId }, relations: { payments: { refunds: true } } });
 
     if (!order) {
       Logger.warn(
@@ -685,7 +685,7 @@ export class GlsService {
     return (
       outstandingTotal({
         totalWithTax: order.totalWithTax,
-        payments: order.payments.map((p) => ({ state: p.state, amount: p.amount })),
+        payments: order.payments.map(labelPayment),
       }) <= 0
     );
   }
@@ -709,6 +709,14 @@ function errorText(error: unknown): string {
   return String(error);
 }
 
+function labelPayment(payment: Order["payments"][number]): LabelOrder["payments"][number] {
+  return {
+    state: payment.state,
+    amount: payment.amount,
+    refunds: payment.refunds.map((refund) => ({ state: refund.state, total: refund.total })),
+  };
+}
+
 function labelOrder(order: Order): LabelOrder {
   return {
     code: order.code,
@@ -722,7 +730,7 @@ function labelOrder(order: Order): LabelOrder {
     customerName: buyerName(order.customer),
     customerEmail: order.customer?.emailAddress,
     customerPhone: order.customer?.phoneNumber,
-    payments: order.payments.map((p) => ({ state: p.state, amount: p.amount })),
+    payments: order.payments.map(labelPayment),
     lines: order.lines.map((l) => ({ id: String(l.id), quantity: l.quantity })),
     fulfillments: order.fulfillments.map((f) => ({ handlerCode: f.handlerCode, state: f.state })),
   };

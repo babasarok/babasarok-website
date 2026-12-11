@@ -7,20 +7,28 @@
  * would raise the order's total is refused before anything is saved (the
  * owner cancels with a full refund and the buyer orders again instead).
  */
+import { ChannelService, RequestContextService, TransactionalConnection } from "@vendure/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { seedCatalog } from "./fixtures";
 import { run, startServer, type IntegrationServer } from "./harness";
 import { szalag } from "./lines";
 import {
+  fulfill,
+  GLS_SENDER,
   placeOrder,
   recordBankTransfer,
   recordDeposit,
+  setSender,
   transitionOrder,
   type Placed,
 } from "./gls-flow";
+import { FakeGlsClient } from "../dist/plugins/gls/fake-gls-client";
+import { GLS_CLIENT, GlsService } from "../dist/plugins/gls/gls.service";
+import { IssuedDocument } from "../dist/plugins/invoicing/issued-document.entity";
 
 let server: IntegrationServer;
+let gls: FakeGlsClient;
 
 async function orderTotal(order: Placed): Promise<number> {
   const data = await run(
@@ -31,6 +39,65 @@ async function orderTotal(order: Placed): Promise<number> {
   );
 
   return data.order.totalWithTax;
+}
+
+async function orderStateAndPayments(order: Placed): Promise<{
+  state: string;
+  payments: {
+    id: string;
+    method: string;
+    state: string;
+    amount: number;
+    metadata: Record<string, unknown>;
+  }[];
+}> {
+  const data = await run(
+    server.admin,
+    `query($id: ID!) { order(id: $id) { state payments { id method state amount metadata } } }`,
+    { id: order.id },
+    z.object({
+      order: z.object({
+        state: z.string(),
+        payments: z.array(
+          z.object({
+            id: z.string(),
+            method: z.string(),
+            state: z.string(),
+            amount: z.number(),
+            metadata: z.record(z.string(), z.unknown()),
+          })
+        ),
+      }),
+    })
+  );
+
+  return data.order;
+}
+
+async function waitForVegszamla(orderCode: string): Promise<IssuedDocument> {
+  const repo = server.app.get(TransactionalConnection).rawConnection.getRepository(IssuedDocument);
+  const deadline = Date.now() + 10_000;
+
+  while (Date.now() < deadline) {
+    const row = await repo.findOne({ where: { orderCode, kind: "vegszamla" } });
+
+    if (row !== null) {
+      return row;
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+
+  throw new Error(`Timed out waiting for vegszamla on ${orderCode}`);
+}
+
+async function pollGls(): Promise<void> {
+  const channel = await server.app.get(ChannelService).getDefaultChannel();
+  const ctx = await server.app
+    .get(RequestContextService)
+    .create({ apiType: "admin", channelOrToken: channel });
+
+  await server.app.get(GlsService).pollStatuses(ctx);
 }
 
 /** The order process's own refusal reason (Vendure's `message` is generic). */
@@ -52,6 +119,15 @@ async function transitionRefusal(orderId: string, state: string): Promise<string
 beforeAll(async () => {
   server = await startServer();
   await seedCatalog(server);
+  await setSender(server, GLS_SENDER);
+
+  const client: unknown = server.app.get(GLS_CLIENT);
+
+  if (!(client instanceof FakeGlsClient)) {
+    throw new TypeError("expected FakeGlsClient in integration suite");
+  }
+
+  gls = client;
 });
 
 afterAll(async () => {
@@ -202,5 +278,233 @@ describe("leaving an order modification", () => {
     expect(await transitionOrder(server, order, "Modifying")).toBe("Modifying");
     expect(await transitionRefusal(order.id, "DepositPaid")).toContain("amelyből indult");
     expect(await transitionOrder(server, order, "PaymentSettled")).toBe("PaymentSettled");
+  });
+});
+
+describe("COD modifications, GLS delivery, auto-settlement, live label guard, and deposit refund policy", () => {
+  it("completes GLS delivery and issues vegszamla after a DepositPaid COD order is down-modified", async () => {
+    const order = await placeOrder(server, "gls-utanvet", [szalag(120, 2), szalag(150)]);
+
+    expect(await recordDeposit(server, order)).toBe("DepositPaid");
+    expect(await transitionOrder(server, order, "Modifying")).toBe("Modifying");
+    expect(
+      await modify(order, [{ orderLineId: lineWith(order, 1), quantity: 0 }], false)
+    ).toMatchObject({
+      modifyOrder: { __typename: "Order", totalWithTax: 8300 },
+    });
+    expect(await transitionOrder(server, order, "DepositPaid")).toBe("DepositPaid");
+
+    const fulfillment = await fulfill(server, order, [
+      { orderLineId: lineWith(order, 2), quantity: 2 },
+    ]);
+
+    if (!("trackingCode" in fulfillment)) {
+      throw new Error(`Expected Fulfillment, got ${fulfillment.__typename}`);
+    }
+
+    const parcelNumber = Number(fulfillment.trackingCode);
+
+    gls.setStatuses(parcelNumber, [
+      { code: "03", date: Date.now() - 1000, description: "Kézbesítésre felvéve" },
+    ]);
+    await pollGls();
+
+    gls.setStatuses(parcelNumber, [
+      { code: "03", date: Date.now() - 1000, description: "Kézbesítésre felvéve" },
+      { code: "05", date: Date.now(), description: "Kézbesítve" },
+    ]);
+    await pollGls();
+
+    const finalOrder = await orderStateAndPayments(order);
+    const vegszamla = await waitForVegszamla(order.code);
+
+    expect(finalOrder.state).toBe("Delivered");
+    expect(
+      finalOrder.payments.some(
+        (payment) =>
+          payment.method === "cod-remainder" &&
+          payment.state === "Settled" &&
+          payment.amount === 2300
+      )
+    ).toBe(true);
+    expect(String(vegszamla.amount)).toBe("8300");
+  });
+
+  it("refuses modifyOrder while a live GLS fulfillment exists, and allows it once cancelled", async () => {
+    const order = await placeOrder(server, "gls-utanvet", [szalag(120, 2), szalag(150)]);
+
+    expect(await recordDeposit(server, order)).toBe("DepositPaid");
+
+    const fulfillment = await fulfill(server, order);
+
+    if (!("trackingCode" in fulfillment)) {
+      throw new Error(`Expected Fulfillment, got ${fulfillment.__typename}`);
+    }
+
+    expect(await transitionOrder(server, order, "Modifying")).toBe("Modifying");
+
+    for (const dryRun of [true, false]) {
+      const refused = await modify(
+        order,
+        [{ orderLineId: lineWith(order, 1), quantity: 0 }],
+        dryRun
+      );
+
+      expect(refused).toBeInstanceOf(Error);
+      expect((refused as Error).message).toContain("élő GLS-címke");
+    }
+
+    await run(
+      server.admin,
+      `mutation($id: ID!) {
+        transitionFulfillmentToState(id: $id, state: "Cancelled") {
+          __typename ... on Fulfillment { state }
+        }
+      }`,
+      { id: fulfillment.id },
+      z.object({
+        transitionFulfillmentToState: z.object({
+          __typename: z.string(),
+          state: z.string().optional(),
+        }),
+      })
+    );
+
+    expect(
+      await modify(order, [{ orderLineId: lineWith(order, 1), quantity: 0 }], false)
+    ).toMatchObject({
+      modifyOrder: { __typename: "Order", totalWithTax: 8300 },
+    });
+    expect(await transitionOrder(server, order, "DepositPaid")).toBe("DepositPaid");
+  });
+
+  it("immediately settles DepositPaid to PaymentSettled and fires vegszamla when down-modification leaves paid >= newTotal", async () => {
+    // 125 cm ribbon (2 500 Ft) + 150 cm ribbon (3 000 Ft) + 3 500 Ft COD shipping = 9 000 Ft.
+    // Removing the 150 cm ribbon lowers total to 6 000 Ft === 6 000 Ft deposit.
+    const order = await placeOrder(server, "gls-utanvet", [szalag(125, 1), szalag(150, 2)]);
+
+    expect(await recordDeposit(server, order)).toBe("DepositPaid");
+    expect(await transitionOrder(server, order, "Modifying")).toBe("Modifying");
+    expect(
+      await modify(order, [{ orderLineId: lineWith(order, 2), quantity: 0 }], false)
+    ).toMatchObject({
+      modifyOrder: { __typename: "Order", totalWithTax: 6000 },
+    });
+
+    expect(await transitionOrder(server, order, "DepositPaid")).toBe("PaymentSettled");
+
+    const finalOrder = await orderStateAndPayments(order);
+    const vegszamla = await waitForVegszamla(order.code);
+
+    expect(finalOrder.state).toBe("PaymentSettled");
+    expect(String(vegszamla.amount)).toBe("6000");
+  });
+
+  it("blocks deposit refund via modifyOrder after fulfillmentStartedAt while unsettled, and allows deposit refund after settlement", async () => {
+    const unsettled = await placeOrder(server, "gls-utanvet", [szalag(120, 2), szalag(150)]);
+
+    expect(await recordDeposit(server, unsettled)).toBe("DepositPaid");
+
+    await run(
+      server.admin,
+      `mutation($orderId: ID!) { markFulfillmentStarted(orderId: $orderId) { id } }`,
+      { orderId: unsettled.id },
+      z.object({ markFulfillmentStarted: z.object({ id: z.string() }) })
+    );
+
+    const unsettledPayments = (await orderStateAndPayments(unsettled)).payments;
+    const depositPayment = unsettledPayments.find((p) => p.metadata["role"] === "deposit");
+
+    if (depositPayment === undefined) {
+      throw new Error("Expected deposit payment");
+    }
+
+    expect(await transitionOrder(server, unsettled, "Modifying")).toBe("Modifying");
+
+    const modifyRefused = await run(
+      server.admin,
+      MODIFY,
+      {
+        input: {
+          orderId: unsettled.id,
+          dryRun: false,
+          adjustOrderLines: [
+            { orderLineId: lineWith(unsettled, 2), quantity: 1 },
+            { orderLineId: lineWith(unsettled, 1), quantity: 0 },
+          ],
+          refunds: [{ paymentId: depositPayment.id, amount: 100, reason: "Teszt" }],
+        },
+      },
+      ModifyResult
+    ).catch((error: unknown) => error);
+
+    expect(modifyRefused).toBeInstanceOf(Error);
+    expect((modifyRefused as Error).message).toContain("COD-előleg nem visszatéríthető");
+
+    // Settled/delivered COD order with fulfillmentStartedAt: deposit refund IS allowed even after cancel for return.
+    const delivered = await placeOrder(server, "gls-utanvet", [szalag(120, 2)]);
+
+    expect(await recordDeposit(server, delivered)).toBe("DepositPaid");
+
+    await run(
+      server.admin,
+      `mutation($orderId: ID!) { markFulfillmentStarted(orderId: $orderId) { id } }`,
+      { orderId: delivered.id },
+      z.object({ markFulfillmentStarted: z.object({ id: z.string() }) })
+    );
+
+    await transitionOrder(server, delivered, "ArrangingAdditionalPayment");
+    await run(
+      server.admin,
+      `mutation($orderId: ID!) {
+        addManualPaymentToOrder(input: { orderId: $orderId, method: "cod-remainder", metadata: { role: "remainder" } }) {
+          __typename ... on Order { state }
+        }
+      }`,
+      { orderId: delivered.id },
+      z.object({ addManualPaymentToOrder: z.object({ __typename: z.string() }) })
+    );
+    expect(await transitionOrder(server, delivered, "PaymentSettled")).toBe("PaymentSettled");
+
+    await run(
+      server.admin,
+      `mutation($orderId: ID!) {
+        cancelOrder(input: { orderId: $orderId, cancelShipping: true }) {
+          __typename ... on Order { state }
+        }
+      }`,
+      { orderId: delivered.id },
+      z.object({ cancelOrder: z.object({ __typename: z.string() }) })
+    );
+
+    const deliveredPayments = (await orderStateAndPayments(delivered)).payments;
+    const deliveredDeposit = deliveredPayments.find((p) => p.metadata["role"] === "deposit");
+
+    if (deliveredDeposit === undefined) {
+      throw new Error("Expected deposit payment on delivered order");
+    }
+
+    const refundAllowed = await run(
+      server.admin,
+      `mutation($input: RefundOrderInput!) {
+        refundOrder(input: $input) {
+          __typename
+          ... on Refund { id state }
+          ... on ErrorResult { message }
+        }
+      }`,
+      {
+        input: {
+          paymentId: deliveredDeposit.id,
+          amount: deliveredDeposit.amount,
+          reason: "Visszaküldés",
+        },
+      },
+      z.object({
+        refundOrder: z.object({ __typename: z.string(), id: z.string().optional() }),
+      })
+    );
+
+    expect(refundAllowed.refundOrder.__typename).toBe("Refund");
   });
 });

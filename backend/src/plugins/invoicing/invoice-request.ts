@@ -4,6 +4,8 @@
  * own numbers — the XML builder does the VAT extraction, so the document can
  * never disagree with the order.
  */
+import { HistoryEntryType } from "@vendure/common/lib/generated-types";
+import { z } from "zod";
 import type { DemandInstrument } from "../../shared/demand";
 import type { MessageLanguage } from "../../shared/messages";
 import { INVOICE_TEXT } from "./invoice-text";
@@ -193,6 +195,7 @@ export interface IssueJobData {
   /** The díjbekérő's form, carried from the chosen option's demand instrument. */
   fizmod?: string;
   deadlineDays?: number;
+  notifyTransfer?: boolean;
 }
 
 /**
@@ -230,6 +233,33 @@ export function withdrawsDijbekero(
   return !payments.some(
     (payment) => payment.method === "bank-transfer" && !FAILED_PAYMENT_STATES.has(payment.state)
   );
+}
+
+const TransitionHistoryDataSchema = z.object({ from: z.string(), to: z.string() });
+
+export function modifiedInLastModifyingSession(
+  entriesNewestFirst: ReadonlyArray<{ type: HistoryEntryType; data: unknown }>
+): boolean {
+  let sawModification = false;
+
+  for (const entry of entriesNewestFirst) {
+    if (entry.type === HistoryEntryType.ORDER_MODIFIED) {
+      sawModification = true;
+      continue;
+    }
+
+    if (entry.type !== HistoryEntryType.ORDER_STATE_TRANSITION) {
+      continue;
+    }
+
+    const transition = TransitionHistoryDataSchema.safeParse(entry.data);
+
+    if (transition.success && transition.data.to === "Modifying") {
+      return sawModification;
+    }
+  }
+
+  return false;
 }
 
 /** The demand seam: a díjbekérő exists iff the chosen option's instrument says so. */

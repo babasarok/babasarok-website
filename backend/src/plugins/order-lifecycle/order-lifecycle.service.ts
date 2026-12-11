@@ -1,13 +1,16 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, OnApplicationBootstrap } from "@nestjs/common";
 import {
   EntityHydrator,
+  EventBus,
   ID,
   isGraphQlErrorResult,
   Logger,
   Order,
   OrderService,
+  OrderStateTransitionEvent,
   PaymentService,
   RequestContext,
+  totalCoveredByPayments,
   TransactionalConnection,
 } from "@vendure/core";
 import { paymentArrangement } from "../../shared/arrangement";
@@ -22,13 +25,58 @@ const LOG_CONTEXT = "OrderLifecycleService";
  * will automate in slice 4.
  */
 @Injectable()
-export class OrderLifecycleService {
+export class OrderLifecycleService implements OnApplicationBootstrap {
   constructor(
     private readonly connection: TransactionalConnection,
     private readonly orderService: OrderService,
     private readonly paymentService: PaymentService,
-    private readonly entityHydrator: EntityHydrator
+    private readonly entityHydrator: EntityHydrator,
+    private readonly eventBus: EventBus
   ) {}
+
+  onApplicationBootstrap(): void {
+    this.eventBus.registerBlockingEventHandler({
+      event: OrderStateTransitionEvent,
+      id: "order-lifecycle-settle-covered-deposit",
+      handler: (event) => this.settleCoveredDepositOrder(event),
+    });
+  }
+
+  private async settleCoveredDepositOrder(event: OrderStateTransitionEvent): Promise<void> {
+    if (event.fromState !== "Modifying" || event.toState !== "DepositPaid") {
+      return;
+    }
+
+    const order = await this.connection.getRepository(event.ctx, Order).findOne({
+      where: { id: event.order.id },
+      relations: { payments: { refunds: true } },
+    });
+
+    if (order === null || totalCoveredByPayments(order) < order.totalWithTax) {
+      return;
+    }
+
+    const transition = await this.orderService.transitionToState(
+      event.ctx,
+      order.id,
+      "PaymentSettled"
+    );
+
+    if (isGraphQlErrorResult(transition)) {
+      Logger.error(
+        `A(z) ${order.code} rendelés fedezett lett a módosítás után, de nem mozdítható PaymentSettled-be: ${transition.message}`,
+        LOG_CONTEXT
+      );
+      return;
+    }
+
+    event.order.state = transition.state;
+
+    Logger.info(
+      `A(z) ${order.code} rendelés végösszegét a rögzített fizetések lefedik — automatikusan PaymentSettled állapotba lépett.`,
+      LOG_CONTEXT
+    );
+  }
 
   /**
    * Records the variant's deposit as a settled bank-transfer payment and

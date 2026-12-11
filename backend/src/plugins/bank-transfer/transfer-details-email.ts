@@ -16,7 +16,11 @@ export const transferDetailsHandler = new EmailEventListener("transfer-details")
     const connection = injector.get(TransactionalConnection);
     const order = await connection.getRepository(event.ctx, Order).findOneOrFail({
       where: { id: event.orderId },
-      relations: { customer: true, payments: true, shippingLines: { shippingMethod: true } },
+      relations: {
+        customer: true,
+        payments: { refunds: true },
+        shippingLines: { shippingMethod: true },
+      },
     });
     const instructions = await loadEmailTransferInstructions(connection, event.ctx, order);
 

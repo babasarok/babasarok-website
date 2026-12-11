@@ -33,6 +33,12 @@ interface LabelAddress {
   phoneNumber?: string | null;
 }
 
+export interface LabelPayment {
+  state: string;
+  amount: number;
+  refunds?: readonly { state: string; total: number }[];
+}
+
 export interface LabelOrder {
   code: string;
   currencyCode: string;
@@ -48,7 +54,7 @@ export interface LabelOrder {
   customerName: string | undefined;
   customerEmail: string | undefined;
   customerPhone: string | undefined;
-  payments: readonly { state: string; amount: number }[];
+  payments: readonly LabelPayment[];
   lines: readonly { id: string; quantity: number }[];
   fulfillments: readonly { handlerCode: string; state: string }[];
 }
@@ -288,10 +294,16 @@ function coversEveryLine(
   return lines.every((line) => line.quantity === 0 || requested.get(line.id) === line.quantity);
 }
 
+function settledRefundTotal(payment: LabelPayment): number {
+  return (payment.refunds ?? [])
+    .filter((refund) => refund.state === "Settled")
+    .reduce((sum, refund) => sum + Math.abs(refund.total), 0);
+}
+
 function coveredAmount(payments: LabelOrder["payments"]): number {
   return payments
     .filter((p) => COVERING_PAYMENT_STATES.has(p.state))
-    .reduce((sum, p) => sum + p.amount, 0);
+    .reduce((sum, p) => sum + Math.max(0, p.amount - settledRefundTotal(p)), 0);
 }
 
 /** The part of the order's gross total not covered by authorized/settled payments. */

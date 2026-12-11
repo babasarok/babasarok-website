@@ -119,6 +119,6 @@ export class FakeBarionClient implements BarionClient {
       (this.refunded.get(request.paymentId) ?? 0) + request.totalMinorUnits;
     this.refunded.set(request.paymentId, refundedMinorUnits);
 
-    return { refundedMinorUnits };
+    return { refundedMinorUnits, confirmed: true };
   }
 }

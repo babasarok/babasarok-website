@@ -224,6 +224,12 @@ describe("reconcileDocument", () => {
 
     expect(reconcileDocument({ ...deposit, cumulative: 6000 })).toEqual({
       kind: "record-deposit",
+      excess: 0,
+    });
+
+    expect(reconcileDocument({ ...deposit, cumulative: 15_000 })).toEqual({
+      kind: "record-deposit",
+      excess: 9000,
     });
 
     expect(reconcileDocument({ ...deposit, cumulative: 2000 })).toEqual({

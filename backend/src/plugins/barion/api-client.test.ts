@@ -276,7 +276,7 @@ describe("createBarionApiClient", () => {
         ],
       })
     );
-    expect(refunded).toEqual({ refundedMinorUnits: 26_500 });
+    expect(refunded).toEqual({ refundedMinorUnits: 26_500, confirmed: true });
   });
 
   // Barion records each refund as its own RefundToBankCard transaction in the
@@ -459,8 +459,8 @@ describe("createBarionApiClient", () => {
         { TransactionId: "tx-2", POSTransactionId: "ABCD1234-2", AmountToRefund: 9.99 },
       ],
     });
-    expect(first).toEqual({ refundedMinorUnits: 500 });
-    expect(second).toEqual({ refundedMinorUnits: 1999 });
+    expect(first).toEqual({ refundedMinorUnits: 500, confirmed: true });
+    expect(second).toEqual({ refundedMinorUnits: 1999, confirmed: true });
     expect(excess).toMatchObject({
       name: "BarionRefundAmountExceedsRemainingError",
       remainingMinorUnits: 0,
@@ -626,7 +626,7 @@ describe("createBarionApiClient", () => {
     expect(body.TransactionsToRefund).toEqual([
       { TransactionId: "tx-1", POSTransactionId: "ABCD1234-1", AmountToRefund: 4.99 },
     ]);
-    expect(refunded).toEqual({ refundedMinorUnits: 999 });
+    expect(refunded).toEqual({ refundedMinorUnits: 999, confirmed: true });
   });
 
   it("ignores a failed refund transaction when reading the refunded total", async () => {
@@ -687,10 +687,229 @@ describe("createBarionApiClient", () => {
     expect(body.TransactionsToRefund).toEqual([
       { TransactionId: "tx-1", POSTransactionId: "ABCD1234-1", AmountToRefund: 26_500 },
     ]);
-    expect(refunded).toEqual({ refundedMinorUnits: 26_500 });
+    expect(refunded).toEqual({ refundedMinorUnits: 26_500, confirmed: true });
   });
 
-  it("treats a refund the fresh state does not confirm as a failure", async () => {
+  it("confirms wallet-funded (Balance) refunds recorded as TransactionType Refund", async () => {
+    const { client, calls } = clientFor([
+      {
+        status: 200,
+        body: {
+          Status: "Succeeded",
+          Transactions: [
+            {
+              TransactionId: "tx-shop",
+              POSTransactionId: "ABCD1234-1",
+              Total: 15_000,
+              TransactionType: "Shop",
+              Status: "Succeeded",
+            },
+          ],
+        },
+      },
+      { status: 200, body: {} },
+      {
+        status: 200,
+        body: {
+          Status: "Succeeded",
+          Transactions: [
+            {
+              TransactionId: "tx-shop",
+              POSTransactionId: "ABCD1234-1",
+              Total: 15_000,
+              TransactionType: "Shop",
+              Status: "Succeeded",
+            },
+            {
+              TransactionId: "tx-refund-wallet",
+              POSTransactionId: null,
+              Total: 15_000,
+              TransactionType: "Refund",
+              Status: "Succeeded",
+            },
+          ],
+        },
+      },
+    ]);
+
+    const refunded = await client.refundPayment({
+      paymentId: "guid-wallet",
+      totalMinorUnits: 15_000,
+      currencyCode: "HUF",
+    });
+
+    expect(JSON.parse(calls[1].body)).toMatchObject({
+      TransactionsToRefund: [
+        { TransactionId: "tx-shop", POSTransactionId: "ABCD1234-1", AmountToRefund: 15_000 },
+      ],
+    });
+    expect(refunded).toEqual({ refundedMinorUnits: 15_000, confirmed: true });
+  });
+
+  it("confirms bank-account refunds recorded as TransactionType RefundToBankAccount", async () => {
+    const { client } = clientFor([
+      {
+        status: 200,
+        body: {
+          Status: "Succeeded",
+          Transactions: [
+            {
+              TransactionId: "tx-bank",
+              POSTransactionId: "ABCD1234-1",
+              Total: 12_000,
+              TransactionType: "BankTransferPayment",
+              Status: "Succeeded",
+            },
+          ],
+        },
+      },
+      { status: 200, body: {} },
+      {
+        status: 200,
+        body: {
+          Status: "Succeeded",
+          Transactions: [
+            {
+              TransactionId: "tx-bank",
+              POSTransactionId: "ABCD1234-1",
+              Total: 12_000,
+              TransactionType: "BankTransferPayment",
+              Status: "Succeeded",
+            },
+            {
+              TransactionId: "tx-refund-bank",
+              POSTransactionId: null,
+              Total: 5000,
+              TransactionType: "RefundToBankAccount",
+              Status: "Succeeded",
+            },
+          ],
+        },
+      },
+    ]);
+
+    const refunded = await client.refundPayment({
+      paymentId: "guid-bank",
+      totalMinorUnits: 5000,
+      currencyCode: "HUF",
+    });
+
+    expect(refunded).toEqual({ refundedMinorUnits: 5000, confirmed: true });
+  });
+
+  it("subtracts StornoUnSuccessful refund reversals from the refunded total", async () => {
+    const { client, calls } = clientFor([
+      {
+        status: 200,
+        body: {
+          Status: "Succeeded",
+          Transactions: [
+            {
+              TransactionId: "tx-1",
+              POSTransactionId: "ABCD1234-1",
+              Total: 20_000,
+              TransactionType: "CardPayment",
+              Status: "Succeeded",
+            },
+            {
+              TransactionId: "tx-refund-1",
+              POSTransactionId: null,
+              Total: 10_000,
+              TransactionType: "RefundToBankCard",
+              Status: "Succeeded",
+            },
+            {
+              TransactionId: "tx-storno-1",
+              POSTransactionId: null,
+              Total: 10_000,
+              TransactionType: "StornoUnSuccessfulRefundToBankCard",
+              Status: "Succeeded",
+            },
+            {
+              TransactionId: "tx-refund-2",
+              POSTransactionId: null,
+              Total: 6000,
+              TransactionType: "RefundToBankAccount",
+              Status: "Succeeded",
+            },
+            {
+              TransactionId: "tx-storno-2",
+              POSTransactionId: null,
+              Total: 6000,
+              TransactionType: "StornoUnSuccessfulRefundToBankAccount",
+              Status: "Succeeded",
+            },
+          ],
+        },
+      },
+      { status: 200, body: {} },
+      {
+        status: 200,
+        body: {
+          Status: "Succeeded",
+          Transactions: [
+            {
+              TransactionId: "tx-1",
+              POSTransactionId: "ABCD1234-1",
+              Total: 20_000,
+              TransactionType: "CardPayment",
+              Status: "Succeeded",
+            },
+            {
+              TransactionId: "tx-refund-1",
+              POSTransactionId: null,
+              Total: 10_000,
+              TransactionType: "RefundToBankCard",
+              Status: "Succeeded",
+            },
+            {
+              TransactionId: "tx-storno-1",
+              POSTransactionId: null,
+              Total: 10_000,
+              TransactionType: "StornoUnSuccessfulRefundToBankCard",
+              Status: "Succeeded",
+            },
+            {
+              TransactionId: "tx-refund-2",
+              POSTransactionId: null,
+              Total: 6000,
+              TransactionType: "RefundToBankAccount",
+              Status: "Succeeded",
+            },
+            {
+              TransactionId: "tx-storno-2",
+              POSTransactionId: null,
+              Total: 6000,
+              TransactionType: "StornoUnSuccessfulRefundToBankAccount",
+              Status: "Succeeded",
+            },
+            {
+              TransactionId: "tx-refund-3",
+              POSTransactionId: null,
+              Total: 20_000,
+              TransactionType: "RefundToBankCard",
+              Status: "Succeeded",
+            },
+          ],
+        },
+      },
+    ]);
+
+    const refunded = await client.refundPayment({
+      paymentId: "guid-1",
+      totalMinorUnits: 20_000,
+      currencyCode: "HUF",
+    });
+
+    expect(JSON.parse(calls[1].body)).toMatchObject({
+      TransactionsToRefund: [
+        { TransactionId: "tx-1", POSTransactionId: "ABCD1234-1", AmountToRefund: 20_000 },
+      ],
+    });
+    expect(refunded).toEqual({ refundedMinorUnits: 20_000, confirmed: true });
+  });
+
+  it("returns unconfirmed instead of throwing when the post-refund state does not show the refund", async () => {
     const { client, calls } = clientFor([
       {
         status: 200,
@@ -723,26 +942,50 @@ describe("createBarionApiClient", () => {
       },
     ]);
 
-    const error = await client
-      .refundPayment({
-        paymentId: "guid-1",
-        totalMinorUnits: 26_500,
-        currencyCode: "HUF",
-      })
-      .catch((failure: unknown) => failure);
-
-    expect(error).toMatchObject({
-      name: "BarionError",
-      failure: {
-        kind: "rejected",
-        errors: [
-          {
-            code: "RefundNotConfirmed",
-            description: "The payment state does not show the requested refund.",
-          },
-        ],
-      },
+    const result = await client.refundPayment({
+      paymentId: "guid-1",
+      totalMinorUnits: 26_500,
+      currencyCode: "HUF",
     });
+
+    expect(result).toEqual({ refundedMinorUnits: 0, confirmed: false });
+    expect(calls.filter((call) => call.url.endsWith("/v2/Payment/Refund"))).toHaveLength(1);
+  });
+
+  it("returns unconfirmed instead of throwing when the confirmation state query fails after POST", async () => {
+    const { client, calls } = clientFor([
+      {
+        status: 200,
+        body: {
+          Status: "Succeeded",
+          Transactions: [
+            {
+              TransactionId: "tx-1",
+              POSTransactionId: "ABCD1234-1",
+              Total: 26_500,
+              TransactionType: "CardPayment",
+            },
+            {
+              TransactionId: "tx-refund-prev",
+              POSTransactionId: null,
+              Total: 5000,
+              TransactionType: "Refund",
+              Status: "Succeeded",
+            },
+          ],
+        },
+      },
+      { status: 200, body: {} },
+      { status: 500, body: {} },
+    ]);
+
+    const result = await client.refundPayment({
+      paymentId: "guid-1",
+      totalMinorUnits: 10_000,
+      currencyCode: "HUF",
+    });
+
+    expect(result).toEqual({ refundedMinorUnits: 5000, confirmed: false });
     expect(calls.filter((call) => call.url.endsWith("/v2/Payment/Refund"))).toHaveLength(1);
   });
 });

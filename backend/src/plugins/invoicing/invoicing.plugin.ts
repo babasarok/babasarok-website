@@ -2,6 +2,7 @@ import { PluginCommonModule, VendurePlugin } from "@vendure/core";
 import { env } from "../../env";
 import { OrderLifecyclePlugin } from "../order-lifecycle/order-lifecycle.plugin";
 import { IssuedDocument } from "./issued-document.entity";
+import { invoicingAdminSchema, InvoicingResolver } from "./invoicing.resolver";
 import {
   InvoicingService,
   INVOICING_FIRING,
@@ -25,6 +26,8 @@ import { SzamlazzSweepService } from "./szamlazz-sweep.service";
 @VendurePlugin({
   imports: [PluginCommonModule, OrderLifecyclePlugin],
   entities: [IssuedDocument],
+  adminApiExtensions: { schema: invoicingAdminSchema, resolvers: [InvoicingResolver] },
+  dashboard: "../../dashboard/invoicing/invoicing.tsx",
   providers: [
     InvoicingService,
     SzamlazzPaymentsService,

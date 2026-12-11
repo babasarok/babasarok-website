@@ -158,7 +158,7 @@ export type ReconciliationFlag = "partial-deposit" | "unpaid-deadline";
 export type Reconciliation =
   | { kind: "none" }
   | { kind: "record-full"; amount: number; excess: number }
-  | { kind: "record-deposit" }
+  | { kind: "record-deposit"; excess: number }
   | { kind: "recover-deposit-transition" }
   | { kind: "flag"; flag: ReconciliationFlag };
 
@@ -224,7 +224,10 @@ function depositReconciliation(
   }
 
   if (input.cumulative >= arrangement.deposit) {
-    return { kind: "record-deposit" };
+    return {
+      kind: "record-deposit",
+      excess: Math.max(0, input.cumulative - arrangement.deposit),
+    };
   }
 
   return { kind: "flag", flag: "partial-deposit" };
