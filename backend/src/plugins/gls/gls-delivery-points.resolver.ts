@@ -3,7 +3,6 @@ import gql from "graphql-tag";
 import { STOREFRONT_DELIVERY_COUNTRIES } from "../../shared/storefront";
 import type { GlsDeliveryPoint } from "./gls-client";
 import { GlsDeliveryPointsService } from "./gls-delivery-points.service";
-import { isSelectablePickupPoint } from "./gls-pickup-point";
 
 export const glsDeliveryPointsShopSchema = gql`
   type GlsDeliveryPointOpening {
@@ -47,9 +46,7 @@ export class GlsDeliveryPointsResolver {
       throw new Error(unsupportedCountryText(code));
     }
 
-    const points = await this.deliveryPoints.points(code);
-
-    return points.filter(isSelectablePickupPoint);
+    return this.deliveryPoints.points(code);
   }
 }
 

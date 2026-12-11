@@ -40,10 +40,6 @@ export interface PickupPointSnapshot {
   countryCode: string;
 }
 
-export function isSelectablePickupPoint(point: GlsDeliveryPoint): boolean {
-  return point.type !== "parcel-locker";
-}
-
 export function pickupPointSnapshot(point: GlsDeliveryPoint): PickupPointSnapshot {
   return {
     id: point.id,

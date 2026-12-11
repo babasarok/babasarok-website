@@ -86,7 +86,7 @@ overwritten):
 | `gls-elore-utalas` | GLS házhozszállítás                               | 2 500             | true              | false                 | 0         |
 | `gls-utanvet`      | GLS házhozszállítás utánvéttel (előleg szükséges) | 3 500             | true              | false                 | 6 000     |
 | `szemelyes`        | Személyes átvétel Telkibányán                     | 0                 | false             | false                 | 0         |
-| `gls-csomagpont`   | GLS CsomagPont                                    | 2 500             | false             | true                  | 0         |
+| `gls-csomagpont`   | GLS CsomagPont / CsomagAutomata                   | 2 500             | false             | true                  | 0         |
 
 The `deposit` column is the variant's payment arrangement ([ADR
 0021](../adr/0021-barion-payment-integration.md) §1, the

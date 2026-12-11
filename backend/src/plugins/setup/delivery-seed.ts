@@ -60,7 +60,7 @@ const SHIPPING_METHODS: readonly SeedShippingMethod[] = [
   },
   {
     code: GLS_PICKUP_POINT_METHOD_CODE,
-    name: "GLS CsomagPont",
+    name: "GLS CsomagPont / CsomagAutomata",
     rate: 2500,
     requiresAddress: false,
     requiresPickupPoint: true,
