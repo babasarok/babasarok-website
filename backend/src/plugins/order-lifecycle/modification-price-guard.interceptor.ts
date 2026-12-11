@@ -19,6 +19,14 @@ class DryRunProbeDone extends Error {}
 const LIVE_GLS_LABEL_MESSAGE =
   "A rendeléshez élő GLS-címke tartozik — a módosítás előtt sztornózd a GLS-teljesítést/címkét, különben a csomag adatai (pl. az utánvét összege) eltérnének a rendeléstől.";
 
+const SHIPPING_METHOD_SWAP_MESSAGE =
+  "A módosítás miatt az eredeti szállítási mód már nem választható. Válassz új szállítási módot, vagy kapcsold ki a szállítás újraszámítását.";
+
+interface DryRunPreview {
+  totalWithTax: number;
+  shippingMethodIds: string[];
+}
+
 /**
  * Refuses an order modification that would raise the order's total, at the
  * preview (`dryRun`) and at the save alike: the shop has no way to collect
@@ -52,7 +60,10 @@ export class ModificationPriceGuardInterceptor implements NestInterceptor {
     }>().req;
     const ctx = internal_getRequestContext(req);
     const input = gqlContext.getArgs<{ input: ModifyOrderInput }>().input;
-    const order = await this.orderService.findOne(ctx, input.orderId, ["fulfillments"]);
+    const order = await this.orderService.findOne(ctx, input.orderId, [
+      "fulfillments",
+      "shippingLines",
+    ]);
 
     if (order === undefined) {
       return next.handle();
@@ -62,29 +73,40 @@ export class ModificationPriceGuardInterceptor implements NestInterceptor {
       throw new UserInputError(LIVE_GLS_LABEL_MESSAGE);
     }
 
-    const newTotal = await this.dryRunTotal(ctx, input);
+    const preview = await this.dryRunPreview(ctx, input);
 
-    if (newTotal !== undefined && newTotal > order.totalWithTax) {
+    if (
+      preview !== undefined &&
+      (input.shippingMethodIds?.length ?? 0) === 0 &&
+      shippingMethodsChanged(order.shippingLines, preview.shippingMethodIds)
+    ) {
+      throw new UserInputError(SHIPPING_METHOD_SWAP_MESSAGE);
+    }
+
+    if (preview !== undefined && preview.totalWithTax > order.totalWithTax) {
       throw new UserInputError(
-        raisedTotalMessage(order.totalWithTax, newTotal, order.currencyCode)
+        raisedTotalMessage(order.totalWithTax, preview.totalWithTax, order.currencyCode)
       );
     }
 
     return next.handle();
   }
 
-  private async dryRunTotal(
+  private async dryRunPreview(
     ctx: Parameters<OrderService["modifyOrder"]>[0],
     input: ModifyOrderInput
-  ): Promise<number | undefined> {
-    let total: number | undefined;
+  ): Promise<DryRunPreview | undefined> {
+    let preview: DryRunPreview | undefined;
 
     try {
       await this.connection.withTransaction(ctx, async (txCtx) => {
         const result = await this.orderService.modifyOrder(txCtx, { ...input, dryRun: true });
 
         if (result instanceof Order) {
-          total = result.totalWithTax;
+          preview = {
+            totalWithTax: result.totalWithTax,
+            shippingMethodIds: result.shippingLines.map((line) => String(line.shippingMethodId)),
+          };
         }
 
         throw new DryRunProbeDone();
@@ -95,8 +117,22 @@ export class ModificationPriceGuardInterceptor implements NestInterceptor {
       }
     }
 
-    return total;
+    return preview;
   }
+}
+
+function shippingMethodsChanged(
+  before: readonly { shippingMethodId: string | number | null }[],
+  afterIds: readonly string[]
+): boolean {
+  const beforeIds = before.map((line) => String(line.shippingMethodId)).toSorted();
+  const sortedAfter = afterIds.toSorted();
+
+  if (beforeIds.length !== sortedAfter.length) {
+    return true;
+  }
+
+  return beforeIds.some((id, index) => id !== sortedAfter[index]);
 }
 
 function hasLiveGlsFulfillment(

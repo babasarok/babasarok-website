@@ -229,7 +229,6 @@ const translation = {
     sameAsShipping: "Same as the shipping address",
     fullName: "Name *",
     pickupBillingNote: "Even for personal pickup we need your address for the invoice.",
-    codMinTotal: "Available from {{amount}} product total",
     pickup: {
       note: "Choose the parcel shop or locker your order is delivered to.",
       choose: "Choose a pickup point",

@@ -460,3 +460,154 @@ describe("COD modifications, GLS delivery, auto-settlement, live label guard, an
     expect(refundAllowed.refundOrder.__typename).toBe("Refund");
   });
 });
+
+describe("refusing silent shipping method swaps on modification", () => {
+  async function setCodOrderMinimum(orderMinimum: number): Promise<void> {
+    const methods = await run(
+      server.supersetAdmin,
+      `query { shippingMethods { items { id code customFields { requiresAddress requiresPickupPoint deposit } } } }`,
+      {},
+      z.object({
+        shippingMethods: z.object({
+          items: z.array(
+            z.object({
+              id: z.string(),
+              code: z.string(),
+              customFields: z.object({
+                requiresAddress: z.boolean().nullable(),
+                requiresPickupPoint: z.boolean().nullable(),
+                deposit: z.number().nullable(),
+              }),
+            })
+          ),
+        }),
+      })
+    );
+    const cod = methods.shippingMethods.items.find((method) => method.code === "gls-utanvet");
+
+    if (cod === undefined) {
+      throw new Error("Expected gls-utanvet shipping method");
+    }
+
+    await run(
+      server.supersetAdmin,
+      `mutation($input: UpdateShippingMethodInput!) { updateShippingMethod(input: $input) { id } }`,
+      {
+        input: {
+          id: cod.id,
+          translations: [],
+          customFields: cod.customFields,
+          checker: {
+            code: "default-shipping-eligibility-checker",
+            arguments: [{ name: "orderMinimum", value: String(orderMinimum) }],
+          },
+        },
+      },
+      z.object({ updateShippingMethod: z.object({ id: z.string() }) })
+    );
+  }
+
+  async function orderShippingCodes(orderId: string): Promise<string[]> {
+    const data = await run(
+      server.admin,
+      `query($id: ID!) { order(id: $id) { shippingLines { shippingMethod { code } } } }`,
+      { id: orderId },
+      z.object({
+        order: z.object({
+          shippingLines: z.array(z.object({ shippingMethod: z.object({ code: z.string() }) })),
+        }),
+      })
+    );
+
+    return data.order.shippingLines.map((line) => line.shippingMethod.code);
+  }
+
+  it("refuses a modification that would silently swap an ineligible shipping method, unless the owner chooses or disables recalculation", async () => {
+    await setCodOrderMinimum(6000);
+
+    try {
+      const order = await placeOrder(server, "gls-utanvet", [szalag(120, 2), szalag(150)]);
+
+      expect(await recordDeposit(server, order)).toBe("DepositPaid");
+      expect(await transitionOrder(server, order, "Modifying")).toBe("Modifying");
+
+      // Removing the 150 cm ribbon drops subTotalWithTax from 7 800 Ft to 4 800 Ft
+      // (< 6 000 Ft orderMinimum). Without our guard, Vendure would silently
+      // swap gls-utanvet to szemelyes (0 Ft).
+      const previewRefusal = await modify(
+        order,
+        [{ orderLineId: lineWith(order, 1), quantity: 0 }],
+        true
+      );
+      const saveRefusal = await modify(
+        order,
+        [{ orderLineId: lineWith(order, 1), quantity: 0 }],
+        false
+      );
+
+      expect(String(previewRefusal)).toMatch(/eredeti szállítási mód már nem választható/);
+      expect(String(saveRefusal)).toMatch(/eredeti szállítási mód már nem választható/);
+
+      expect(await orderShippingCodes(order.id)).toEqual(["gls-utanvet"]);
+
+      // Turning off shipping recalculation keeps gls-utanvet and saves cleanly.
+      const kept = await run(
+        server.admin,
+        MODIFY,
+        {
+          input: {
+            orderId: order.id,
+            dryRun: false,
+            adjustOrderLines: [{ orderLineId: lineWith(order, 1), quantity: 0 }],
+            options: { recalculateShipping: false },
+          },
+        },
+        ModifyResult
+      );
+
+      expect(kept).toMatchObject({
+        modifyOrder: { __typename: "Order", totalWithTax: 8300 },
+      });
+      expect(await orderShippingCodes(order.id)).toEqual(["gls-utanvet"]);
+
+      // Explicitly selecting a new shipping method is allowed even with recalculation on.
+      const methods = await run(
+        server.supersetAdmin,
+        `query { shippingMethods { items { id code } } }`,
+        {},
+        z.object({
+          shippingMethods: z.object({
+            items: z.array(z.object({ id: z.string(), code: z.string() })),
+          }),
+        })
+      );
+      const prepaid = methods.shippingMethods.items.find(
+        (method) => method.code === "gls-elore-utalas"
+      );
+
+      if (prepaid === undefined) {
+        throw new Error("Expected gls-elore-utalas shipping method");
+      }
+
+      const switched = await run(
+        server.admin,
+        MODIFY,
+        {
+          input: {
+            orderId: order.id,
+            dryRun: false,
+            shippingMethodIds: [prepaid.id],
+          },
+        },
+        ModifyResult
+      );
+
+      expect(switched).toMatchObject({
+        modifyOrder: { __typename: "Order", totalWithTax: 7300 },
+      });
+      expect(await orderShippingCodes(order.id)).toEqual(["gls-elore-utalas"]);
+    } finally {
+      await setCodOrderMinimum(0);
+    }
+  });
+});
