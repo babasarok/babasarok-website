@@ -524,6 +524,44 @@ export const config: VendureConfig = {
           },
         ],
       },
+      {
+        name: "estimatedDeliveryDaysMin",
+        type: "int",
+        nullable: true,
+        min: 1,
+        label: [
+          {
+            languageCode: LanguageCode.hu,
+            value: "Becsült szállítási idő – minimum (munkanap)",
+          },
+        ],
+        description: [
+          {
+            languageCode: LanguageCode.hu,
+            value:
+              "A feladástól számított becsült minimális szállítási idő munkanapban. Üresen hagyva nem jelenik meg szállítási idő.",
+          },
+        ],
+      },
+      {
+        name: "estimatedDeliveryDaysMax",
+        type: "int",
+        nullable: true,
+        min: 1,
+        label: [
+          {
+            languageCode: LanguageCode.hu,
+            value: "Becsült szállítási idő – maximum (munkanap)",
+          },
+        ],
+        description: [
+          {
+            languageCode: LanguageCode.hu,
+            value:
+              "A feladástól számított becsült maximális szállítási idő munkanapban. Ha üres vagy megegyezik a minimummal, egyetlen szám jelenik meg.",
+          },
+        ],
+      },
     ],
     Channel: [
       {

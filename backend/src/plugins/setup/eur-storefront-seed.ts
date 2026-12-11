@@ -264,6 +264,8 @@ async function seedEurShippingMethod(
     requiresAddress: true,
     requiresPickupPoint: false,
     deposit: 0,
+    estimatedDeliveryDaysMin: 1,
+    estimatedDeliveryDaysMax: 2,
     fulfillmentHandler: GLS_HANDLER_CODE,
     checker: {
       code: DESTINATION_COUNTRY_SHIPPING_CHECKER_CODE,

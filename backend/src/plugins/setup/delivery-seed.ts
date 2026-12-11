@@ -23,6 +23,8 @@ export interface SeedShippingMethod {
   requiresAddress: boolean;
   requiresPickupPoint: boolean;
   deposit: number;
+  estimatedDeliveryDaysMin?: number | null;
+  estimatedDeliveryDaysMax?: number | null;
   fulfillmentHandler: typeof GLS_HANDLER_CODE | typeof POSTA_HANDLER_CODE | "manual-fulfillment";
   checker?: {
     code: string;
@@ -39,6 +41,8 @@ const SHIPPING_METHODS: readonly SeedShippingMethod[] = [
     requiresAddress: true,
     requiresPickupPoint: false,
     deposit: 0,
+    estimatedDeliveryDaysMin: 1,
+    estimatedDeliveryDaysMax: 2,
     fulfillmentHandler: GLS_HANDLER_CODE,
   },
   {
@@ -48,6 +52,8 @@ const SHIPPING_METHODS: readonly SeedShippingMethod[] = [
     requiresAddress: true,
     requiresPickupPoint: false,
     deposit: 6000,
+    estimatedDeliveryDaysMin: 1,
+    estimatedDeliveryDaysMax: 2,
     fulfillmentHandler: GLS_HANDLER_CODE,
   },
   {
@@ -57,6 +63,8 @@ const SHIPPING_METHODS: readonly SeedShippingMethod[] = [
     requiresAddress: false,
     requiresPickupPoint: false,
     deposit: 0,
+    estimatedDeliveryDaysMin: null,
+    estimatedDeliveryDaysMax: null,
     fulfillmentHandler: "manual-fulfillment",
   },
   {
@@ -66,6 +74,8 @@ const SHIPPING_METHODS: readonly SeedShippingMethod[] = [
     requiresAddress: false,
     requiresPickupPoint: true,
     deposit: 0,
+    estimatedDeliveryDaysMin: 1,
+    estimatedDeliveryDaysMax: 2,
     fulfillmentHandler: GLS_HANDLER_CODE,
   },
   {
@@ -75,6 +85,8 @@ const SHIPPING_METHODS: readonly SeedShippingMethod[] = [
     requiresAddress: true,
     requiresPickupPoint: false,
     deposit: 0,
+    estimatedDeliveryDaysMin: 3,
+    estimatedDeliveryDaysMax: 7,
     fulfillmentHandler: POSTA_HANDLER_CODE,
   },
 ];
@@ -127,6 +139,8 @@ export async function seedShippingMethod(
       requiresAddress: method.requiresAddress,
       requiresPickupPoint: method.requiresPickupPoint,
       deposit: method.deposit,
+      estimatedDeliveryDaysMin: method.estimatedDeliveryDaysMin ?? null,
+      estimatedDeliveryDaysMax: method.estimatedDeliveryDaysMax ?? null,
     },
   });
 }

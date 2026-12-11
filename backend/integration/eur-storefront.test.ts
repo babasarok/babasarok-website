@@ -92,6 +92,25 @@ describe("EUR storefront provisioning", () => {
       "posta",
       "szemelyes",
     ]);
+
+    const deliveryDaysByCode = Object.fromEntries(
+      defaultChannelRow.shippingMethods.map((method) => [
+        method.code,
+        [
+          method.customFields.estimatedDeliveryDaysMin,
+          method.customFields.estimatedDeliveryDaysMax,
+        ],
+      ])
+    );
+
+    expect(deliveryDaysByCode).toEqual({
+      "gls-csomagpont": [1, 2],
+      "gls-elore-utalas": [1, 2],
+      "gls-sk-home": [1, 2],
+      "gls-utanvet": [1, 2],
+      posta: [3, 7],
+      szemelyes: [null, null],
+    });
     expect(defaultChannelRow.promotions).toHaveLength(1);
 
     expect(eurChannel.defaultCurrencyCode).toBe(CurrencyCode.EUR);

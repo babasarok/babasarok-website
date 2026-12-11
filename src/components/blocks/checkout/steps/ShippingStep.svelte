@@ -9,6 +9,7 @@
   import type { i18n as I18n } from "i18next";
   import type { Locale } from "@/lib/i18n";
   import { FIELD, type AddressValues } from "@/lib/basket/checkoutValues";
+  import { deliveryEstimate, deliveryTimeLabel } from "@/lib/basket/deliveryTime";
   import { formatMoney } from "@/lib/basket/money";
   import { selectedMethod, type FieldCheck } from "@/lib/basket/readiness";
   import {
@@ -180,6 +181,7 @@
       <div class="flex flex-col gap-2" role="radiogroup" aria-label={i18n.t("checkout.shipping")}>
         {#each methods as option (option.id)}
           {@const blocked = isBelowDeposit(option)}
+          {@const estimate = deliveryEstimate(option)}
           <label
             class="flex flex-col gap-1 rounded-lg border px-4 py-3 text-sm transition-all {optionCardClass(
               option.id,
@@ -202,6 +204,12 @@
               <span class="text-body">·</span>
               <span class="text-body">{formatMoney(option.priceWithTax, currencyCode)}</span>
             </span>
+
+            {#if estimate !== undefined}
+              <span class="pl-7 text-xs text-brown-600">
+                {deliveryTimeLabel(estimate, (key, vars) => translateMessage(i18n, key, vars))}
+              </span>
+            {/if}
 
             {#if blocked}
               <span class="pl-7 text-xs text-brown-600">

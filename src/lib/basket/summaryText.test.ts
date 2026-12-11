@@ -11,7 +11,13 @@ const pickup: ShippingQuote = {
   name: "Személyes átvétel",
   description: "",
   priceWithTax: 0,
-  customFields: { requiresAddress: false, requiresPickupPoint: false, deposit: 0 },
+  customFields: {
+    requiresAddress: false,
+    requiresPickupPoint: false,
+    deposit: 0,
+    estimatedDeliveryDaysMin: null,
+    estimatedDeliveryDaysMax: null,
+  },
 };
 
 const gls: ShippingQuote = {
@@ -19,7 +25,13 @@ const gls: ShippingQuote = {
   id: "8",
   name: "GLS",
   priceWithTax: 2500,
-  customFields: { requiresAddress: true, requiresPickupPoint: false, deposit: 0 },
+  customFields: {
+    requiresAddress: true,
+    requiresPickupPoint: false,
+    deposit: 0,
+    estimatedDeliveryDaysMin: 1,
+    estimatedDeliveryDaysMax: 2,
+  },
 };
 
 const charged = { listPrice: 2500, charged: 2500 };

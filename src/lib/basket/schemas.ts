@@ -136,6 +136,8 @@ export const ShippingQuoteSchema = z.object({
       requiresAddress: z.boolean(),
       requiresPickupPoint: z.boolean(),
       deposit: z.number().int(),
+      estimatedDeliveryDaysMin: z.number().int().nullable(),
+      estimatedDeliveryDaysMax: z.number().int().nullable(),
     })
     .nullable(),
 });

@@ -32,6 +32,18 @@ const productionTime = {
   badge: "Doba výroby: {{time}}",
 } as const;
 
+const deliveryTime = {
+  range: "Odhadované doručenie: {{min}}–{{max}} pracovné dni",
+  range_few: "Odhadované doručenie: {{min}}–{{max}} pracovné dni",
+  range_many: "Odhadované doručenie: {{min}}–{{max}} pracovných dní",
+  range_other: "Odhadované doručenie: {{min}}–{{max}} pracovných dní",
+  days: "Odhadované doručenie: {{n}} pracovné dni",
+  days_few: "Odhadované doručenie: {{n}} pracovné dni",
+  days_many: "Odhadované doručenie: {{n}} pracovných dní",
+  days_other: "Odhadované doručenie: {{n}} pracovných dní",
+  day: "Odhadované doručenie: 1 pracovný deň",
+} as const;
+
 const translation = {
   languageNames: { hu: "Magyar", en: "English", sk: "Slovenčina" },
   languageDialog: {
@@ -158,6 +170,7 @@ const translation = {
     soldOut: "vypredané",
   },
   productionTime,
+  deliveryTime,
   checkout: {
     title: "Pokladňa",
     success:

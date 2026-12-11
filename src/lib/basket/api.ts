@@ -482,7 +482,7 @@ export function createBasketApi(deps: BasketApiDeps): BasketApi {
     },
     async eligibleShippingMethods() {
       const result = await request(
-        `query Eligible { eligibleShippingMethods { id name description priceWithTax customFields { requiresAddress requiresPickupPoint deposit } } }`,
+        `query Eligible { eligibleShippingMethods { id name description priceWithTax customFields { requiresAddress requiresPickupPoint deposit estimatedDeliveryDaysMin estimatedDeliveryDaysMax } } }`,
         {},
         z.object({ eligibleShippingMethods: z.array(ShippingQuoteSchema) })
       );
