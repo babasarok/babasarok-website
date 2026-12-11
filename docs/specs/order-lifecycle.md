@@ -438,6 +438,20 @@ back.
     the order's current total
   - THEN it is refused with both totals named, and the order is unchanged
 
+A modification that would **silently replace or drop** the order's shipping
+method (because Vendure's shipping recalculation found the current method
+ineligible — e.g. a COD order's subtotal dropped below its `orderMinimum` — and
+fell back to the cheapest eligible method) is refused at the preview and at the
+save alike, forcing the owner to either choose a new shipping method explicitly
+or turn off shipping recalculation.
+
+- **Scenario: A silent shipping-method swap is refused**
+  - WHEN the owner previews or saves a modification without explicitly choosing
+    a shipping method and shipping recalculation would change or remove the
+    order's shipping method
+  - THEN it is refused before anything is saved, and the order keeps its
+    original shipping method
+
 A modification or a draft-order edit prices the order with the dashboard's
 active channel, so it is allowed only in the order's own storefront channel
 (ADR 0022 decision 14). Every order is also visible from the default
