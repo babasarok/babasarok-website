@@ -9,6 +9,8 @@ export const GLS_PICKUP_POINT_FIELD = {
   name: "pickupPoint",
   type: "struct",
   nullable: true,
+  readonly: true,
+  ui: { dashboard: false },
   label: hu("GLS csomagpont"),
   description: hu(
     "A vevő által választott GLS átvételi pont (csomagpont vagy csomagautomata) adatai. A GLS CsomagPont szállítási módú rendeléshez a kiszolgáló rögzíti, a rendelés e-mailek és a címke ezt használja."

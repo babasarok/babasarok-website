@@ -335,30 +335,26 @@ export const config: VendureConfig = {
   ],
   customFields: {
     Order: [
-      { name: "message", type: "text" },
-      { name: "termsAccepted", type: "boolean" },
+      {
+        name: "message",
+        type: "text",
+        ui: { dashboard: false },
+      },
+      {
+        name: "termsAccepted",
+        type: "boolean",
+        ui: { dashboard: false },
+      },
       {
         name: "taxNumber",
         type: "string",
         label: [{ languageCode: LanguageCode.hu, value: "Adószám" }],
       },
       {
-        name: "fulfillmentStartedAt",
-        type: "datetime",
-        nullable: true,
-        label: [{ languageCode: LanguageCode.hu, value: "Gyártás elindítva" }],
-        description: [
-          {
-            languageCode: LanguageCode.hu,
-            value:
-              "A tulaj ekkor kezdte el készíteni a terméket (gyártás + szállítás — a készterméket jelenti, nem a Vendure teljesítést). A visszatérítési szabály eszerint dönt.",
-          },
-        ],
-      },
-      {
         name: "paymentChoice",
         type: "string",
         nullable: true,
+        ui: { dashboard: false },
         label: [{ languageCode: LanguageCode.hu, value: "Fizetési mód" }],
         description: [
           {
@@ -373,6 +369,7 @@ export const config: VendureConfig = {
         type: "string",
         nullable: true,
         readonly: true,
+        ui: { dashboard: false },
         label: [{ languageCode: LanguageCode.hu, value: "Rendelés nyelve" }],
         description: [
           {
@@ -387,6 +384,7 @@ export const config: VendureConfig = {
         type: "string",
         nullable: true,
         readonly: true,
+        ui: { dashboard: false },
         label: [{ languageCode: LanguageCode.hu, value: "Rendelés domainje" }],
         description: [
           {
@@ -397,21 +395,17 @@ export const config: VendureConfig = {
         ],
       },
       {
-        // The shop session that placed the order: it may retry the Barion
-        // payment or switch to transfer even when no gateway payment was
-        // ever started. Internal — never exposed through either API.
         name: "placementSessionId",
         type: "string",
         nullable: true,
         internal: true,
       },
       {
-        // Recorded at placement from the channel's switch (plugins/tax):
-        // every document and correction of the order follows it.
         name: "vatMode",
         type: "string",
         nullable: true,
         readonly: true,
+        ui: { dashboard: false },
         options: VAT_MODE_OPTIONS,
         label: [{ languageCode: LanguageCode.hu, value: "ÁFA mód (leadáskor)" }],
         description: [
@@ -424,23 +418,17 @@ export const config: VendureConfig = {
       },
       GLS_PICKUP_POINT_FIELD,
     ],
-    // configText is the dashboard-visible line summary, always Hungarian
-    // (written server-side by LineSummaryService from the selections).
-    // lengthCm and selections carry what the server's own pricing needs
-    // (ADR 0010 delivery step 5).
-    // Legacy snapshot fields (title, detailsJson, quotedUnitPrice,
-    // quotedLineTotal) were archived into private order notes by the
-    // archive-legacy-order-snapshots migration and their columns dropped.
     OrderLine: [
-      { name: "configText", type: "text" },
+      { name: "configText", type: "text", readonly: true },
       {
         name: "lengthCm",
         type: "int",
         min: 1,
         max: MAX_LINE_LENGTH_CM,
+        ui: { dashboard: false },
         label: [{ languageCode: LanguageCode.hu, value: "Hossz (cm)" }],
       },
-      { name: "selections", type: "text" },
+      { name: "selections", type: "text", ui: { dashboard: false } },
     ],
     GlobalSettings: [
       {

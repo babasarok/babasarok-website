@@ -45,13 +45,8 @@ const DEPOSIT_MUTATION = `mutation($orderId: ID!) {
   recordDepositPayment(orderId: $orderId) { id state }
 }`;
 
-const STARTED_MUTATION = `mutation($orderId: ID!) {
-  markFulfillmentStarted(orderId: $orderId) { id state }
-}`;
-
 const LifecycleSchema = z.object({
   recordDepositPayment: z.object({ id: z.string(), state: z.string() }).optional().nullable(),
-  markFulfillmentStarted: z.object({ id: z.string(), state: z.string() }).optional().nullable(),
 });
 
 const ADMIN_ORDER_QUERY = `query($code: String!) {
@@ -59,7 +54,6 @@ const ADMIN_ORDER_QUERY = `query($code: String!) {
     items {
       id code state totalWithTax
       payments { id amount method state metadata }
-      customFields { fulfillmentStartedAt }
     }
   }
 }`;
@@ -81,7 +75,6 @@ const AdminOrderSchema = z.object({
             metadata: z.record(z.string(), z.unknown()),
           })
         ),
-        customFields: z.object({ fulfillmentStartedAt: z.string().nullable() }),
       })
     ),
   }),
@@ -270,52 +263,8 @@ afterAll(async () => {
   await server.stop();
 });
 
-describe("the fulfillment-start mark", () => {
-  it("is refused on a cancelled order, which stays unmarked", async () => {
-    const { order } = await placedOrder("gls-utanvet");
-    const placed = await adminOrder(order.code);
-
-    await run(
-      server.admin,
-      `mutation($orderId: ID!) { cancelOrder(input: { orderId: $orderId }) { __typename } }`,
-      { orderId: placed.id },
-      z.unknown()
-    );
-
-    const refused = await run(
-      server.admin,
-      STARTED_MUTATION,
-      { orderId: placed.id },
-      LifecycleSchema
-    ).catch((e: unknown) => e);
-
-    expect(refused).toBeInstanceOf(Error);
-    expect((refused as Error).message).toContain("törölve van");
-    expect((await adminOrder(order.code)).customFields.fulfillmentStartedAt).toBeNull();
-  });
-});
-
-describe("the refund-policy gate", () => {
-  it("refuses the started order's deposit refund", async () => {
-    const { order } = await placedOrder("gls-utanvet");
-    const placed = await adminOrder(order.code);
-
-    await run(server.admin, DEPOSIT_MUTATION, { orderId: placed.id }, LifecycleSchema);
-    await run(server.admin, STARTED_MUTATION, { orderId: placed.id }, LifecycleSchema);
-
-    const started = await adminOrder(order.code);
-    const paymentId = started.payments[0]?.id;
-
-    expect(paymentId).toBeDefined();
-    expect(started.customFields.fulfillmentStartedAt).not.toBeNull();
-
-    const result = await refundOrder(paymentId ?? "", 6000).catch((e: unknown) => e);
-
-    expect(result).toBeInstanceOf(Error);
-    expect((result as Error).message).toContain("a COD-előleg nem visszatéríthető");
-  });
-
-  it("allows the fresh-fulfillment order's deposit refund (Pending for the owner's settle)", async () => {
+describe("deposit refund", () => {
+  it("allows refunding a COD deposit (Pending for the owner's settle)", async () => {
     const { order } = await placedOrder("gls-utanvet");
     const placed = await adminOrder(order.code);
 
@@ -325,7 +274,6 @@ describe("the refund-policy gate", () => {
     const payment = fresh.payments[0];
 
     expect(payment?.metadata["role"]).toBe("deposit");
-    expect(fresh.customFields.fulfillmentStartedAt).toBeNull();
 
     const result = await refundOrder(payment?.id ?? "", 6000);
 
