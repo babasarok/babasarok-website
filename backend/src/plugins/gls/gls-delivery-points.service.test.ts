@@ -20,7 +20,10 @@ function point(id: string): GlsDeliveryPoint {
   };
 }
 
-type GetDeliveryPointsFn = (countryCode: string, lastUpdateTime?: string) => Promise<GlsDeliveryPoints>;
+type GetDeliveryPointsFn = (
+  countryCode: string,
+  lastUpdateTime?: string
+) => Promise<GlsDeliveryPoints>;
 
 function clientWith(getDeliveryPoints: ReturnType<typeof vi.fn<GetDeliveryPointsFn>>): GlsClient {
   return {
@@ -35,7 +38,11 @@ describe("GlsDeliveryPointsService", () => {
   it("fetches through the client on the first call", async () => {
     const getDeliveryPoints = vi
       .fn<GetDeliveryPointsFn>()
-      .mockResolvedValue({ points: [point("1052-NOGROUPGRP01")], lastUpdateTime: "T1", changed: true });
+      .mockResolvedValue({
+        points: [point("1052-NOGROUPGRP01")],
+        lastUpdateTime: "T1",
+        changed: true,
+      });
     const service = new GlsDeliveryPointsService(clientWith(getDeliveryPoints));
 
     await expect(service.points("HU")).resolves.toEqual([point("1052-NOGROUPGRP01")]);
