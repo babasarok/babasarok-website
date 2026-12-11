@@ -235,7 +235,7 @@ describe("PickupPointPicker", () => {
     expect(screen.getByText("Nincs a keresésnek megfelelő átvételi pont.")).not.toBeNull();
   });
 
-  it("chooses a row, saves it and closes the dialog", async () => {
+  it("highlights a row, enables confirm, and saves only on confirm", async () => {
     const onPick = vi.fn<PickFn>(() =>
       Promise.resolve<PickupPointSave>({ taken: true, refusal: null })
     );
@@ -247,7 +247,20 @@ describe("PickupPointPicker", () => {
       expect(screen.getAllByRole("listitem")).toHaveLength(3);
     });
 
-    await fireEvent.click(screen.getByTestId("pickup-point-1052-NOGROUPGRP01"));
+    const confirm = screen.getByTestId("pickup-confirm");
+
+    expect(confirm.hasAttribute("disabled")).toBe(true);
+
+    const row = screen.getByTestId("pickup-point-1052-NOGROUPGRP01");
+
+    await fireEvent.click(row);
+
+    expect(row.getAttribute("aria-pressed")).toBe("true");
+    expect(confirm.hasAttribute("disabled")).toBe(false);
+    expect(onPick).not.toHaveBeenCalled();
+    expect(dialog.hasAttribute("open")).toBe(true);
+
+    await fireEvent.click(confirm);
 
     await waitFor(() => {
       expect(dialog.hasAttribute("open")).toBe(false);
@@ -269,6 +282,7 @@ describe("PickupPointPicker", () => {
     });
 
     await fireEvent.click(screen.getByTestId("pickup-point-1052-NOGROUPGRP01"));
+    await fireEvent.click(screen.getByTestId("pickup-confirm"));
 
     await waitFor(() => {
       expect(dialog.hasAttribute("open")).toBe(false);
@@ -291,6 +305,7 @@ describe("PickupPointPicker", () => {
     });
 
     await fireEvent.click(screen.getByTestId("pickup-point-1052-NOGROUPGRP01"));
+    await fireEvent.click(screen.getByTestId("pickup-confirm"));
 
     await waitFor(() => {
       expect(screen.getByTestId("pickup-refusal").textContent).toContain(

@@ -577,6 +577,7 @@ export async function choosePickupPoint(page: Page, point: RegExp): Promise<void
   await expect(dialog.getByTestId("pickup-list").locator("li")).toHaveCount(1);
 
   await dialog.getByRole("button", { name: point }).click();
+  await dialog.getByTestId("pickup-confirm").click();
   await saved;
 }
 

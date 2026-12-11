@@ -12,20 +12,18 @@
 
   interface Props {
     points: readonly GlsDeliveryPoint[];
-    selectedId: string | undefined;
+    activeId: string | undefined;
     position: GeoPosition | null;
     filtered: boolean;
-    saving: boolean;
     labels: {
-      select: string;
       open24: string;
       types: Record<PickupPoint["type"], string>;
       mapLabel: string;
     };
-    onPick: (point: GlsDeliveryPoint) => void;
+    onSelect: (point: GlsDeliveryPoint) => void;
   }
 
-  let { points, selectedId, position, filtered, saving, labels, onPick }: Props = $props();
+  let { points, activeId, position, filtered, labels, onSelect }: Props = $props();
 
   const STYLE_URL = "https://tiles.openfreemap.org/styles/liberty";
   const SOURCE_ID = "pickup-points";
@@ -41,6 +39,7 @@
   let popup: MapLibre.Popup | null = null;
   let userMarker: MapLibre.Marker | null = null;
   let wasFiltered = false;
+  let lastActiveId: string | undefined;
 
   function applySelectedPaint(instance: MapLibre.Map, id = ""): void {
     instance.setPaintProperty(POINT_LAYER_ID, "circle-color", [
@@ -91,20 +90,7 @@
     city.textContent = `${point.zipCode} ${point.city}`;
 
     address.append(street, city);
-
-    const pickButton = document.createElement("button");
-
-    pickButton.type = "button";
-    pickButton.disabled = saving;
-    pickButton.className =
-      "mt-1 w-full cursor-pointer rounded-lg bg-brown-500 px-3 py-1.5 text-center text-xs font-medium text-white transition-colors hover:bg-brown-700 disabled:cursor-not-allowed disabled:opacity-60";
-    pickButton.textContent = labels.select;
-    pickButton.addEventListener("click", () => {
-      onPick(point);
-      popup?.remove();
-    });
-
-    wrapper.append(header, address, pickButton);
+    wrapper.append(header, address);
 
     return wrapper;
   }
@@ -214,7 +200,7 @@
             },
           });
 
-          applySelectedPaint(instance, selectedId);
+          applySelectedPaint(instance, activeId);
 
           for (const layerId of [CLUSTER_LAYER_ID, POINT_LAYER_ID]) {
             instance.on("mouseenter", layerId, () => {
@@ -276,7 +262,10 @@
               return;
             }
 
+            lastActiveId = point.id;
+            applySelectedPaint(instance, point.id);
             openPopup(point, [point.longitude, point.latitude]);
+            onSelect(point);
           });
 
           loaded = true;
@@ -298,6 +287,7 @@
       map?.remove();
       map = null;
       loaded = false;
+      lastActiveId = undefined;
     };
   });
 
@@ -336,13 +326,42 @@
   });
 
   $effect(() => {
-    const id = selectedId;
+    const id = activeId;
+    const currentPoints = points;
 
     if (!loaded || map === null) {
       return;
     }
 
     applySelectedPaint(map, id);
+
+    if (id === lastActiveId) {
+      return;
+    }
+
+    if (id === undefined) {
+      lastActiveId = undefined;
+      popup?.remove();
+      popup = null;
+      return;
+    }
+
+    const point = currentPoints.find((candidate) => candidate.id === id);
+
+    if (point === undefined || point.latitude === null || point.longitude === null) {
+      return;
+    }
+
+    lastActiveId = id;
+
+    const coordinates: [number, number] = [point.longitude, point.latitude];
+
+    map.easeTo({
+      center: coordinates,
+      zoom: Math.max(map.getZoom(), 14),
+      duration: 300,
+    });
+    openPopup(point, coordinates);
   });
 
   $effect(() => {
