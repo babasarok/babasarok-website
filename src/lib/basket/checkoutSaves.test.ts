@@ -9,7 +9,13 @@ const gls: ShippingQuote = {
   name: "GLS",
   description: "",
   priceWithTax: 2500,
-  customFields: { requiresAddress: true, requiresPickupPoint: false, deposit: 0 },
+  customFields: {
+    requiresAddress: true,
+    requiresPickupPoint: false,
+    deposit: 0,
+    estimatedDeliveryDaysMin: 1,
+    estimatedDeliveryDaysMax: 2,
+  },
 };
 
 const none: OrderAddress = {

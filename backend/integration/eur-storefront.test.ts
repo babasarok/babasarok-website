@@ -29,6 +29,20 @@ const ChannelVatModeSchema = z.object({
   }),
 });
 
+const ShippingMethodDeliveryDaysSchema = z.object({
+  shippingMethods: z.object({
+    items: z.array(
+      z.object({
+        code: z.string(),
+        customFields: z.object({
+          estimatedDeliveryDaysMin: z.number().int().nullable(),
+          estimatedDeliveryDaysMax: z.number().int().nullable(),
+        }),
+      })
+    ),
+  }),
+});
+
 beforeAll(async () => {
   server = await startServer();
 });
@@ -92,6 +106,48 @@ describe("EUR storefront provisioning", () => {
       "posta",
       "szemelyes",
     ]);
+
+    const huDeliveryDays = await run(
+      server.admin,
+      `query { shippingMethods { items { code customFields { estimatedDeliveryDaysMin estimatedDeliveryDaysMax } } } }`,
+      {},
+      ShippingMethodDeliveryDaysSchema
+    );
+
+    let eurDeliveryDays: z.output<typeof ShippingMethodDeliveryDaysSchema>;
+    server.admin.setChannelToken(STOREFRONTS.eur.channel.token);
+
+    try {
+      eurDeliveryDays = await run(
+        server.admin,
+        `query { shippingMethods { items { code customFields { estimatedDeliveryDaysMin estimatedDeliveryDaysMax } } } }`,
+        {},
+        ShippingMethodDeliveryDaysSchema
+      );
+    } finally {
+      server.admin.setChannelToken(STOREFRONTS.hu.channel.token);
+    }
+
+    const deliveryDaysByCode = Object.fromEntries(
+      [...huDeliveryDays.shippingMethods.items, ...eurDeliveryDays.shippingMethods.items].map(
+        (method) => [
+          method.code,
+          [
+            method.customFields.estimatedDeliveryDaysMin,
+            method.customFields.estimatedDeliveryDaysMax,
+          ],
+        ]
+      )
+    );
+
+    expect(deliveryDaysByCode).toEqual({
+      "gls-csomagpont": [1, 2],
+      "gls-elore-utalas": [1, 2],
+      "gls-sk-home": [1, 2],
+      "gls-utanvet": [1, 2],
+      posta: [3, 7],
+      szemelyes: [null, null],
+    });
     expect(defaultChannelRow.promotions).toHaveLength(1);
 
     expect(eurChannel.defaultCurrencyCode).toBe(CurrencyCode.EUR);

@@ -137,6 +137,11 @@ const translation = {
     day: "1 day",
     badge: "Production time: {{time}}",
   },
+  deliveryTime: {
+    range: "Estimated delivery: {{min}}–{{max}} business days",
+    days: "Estimated delivery: {{n}} business days",
+    day: "Estimated delivery: 1 business day",
+  },
   checkout: {
     title: "Checkout",
     success:

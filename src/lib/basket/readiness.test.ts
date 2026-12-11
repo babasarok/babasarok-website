@@ -17,7 +17,13 @@ const POINT_METHOD: ShippingQuote = {
   name: "GLS CsomagPont / CsomagAutomata",
   description: "",
   priceWithTax: 2500,
-  customFields: { requiresAddress: false, requiresPickupPoint: true, deposit: 0 },
+  customFields: {
+    requiresAddress: false,
+    requiresPickupPoint: true,
+    deposit: 0,
+    estimatedDeliveryDaysMin: 1,
+    estimatedDeliveryDaysMax: 2,
+  },
 };
 
 const POINT: PickupPoint = {

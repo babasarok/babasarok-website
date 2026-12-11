@@ -81,13 +81,19 @@ The system SHALL offer delivery as native Vendure shipping methods, seeded at
 backend start if missing (looked up by code, deleted rows included, never
 overwritten):
 
-| Code               | Name (hu)                                         | Price (Ft, gross) | `requiresAddress` | `requiresPickupPoint` | `deposit` |
-| ------------------ | ------------------------------------------------- | ----------------- | ----------------- | --------------------- | --------- |
-| `gls-elore-utalas` | GLS házhozszállítás                               | 2 500             | true              | false                 | 0         |
-| `gls-utanvet`      | GLS házhozszállítás utánvéttel (előleg szükséges) | 3 500             | true              | false                 | 6 000     |
-| `szemelyes`        | Személyes átvétel Telkibányán                     | 0                 | false             | false                 | 0         |
-| `gls-csomagpont`   | GLS CsomagPont / CsomagAutomata                   | 2 500             | false             | true                  | 0         |
-| `posta`            | Magyar Posta házhozszállítás                      | 10 000            | true              | false                 | 0         |
+| Code               | Name (hu)                                         | Price (Ft, gross) | `requiresAddress` | `requiresPickupPoint` | `deposit` | Estimated delivery (business days) |
+| ------------------ | ------------------------------------------------- | ----------------- | ----------------- | --------------------- | --------- | ---------------------------------- |
+| `gls-elore-utalas` | GLS házhozszállítás                               | 2 500             | true              | false                 | 0         | 1–2                                |
+| `gls-utanvet`      | GLS házhozszállítás utánvéttel (előleg szükséges) | 3 500             | true              | false                 | 6 000     | 1–2                                |
+| `szemelyes`        | Személyes átvétel Telkibányán                     | 0                 | false             | false                 | 0         | —                                  |
+| `gls-csomagpont`   | GLS CsomagPont / CsomagAutomata                   | 2 500             | false             | true                  | 0         | 1–2                                |
+| `posta`            | Magyar Posta házhozszállítás                      | 10 000            | true              | false                 | 0         | 3–7                                |
+
+The EUR storefront channel's `gls-sk-home` method is seeded with `1–2`
+estimated business days. The `estimatedDeliveryDaysMin` and
+`estimatedDeliveryDaysMax` custom fields are nullable integers editable in the
+dashboard; when unset (such as personal pickup), no delivery time is shown on
+the checkout option card.
 
 The `posta` method is the legally required dummy with no fulfillment of its
 own — the [magyar-posta spec](magyar-posta.md) covers its behavior.

@@ -131,6 +131,11 @@ const translation = {
     day: "1 nap",
     badge: "Elkészítési idő: {{time}}",
   },
+  deliveryTime: {
+    range: "Becsült szállítási idő: {{min}}–{{max}} munkanap",
+    days: "Becsült szállítási idő: {{n}} munkanap",
+    day: "Becsült szállítási idő: 1 munkanap",
+  },
   checkout: {
     title: "Pénztár",
     success:

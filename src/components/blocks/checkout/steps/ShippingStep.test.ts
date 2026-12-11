@@ -40,21 +40,39 @@ const METHODS: ShippingQuote[] = [
     name: "GLS utánvéttel",
     description: "",
     priceWithTax: 1990,
-    customFields: { requiresAddress: true, requiresPickupPoint: false, deposit: 0 },
+    customFields: {
+      requiresAddress: true,
+      requiresPickupPoint: false,
+      deposit: 0,
+      estimatedDeliveryDaysMin: 1,
+      estimatedDeliveryDaysMax: 2,
+    },
   },
   {
     id: "pickup",
     name: "Személyes átvétel",
     description: "",
     priceWithTax: 0,
-    customFields: { requiresAddress: false, requiresPickupPoint: false, deposit: 0 },
+    customFields: {
+      requiresAddress: false,
+      requiresPickupPoint: false,
+      deposit: 0,
+      estimatedDeliveryDaysMin: null,
+      estimatedDeliveryDaysMax: null,
+    },
   },
   {
     id: "gls-point",
     name: "GLS CsomagPont / CsomagAutomata",
     description: "",
     priceWithTax: 2500,
-    customFields: { requiresAddress: false, requiresPickupPoint: true, deposit: 0 },
+    customFields: {
+      requiresAddress: false,
+      requiresPickupPoint: true,
+      deposit: 0,
+      estimatedDeliveryDaysMin: 1,
+      estimatedDeliveryDaysMax: 2,
+    },
   },
 ];
 
@@ -214,14 +232,26 @@ describe("ShippingStep COD deposit threshold", () => {
       name: "GLS utánvéttel",
       description: "",
       priceWithTax: 250_000,
-      customFields: { requiresAddress: true, requiresPickupPoint: false, deposit: 600_000 },
+      customFields: {
+        requiresAddress: true,
+        requiresPickupPoint: false,
+        deposit: 600_000,
+        estimatedDeliveryDaysMin: 1,
+        estimatedDeliveryDaysMax: 2,
+      },
     },
     {
       id: "gls-prepaid",
       name: "GLS előre fizetéssel",
       description: "",
       priceWithTax: 199_000,
-      customFields: { requiresAddress: true, requiresPickupPoint: false, deposit: 0 },
+      customFields: {
+        requiresAddress: true,
+        requiresPickupPoint: false,
+        deposit: 0,
+        estimatedDeliveryDaysMin: 1,
+        estimatedDeliveryDaysMax: 2,
+      },
     },
   ];
 
@@ -264,5 +294,36 @@ describe("ShippingStep COD deposit threshold", () => {
 
     expect(prepaidInput.hasAttribute("disabled")).toBe(false);
     expect(prepaidLabel?.textContent).not.toContain("termékértéktől elérhető");
+  });
+});
+
+describe("ShippingStep estimated delivery times", () => {
+  it("renders the estimated delivery range on options that have one and omits it for personal pickup", async () => {
+    const methods: ShippingQuote[] = [
+      ...METHODS,
+      {
+        id: "posta",
+        name: "Magyar Posta házhozszállítás",
+        description: "",
+        priceWithTax: 10_000,
+        customFields: {
+          requiresAddress: true,
+          requiresPickupPoint: false,
+          deposit: 0,
+          estimatedDeliveryDaysMin: 3,
+          estimatedDeliveryDaysMax: 7,
+        },
+      },
+    ];
+
+    renderShipping(undefined, undefined, undefined, { methods });
+
+    const glsLabel = (await screen.findByTestId("method-gls-cod")).closest("label");
+    const postaLabel = screen.getByTestId("method-posta").closest("label");
+    const pickupLabel = screen.getByTestId("method-pickup").closest("label");
+
+    expect(glsLabel?.textContent).toContain("Becsült szállítási idő: 1–2 munkanap");
+    expect(postaLabel?.textContent).toContain("Becsült szállítási idő: 3–7 munkanap");
+    expect(pickupLabel?.textContent).not.toContain("Becsült szállítási idő");
   });
 });

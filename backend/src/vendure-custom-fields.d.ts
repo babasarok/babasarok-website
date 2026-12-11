@@ -39,6 +39,8 @@ declare module "@vendure/core/dist/entity/custom-entity-fields" {
     requiresAddress: boolean;
     requiresPickupPoint: boolean;
     deposit: number;
+    estimatedDeliveryDaysMin: number | null;
+    estimatedDeliveryDaysMax: number | null;
   }
 
   interface CustomProductFields {
