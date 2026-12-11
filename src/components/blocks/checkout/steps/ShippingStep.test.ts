@@ -236,7 +236,7 @@ describe("ShippingStep COD deposit threshold", () => {
 
     expect(codInput.hasAttribute("disabled")).toBe(true);
     expect(codLabel?.textContent).toContain(
-      `Minimum ${formatMoney(600_000, "HUF")} termékértéktől elérhető (előleg összege)`
+      `Minimum ${formatMoney(600_000, "HUF")} termékértéktől elérhető`
     );
   });
 
@@ -250,7 +250,7 @@ describe("ShippingStep COD deposit threshold", () => {
     const codLabel = codInput.closest("label");
 
     expect(codInput.hasAttribute("disabled")).toBe(false);
-    expect(codLabel?.textContent).not.toContain("előleg összege");
+    expect(codLabel?.textContent).not.toContain("termékértéktől elérhető");
   });
 
   it("keeps prepaid options enabled when product total is below a COD option's deposit", async () => {
@@ -263,6 +263,6 @@ describe("ShippingStep COD deposit threshold", () => {
     const prepaidLabel = prepaidInput.closest("label");
 
     expect(prepaidInput.hasAttribute("disabled")).toBe(false);
-    expect(prepaidLabel?.textContent).not.toContain("előleg összege");
+    expect(prepaidLabel?.textContent).not.toContain("termékértéktől elérhető");
   });
 });
