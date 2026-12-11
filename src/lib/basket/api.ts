@@ -5,10 +5,12 @@ import { isTokenRejection } from "./tokenRejection";
 import { barionRefusalKey, BarionIntentSchema, BarionPaymentStatusSchema } from "./barion";
 import { SET_LINE_FIELDS, SET_ORDER_FIELDS } from "./setDiscounts";
 import {
+  GlsDeliveryPointSchema,
   OrderSchema,
   PaymentMethodQuoteSchema,
   ShippingQuoteSchema,
   ProductVariantIdsSchema,
+  type GlsDeliveryPoint,
   type Order,
   type PaymentMethodQuote,
   type ShippingQuote,
@@ -99,6 +101,8 @@ export interface BasketApi {
   setOrderCustomFields(input: OrderCustomFieldsInput): Promise<Result<Order>>;
   /** Stores the buyer's chosen GLS pickup point on the active order. */
   setOrderPickupPoint(pointId: string): Promise<Result<Order>>;
+  /** The GLS pickup points of a delivery country. */
+  glsDeliveryPoints(countryCode: string): Promise<Result<GlsDeliveryPoint[]>>;
   transitionToArrangingPayment(): Promise<Result<Order>>;
   /**
    * The gateway redirect for the placed order, addressed by its code; the
@@ -184,12 +188,14 @@ const OrderResultSchema = z.union([
 ]);
 
 /** The pickup point mutation's outcome: the updated order, or why it was refused. */
-const PickupPointRefusalReasonSchema = z.enum([
+export const PickupPointRefusalReasonSchema = z.enum([
   "NO_ACTIVE_ORDER",
   "NO_PICKUP_POINT_METHOD",
   "UNKNOWN_DELIVERY_COUNTRY",
   "UNKNOWN_POINT",
 ]);
+
+export type PickupPointRefusalReason = z.output<typeof PickupPointRefusalReasonSchema>;
 
 const SetPickupPointResultSchema = z.object({
   setOrderPickupPoint: z.object({
@@ -476,12 +482,21 @@ export function createBasketApi(deps: BasketApiDeps): BasketApi {
     },
     async eligibleShippingMethods() {
       const result = await request(
-        `query Eligible { eligibleShippingMethods { id name description priceWithTax customFields { requiresAddress deposit } } }`,
+        `query Eligible { eligibleShippingMethods { id name description priceWithTax customFields { requiresAddress requiresPickupPoint deposit } } }`,
         {},
         z.object({ eligibleShippingMethods: z.array(ShippingQuoteSchema) })
       );
 
       return result.ok ? { ok: true, value: result.value.eligibleShippingMethods } : result;
+    },
+    async glsDeliveryPoints(countryCode) {
+      const result = await request(
+        `query GlsPoints($countryCode: String!) { glsDeliveryPoints(countryCode: $countryCode) { id type name street houseNumber houseNumberInfo city zipCode countryCode cardPaymentAllowed codHandler openingHours { dayOfWeek open breakTime } latitude longitude } }`,
+        { countryCode },
+        z.object({ glsDeliveryPoints: z.array(GlsDeliveryPointSchema) })
+      );
+
+      return result.ok ? { ok: true, value: result.value.glsDeliveryPoints } : result;
     },
     async eligiblePaymentMethods() {
       return paymentQuotesQuery("eligiblePaymentMethods");

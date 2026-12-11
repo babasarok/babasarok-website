@@ -4,7 +4,8 @@
 
   interface Props {
     "aria-label": string;
-    button: Snippet<[string]>;
+    /** The single trigger rendered beside the dialog; omit when callers open it themselves. */
+    button?: Snippet<[string]>;
     content: Snippet<[() => void]>;
     onClose?: () => void;
     open?: boolean;
@@ -45,7 +46,7 @@
   }
 </script>
 
-{@render button(id)}
+{@render button?.(id)}
 
 <dialog
   bind:this={dialogEl}

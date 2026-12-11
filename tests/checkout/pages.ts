@@ -507,6 +507,55 @@ export async function expectNoDeliveryChosen(page: Page): Promise<void> {
   ).not.toBeChecked();
 }
 
+/** The section's content sits under the Collapse's aria-hidden wrapper while closed. */
+function collapsedSection(locator: Locator): Locator {
+  return locator.locator("xpath=ancestor::div[@aria-hidden='true'][1]");
+}
+
+/** The picker's empty state: a point method selected, no chosen point yet, no address form. */
+export async function expectPickupPointRequired(page: Page): Promise<void> {
+  const shipping = step(page, "shipping");
+
+  await expect(shipping.getByTestId("pickup-picker")).toBeVisible();
+  await expect(shipping.getByRole("button", { name: "Csomagpont kiválasztása" })).toBeVisible();
+  await expect(collapsedSection(shipping.getByLabel(/^Utca/))).toHaveCount(1);
+}
+
+/** The picker's section is collapsed: a method without a point is selected. */
+export async function expectPickupPointHidden(page: Page): Promise<void> {
+  await expect(collapsedSection(step(page, "shipping").getByTestId("pickup-picker"))).toHaveCount(
+    1
+  );
+}
+
+/**
+ * The GLS CsomagPont picker: opens the dialog, filters the fake points by
+ * postcode and picks one — the setOrderPickupPoint mutation rides the queue
+ * after the method save.
+ */
+export async function choosePickupPoint(page: Page, point: RegExp): Promise<void> {
+  const shipping = step(page, "shipping");
+  const saved = shopMutation(page, "setOrderPickupPoint");
+
+  await shipping.getByRole("button", { name: "Csomagpont kiválasztása" }).click();
+
+  const dialog = shipping.getByRole("dialog", { name: "Csomagpont kiválasztása" });
+
+  await expect(dialog.getByTestId("pickup-list").locator("li")).toHaveCount(6);
+  await expect(dialog.getByText("0–24").first()).toBeVisible();
+
+  await dialog.getByTestId("pickup-search").fill("1052");
+  await expect(dialog.getByTestId("pickup-list").locator("li")).toHaveCount(1);
+
+  await dialog.getByRole("button", { name: point }).click();
+  await saved;
+}
+
+/** The summary card the picker shows once the order carries a point. */
+export function pickupSummary(page: Page): Locator {
+  return step(page, "shipping").getByTestId("pickup-summary");
+}
+
 /** The header's Language and Region dialog: the manual storefront switch, which reloads the page. */
 export async function chooseRegion(page: Page, region: RegExp): Promise<void> {
   const reloaded = page.waitForEvent("domcontentloaded");

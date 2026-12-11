@@ -5,7 +5,7 @@
 // address-gated method.
 import { cleanup, render, screen } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ShippingQuote } from "@/lib/basket/schemas";
+import type { PickupPoint, ShippingQuote } from "@/lib/basket/schemas";
 import type { StorefrontState } from "@/lib/storefront/policy";
 
 const storefrontState = vi.hoisted(() => {
@@ -38,18 +38,28 @@ const METHODS: ShippingQuote[] = [
     name: "GLS utánvéttel",
     description: "",
     priceWithTax: 1990,
-    customFields: { requiresAddress: true, deposit: 0 },
+    customFields: { requiresAddress: true, requiresPickupPoint: false, deposit: 0 },
   },
   {
     id: "pickup",
     name: "Személyes átvétel",
     description: "",
     priceWithTax: 0,
-    customFields: { requiresAddress: false, deposit: 0 },
+    customFields: { requiresAddress: false, requiresPickupPoint: false, deposit: 0 },
+  },
+  {
+    id: "gls-point",
+    name: "GLS CsomagPont / CsomagAutomata",
+    description: "",
+    priceWithTax: 2500,
+    customFields: { requiresAddress: false, requiresPickupPoint: true, deposit: 0 },
   },
 ];
 
-function renderShipping(selectedId?: string): ReturnType<typeof render<typeof ShippingStep>> {
+function renderShipping(
+  selectedId?: string,
+  pickupPoint?: PickupPoint
+): ReturnType<typeof render<typeof ShippingStep>> {
   return render(ShippingStep, {
     props: {
       locale: "hu",
@@ -60,6 +70,9 @@ function renderShipping(selectedId?: string): ReturnType<typeof render<typeof Sh
       methodPending: false,
       pending: false,
       currencyCode: "HUF",
+      pickupPoint,
+      onPickupPoint: () => Promise.resolve({ taken: true, refusal: null }),
+      loadPoints: () => Promise.resolve({ ok: true, value: [] }),
       onMethod: () => Promise.resolve(true),
       onSave: () => {},
       onContinue: () => {},
@@ -100,6 +113,9 @@ describe("ShippingStep destination-first layout and address collapse", () => {
       methodPending: false,
       pending: false,
       currencyCode: "HUF",
+      pickupPoint: undefined,
+      onPickupPoint: () => Promise.resolve({ taken: true, refusal: null }),
+      loadPoints: () => Promise.resolve({ ok: true, value: [] }),
       onMethod: () => Promise.resolve(true),
       onSave: () => {},
       onContinue: () => {},
@@ -108,5 +124,62 @@ describe("ShippingStep destination-first layout and address collapse", () => {
 
     expect(street.closest("[aria-hidden='true']")).not.toBeNull();
     expect(form.querySelector("select")?.closest("[aria-hidden='true']")).toBeNull();
+  });
+
+  it("replaces the address fields with the pickup-point picker for a point method", async () => {
+    const { rerender } = renderShipping("gls-point");
+
+    await screen.findByTestId("pickup-picker");
+
+    expect(screen.getByTestId("pickup-picker").textContent).toContain("Csomagpont kiválasztása");
+
+    const picker = screen.getByTestId("pickup-picker");
+
+    expect(picker.closest("[aria-hidden='true']")).toBeNull();
+
+    const street = screen.queryByLabelText(/^Utca/);
+
+    expect(street?.closest("[aria-hidden='true']")).not.toBeNull();
+
+    // Switching away from the point method visually clears the picker.
+    await rerender({
+      locale: "hu",
+      initial: { country: "HU", postalCode: "", city: "", street: "", houseNumber: "" },
+      methods: METHODS,
+      methodsLoaded: true,
+      selectedId: "gls-cod",
+      methodPending: false,
+      pending: false,
+      currencyCode: "HUF",
+      pickupPoint: undefined,
+      onPickupPoint: () => Promise.resolve({ taken: true, refusal: null }),
+      loadPoints: () => Promise.resolve({ ok: true, value: [] }),
+      onMethod: () => Promise.resolve(true),
+      onSave: () => {},
+      onContinue: () => {},
+      onBack: () => {},
+    });
+
+    expect(screen.getByTestId("pickup-picker").closest("[aria-hidden='true']")).not.toBeNull();
+    expect(screen.getByLabelText(/^Utca/).closest("[aria-hidden='true']")).toBeNull();
+  });
+
+  it("shows the stored point's summary card when the order carries one", async () => {
+    renderShipping("gls-point", {
+      id: "1052-NOGROUPGRP01",
+      type: "parcel-shop",
+      name: "SPAR",
+      street: "Váci utca",
+      houseNumber: "10",
+      houseNumberInfo: null,
+      city: "Budapest",
+      zipCode: "1052",
+      countryCode: "HU",
+    });
+
+    const card = await screen.findByTestId("pickup-summary");
+
+    expect(card.textContent).toContain("SPAR");
+    expect(card.textContent).toContain("1052 Budapest");
   });
 });

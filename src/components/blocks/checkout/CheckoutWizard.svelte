@@ -19,8 +19,11 @@
   import { localizedPath, type Locale } from "@/lib/i18n";
   import { basket } from "@/lib/basket/basket.svelte";
   import { createCheckoutSaves } from "@/lib/basket/checkoutSaves";
+  import type { PickupPointSave } from "@/lib/basket/checkoutSaves";
+  import { createPointsCache } from "@/lib/basket/pickupPoints";
   import { pushUrl, replaceUrl } from "@/lib/history";
   import type { Result } from "@/lib/basket/api";
+  import type { GlsDeliveryPoint } from "@/lib/basket/schemas";
   import {
     addressFromForm,
     billingFromForm,
@@ -127,6 +130,9 @@
     order: () => basket.order,
     apply: (result) => basket.apply(result),
   });
+
+  /** The countries' GLS points live for the wizard's lifetime, shared by every dialog open. */
+  const points = createPointsCache(basket.api);
 
   onMount(() => {
     basket.start();
@@ -438,6 +444,18 @@
     }
   }
 
+  /** The picker's save: queued after the method save, its refusal worded in the picker. */
+  function onPickupPoint(pointId: string): Promise<PickupPointSave> {
+    return saves.pickupPoint(pointId);
+  }
+
+  function loadDeliveryPoints(
+    countryCode: string,
+    refresh?: boolean
+  ): Promise<Result<GlsDeliveryPoint[]>> {
+    return points.load(countryCode, refresh);
+  }
+
   function formData(id: StepId): FormData {
     const form = document.forms.namedItem(`wizard-step-${id}`);
 
@@ -468,7 +486,14 @@
         charged: current.shippingWithTax,
       };
 
-      return shippingRows(method, values.address, fee, current.currencyCode, t);
+      return shippingRows(
+        method,
+        values.address,
+        fee,
+        current.currencyCode,
+        t,
+        current.customFields?.pickupPoint
+      );
     }
 
     if (id === "payment") {
@@ -730,6 +755,9 @@
                           {methodPending}
                           pending={advancing}
                           currencyCode={order.currencyCode}
+                          pickupPoint={order.customFields?.pickupPoint ?? undefined}
+                          {onPickupPoint}
+                          loadPoints={loadDeliveryPoints}
                           error={fieldError}
                           {onMethod}
                           onSave={(data) => void saveShipping(data)}
