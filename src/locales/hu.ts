@@ -220,7 +220,7 @@ const translation = {
     pickupBillingNote: "Személyes átvétel esetén is szükségünk van a címedre a számlához.",
     codMinTotal: "Minimum {{amount}} termékértéktől elérhető",
     pickup: {
-      note: "Válaszd ki a csomagpontot vagy csomagautomatát, ahova kézbesítjük a rendelést.",
+      note: "Válaszd ki a csomagpontot, ahova kézbesítjük a rendelést.",
       choose: "Csomagpont kiválasztása",
       close: "Bezárás",
       search: "Keresés",

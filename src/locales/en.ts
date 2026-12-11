@@ -226,7 +226,7 @@ const translation = {
     pickupBillingNote: "Even for personal pickup we need your address for the invoice.",
     codMinTotal: "Available from {{amount}} product total",
     pickup: {
-      note: "Choose the parcel shop or locker your order is delivered to.",
+      note: "Choose the parcel shop your order is delivered to.",
       choose: "Choose a pickup point",
       close: "Close",
       search: "Search",

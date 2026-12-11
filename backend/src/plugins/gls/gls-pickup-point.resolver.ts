@@ -17,7 +17,7 @@ import gql from "graphql-tag";
 import { STOREFRONT_DELIVERY_COUNTRIES, STOREFRONTS } from "../../shared/storefront";
 import type { GlsDeliveryPoint } from "./gls-client";
 import { GlsDeliveryPointsService } from "./gls-delivery-points.service";
-import { pickupPointSnapshot } from "./gls-pickup-point";
+import { isSelectablePickupPoint, pickupPointSnapshot } from "./gls-pickup-point";
 
 export const glsPickupPointShopSchema = gql`
   enum SetPickupPointRefusalReason {
@@ -78,7 +78,7 @@ function deliveryCountryOf(ctx: RequestContext, order: Order): string | undefine
 }
 
 function storedPointOf(points: GlsDeliveryPoint[], pointId: string): GlsDeliveryPoint | undefined {
-  return points.find((point) => point.id === pointId);
+  return points.find((point) => point.id === pointId && isSelectablePickupPoint(point));
 }
 
 @Resolver()

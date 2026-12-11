@@ -135,6 +135,30 @@ describe("setOrderPickupPoint", () => {
     });
   });
 
+  it("omits parcel lockers from glsDeliveryPoints and refuses selecting a locker id", async () => {
+    const shopper = await pointOrder();
+    const { glsDeliveryPoints } = await run(
+      shopper.client,
+      `query DeliveryPoints($countryCode: String!) {
+        glsDeliveryPoints(countryCode: $countryCode) {
+          id
+          type
+        }
+      }`,
+      { countryCode: "HU" },
+      z.object({
+        glsDeliveryPoints: z.array(z.object({ id: z.string(), type: z.string() })),
+      })
+    );
+
+    expect(glsDeliveryPoints.length).toBeGreaterThan(0);
+    expect(glsDeliveryPoints.every((point) => point.type !== "parcel-locker")).toBe(true);
+    expect(await setPickupPoint(shopper, "1117-NOGROUPGRP02")).toEqual({
+      ok: false,
+      reason: "UNKNOWN_POINT",
+    });
+  });
+
   it("refuses a point for an order whose method needs no point", async () => {
     const shopper = await pointOrder();
     await chooseShipping(shopper, "gls-elore-utalas");
