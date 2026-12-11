@@ -16,8 +16,10 @@ import {
   idsAreEqual,
   Product,
   ProductService,
+  ProductVariantService,
   RequestContextService,
   TransactionalConnection,
+  type ProductVariant,
 } from "@vendure/core";
 import { DEFAULT_CHANNEL_CODE } from "@vendure/common/lib/shared-constants";
 import type { StoredProductDefinitionInput } from "../src/shared/product-definition/stored";
@@ -27,6 +29,7 @@ import { run, startServer, type IntegrationServer } from "./harness";
 
 const COMPLETE_ID = "m17-configurator-assign";
 const INCOMPLETE_ID = "m17-configurator-incomplete";
+const SOFT_DELETED_VARIANT_ID = "m17-soft-deleted-variant";
 
 const MembershipGraph = z.object({
   storefrontCode: z.string(),
@@ -344,6 +347,45 @@ describe("configurator storefront assignment", () => {
       await new Promise((resolve) => setTimeout(resolve, 500));
     }
   });
+
+  it("ignores soft-deleted variants when rewriting storefront prices on sync", async () => {
+    await createDefinition(SOFT_DELETED_VARIANT_ID, "M17 Törölt változat", { hu: 9000 }, false);
+    const created = await waitForSync(SOFT_DELETED_VARIANT_ID);
+    const nativeProductId = requireNativeId(created.nativeProductId);
+
+    await run(
+      server.admin,
+      AssignMutation,
+      { input: { productId: String(nativeProductId), storefrontCode: "hu" } },
+      z.object({ assignConfiguratorToStorefront: MembershipGraph })
+    );
+
+    const beforeDelete = await loadProduct(nativeProductId);
+    const originalVariant = liveVariantOf(beforeDelete);
+
+    if (originalVariant === undefined) {
+      throw new Error("Expected a live variant before soft-delete");
+    }
+
+    const variantService = server.app.get(ProductVariantService);
+    const adminCtx = await superadminContext({
+      connection: server.app.get(TransactionalConnection),
+      requestContextService: server.app.get(RequestContextService),
+      configService: server.app.get(ConfigService),
+    });
+
+    await variantService.softDelete(adminCtx, originalVariant.id);
+
+    await updateDefinition(SOFT_DELETED_VARIANT_ID, { hu: 10_000 }, false);
+    await waitForSync(SOFT_DELETED_VARIANT_ID);
+
+    await updateDefinition(SOFT_DELETED_VARIANT_ID, { hu: 13_000 }, false);
+    const synced = await waitForSync(SOFT_DELETED_VARIANT_ID);
+    const afterSync = await loadProduct(nativeProductId);
+
+    expect(synced.syncState).toBe("synced");
+    expect(huPriceOf(afterSync)).toBe(13_000);
+  });
 });
 
 async function createDefinition(
@@ -469,35 +511,33 @@ function inChannel(product: Product, channelId: number): boolean {
   return product.channels.some((channel) => idsAreEqual(channel.id, channelId));
 }
 
+function liveVariantOf(product: Product): ProductVariant | undefined {
+  return product.variants.find((variant) => variant.deletedAt === null);
+}
+
 function defaultPriceOf(product: Product): number | null {
   return (
-    product.variants
-      .at(0)
-      ?.productVariantPrices.find(
-        (price) =>
-          idsAreEqual(price.channelId, defaultChannelId) && price.currencyCode === CurrencyCode.HUF
-      )?.price ?? null
+    liveVariantOf(product)?.productVariantPrices.find(
+      (price) =>
+        idsAreEqual(price.channelId, defaultChannelId) && price.currencyCode === CurrencyCode.HUF
+    )?.price ?? null
   );
 }
 
 function eurPriceOf(product: Product): number | null {
   return (
-    product.variants
-      .at(0)
-      ?.productVariantPrices.find(
-        (price) =>
-          idsAreEqual(price.channelId, eurChannelId) && price.currencyCode === CurrencyCode.EUR
-      )?.price ?? null
+    liveVariantOf(product)?.productVariantPrices.find(
+      (price) =>
+        idsAreEqual(price.channelId, eurChannelId) && price.currencyCode === CurrencyCode.EUR
+    )?.price ?? null
   );
 }
 
 function huPriceOf(product: Product): number | null {
   return (
-    product.variants
-      .at(0)
-      ?.productVariantPrices.find(
-        (price) =>
-          idsAreEqual(price.channelId, huChannelId) && price.currencyCode === CurrencyCode.HUF
-      )?.price ?? null
+    liveVariantOf(product)?.productVariantPrices.find(
+      (price) =>
+        idsAreEqual(price.channelId, huChannelId) && price.currencyCode === CurrencyCode.HUF
+    )?.price ?? null
   );
 }
