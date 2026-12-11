@@ -13,7 +13,6 @@
   import { formatMoney } from "@/lib/basket/money";
   import { selectedMethod, type FieldCheck } from "@/lib/basket/readiness";
   import {
-    depositAmount,
     requiresAddress,
     requiresPickupPoint,
     type GlsDeliveryPoint,
@@ -37,7 +36,6 @@
     methodPending: boolean;
     pending: boolean;
     currencyCode: string;
-    subTotalWithTax: number;
     /** The pickup point stored on the order, shown by the picker for point methods. */
     pickupPoint: PickupPoint | undefined;
     /** Resolves with how the point save ended — rides the queue after the method save. */
@@ -60,7 +58,6 @@
     methodPending,
     pending,
     currencyCode,
-    subTotalWithTax,
     pickupPoint,
     onPickupPoint,
     loadPoints,
@@ -129,24 +126,6 @@
     }
   }
 
-  function isBelowDeposit(option: ShippingQuote): boolean {
-    const deposit = depositAmount(option);
-
-    return deposit > 0 && subTotalWithTax < deposit;
-  }
-
-  function optionCardClass(optionId: string, blocked: boolean): string {
-    if (blocked) {
-      return "cursor-not-allowed border-brown-200 bg-brown-50/40 opacity-60";
-    }
-
-    if (selectedId === optionId) {
-      return "cursor-pointer border-brown-600 bg-brown-50 ring-1 ring-brown-500";
-    }
-
-    return "cursor-pointer border-brown-200 bg-white hover:border-brown-400";
-  }
-
   function onChange(event: Event & { currentTarget: HTMLFormElement }): void {
     const target = event.target;
 
@@ -180,13 +159,12 @@
 
       <div class="flex flex-col gap-2" role="radiogroup" aria-label={i18n.t("checkout.shipping")}>
         {#each methods as option (option.id)}
-          {@const blocked = isBelowDeposit(option)}
           {@const estimate = deliveryEstimate(option)}
           <label
-            class="flex flex-col gap-1 rounded-lg border px-4 py-3 text-sm transition-all {optionCardClass(
-              option.id,
-              blocked
-            )}"
+            class="flex cursor-pointer flex-col gap-1 rounded-lg border px-4 py-3 text-sm transition-all {selectedId ===
+            option.id
+              ? 'border-brown-600 bg-brown-50 ring-1 ring-brown-500'
+              : 'border-brown-200 bg-white hover:border-brown-400'}"
           >
             <span class="flex items-center gap-3">
               <input
@@ -196,7 +174,7 @@
                 data-testid={`method-${option.id}`}
                 class="size-4 shrink-0 accent-accent"
                 bind:group={picked}
-                disabled={methodPending || blocked}
+                disabled={methodPending}
                 aria-invalid={error?.field === "method"}
                 onchange={() => onPick(option.id)}
               />
@@ -208,14 +186,6 @@
             {#if estimate !== undefined}
               <span class="pl-7 text-xs text-brown-600">
                 {deliveryTimeLabel(estimate, (key, vars) => translateMessage(i18n, key, vars))}
-              </span>
-            {/if}
-
-            {#if blocked}
-              <span class="pl-7 text-xs text-brown-600">
-                {i18n.t("checkout.codMinTotal", {
-                  amount: formatMoney(depositAmount(option), currencyCode),
-                })}
               </span>
             {/if}
           </label>

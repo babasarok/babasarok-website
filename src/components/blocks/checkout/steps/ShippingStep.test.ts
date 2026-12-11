@@ -5,7 +5,6 @@
 // address-gated method.
 import { cleanup, render, screen } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { formatMoney } from "@/lib/basket/money";
 import type { FieldCheck } from "@/lib/basket/readiness";
 import type { PickupPoint, ShippingQuote } from "@/lib/basket/schemas";
 import type { StorefrontState } from "@/lib/storefront/policy";
@@ -80,7 +79,7 @@ function renderShipping(
   selectedId?: string,
   pickupPoint?: PickupPoint,
   error?: FieldCheck,
-  options?: { methods?: ShippingQuote[]; subTotalWithTax?: number }
+  options?: { methods?: ShippingQuote[] }
 ): ReturnType<typeof render<typeof ShippingStep>> {
   return render(ShippingStep, {
     props: {
@@ -92,7 +91,6 @@ function renderShipping(
       methodPending: false,
       pending: false,
       currencyCode: "HUF",
-      subTotalWithTax: options?.subTotalWithTax ?? 1_000_000,
       pickupPoint,
       error,
       onPickupPoint: () => Promise.resolve({ taken: true, refusal: null }),
@@ -137,7 +135,6 @@ describe("ShippingStep destination-first layout and address collapse", () => {
       methodPending: false,
       pending: false,
       currencyCode: "HUF",
-      subTotalWithTax: 1_000_000,
       pickupPoint: undefined,
       onPickupPoint: () => Promise.resolve({ taken: true, refusal: null }),
       loadPoints: () => Promise.resolve({ ok: true, value: [] }),
@@ -176,7 +173,6 @@ describe("ShippingStep destination-first layout and address collapse", () => {
       methodPending: false,
       pending: false,
       currencyCode: "HUF",
-      subTotalWithTax: 1_000_000,
       pickupPoint: undefined,
       onPickupPoint: () => Promise.resolve({ taken: true, refusal: null }),
       loadPoints: () => Promise.resolve({ ok: true, value: [] }),
@@ -222,78 +218,6 @@ describe("ShippingStep destination-first layout and address collapse", () => {
     const street = screen.queryByLabelText(/^Utca/);
 
     expect(street?.closest("[aria-hidden='true']")).not.toBeNull();
-  });
-});
-
-describe("ShippingStep COD deposit threshold", () => {
-  const DEPOSIT_METHODS: ShippingQuote[] = [
-    {
-      id: "gls-cod",
-      name: "GLS utánvéttel",
-      description: "",
-      priceWithTax: 250_000,
-      customFields: {
-        requiresAddress: true,
-        requiresPickupPoint: false,
-        deposit: 600_000,
-        estimatedDeliveryDaysMin: 1,
-        estimatedDeliveryDaysMax: 2,
-      },
-    },
-    {
-      id: "gls-prepaid",
-      name: "GLS előre fizetéssel",
-      description: "",
-      priceWithTax: 199_000,
-      customFields: {
-        requiresAddress: true,
-        requiresPickupPoint: false,
-        deposit: 0,
-        estimatedDeliveryDaysMin: 1,
-        estimatedDeliveryDaysMax: 2,
-      },
-    },
-  ];
-
-  it("disables a COD option and explains the deposit minimum when product total is below deposit", async () => {
-    renderShipping(undefined, undefined, undefined, {
-      methods: DEPOSIT_METHODS,
-      subTotalWithTax: 500_000,
-    });
-
-    const codInput = await screen.findByTestId("method-gls-cod");
-    const codLabel = codInput.closest("label");
-
-    expect(codInput.hasAttribute("disabled")).toBe(true);
-    expect(codLabel?.textContent).toContain(
-      `Minimum ${formatMoney(600_000, "HUF")} termékértéktől elérhető`
-    );
-  });
-
-  it("enables a COD option with no restriction reason when product total meets the deposit", async () => {
-    renderShipping(undefined, undefined, undefined, {
-      methods: DEPOSIT_METHODS,
-      subTotalWithTax: 600_000,
-    });
-
-    const codInput = await screen.findByTestId("method-gls-cod");
-    const codLabel = codInput.closest("label");
-
-    expect(codInput.hasAttribute("disabled")).toBe(false);
-    expect(codLabel?.textContent).not.toContain("termékértéktől elérhető");
-  });
-
-  it("keeps prepaid options enabled when product total is below a COD option's deposit", async () => {
-    renderShipping(undefined, undefined, undefined, {
-      methods: DEPOSIT_METHODS,
-      subTotalWithTax: 500_000,
-    });
-
-    const prepaidInput = await screen.findByTestId("method-gls-prepaid");
-    const prepaidLabel = prepaidInput.closest("label");
-
-    expect(prepaidInput.hasAttribute("disabled")).toBe(false);
-    expect(prepaidLabel?.textContent).not.toContain("termékértéktől elérhető");
   });
 });
 
