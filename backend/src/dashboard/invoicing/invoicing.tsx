@@ -1,8 +1,17 @@
 import { useEffect, useState, type ReactElement } from "react";
 import { z } from "zod";
-import { api, Badge, defineDashboardExtension, type PageContextValue } from "@vendure/dashboard";
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+  api,
+  Badge,
+  defineDashboardExtension,
+  type PageContextValue,
+} from "@vendure/dashboard";
 import { graphql } from "@/gql";
 import { useLocalFormat } from "@/vdb/hooks/use-local-format.js";
+import { hasSkippedInvoice } from "./invoicing-status";
 import { ErrorNotice } from "../shared";
 
 const orderIssuedDocumentsQuery = graphql(`
@@ -51,6 +60,19 @@ function kindLabel(kind: string): string {
 
 function hasFinalInvoice(documents: ReadonlyArray<IssuedDocumentItem>): boolean {
   return documents.some((doc) => doc.kind === "szamla" || doc.kind === "vegszamla");
+}
+
+function SkippedInvoiceAlert(): ReactElement {
+  return (
+    <Alert className="border-warning-border bg-warning/10">
+      <AlertTitle>Automatikus számlázás kikapcsolva</AlertTitle>
+      <AlertDescription>
+        A rendelés egyik fizetése számlakiagyulással (skipInvoice) lett rögzítve, ezért a
+        Számlázz.hu dokumentumok (végszámla, stornó, helyesbítő) automatikus kiállítása kimaradt —
+        ezeket kézzel kell kezelni a Számlázz.hu felületén.
+      </AlertDescription>
+    </Alert>
+  );
 }
 
 function OrderInvoicingBlock({ context }: { context: PageContextValue }): ReactElement {
@@ -108,12 +130,19 @@ function OrderInvoicingBlock({ context }: { context: PageContextValue }): ReactE
     return <span className="text-muted-foreground text-sm">Betöltés…</span>;
   }
 
+  const skippedInvoice = hasSkippedInvoice(context.entity);
+
   if (documents.length === 0) {
+    if (skippedInvoice) {
+      return <SkippedInvoiceAlert />;
+    }
+
     return <span className="text-muted-foreground text-sm">Még nincs kiállított dokumentum.</span>;
   }
 
   return (
     <div className="flex flex-col gap-3 text-sm">
+      {skippedInvoice && <SkippedInvoiceAlert />}
       <div className="divide-y">
         {documents.map((doc) => (
           <div

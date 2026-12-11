@@ -20,8 +20,16 @@ import {
 import { graphql } from "@/gql";
 import { ErrorNotice } from "../shared";
 import { ManualPaymentActionBarItem } from "./manual-payment-dialog";
+import { useChannel } from "@/vdb/hooks/use-channel.js";
 import { useLocalFormat } from "@/vdb/hooks/use-local-format.js";
-import { POSTA_METHOD_CODE } from "../../plugins/posta/posta-codes";
+import {
+  hasLiveGlsFulfillment,
+  hasPostaShippingMethod,
+  hasSettledCodRemainder,
+  isReturnedOrder,
+  isUnpaidOrder,
+  wrongChannelMessage,
+} from "./order-notices";
 
 const cancelOrderMutation = graphql(`
   mutation CancelWholeOrder($orderId: ID!) {
@@ -142,6 +150,7 @@ function RefundPolicyBlock({ context }: { context: PageContextValue }): ReactEle
     (payment.refunds ?? []).filter((refund) => refund.state === "Pending")
   );
   const showSetReminder = refundableTotal > 0 && hasSetDiscount(order);
+  const hasCodRemainder = refundableTotal > 0 && hasSettledCodRemainder(context.entity);
 
   return (
     <div className="flex flex-col gap-2 text-sm">
@@ -153,9 +162,9 @@ function RefundPolicyBlock({ context }: { context: PageContextValue }): ReactEle
       {refundableTotal > 0 && hasBarion && (
         <p className="text-muted-foreground text-xs">
           <strong>Barion visszatérítés:</strong> indítsd el a jobb felső{" "}
-          <strong>⋮ → „Visszatérítés és törlés”</strong> menüpontból (tétel törlése nélkül is
-          megadható egyedi összeg). A Barion automatikusan visszautalja az összeget, a Számlázz.hu
-          pedig azonnal kiállítja a stornó vagy helyesbítő számlát.
+          <strong>⋮ → „Megrendelés visszatérítése és törlése”</strong> menüpontból (tétel törlése
+          nélkül is megadható egyedi összeg). A Barion automatikusan visszautalja az összeget, a
+          Számlázz.hu pedig azonnal kiállítja a stornó vagy helyesbítő számlát.
         </p>
       )}
       {refundableTotal > 0 && hasManualMethod && (
@@ -165,8 +174,8 @@ function RefundPolicyBlock({ context }: { context: PageContextValue }): ReactEle
           </strong>
           <ol className="list-decimal space-y-0.5 pl-4">
             <li>
-              Indítsd el a jobb felső <strong>⋮ → „Visszatérítés és törlés”</strong> menüpontból
-              (tétel törlése nélkül is megadható egyedi összeg) — ekkor a visszatérítés{" "}
+              Indítsd el a jobb felső <strong>⋮ → „Megrendelés visszatérítése és törlése”</strong>{" "}
+              menüpontból (tétel törlése nélkül is megadható egyedi összeg) — ekkor a visszatérítés{" "}
               <em>Függőben</em> állapotban rögzül, pénz és számla még nem indul.
             </li>
             <li>Utald vissza az összeget kézzel a bankból.</li>
@@ -179,11 +188,18 @@ function RefundPolicyBlock({ context }: { context: PageContextValue }): ReactEle
           </ol>
         </div>
       )}
+      {hasCodRemainder && (
+        <p className="text-muted-foreground text-xs">
+          <strong>Utánvét maradék (cod-remainder):</strong> a visszatérítés ennek a fizetésnek a
+          rendezésével <strong>nem</strong> állít ki automatikusan Számlázz.hu stornót vagy
+          helyesbítő számlát — azt kézzel kell kiállítani a Számlázz.hu felületén.
+        </p>
+      )}
       {showSetReminder && (
         <p className="text-muted-foreground text-xs">
-          Szett részleges visszatérítését a <strong>⋮ → „Módosítás”</strong> felületen végezd el (ne
-          a „Visszatérítés és törlés” menüponttal), hogy a megmaradó tételek ára szett-kedvezmény
-          nélkül számolódjon újra.
+          Szett részleges visszatérítését a <strong>⋮ → „Megrendelés módosítása”</strong> felületen
+          végezd el (ne a „Megrendelés visszatérítése és törlése” menüponttal), hogy a megmaradó
+          tételek ára szett-kedvezmény nélkül számolódjon újra.
         </p>
       )}
       {pendingRefunds.length > 0 && (
@@ -207,40 +223,93 @@ function RefundPolicyBlock({ context }: { context: PageContextValue }): ReactEle
   );
 }
 
-const PostaShippingSchema = z.object({
-  state: z.string(),
-  shippingLines: z
-    .array(
-      z.object({
-        shippingMethod: z
-          .object({
-            code: z.string(),
-          })
-          .nullish(),
-      })
-    )
-    .nullish(),
-});
-
-function isPendingPostaOrder(context: PageContextValue): boolean {
-  const parsed = PostaShippingSchema.safeParse(context.entity);
-
-  if (!parsed.success || parsed.data.state !== "ArrangingPayment") {
-    return false;
+function postaShippingCopy(entity: unknown): string {
+  if (isUnpaidOrder(entity)) {
+    return "A Magyar Posta szállítási mód közvetlenül nem teljesíthető. Fizetés és teljesítés előtt váltsd át a szállítást GLS-re a „Megrendelés módosítása” felületen.";
   }
 
-  return parsed.data.shippingLines?.[0]?.shippingMethod?.code === POSTA_METHOD_CODE;
+  return "A Magyar Posta szállítási mód közvetlenül nem teljesíthető. Váltsd át a szállítást GLS-re a „Megrendelés módosítása” felületen (vagy töröld a rendelést és térítsd vissza az összeget).";
 }
 
-function PostaShippingNoticeBlock(): ReactElement {
+function PostaShippingNoticeBlock({ context }: { context: PageContextValue }): ReactElement {
   return (
     <Alert className="border-warning-border bg-warning/10">
       <AlertTitle>Magyar Posta szállítási mód</AlertTitle>
+      <AlertDescription>{postaShippingCopy(context.entity)}</AlertDescription>
+    </Alert>
+  );
+}
+
+function ReturnedOrderNoticeBlock(): ReactElement {
+  return (
+    <Alert className="border-warning-border bg-warning/10">
+      <AlertTitle>Visszaküldött csomag — következő lépések</AlertTitle>
       <AlertDescription>
-        A Magyar Posta szállítási mód közvetlenül nem teljesíthető. Fizetés és teljesítés előtt
-        váltsd át a szállítást GLS-re a „Rendelés módosítása” felületen.
+        <ol className="list-decimal space-y-0.5 pl-4">
+          <li>
+            <strong>Rendelés törlése</strong> (⋮ → „Rendelés törlése”): a készlet felszabadul, az
+            előleg a visszatérítési szabályzat szerint megtartható (az előlegszámla érvényben
+            marad).
+          </li>
+          <li>
+            <strong>Újraküldés</strong>: hozz létre új GLS-teljesítést a „Rendelés teljesítése”
+            gombbal (ha még él a régi teljesítés, előbb sztornózd azt).
+          </li>
+        </ol>
       </AlertDescription>
     </Alert>
+  );
+}
+
+function hasWrongChannel(context: PageContextValue): boolean {
+  const { activeChannel } = useChannel();
+
+  return wrongChannelMessage(context.entity, activeChannel?.id) !== undefined;
+}
+
+function WrongChannelNoticeBlock({ context }: { context: PageContextValue }): ReactElement | null {
+  const { activeChannel } = useChannel();
+  const message = wrongChannelMessage(context.entity, activeChannel?.id);
+
+  if (message === undefined) {
+    return null;
+  }
+
+  return (
+    <Alert className="border-warning-border bg-warning/10">
+      <AlertTitle>Csatorna eltérés</AlertTitle>
+      <AlertDescription>{message}</AlertDescription>
+    </Alert>
+  );
+}
+
+function OrderModifyNoticesBlock({ context }: { context: PageContextValue }): ReactElement {
+  const { activeChannel } = useChannel();
+  const channelMessage = wrongChannelMessage(context.entity, activeChannel?.id);
+
+  return (
+    <div className="flex flex-col gap-2 text-sm">
+      <p className="text-muted-foreground text-xs">
+        A rendelés végösszege jelenleg nem növelhető — csak csökkentés vagy változatlan összegű
+        módosítás menthető. Összegnöveléshez töröld a rendelést teljes visszatérítéssel, és a vevő
+        adja le újra.
+      </p>
+      {hasLiveGlsFulfillment(context.entity) && (
+        <Alert className="border-warning-border bg-warning/10">
+          <AlertTitle>Élő GLS-teljesítés</AlertTitle>
+          <AlertDescription>
+            A rendeléshez élő GLS-címke tartozik — a módosítás mentése előtt sztornózd a
+            GLS-teljesítést a rendelés oldalán.
+          </AlertDescription>
+        </Alert>
+      )}
+      {channelMessage !== undefined && (
+        <Alert className="border-warning-border bg-warning/10">
+          <AlertTitle>Csatorna eltérés</AlertTitle>
+          <AlertDescription>{channelMessage}</AlertDescription>
+        </Alert>
+      )}
+    </div>
   );
 }
 
@@ -302,8 +371,8 @@ function CancelOrderMenuItem({ context }: { context: PageContextValue }): ReactE
             <AlertDialogDescription>
               A rendelés minden tétele és a szállítás is törlődik, a rendelés lezárul. A készleten
               tartott termékek visszakerülnek a készletbe. A befizetett összeg nem kerül
-              automatikusan vissza: azt utána a „Visszatérítés és törlés” menüpontban lehet
-              visszatéríteni.
+              automatikusan vissza: azt utána a „Megrendelés visszatérítése és törlése” menüpontban
+              lehet visszatéríteni.
             </AlertDialogDescription>
           </AlertDialogHeader>
           {problem && <ErrorNotice message={problem} />}
@@ -346,7 +415,36 @@ defineDashboardExtension({
         position: { blockId: "order-table", order: "before" },
       },
       component: PostaShippingNoticeBlock,
-      shouldRender: isPendingPostaOrder,
+      shouldRender: (context) => hasPostaShippingMethod(context.entity),
+    },
+    {
+      id: "returned-order-notice",
+      location: {
+        pageId: "order-detail",
+        column: "main",
+        position: { blockId: "order-table", order: "before" },
+      },
+      component: ReturnedOrderNoticeBlock,
+      shouldRender: (context) => isReturnedOrder(context.entity),
+    },
+    {
+      id: "wrong-channel-notice",
+      location: {
+        pageId: "order-detail",
+        column: "main",
+        position: { blockId: "order-table", order: "before" },
+      },
+      component: WrongChannelNoticeBlock,
+      shouldRender: hasWrongChannel,
+    },
+    {
+      id: "order-modify-notices",
+      location: {
+        pageId: "order-modify",
+        column: "main",
+        position: { blockId: "order-lines", order: "before" },
+      },
+      component: OrderModifyNoticesBlock,
     },
     {
       id: "refund-policy",
