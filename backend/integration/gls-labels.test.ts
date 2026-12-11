@@ -167,9 +167,9 @@ async function placePointOrder(
 
 /** The owner's edit dropping the recorded point (the state the guards must catch). */
 async function clearPickupPoint(server: IntegrationServer, order: Placed): Promise<void> {
-  // The readiness gate refuses to place a point order without a point, so the
-  // guard's state is constructed through the service — the admin API's
-  // setOrderCustomFields cannot null a struct field (Vendure core TypeError).
+  // The readiness gate refuses to place a point order without a point, and
+  // pickupPoint is readonly on the API, so the guard's state is constructed
+  // through the service.
   const channel = await server.app.get(ChannelService).getDefaultChannel();
   const ctx = await server.app
     .get(RequestContextService)
