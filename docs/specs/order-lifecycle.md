@@ -368,28 +368,15 @@ settled payments net of settled refunds).
   - WHEN the deposit is recorded and the owner fulfills
   - THEN the label collects the remainder (total − deposit)
 
-## The fulfillment-started boundary
-
-The order's `fulfillmentStartedAt` custom field (a datetime) marks when the
-owner started making the product — her definition spans production and
-shipping ("ready-made" means materials at hand). Vendure fulfillments are
-created at shipping time and mark the wrong boundary, so the flag is ours.
-The dashboard's order page carries the "Munkafolyamat" block with the
-deposit recording and the fulfillment-start action; the first stamp wins
-(later calls are no-ops). The refund policy reads this flag.
-
-- **Scenario: The boundary stamped once**
-  - WHEN the owner marks the fulfillment started twice
-  - THEN the first timestamp stands
-
 ## Refunds and cancellations
 
 Refunds are **always owner-authorized on the dashboard** — nothing
 auto-refunds on cancellation (a customer-initiated cancellation arrives
-through the owner, who authorizes full or partial
-([ADR 0021](../adr/0021-barion-payment-integration.md) §7). The policy gate
-is an admin-API interceptor on the `refundOrder` mutation; the order page's
-read-only "Visszatérítés" block states the same rule for the owner (nothing
+through the owner, who authorizes full or partial refunds). Both prepaid
+and COD orders (including COD deposits) are refundable at the owner's
+discretion through Vendure's standard refund flow; the order page's
+read-only "Visszatérítés" block (below the Payments card) shows the
+refundable balance, pending refunds, and settlement reminders (nothing
 auto-refunds, nothing auto-issues from the dashboard's readout).
 
 Cancelling and refunding are separate owner acts. The order page's ⋯ menu
@@ -482,30 +469,8 @@ settled stay cancellable.
   - THEN the order is `Cancelled`, its payments are untouched, and the
     refund dialog stays available for the money
 
-The gate refuses **only the policy Vendure lacks** — the COD deposit after
-the production started while the order is not yet settled in full: a refund
-(via `refundOrder` or `modifyOrder`) against a payment whose metadata
-carries `role: "deposit"` on an unsettled order whose `fulfillmentStartedAt`
-is set. Once the order has settled in full (a settled non-deposit payment,
-a `vegszamla` document, or `PaymentSettled`/`Delivered` state), COD aligns
-with prepaid and the owner may refund the deposit leg too (including after
-cancelling a delivered order for a return). The refusal names the rule (the
-előlegszámla stays valid). Everything else — unsettled payments, spent
-refund capacity, the order's state — is Vendure's own `refundOrder`
-validation and is not duplicated.
-
-| Fulfillment not started | Fulfillment started                                  |
-| ----------------------- | ---------------------------------------------------- |
-| full refund allowed     | COD: the deposit is **not** refundable (hard gate)   |
-|                         | prepaid: partial refunds, any amount, owner's choice |
-
-- **Scenario: The started order's deposit refund is refused**
-  - WHEN the owner refunds a `role: "deposit"` payment of an order whose
-    `fulfillmentStartedAt` is set
-  - THEN the mutation is refused with the Hungarian rule named, no Refund row
-    exists and no money moves
-- **Scenario: The fresh order's deposit refund rides the normal flow**
-  - WHEN the owner refunds the deposit payment before starting fulfillment
+- **Scenario: Deposit refund rides the normal flow**
+  - WHEN the owner refunds a COD deposit payment
   - THEN the Refund is created (Pending for a bank-transfer refund until the
     owner settles it; Settled immediately for a Barion refund)
 

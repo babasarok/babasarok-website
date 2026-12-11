@@ -9,6 +9,28 @@ import { z } from "zod";
 import { api, Button, defineDashboardExtension, type PageContextValue } from "@vendure/dashboard";
 import { graphql } from "@/gql";
 import { ErrorNotice } from "../shared";
+import { buildPickupPointView } from "./pickup-point-view";
+
+const glsOrderExtension = graphql(`
+  query GetOrderGlsPickupPoint($id: ID!) {
+    order(id: $id) {
+      id
+      customFields {
+        pickupPoint {
+          id
+          type
+          name
+          street
+          houseNumber
+          houseNumberInfo
+          city
+          zipCode
+          countryCode
+        }
+      }
+    }
+  }
+`);
 
 const glsLabelQuery = graphql(`
   query GlsLabel($fulfillmentId: ID!) {
@@ -108,9 +130,50 @@ function GlsLabelBlock({ context }: { context: PageContextValue }): ReactElement
   );
 }
 
-// Extensions load for side effects only.
+function GlsPickupPointBlock({ context }: { context: PageContextValue }): ReactElement | null {
+  const point = buildPickupPointView(context.entity);
+
+  if (point === null) {
+    return null;
+  }
+
+  return (
+    <div className="flex flex-col gap-1 text-sm">
+      <div className="font-medium">{point.name}</div>
+      {point.typeLabel !== null && (
+        <div className="text-muted-foreground text-xs">{point.typeLabel}</div>
+      )}
+      {point.addressLines.length > 0 && (
+        <div className="mt-1 flex flex-col">
+          {point.addressLines.map((line) => (
+            <span key={line}>{line}</span>
+          ))}
+        </div>
+      )}
+      <div className="text-muted-foreground mt-1 font-mono text-xs">{point.id}</div>
+    </div>
+  );
+}
+
 defineDashboardExtension({
+  detailForms: [
+    {
+      pageId: "order-detail",
+      extendDetailDocument: glsOrderExtension,
+    },
+  ],
   pageBlocks: [
+    {
+      id: "gls-pickup-point",
+      title: "GLS csomagpont",
+      location: {
+        pageId: "order-detail",
+        column: "side",
+        position: { blockId: "customer", order: "after" },
+      },
+      component: GlsPickupPointBlock,
+      shouldRender: (context) => buildPickupPointView(context.entity) !== null,
+    },
     {
       id: "gls-label",
       title: "GLS-címke",

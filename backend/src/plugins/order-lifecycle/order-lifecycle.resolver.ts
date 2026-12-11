@@ -21,20 +21,11 @@ export class OrderLifecycleResolver {
       skipInvoice ?? false
     );
   }
-
-  @Mutation()
-  @Allow(Permission.UpdateOrder)
-  markFulfillmentStarted(@Ctx() ctx: RequestContext, @Args("orderId") orderId: ID): Promise<Order> {
-    return this.orderLifecycleService.markFulfillmentStarted(ctx, orderId);
-  }
 }
 
 export const orderLifecycleSchema = /* GraphQL */ `
   extend type Mutation {
     "Records the order's delivery variant's deposit as a settled bank-transfer payment and moves the order to DepositPaid."
     recordDepositPayment(orderId: ID!, transactionId: String, skipInvoice: Boolean): Order!
-
-    "Stamps the time the owner started making the product (idempotent)."
-    markFulfillmentStarted(orderId: ID!): Order!
   }
 `;
