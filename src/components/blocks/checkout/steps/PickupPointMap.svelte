@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import "maplibre-gl/dist/maplibre-gl.css";
   import type * as MapLibre from "maplibre-gl";
   import {
     boundsOf,
@@ -129,7 +130,6 @@
         const [mod, { default: workerUrl }] = await Promise.all([
           import("maplibre-gl"),
           import("maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url"),
-          import("maplibre-gl/dist/maplibre-gl.css"),
         ]);
 
         if (destroyed) {
@@ -149,6 +149,11 @@
 
         map = instance;
         instance.addControl(new mod.NavigationControl({ showCompass: false }));
+        globalThis.requestAnimationFrame(() => {
+          if (!destroyed) {
+            instance.resize();
+          }
+        });
 
         instance.on("load", () => {
           if (destroyed) {
