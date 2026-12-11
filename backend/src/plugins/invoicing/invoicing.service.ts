@@ -1,4 +1,5 @@
 import { Inject, Injectable, OnApplicationBootstrap } from "@nestjs/common";
+import { HistoryEntryType } from "@vendure/common/lib/generated-types";
 import {
   ChannelService,
   EventBus,
@@ -6,6 +7,7 @@ import {
   LanguageCode,
   Logger,
   Order,
+  OrderHistoryEntry,
   OrderService,
   OrderStateTransitionEvent,
   Payment,
@@ -17,13 +19,16 @@ import {
   translateEntity,
 } from "@vendure/core";
 import type { InjectionToken } from "@nestjs/common";
-import type { JobQueue } from "@vendure/core";
-import { IsNull } from "typeorm";
+import type { ID, JobQueue } from "@vendure/core";
+import { In, IsNull } from "typeorm";
 import { z } from "zod";
+import { BANK_TRANSFER_DEADLINE_DAYS } from "../../bank-transfer-handler";
 import { paymentArrangement } from "../../shared/arrangement";
 import { VENDURE_LANGUAGE_CODES } from "../../language-codes";
 import { brandNameForOrder } from "../../shared/brand";
 import { orderLanguage } from "../../shared/messages";
+import { loadTransferInstructions } from "../bank-transfer/load-transfer-instructions";
+import { OrderSwitchedToTransferEvent } from "../bank-transfer/order-switched-to-transfer-event";
 import { OrderDemandChosenEvent } from "./order-demand-chosen-event";
 import { buildStornoXml } from "./storno-xml";
 import { refundCorrectionLine, refundDocumentKind } from "./refund-document";
@@ -36,6 +41,7 @@ import {
   invoiceBuyer,
   isInvoiceSkipped,
   isoDate,
+  modifiedInLastModifyingSession,
   orderInvoiceLines,
   settledDocumentKind,
   transitionJobData,
@@ -87,6 +93,16 @@ const REFUND_QUEUE_NAME = "refund-document";
 
 const WITHDRAW_QUEUE_NAME = "withdraw-dijbekero";
 
+const REISSUE_QUEUE_NAME = "reissue-dijbekero";
+
+interface ReissueJobData {
+  orderCode: string;
+}
+
+const REISSUE_JOB_SCHEMA = z.object({
+  orderCode: z.string().min(1).max(64),
+});
+
 interface WithdrawJobData {
   orderCode: string;
   toState: "Cancelled" | "DepositPaid" | "PaymentSettled";
@@ -112,6 +128,7 @@ const ISSUE_JOB_SCHEMA = z.object({
   kind: z.enum(["szamla", "dijbekero", "elolegszamla", "vegszamla"]),
   fizmod: z.string().min(1).max(50).optional(),
   deadlineDays: z.number().int().min(1).max(60).optional(),
+  notifyTransfer: z.boolean().optional(),
 });
 
 /** Számlázz.hu guidance: at most 5 attempts for the same request, never a loop. */
@@ -186,6 +203,8 @@ export class InvoicingService implements OnApplicationBootstrap {
 
   private withdrawQueue: JobQueue<WithdrawJobData> | null = null;
 
+  private reissueQueue: JobQueue<ReissueJobData> | null = null;
+
   constructor(
     private readonly connection: TransactionalConnection,
     private readonly eventBus: EventBus,
@@ -220,6 +239,13 @@ export class InvoicingService implements OnApplicationBootstrap {
       },
     });
 
+    this.reissueQueue = await this.jobQueueService.createQueue({
+      name: REISSUE_QUEUE_NAME,
+      process: async (job) => {
+        await this.reissueDijbekero(REISSUE_JOB_SCHEMA.parse(job.data), attemptOf(job));
+      },
+    });
+
     this.eventBus.ofType(OrderStateTransitionEvent).subscribe((event) => {
       this.handleTransition(event);
     });
@@ -236,6 +262,11 @@ export class InvoicingService implements OnApplicationBootstrap {
   /** The hooks: the events only enqueue, and never in production without a key. */
   handleTransition(event: OrderStateTransitionEvent): void {
     if (!this.firing) {
+      return;
+    }
+
+    if (event.fromState === "Modifying" && event.toState === "ArrangingPayment") {
+      void this.enqueueReissueDijbekero({ orderCode: event.order.code });
       return;
     }
 
@@ -304,6 +335,87 @@ export class InvoicingService implements OnApplicationBootstrap {
     }
 
     await this.issueQueue.add(data, { retries: MAX_ATTEMPTS - 1 });
+  }
+
+  async enqueueReissueDijbekero(data: ReissueJobData): Promise<void> {
+    if (!this.reissueQueue) {
+      throw new Error("A díjbekérő-újrakiállítási sor még nem áll rendelkezésre.");
+    }
+
+    await this.reissueQueue.add(data, { retries: MAX_ATTEMPTS - 1 });
+  }
+
+  private async reissueDijbekero(data: ReissueJobData, attempt: JobAttempt): Promise<void> {
+    const ctx = await this.jobContext();
+    const order = await this.loadOrder(ctx, data.orderCode);
+
+    if (!order || order.state !== "ArrangingPayment") {
+      return;
+    }
+
+    const open = await this.connection.getRepository(ctx, IssuedDocument).find({
+      where: { orderCode: order.code, kind: "dijbekero", withdrawnAt: IsNull() },
+      order: { issuedAt: "DESC" },
+    });
+
+    if (open.length === 0) {
+      return;
+    }
+
+    if (!(await this.wasModifiedInLastSession(ctx, order.id))) {
+      return;
+    }
+
+    await this.runWithFinalAlert(ctx, order, "a díjbekérő újrakiállítását", attempt, async () => {
+      for (const dijbekero of open) {
+        const what = `a(z) ${dijbekero.documentNumber} díjbekérő törlését`;
+        const response = await this.callAgent(ctx, order, what, attempt, () =>
+          this.agent.deleteProForma({
+            agentKey: this.agentKey(),
+            documentNumber: dijbekero.documentNumber,
+          })
+        );
+
+        if (response === undefined) {
+          return;
+        }
+
+        if (!response.ok && response.errorCode !== PRO_FORMA_NOT_FOUND) {
+          await this.reportRefusal(ctx, order, what, response, attempt);
+          return;
+        }
+
+        await this.connection
+          .getRepository(ctx, IssuedDocument)
+          .update({ id: dijbekero.id }, { withdrawnAt: new Date() });
+
+        await this.orderService.addNoteToOrder(ctx, {
+          id: order.id,
+          note: `A(z) ${dijbekero.documentNumber} díjbekérőt a rendszer törölte a Számlázz.hu-ban, mert a rendelést módosították.`,
+          isPublic: false,
+        });
+      }
+
+      await this.enqueue({
+        orderCode: order.code,
+        kind: "dijbekero",
+        fizmod: open[0].fizmod,
+        deadlineDays: BANK_TRANSFER_DEADLINE_DAYS,
+        notifyTransfer: true,
+      });
+    });
+  }
+
+  private async wasModifiedInLastSession(ctx: RequestContext, orderId: ID): Promise<boolean> {
+    const entries = await this.connection.getRepository(ctx, OrderHistoryEntry).find({
+      where: {
+        order: { id: orderId },
+        type: In([HistoryEntryType.ORDER_STATE_TRANSITION, HistoryEntryType.ORDER_MODIFIED]),
+      },
+      order: { createdAt: "DESC", id: "DESC" },
+    });
+
+    return modifiedInLastModifyingSession(entries);
   }
 
   /**
@@ -519,7 +631,14 @@ export class InvoicingService implements OnApplicationBootstrap {
 
         if (!response.ok) {
           if (isDuplicateOrderNumber(response)) {
-            await this.recoverDuplicateDocument(ctx, order, request, response, attempt);
+            await this.recoverDuplicateDocument(
+              ctx,
+              order,
+              request,
+              response,
+              attempt,
+              data.notifyTransfer === true
+            );
             return;
           }
 
@@ -533,8 +652,26 @@ export class InvoicingService implements OnApplicationBootstrap {
           `A(z) ${order.code} rendelés ${request.kind} dokumentuma kiállítva: ${response.documentNumber}.`,
           LOG_CONTEXT
         );
+
+        if (data.notifyTransfer) {
+          await this.publishTransferDetails(ctx, order);
+        }
       }
     );
+  }
+
+  private async publishTransferDetails(ctx: RequestContext, order: Order): Promise<void> {
+    if ((await loadTransferInstructions(this.connection, ctx, order, new Date())) === null) {
+      return;
+    }
+
+    const orderCtx = await this.requestContextService.create({
+      apiType: "admin",
+      channelOrToken: ctx.channel,
+      languageCode: VENDURE_LANGUAGE_CODES[orderLanguage(order)],
+    });
+
+    await this.eventBus.publish(new OrderSwitchedToTransferEvent(orderCtx, order.id));
   }
 
   private async recoverDuplicateDocument(
@@ -542,7 +679,8 @@ export class InvoicingService implements OnApplicationBootstrap {
     order: Order,
     request: InvoiceRequest,
     failure: AgentDocumentFailure,
-    attempt: JobAttempt
+    attempt: JobAttempt,
+    notifyTransfer: boolean
   ): Promise<void> {
     const fresh = await this.callAgent(
       ctx,
@@ -568,6 +706,10 @@ export class InvoicingService implements OnApplicationBootstrap {
         `A(z) ${order.code} rendelés meglévő ${request.kind} dokumentuma rögzítve: ${fresh.state.documentNumber}.`,
         LOG_CONTEXT
       );
+
+      if (notifyTransfer) {
+        await this.publishTransferDetails(ctx, order);
+      }
 
       return;
     }
@@ -647,25 +789,35 @@ export class InvoicingService implements OnApplicationBootstrap {
     );
   }
 
-  /** The document the refunded money rode in on: the deposit's előlegszámla,
-   * or the settlement's own számla/végszámla. */
+  /** The document the refunded money rode in on: the végszámla once issued,
+   * otherwise the deposit's előlegszámla or the settlement's own számla/végszámla. */
   private async settlementDocument(
     ctx: RequestContext,
     orderCode: string,
     refund: Refund
   ): Promise<IssuedDocument | null> {
+    const repo = this.connection.getRepository(ctx, IssuedDocument);
+    const vegszamla = await repo.findOne({
+      where: { orderCode, kind: "vegszamla" },
+      order: { issuedAt: "DESC" },
+    });
+
+    if (vegszamla !== null) {
+      return vegszamla;
+    }
+
     if (refund.payment.metadata["role"] === "deposit") {
-      return this.connection.getRepository(ctx, IssuedDocument).findOne({
+      return repo.findOne({
         where: { orderCode, kind: "elolegszamla" },
         order: { issuedAt: "DESC" },
       });
     }
 
-    const eloleg = await this.connection.getRepository(ctx, IssuedDocument).findOne({
+    const eloleg = await repo.findOne({
       where: { orderCode, kind: "elolegszamla" },
     });
 
-    return this.connection.getRepository(ctx, IssuedDocument).findOne({
+    return repo.findOne({
       where: { orderCode, kind: settledDocumentKind(eloleg !== null) },
       order: { issuedAt: "DESC" },
     });
@@ -717,6 +869,21 @@ export class InvoicingService implements OnApplicationBootstrap {
     );
   }
 
+  private async flagUnknownFizmod(
+    ctx: RequestContext,
+    order: Order,
+    kind: InvoiceKind,
+    methodCode: string
+  ): Promise<void> {
+    const label = DOCUMENT_NAMES[kind];
+
+    await this.flagOrder(
+      ctx,
+      order,
+      `A(z) ${order.code} rendelés ${label} dokumentumának fizetési módja nem ismert (${methodCode}) — a(z) ${label} nem készült el, manuális intézkedés szükséges.`
+    );
+  }
+
   private async issueCorrection(
     ctx: RequestContext,
     order: Order,
@@ -727,10 +894,7 @@ export class InvoicingService implements OnApplicationBootstrap {
     const fizmod = fizmodForMethod(refund.method);
 
     if (fizmod === undefined) {
-      Logger.error(
-        `A(z) ${order.code} rendelés visszatérítésének fizetési módja nem ismert (${refund.method}) — helyesbítő számla nem kiállítható.`,
-        LOG_CONTEXT
-      );
+      await this.flagUnknownFizmod(ctx, order, "helyesbito", refund.method);
       return;
     }
 
@@ -856,10 +1020,7 @@ export class InvoicingService implements OnApplicationBootstrap {
       const fizmod = fizmodForMethod(deposit.method);
 
       if (fizmod === undefined) {
-        Logger.error(
-          `A(z) ${order.code} rendelés előlegszámlájának fizetési módja nem ismert (${deposit.method}) — dokumentum nem kiállítható.`,
-          LOG_CONTEXT
-        );
+        await this.flagUnknownFizmod(ctx, order, "elolegszamla", deposit.method);
         return null;
       }
 
@@ -953,10 +1114,7 @@ export class InvoicingService implements OnApplicationBootstrap {
     const fizmod = fizmodForMethod(settling.method);
 
     if (fizmod === undefined) {
-      Logger.error(
-        `A(z) ${order.code} rendelés számlájának fizetési módja nem ismert (${settling.method}) — dokumentum nem kiállítható.`,
-        LOG_CONTEXT
-      );
+      await this.flagUnknownFizmod(ctx, order, "szamla", settling.method);
       return null;
     }
 
@@ -1074,7 +1232,8 @@ export class InvoicingService implements OnApplicationBootstrap {
     kind: InvoiceKind
   ): Promise<string | null> {
     const existing = await this.connection.getRepository(ctx, IssuedDocument).findOne({
-      where: { orderCode, kind },
+      where:
+        kind === "dijbekero" ? { orderCode, kind, withdrawnAt: IsNull() } : { orderCode, kind },
     });
 
     return existing?.documentNumber ?? null;
@@ -1086,7 +1245,7 @@ export class InvoicingService implements OnApplicationBootstrap {
       relations: {
         lines: { productVariant: true },
         customer: true,
-        payments: true,
+        payments: { refunds: true },
         shippingLines: { shippingMethod: true },
       },
     });

@@ -43,8 +43,10 @@ import {
   chooseShipping,
   newShopper,
   OTHER_BILLING_ADDRESS,
+  OWNER_ACCOUNT,
   setAddress,
   setBillingAddress,
+  setChannelBankAccount,
   setCustomer,
   setChannelVatMode,
   setOrderNotes,
@@ -1114,6 +1116,381 @@ describe("Skipping invoice issuance on manual payments", () => {
     expect(
       await waitForOwnerNote(placed.id, "A(z) előlegszámla kiállítása kihagyva (kézi fizetés).")
     ).toBeDefined();
+    expect(await documents.find({ where: { orderCode: order.code } })).toEqual([]);
+  });
+});
+
+const MODIFY_ORDER_MUTATION = `mutation($input: ModifyOrderInput!) {
+  modifyOrder(input: $input) {
+    __typename
+    ... on Order { id totalWithTax }
+    ... on ErrorResult { message }
+  }
+}`;
+
+const ModifyOrderSchema = z.object({
+  modifyOrder: z.object({
+    __typename: z.string(),
+    id: z.string().optional(),
+    totalWithTax: z.number().optional(),
+    message: z.string().optional(),
+  }),
+});
+
+const ADMIN_ORDER_LINES_QUERY = `query($id: ID!) {
+  order(id: $id) {
+    id
+    code
+    totalWithTax
+    lines { id quantity }
+  }
+}`;
+
+const AdminOrderLinesSchema = z.object({
+  order: z.object({
+    id: z.string(),
+    code: z.string(),
+    totalWithTax: z.number(),
+    lines: z.array(z.object({ id: z.string(), quantity: z.number() })),
+  }),
+});
+
+describe("Modifying an unpaid bank-transfer order", () => {
+  it("withdraws the stale díjbekérő, issues a fresh one for the new total, and re-sends the transfer email", async () => {
+    await setChannelBankAccount(server, OWNER_ACCOUNT);
+
+    try {
+      const shopper = newShopper(server);
+
+      await addLine(shopper, { ...szalag(150), quantity: 2 });
+      await setCustomer(shopper);
+      await setAddress(shopper);
+      await chooseShipping(shopper, "gls-elore-utalas");
+      await setOrderNotes(shopper, {
+        message: "",
+        termsAccepted: true,
+        paymentChoice: "bank-transfer",
+      });
+
+      const placedResult = await transitionTo(shopper, "ArrangingPayment");
+
+      if (!("order" in placedResult)) {
+        throw new Error(JSON.stringify(placedResult.refusal));
+      }
+
+      const order = placedResult.order;
+      const firstDijbekero = (
+        await waitForIssued(server, order.code, (rows) =>
+          rows.some((row) => row.kind === "dijbekero")
+        )
+      ).find((row) => row.kind === "dijbekero");
+
+      if (firstDijbekero === undefined) {
+        throw new Error("Expected initial díjbekérő to be issued.");
+      }
+
+      const placed = await adminOrder(order.code);
+      const before = await run(
+        server.admin,
+        ADMIN_ORDER_LINES_QUERY,
+        { id: placed.id },
+        AdminOrderLinesSchema
+      );
+
+      const entering = await run(
+        server.admin,
+        ADMIN_TRANSITION,
+        { id: placed.id, state: "Modifying" },
+        TransitionSchema
+      );
+
+      expect(entering.transitionOrderToState).toEqual({ __typename: "Order", state: "Modifying" });
+
+      const firstLine = before.order.lines[0];
+
+      if (firstLine === undefined) {
+        throw new Error("Expected at least one order line.");
+      }
+
+      const modified = await run(
+        server.admin,
+        MODIFY_ORDER_MUTATION,
+        {
+          input: {
+            orderId: placed.id,
+            dryRun: false,
+            adjustOrderLines: [{ orderLineId: firstLine.id, quantity: 1 }],
+          },
+        },
+        ModifyOrderSchema
+      );
+
+      expect(modified.modifyOrder.__typename).toBe("Order");
+      const newTotal = modified.modifyOrder.totalWithTax ?? 0;
+      expect(newTotal).toBeLessThan(before.order.totalWithTax);
+
+      const exiting = await run(
+        server.admin,
+        ADMIN_TRANSITION,
+        { id: placed.id, state: "ArrangingPayment" },
+        TransitionSchema
+      );
+
+      expect(exiting.transitionOrderToState).toEqual({
+        __typename: "Order",
+        state: "ArrangingPayment",
+      });
+
+      const rows = await waitForIssued(
+        server,
+        order.code,
+        (current) =>
+          current.filter((row) => row.kind === "dijbekero").length === 2 &&
+          current.some(
+            (row) =>
+              row.documentNumber === firstDijbekero.documentNumber && row.withdrawnAt !== null
+          ) &&
+          current.some(
+            (row) =>
+              row.documentNumber !== firstDijbekero.documentNumber && row.withdrawnAt === null
+          )
+      );
+
+      const freshDijbekero = rows.find(
+        (row) => row.kind === "dijbekero" && row.withdrawnAt === null
+      );
+
+      expect(freshDijbekero).toBeDefined();
+      expect(Number(freshDijbekero?.amount)).toBe(newTotal);
+      expect(agent.deletions.map((request) => request.documentNumber)).toContain(
+        firstDijbekero.documentNumber
+      );
+
+      const emails = await emailsFor(order.code, 3);
+      const transferEmail = emails.find((email) =>
+        email.subject.startsWith("Utalási adatok a rendelésedhez:")
+      );
+
+      expect(transferEmail).toBeDefined();
+      expect(emailText(transferEmail?.body ?? "")).toContain(freshDijbekero?.documentNumber ?? "");
+    } finally {
+      await setChannelBankAccount(server, null);
+    }
+  });
+
+  it("does not withdraw or re-issue the díjbekérő when Modifying is exited without a modification", async () => {
+    const { order } = await placedOrderWithChoice("gls-elore-utalas", "bank-transfer");
+    const firstDijbekero = (
+      await waitForIssued(server, order.code, (rows) =>
+        rows.some((row) => row.kind === "dijbekero")
+      )
+    ).find((row) => row.kind === "dijbekero");
+
+    if (firstDijbekero === undefined) {
+      throw new Error("Expected initial díjbekérő to be issued.");
+    }
+
+    const placed = await adminOrder(order.code);
+
+    await run(
+      server.admin,
+      ADMIN_TRANSITION,
+      { id: placed.id, state: "Modifying" },
+      TransitionSchema
+    );
+    await run(
+      server.admin,
+      ADMIN_TRANSITION,
+      { id: placed.id, state: "ArrangingPayment" },
+      TransitionSchema
+    );
+
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+
+    const rows = await documents.find({ where: { orderCode: order.code, kind: "dijbekero" } });
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.documentNumber).toBe(firstDijbekero.documentNumber);
+    expect(rows[0]?.withdrawnAt).toBeNull();
+    expect(agent.deletions.map((request) => request.documentNumber)).not.toContain(
+      firstDijbekero.documentNumber
+    );
+  });
+});
+
+describe("Post-vegszamla deposit refund", () => {
+  const REFUND_ORDER_MUTATION = `mutation($input: RefundOrderInput!) {
+    refundOrder(input: $input) {
+      __typename
+      ... on Refund { id state }
+      ... on ErrorResult { message }
+    }
+  }`;
+
+  const SETTLE_REFUND_MUTATION = `mutation($input: SettleRefundInput!) {
+    settleRefund(input: $input) {
+      __typename
+      ... on Refund { id state }
+      ... on ErrorResult { message }
+    }
+  }`;
+
+  const ORDER_PAYMENTS_QUERY = `query($id: ID!) {
+    order(id: $id) {
+      payments { id method state amount metadata }
+    }
+  }`;
+
+  it("routes a deposit refund to the vegszamla once vegszamla is issued", async () => {
+    const { order } = await placedOrder("gls-utanvet");
+    const placed = await adminOrder(order.code);
+
+    const depositResult = await run(
+      server.admin,
+      DEPOSIT_MUTATION,
+      { orderId: placed.id, transactionId: "DEP-POST-VEG-1" },
+      LifecycleSchema
+    );
+
+    expect(depositResult.recordDepositPayment?.state).toBe("DepositPaid");
+
+    await waitForIssued(server, order.code, (rows) =>
+      rows.some((row) => row.kind === "elolegszamla")
+    );
+
+    await run(
+      server.admin,
+      ADMIN_TRANSITION,
+      { id: placed.id, state: "ArrangingAdditionalPayment" },
+      TransitionSchema
+    );
+    await run(
+      server.admin,
+      REMAINDER_MUTATION,
+      { input: { orderId: placed.id, method: "bank-transfer", metadata: { role: "remainder" } } },
+      RemainderSchema
+    );
+    await run(
+      server.admin,
+      ADMIN_TRANSITION,
+      { id: placed.id, state: "PaymentSettled" },
+      TransitionSchema
+    );
+
+    const settledDocs = await waitForIssued(server, order.code, (rows) =>
+      rows.some((row) => row.kind === "vegszamla")
+    );
+    const vegszamla = settledDocs.find((row) => row.kind === "vegszamla");
+
+    if (vegszamla === undefined) {
+      throw new Error("Expected vegszamla to be issued.");
+    }
+
+    const paymentsData = await run(
+      server.admin,
+      ORDER_PAYMENTS_QUERY,
+      { id: placed.id },
+      z.object({
+        order: z.object({
+          payments: z.array(
+            z.object({
+              id: z.string(),
+              method: z.string(),
+              state: z.string(),
+              amount: z.number(),
+              metadata: z.record(z.string(), z.unknown()),
+            })
+          ),
+        }),
+      })
+    );
+    const depositPayment = paymentsData.order.payments.find(
+      (payment) => payment.metadata["role"] === "deposit"
+    );
+
+    if (depositPayment === undefined) {
+      throw new Error("Expected deposit payment on order.");
+    }
+
+    const refunded = await run(
+      server.admin,
+      REFUND_ORDER_MUTATION,
+      {
+        input: {
+          paymentId: depositPayment.id,
+          amount: depositPayment.amount,
+          reason: "Visszaküldés",
+        },
+      },
+      z.object({
+        refundOrder: z.object({
+          __typename: z.string(),
+          id: z.string().optional(),
+          state: z.string().optional(),
+        }),
+      })
+    );
+
+    expect(refunded.refundOrder.__typename).toBe("Refund");
+
+    const settledRefund = await run(
+      server.admin,
+      SETTLE_REFUND_MUTATION,
+      { input: { id: refunded.refundOrder.id, transactionId: "REF-DEP-1" } },
+      z.object({
+        settleRefund: z.object({
+          __typename: z.string(),
+          state: z.string().optional(),
+        }),
+      })
+    );
+
+    expect(settledRefund.settleRefund.state).toBe("Settled");
+
+    const afterRefund = await waitForIssued(server, order.code, (rows) =>
+      rows.some((row) => row.kind === "helyesbito")
+    );
+    const correction = agentRequests(order.code, "<helyesbitoszamla>true</helyesbitoszamla>").at(0);
+
+    expect(afterRefund.some((row) => row.kind === "storno")).toBe(false);
+    expect(correction?.xml).toContain(
+      `<helyesbitettSzamlaszam>${vegszamla.documentNumber}</helyesbitettSzamlaszam>`
+    );
+  });
+});
+
+describe("Unknown payment method on invoicing", () => {
+  it("flags the order with a private note and SzamlazzFlagEvent email instead of silently aborting", async () => {
+    const { order } = await placedOrder("gls-elore-utalas");
+    const placed = await adminOrder(order.code);
+
+    const settled = await run(
+      server.admin,
+      REMAINDER_MUTATION,
+      {
+        input: {
+          orderId: placed.id,
+          method: "unknown-method",
+          transactionId: "MANUAL-UNKNOWN-1",
+          metadata: {},
+        },
+      },
+      RemainderSchema
+    );
+
+    expect(settled.addManualPaymentToOrder).toEqual({
+      __typename: "Order",
+      state: "PaymentSettled",
+    });
+
+    const emails = await emailsFor(order.code, 3);
+    const alert = emails.find((email) => email.subject.startsWith("Számlázz.hu-figyelmeztetés"));
+
+    expect(alert?.recipient).toBe(OWNER_EMAIL);
+    expect(emailText(alert?.body ?? "")).toContain("unknown-method");
+    expect(
+      await waitForOwnerNote(placed.id, "fizetési módja nem ismert (unknown-method)")
+    ).toContain("manuális intézkedés szükséges");
     expect(await documents.find({ where: { orderCode: order.code } })).toEqual([]);
   });
 });

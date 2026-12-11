@@ -11,9 +11,13 @@ import type { ModifyOrderInput } from "@vendure/common/lib/generated-types";
 import type { Observable } from "rxjs";
 import { isRestContext } from "../../shared/rest-guard";
 import { formatMoney } from "../../shared/currency";
+import { GLS_HANDLER_CODE } from "../gls/gls-label-request";
 
 /** Aborts the dry run's own transaction: nothing of the probe is kept. */
 class DryRunProbeDone extends Error {}
+
+const LIVE_GLS_LABEL_MESSAGE =
+  "A rendeléshez élő GLS-címke tartozik — a módosítás előtt sztornózd a GLS-teljesítést/címkét, különben a csomag adatai (pl. az utánvét összege) eltérnének a rendeléstől.";
 
 /**
  * Refuses an order modification that would raise the order's total, at the
@@ -48,10 +52,14 @@ export class ModificationPriceGuardInterceptor implements NestInterceptor {
     }>().req;
     const ctx = internal_getRequestContext(req);
     const input = gqlContext.getArgs<{ input: ModifyOrderInput }>().input;
-    const order = await this.orderService.findOne(ctx, input.orderId);
+    const order = await this.orderService.findOne(ctx, input.orderId, ["fulfillments"]);
 
     if (order === undefined) {
       return next.handle();
+    }
+
+    if (hasLiveGlsFulfillment(order.fulfillments)) {
+      throw new UserInputError(LIVE_GLS_LABEL_MESSAGE);
     }
 
     const newTotal = await this.dryRunTotal(ctx, input);
@@ -89,6 +97,17 @@ export class ModificationPriceGuardInterceptor implements NestInterceptor {
 
     return total;
   }
+}
+
+function hasLiveGlsFulfillment(
+  fulfillments: readonly { handlerCode: string; state: string }[]
+): boolean {
+  return fulfillments.some(
+    (fulfillment) =>
+      fulfillment.handlerCode === GLS_HANDLER_CODE &&
+      fulfillment.state !== "Cancelled" &&
+      fulfillment.state !== "Delivered"
+  );
 }
 
 function raisedTotalMessage(before: number, after: number, currencyCode: string): string {

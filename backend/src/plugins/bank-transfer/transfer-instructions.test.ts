@@ -79,6 +79,36 @@ describe("transferInstructions", () => {
     expect(transferInstructions(partial, ACCOUNT, PLACED, "D-BABW-46")?.amount).toBe(6000);
   });
 
+  it("subtracts settled refunds from covered payments, ignoring unsettled refunds", () => {
+    const refunded = order({
+      payments: [
+        {
+          state: "Settled",
+          amount: 10_000,
+          refunds: [
+            { state: "Settled", total: 4000 },
+            { state: "Pending", total: 3000 },
+            { state: "Failed", total: 2000 },
+          ],
+        },
+      ],
+    });
+
+    expect(transferInstructions(refunded, ACCOUNT, PLACED, "D-BABW-46")?.amount).toBe(4000);
+
+    const fullyRefunded = order({
+      payments: [
+        {
+          state: "Settled",
+          amount: 10_000,
+          refunds: [{ state: "Settled", total: -10_000 }],
+        },
+      ],
+    });
+
+    expect(transferInstructions(fullyRefunded, ACCOUNT, PLACED, "D-BABW-46")?.amount).toBe(10_000);
+  });
+
   it("is null once nothing is left to transfer, or without the owner's account", () => {
     expect(
       transferInstructions(

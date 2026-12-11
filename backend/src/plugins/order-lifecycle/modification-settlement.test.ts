@@ -40,8 +40,22 @@ describe("modificationExitRefusal", () => {
     );
   });
 
-  it("refuses ArrangingAdditionalPayment when everything is settled, and allows it otherwise", () => {
-    expect(modificationExitRefusal("ArrangingAdditionalPayment", [decrease], 6000, 8300)).toBe(
+  it("allows ArrangingAdditionalPayment whenever paid is below orderTotal, even with settled modifications", () => {
+    expect(
+      modificationExitRefusal("ArrangingAdditionalPayment", [decrease], 6000, 8300)
+    ).toBeUndefined();
+    expect(
+      modificationExitRefusal(
+        "ArrangingAdditionalPayment",
+        [{ priceChange: 0, hasPayment: false, hasRefund: false }],
+        6000,
+        11_300
+      )
+    ).toBeUndefined();
+  });
+
+  it("refuses ArrangingAdditionalPayment when paid covers the total and all modifications are settled", () => {
+    expect(modificationExitRefusal("ArrangingAdditionalPayment", [decrease], 8300, 8300)).toBe(
       "message.cannot-transition-no-additional-payments-needed"
     );
     expect(

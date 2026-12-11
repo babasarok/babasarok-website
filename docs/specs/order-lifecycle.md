@@ -136,7 +136,7 @@ is its delivery.
 | transition into `PaymentSettled` (no issued előlegszámla)                                                                      | számla (paid, the settling payment's method as `fizmod`)                                                                                                                                            |
 | a fresh Átutalás placement (the saved `paymentChoice`) or the buyer's bank-transfer switch on the pending order's payment page | díjbekérő (unpaid, the demand instrument's `fizmod`, deadline today + 8 days)                                                                                                                       |
 
-**The díjbekérő's withdrawal:** once the order no longer owes its
+**The díjbekérő's withdrawal and re-issue:** once the order no longer owes its
 díjbekérő — the order is cancelled, or it reaches `DepositPaid` /
 `PaymentSettled` without any (non-failed) `bank-transfer` payment, e.g. the
 buyer paid by card after switching to transfer — a `withdraw-dijbekero` job
@@ -144,7 +144,14 @@ deletes the open díjbekérő in Számlázz.hu by its number (the Agent's
 díjbekérő delete; error 335, "already gone", counts as deleted), stamps the
 IssuedDocument row's `withdrawnAt` and leaves the owner a private order
 note. A díjbekérő a transfer paid is never deleted: it is the owner's
-record of the pairing.
+record of the pairing. When an unpaid (`ArrangingPayment`) order with an
+open díjbekérő completes a modification (`Modifying → ArrangingPayment` with
+a saved modification), a `reissue-dijbekero` job deletes the stale open
+díjbekérő, stamps `withdrawnAt`, issues a fresh díjbekérő for the updated
+total/arrangement (idempotency for `dijbekero` ignores withdrawn rows), and
+re-sends the transfer-details email. An unknown payment method (`fizmod`)
+during document issuance or refund correction records a private order note
+and fires `SzamlazzFlagEvent` instead of silently aborting.
 
 - **Scenario: A cancelled transfer order**
   - WHEN an order with an open díjbekérő is cancelled
@@ -350,7 +357,8 @@ The `gls` fulfillment handler refuses the label for a deposit-bearing
 afterpay order whose deposit is not yet recorded (the order still in
 `ArrangingPayment`): without it the courier would collect the deposit too,
 breaking the deposit-now, rest-at-handover promise. After the deposit, the
-label's COD amount is the outstanding total (the remainder).
+label's COD amount is the outstanding total (the remainder, subtracting
+settled payments net of settled refunds).
 
 - **Scenario: Label before the deposit**
   - WHEN the owner fulfills a `gls-utanvet` order still in `ArrangingPayment`
@@ -402,12 +410,24 @@ A modification that **lowers** the total owes back only what was paid
 beyond the new total (never less than zero): a fully paid order refunds the
 whole decrease as before, while a `DepositPaid` order whose new total still
 covers the deposit needs no refund — the decrease comes off the unpaid
-remainder the courier collects. Vendure requires a refund for every
-decrease, so `@vendure/core` (the OrderModifier, and the manual payment
-recording the same way) and `@vendure/dashboard` (the modification preview's
-required refund) carry pnpm patches for this, and Vendure's
+remainder the courier collects. When a down-modification on a `DepositPaid`
+order leaves `totalCoveredByPayments(order) >= order.totalWithTax` (no COD
+remainder left to collect), exiting `Modifying → DepositPaid` immediately
+transitions the order `DepositPaid → PaymentSettled` and fires the
+végszámla. When `paid < order.totalWithTax`, exiting `Modifying` into
+`ArrangingAdditionalPayment` remains allowed even after prior modifications
+so GLS delivery settlement (`Shipped → Modifying → ArrangingAdditionalPayment`)
+completes normally. Vendure requires a refund for every decrease, so
+`@vendure/core` (the OrderModifier, and the manual payment recording the
+same way) and `@vendure/dashboard` (the modification preview's required
+refund) carry pnpm patches for this, and Vendure's
 `checkModificationPayments` is switched off in favour of the same
 deposit-aware rule in the lifecycle order process.
+
+A modification on an order with a **live GLS label** (a `gls` fulfillment
+that is neither `Cancelled` nor `Delivered`) is refused at preview and save
+alike until the owner cancels the GLS fulfillment first, so the parcel's
+frozen COD amount cannot diverge from Vendure's order total.
 
 - **Scenario: A deposit order's decrease within the remainder**
   - WHEN the owner removes items from a `DepositPaid` order and the new total
@@ -463,11 +483,16 @@ settled stay cancellable.
     refund dialog stays available for the money
 
 The gate refuses **only the policy Vendure lacks** — the COD deposit after
-the production started: a refund against a payment whose metadata carries
-`role: "deposit"` on an order whose `fulfillmentStartedAt` is set. The
-refusal names the rule (the előlegszámla stays valid). Everything else —
-unsettled payments, spent refund capacity, the order's state — is Vendure's
-own `refundOrder` validation and is not duplicated.
+the production started while the order is not yet settled in full: a refund
+(via `refundOrder` or `modifyOrder`) against a payment whose metadata
+carries `role: "deposit"` on an unsettled order whose `fulfillmentStartedAt`
+is set. Once the order has settled in full (a settled non-deposit payment,
+a `vegszamla` document, or `PaymentSettled`/`Delivered` state), COD aligns
+with prepaid and the owner may refund the deposit leg too (including after
+cancelling a delivered order for a return). The refusal names the rule (the
+előlegszámla stays valid). Everything else — unsettled payments, spent
+refund capacity, the order's state — is Vendure's own `refundOrder`
+validation and is not duplicated.
 
 | Fulfillment not started | Fulfillment started                                  |
 | ----------------------- | ---------------------------------------------------- |
@@ -491,9 +516,10 @@ refund's settle** (`RefundStateTransitionEvent` → `Settled`, both the
 Barion's synchronous settle inside `refundOrder` and the owner's
 `settleRefund` on a bank-transfer refund), never from the refund's creation.
 The `refund-document` job re-reads the refund, finds the settlement document
-the refunded money rode in on (a `role: "deposit"` payment → the issued
-előlegszámla; otherwise the számla or the végszámla — the COD branch's
-settlement document when an előlegszámla exists) and issues:
+the refunded money rode in on (the issued végszámla once one exists, even
+for a `role: "deposit"` payment — Számlázz.hu forbids stornóing a paired
+előlegszámla; otherwise a `role: "deposit"` payment → the issued
+előlegszámla, or the számla/végszámla) and issues:
 
 | Refund vs. the document it corrects                                        | Document                                                                                                                                                            |
 | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -507,6 +533,11 @@ The COD deposit's kept money never fires a document: the gate blocked the
 refund, and the előlegszámla stays valid. When a refund does settle against
 a deposit payment (fulfillment not started — allowed), the előlegszámla
 follows the same stornó/helyesbítő rule as any other settlement document.
+Refunding a `cod-remainder` payment after delivery is an **accepted gap**:
+made-to-order products do not carry standard post-delivery refund criteria,
+so `"cod-remainder"` stays intentionally unmapped in `fizmodForMethod`; if a
+refund ever settles against it, invoicing flags the order (private note +
+`SzamlazzFlagEvent` alert email) for manual handling in Számlázz.hu.
 Issuance is idempotent per refund: the IssuedDocument row carries the
 refund's id (`refundId`), so a repeated settle event or re-enqueued job
 issues nothing. A settlement document that has not appeared yet gives back
@@ -517,9 +548,15 @@ Barion refunds move the money through the handler's `createRefund` against
 `POST /v2/Payment/Refund` (`POSKey`, `PaymentId`, per-transaction
 `TransactionsToRefund` — full or partial, on `Succeeded` payments; the
 wallet must hold the balance and card refunds can take up to 30 days to
-reach the buyer). Bank-transfer refunds are the owner's own outgoing
-transfer: the Refund row stays Pending until her `settleRefund` records the
-money — the document follow-up then applies identically.
+reach the buyer). Refund verification counts `Refund`, `RefundToBankCard`,
+and `RefundToBankAccount` transactions and subtracts `StornoUnSuccessful…`
+reversals. Gateway I/O runs outside the `pessimistic_write` DB transaction;
+if the post-refund state query cannot confirm the refund, the service
+records what Barion reports and flags the order (private note +
+`BarionAlertEvent` email) instead of throwing and rolling back. Bank-transfer
+refunds are the owner's own outgoing transfer: the Refund row stays Pending
+until her `settleRefund` records the money — the document follow-up then
+applies identically.
 
 - **Scenario: The full refund storno's the document**
   - WHEN a settled refund covers the settlement document it corrects
@@ -598,15 +635,15 @@ code (`szlahu_rendelesszam`).
 
 ### What a document state means (the routing)
 
-| Fresh document (`<tipus>`)                             | Order state, coverage                                      | Action                                                                                                                                                                     |
-| ------------------------------------------------------ | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| végszámla (`VS`, issued paid at the GLS delivery)      | any                                                        | nothing — the remainder was recorded at the delivery, the document carries no news; never a Payment, never a flag                                                          |
-| any, cumulative ≤ 0, deadline passed                   | `ArrangingPayment`                                         | flag (unpaid deadline)                                                                                                                                                     |
-| díjbekérő / számla / előlegszámla, deposit arrangement | `ArrangingPayment`, cumulative ≥ the deposit               | record through `recordDepositPayment` (the shared payment-method-agnostic deposit recording) → `DepositPaid`                                                               |
-| díjbekérő / számla, deposit arrangement                | `ArrangingPayment`, 0 < cumulative < the deposit           | flag (partial transfer; the deposit branch cannot express a partial deposit)                                                                                               |
-| díjbekérő / számla, full prepay                        | `ArrangingPayment`, cumulative > covered                   | record the delta as a settled `bank-transfer` payment (clamped to the deficit; the excess logged) — a partial arrival holds the order, the next IPN or sweep adds the rest |
-| any                                                    | covered ≥ cumulative, or the order left `ArrangingPayment` | nothing (the idempotency guard: cumulative amounts overwrite, never add — duplicates collapse)                                                                             |
-| a document we didn't issue (no IssuedDocument row)     | the order is known                                         | private ORDER_NOTE, no state change; an order we cannot name at all is logged only                                                                                         |
+| Fresh document (`<tipus>`)                             | Order state, coverage                                      | Action                                                                                                                                                                                                                |
+| ------------------------------------------------------ | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| végszámla (`VS`, issued paid at the GLS delivery)      | any                                                        | nothing — the remainder was recorded at the delivery, the document carries no news; never a Payment, never a flag                                                                                                     |
+| any, cumulative ≤ 0, deadline passed                   | `ArrangingPayment`                                         | flag (unpaid deadline)                                                                                                                                                                                                |
+| díjbekérő / számla / előlegszámla, deposit arrangement | `ArrangingPayment`, cumulative ≥ the deposit               | record through `recordDepositPayment` (the shared payment-method-agnostic deposit recording) → `DepositPaid`; if cumulative > the deposit, record a private order note and fire `SzamlazzFlagEvent` naming the excess |
+| díjbekérő / számla, deposit arrangement                | `ArrangingPayment`, 0 < cumulative < the deposit           | flag (partial transfer; the deposit branch cannot express a partial deposit)                                                                                                                                          |
+| díjbekérő / számla, full prepay                        | `ArrangingPayment`, cumulative > covered                   | record the delta as a settled `bank-transfer` payment (clamped to the deficit; the excess logged) — a partial arrival holds the order, the next IPN or sweep adds the rest                                            |
+| any                                                    | covered ≥ cumulative, or the order left `ArrangingPayment` | nothing (the idempotency guard: cumulative amounts overwrite, never add — duplicates collapse)                                                                                                                        |
+| a document we didn't issue (no IssuedDocument row)     | the order is known                                         | private ORDER_NOTE, no state change; an order we cannot name at all is logged only                                                                                                                                    |
 
 A recorded full-prepay payment settles the order through the normal state
 process (Vendure's payment process), which also fires the számla hook; a

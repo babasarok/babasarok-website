@@ -19,13 +19,25 @@ export interface TransferInstructions extends BankAccount {
   deadline: string;
 }
 
+export interface TransferPayment {
+  state: string;
+  amount: number;
+  refunds?: ReadonlyArray<{ state: string; total: number }>;
+}
+
 export interface TransferOrder extends ArrangementOrder {
   code: string;
   currencyCode: string;
-  payments: ReadonlyArray<{ state: string; amount: number }>;
+  payments: ReadonlyArray<TransferPayment>;
 }
 
 const FAILED_PAYMENT_STATES = new Set(["Error", "Declined", "Cancelled"]);
+
+function settledRefundTotal(payment: TransferPayment): number {
+  return (payment.refunds ?? [])
+    .filter((refund) => refund.state === "Settled")
+    .reduce((sum, refund) => sum + Math.abs(refund.total), 0);
+}
 
 /**
  * The arrangement's payable (the deposit, or the full total) less what the
@@ -48,7 +60,7 @@ export function transferInstructions(
   const payable = arrangement.kind === "deposit" ? arrangement.deposit : order.totalWithTax;
   const paid = order.payments
     .filter((payment) => !FAILED_PAYMENT_STATES.has(payment.state))
-    .reduce((sum, payment) => sum + payment.amount, 0);
+    .reduce((sum, payment) => sum + payment.amount - settledRefundTotal(payment), 0);
   const amount = payable - paid;
 
   if (amount <= 0) {

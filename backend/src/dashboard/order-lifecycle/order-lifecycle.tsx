@@ -13,6 +13,8 @@
 import { useState, type ReactElement } from "react";
 import { z } from "zod";
 import {
+  Alert,
+  AlertDescription,
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -21,6 +23,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
+  AlertTitle,
   api,
   Button,
   defineDashboardExtension,
@@ -36,6 +39,7 @@ import {
   refundPolicyStatus,
   type RefundPolicyStatus,
 } from "../../plugins/order-lifecycle/refund-policy";
+import { POSTA_METHOD_CODE } from "../../plugins/posta/posta-codes";
 
 const recordDepositMutation = graphql(`
   mutation RecordDepositPayment($orderId: ID!, $transactionId: String, $skipInvoice: Boolean) {
@@ -213,6 +217,13 @@ function OrderLifecycleBlock({ context }: { context: PageContextValue }): ReactE
             />
             Ne állítson ki számlát (már számlázva)
           </label>
+          {skipInvoice && (
+            <p className="border-warning-border bg-warning/10 text-warning rounded-md border px-3 py-2 text-xs">
+              Figyelem: a számlázás kihagyása a teljes rendelésre vonatkozik, nem csak erre a
+              fizetésre — a későbbi végszámlát, stornót vagy helyesbítőt is kézzel kell majd kezelni
+              a Számlázz.hu-ban.
+            </p>
+          )}
         </div>
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -235,20 +246,46 @@ function OrderLifecycleBlock({ context }: { context: PageContextValue }): ReactE
 
 const RefundOrderSchema = z.object({
   currencyCode: z.string(),
+  state: z.string().optional(),
   customFields: z
     .object({
       fulfillmentStartedAt: z.string().nullish(),
     })
     .nullish(),
+  promotions: z
+    .array(
+      z.object({
+        id: z.string(),
+        couponCode: z.string().nullish(),
+      })
+    )
+    .nullish(),
+  lines: z
+    .array(
+      z.object({
+        discounts: z
+          .array(
+            z.object({
+              adjustmentSource: z.string(),
+              amountWithTax: z.number(),
+              type: z.string(),
+            })
+          )
+          .nullish(),
+      })
+    )
+    .nullish(),
   payments: z
     .array(
       z.object({
         amount: z.number(),
+        method: z.string(),
         state: z.string(),
         metadata: z.record(z.string(), z.unknown()).nullish(),
         refunds: z
           .array(
             z.object({
+              id: z.string(),
               state: z.string(),
               total: z.number(),
             })
@@ -259,16 +296,48 @@ const RefundOrderSchema = z.object({
     .nullish(),
 });
 
+type RefundOrder = z.output<typeof RefundOrderSchema>;
+
 const STATUS_TEXT: Record<RefundPolicyStatus, string> = {
   none: "Nincs visszatéríthető fizetés.",
   full: "Teljes visszatérítés elérhető (a gyártás még nincs elindítva).",
   "partial-only":
-    "Részleges visszatérítés a tulaj döntése szerint, tetszőleges összegben; a COD-előleg nem visszatéríthető.",
+    "Részleges vagy teljes visszatérítés a tulaj döntése szerint, tetszőleges összegben.",
   "deposit-protected":
     "A gyártás elindult, ezért a COD-előleg nem visszatéríthető (az előlegszámla érvényes marad).",
 };
 
-/** The refund-policy readout: why the gate lets or stops the owner's refund (ADR 0021 §7). */
+function hasSetDiscount(order: RefundOrder): boolean {
+  const nonCouponSources = new Set(
+    (order.promotions ?? [])
+      .filter((promotion) => !promotion.couponCode)
+      .map((promotion) => `PROMOTION:${promotion.id}`)
+  );
+
+  if (nonCouponSources.size === 0) {
+    return false;
+  }
+
+  const linesBySource = new Map<string, number>();
+
+  for (const line of order.lines ?? []) {
+    for (const discount of line.discounts ?? []) {
+      if (
+        discount.type === "PROMOTION" &&
+        discount.amountWithTax < 0 &&
+        nonCouponSources.has(discount.adjustmentSource)
+      ) {
+        linesBySource.set(
+          discount.adjustmentSource,
+          (linesBySource.get(discount.adjustmentSource) ?? 0) + 1
+        );
+      }
+    }
+  }
+
+  return Array.from(linesBySource.values()).some((count) => count >= 2);
+}
+
 function RefundPolicyBlock({ context }: { context: PageContextValue }): ReactElement {
   const { formatCurrency } = useLocalFormat();
   const parsed = RefundOrderSchema.safeParse(context.entity);
@@ -277,7 +346,9 @@ function RefundPolicyBlock({ context }: { context: PageContextValue }): ReactEle
     return <ErrorNotice message="A rendelés visszatérítési állapota nem olvasható." />;
   }
 
-  const settled = (parsed.data.payments ?? []).filter((payment) => payment.state === "Settled");
+  const order = parsed.data;
+  const payments = order.payments ?? [];
+  const settled = payments.filter((payment) => payment.state === "Settled");
   const refundableTotal = settled.reduce(
     (sum, payment) =>
       sum +
@@ -288,22 +359,100 @@ function RefundPolicyBlock({ context }: { context: PageContextValue }): ReactEle
     0
   );
   const status = refundPolicyStatus({
-    fulfillmentStarted: parsed.data.customFields?.fulfillmentStartedAt != null,
+    fulfillmentStarted: order.customFields?.fulfillmentStartedAt != null,
     settledDeposits: settled.filter((payment) => payment.metadata?.["role"] === "deposit").length,
     settledNonDeposits: settled.filter((payment) => payment.metadata?.["role"] !== "deposit")
       .length,
     refundableTotal,
+    orderSettled: order.state === "PaymentSettled" || order.state === "Delivered",
   });
+  const hasBarion = settled.some((payment) => payment.method === "barion");
+  const hasManualMethod = settled.some((payment) => payment.method !== "barion");
+  const pendingRefunds = payments.flatMap((payment) =>
+    (payment.refunds ?? []).filter((refund) => refund.state === "Pending")
+  );
+  const showSetReminder = refundableTotal > 0 && hasSetDiscount(order);
 
   return (
-    <div className="flex flex-col gap-1 text-sm">
+    <div className="flex flex-col gap-2 text-sm">
       <span>{STATUS_TEXT[status]}</span>
       {refundableTotal > 0 && (
         <span className="text-muted-foreground">
-          Visszatéríthető egyenleg: {formatCurrency(refundableTotal, parsed.data.currencyCode)}
+          Visszatéríthető egyenleg: {formatCurrency(refundableTotal, order.currencyCode)}
         </span>
       )}
+      {refundableTotal > 0 && hasBarion && (
+        <p className="text-muted-foreground text-xs">
+          Barion fizetésnél a visszatérítés automatikusan elutalja az összeget, és azonnal kiállítja
+          a stornó/helyesbítő számlát.
+        </p>
+      )}
+      {refundableTotal > 0 && hasManualMethod && (
+        <p className="text-muted-foreground text-xs">
+          Átutalásos / utánvétes fizetés visszatérítésekor az összeget kézzel kell visszautalni a
+          bankból, majd a fizetés kártyán a „Visszatérítés lezárása” (Settle refund) gombbal
+          lezárni, hogy a Számlázz.hu kiállítsa a stornó/helyesbítő számlát.
+        </p>
+      )}
+      {showSetReminder && (
+        <p className="text-muted-foreground text-xs">
+          Szett részleges visszatérítését a „Rendelés módosítása” felületen érdemes elvégezni (nem a
+          „Visszatérítés és törlés” funkcióval), hogy a megbontott szett ára szett-kedvezmény nélkül
+          számolódjon újra.
+        </p>
+      )}
+      {pendingRefunds.length > 0 && (
+        <Alert className="border-warning-border bg-warning/10">
+          <AlertTitle>Függőben lévő visszatérítés</AlertTitle>
+          <AlertDescription>
+            Függőben lévő visszatérítés:{" "}
+            {pendingRefunds
+              .map((refund) => formatCurrency(refund.total, order.currencyCode))
+              .join(", ")}
+            . Kérjük, utald vissza az összeget a bankból, majd zárd le a visszatérítést a fizetés
+            kártyán („Visszatérítés lezárása” / Settle refund), hogy a Számlázz.hu kiállítsa a
+            stornó/helyesbítő számlát.
+          </AlertDescription>
+        </Alert>
+      )}
     </div>
+  );
+}
+
+const PostaShippingSchema = z.object({
+  state: z.string(),
+  shippingLines: z
+    .array(
+      z.object({
+        shippingMethod: z
+          .object({
+            code: z.string(),
+          })
+          .nullish(),
+      })
+    )
+    .nullish(),
+});
+
+function isPendingPostaOrder(context: PageContextValue): boolean {
+  const parsed = PostaShippingSchema.safeParse(context.entity);
+
+  if (!parsed.success || parsed.data.state !== "ArrangingPayment") {
+    return false;
+  }
+
+  return parsed.data.shippingLines?.[0]?.shippingMethod?.code === POSTA_METHOD_CODE;
+}
+
+function PostaShippingNoticeBlock(): ReactElement {
+  return (
+    <Alert className="border-warning-border bg-warning/10">
+      <AlertTitle>Magyar Posta szállítási mód</AlertTitle>
+      <AlertDescription>
+        A Magyar Posta szállítási mód közvetlenül nem teljesíthető. Fizetés és teljesítés előtt
+        váltsd át a szállítást GLS-re a „Rendelés módosítása” felületen.
+      </AlertDescription>
+    </Alert>
   );
 }
 
@@ -400,6 +549,17 @@ defineDashboardExtension({
     },
   ],
   pageBlocks: [
+    {
+      id: "posta-shipping-notice",
+      title: "Szállítási mód figyelmeztetés",
+      location: {
+        pageId: "order-detail",
+        column: "main",
+        position: { blockId: "order-table", order: "before" },
+      },
+      component: PostaShippingNoticeBlock,
+      shouldRender: isPendingPostaOrder,
+    },
     {
       id: "order-lifecycle",
       title: "Munkafolyamat",

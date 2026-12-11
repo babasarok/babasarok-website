@@ -4,6 +4,7 @@
  * through the admin API.
  */
 import { z } from "zod";
+import { BANK_TRANSFER_PAYMENT_METHOD_CODE } from "../src/bank-transfer-handler";
 import type { IntegrationServer } from "./harness";
 import { run } from "./harness";
 import { kendo, szalag } from "./lines";
@@ -98,12 +99,12 @@ export async function recordBankTransfer(
 ): Promise<string> {
   const data = await run(
     server.admin,
-    `mutation($orderId: ID!) {
-      addManualPaymentToOrder(input: { orderId: $orderId, method: "banki-atutalas", metadata: {} }) {
+    `mutation($orderId: ID!, $method: String!) {
+      addManualPaymentToOrder(input: { orderId: $orderId, method: $method, metadata: {} }) {
         __typename ... on Order { state }
       }
     }`,
-    { orderId: order.id },
+    { orderId: order.id, method: BANK_TRANSFER_PAYMENT_METHOD_CODE },
     z.object({ addManualPaymentToOrder: z.object({ state: z.string() }) })
   );
 

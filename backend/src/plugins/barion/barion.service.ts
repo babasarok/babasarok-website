@@ -27,7 +27,7 @@ import { z } from "zod";
 import { paymentArrangement } from "../../shared/arrangement";
 import { brandNameForOrder } from "../../shared/brand";
 import { formatMoney } from "../../shared/currency";
-import { barionRefundLimitMessage, barionRemainingRefundMinorUnits } from "./barion-refund";
+import { executeBarionRefund } from "./barion-refund";
 import { bankTransferDemand } from "../../bank-transfer-handler";
 import { OrderDemandChosenEvent } from "../invoicing/order-demand-chosen-event";
 import { loadTransferInstructions } from "../bank-transfer/load-transfer-instructions";
@@ -35,12 +35,7 @@ import { loadOrderStorefrontChannel } from "../storefront/order-storefront-chann
 import { OrderSwitchedToTransferEvent } from "../bank-transfer/order-switched-to-transfer-event";
 import type { TransferInstructions } from "../bank-transfer/transfer-instructions";
 import { encodeRefusal } from "../../shared/refusal";
-import {
-  BarionError,
-  BarionRefundAmountExceedsRemainingError,
-  type BarionClient,
-  type BarionPaymentState,
-} from "./barion-client";
+import { BarionError, type BarionClient, type BarionPaymentState } from "./barion-client";
 import {
   barionCallbackUrl,
   barionOriginFromRequest,
@@ -269,59 +264,41 @@ export class BarionService implements OnApplicationBootstrap {
     paymentId: string,
     totalMinorUnits: number
   ): Promise<void> {
-    await this.connection.withTransaction(ctx, async (txCtx) => {
-      const repository = this.connection.getRepository(txCtx, BarionPayment);
-      const row = await repository
-        .createQueryBuilder("barionPayment")
-        .setLock("pessimistic_write")
-        .where("barionPayment.paymentId = :paymentId", { paymentId })
-        .getOne();
+    await executeBarionRefund(
+      {
+        readRow: (id) =>
+          this.connection.getRepository(ctx, BarionPayment).findOne({ where: { paymentId: id } }),
+        callGateway: (request) => this.client.refundPayment(request),
+        recordInTransaction: (id, work) =>
+          this.connection.withTransaction(ctx, async (txCtx) => {
+            const repository = this.connection.getRepository(txCtx, BarionPayment);
+            const locked = await repository
+              .createQueryBuilder("barionPayment")
+              .setLock("pessimistic_write")
+              .where("barionPayment.paymentId = :paymentId", { paymentId: id })
+              .getOne();
 
-      if (row === null) {
-        throw new UserInputError("A Barion-fizetés visszatérítési adatai nem találhatók.");
-      }
-
-      const previouslyRefundedMinorUnits = z
-        .number()
-        .int()
-        .nonnegative()
-        .parse(row.refundedMinorUnits);
-      const remainingMinorUnits = barionRemainingRefundMinorUnits(
-        row.amount,
-        previouslyRefundedMinorUnits
-      );
-
-      if (totalMinorUnits > remainingMinorUnits) {
-        throw new UserInputError(
-          barionRefundLimitMessage(totalMinorUnits, remainingMinorUnits, row.currencyCode)
-        );
-      }
-
-      let cumulativeRefundedMinorUnits: number;
-
-      try {
-        const result = await this.client.refundPayment({
-          paymentId,
-          totalMinorUnits,
-          currencyCode: row.currencyCode,
-        });
-        cumulativeRefundedMinorUnits = z.number().int().positive().parse(result.refundedMinorUnits);
-      } catch (error) {
-        if (error instanceof BarionRefundAmountExceedsRemainingError) {
-          throw new UserInputError(
-            barionRefundLimitMessage(
-              error.requestedMinorUnits,
-              error.remainingMinorUnits,
-              row.currencyCode
-            )
-          );
-        }
-
-        throw error;
-      }
-
-      await repository.update({ id: row.id }, { refundedMinorUnits: cumulativeRefundedMinorUnits });
-    });
+            await work(
+              locked,
+              async (nextRefundedMinorUnits) => {
+                if (locked !== null) {
+                  await repository.update(
+                    { id: locked.id },
+                    { refundedMinorUnits: nextRefundedMinorUnits }
+                  );
+                }
+              },
+              async (detail) => {
+                if (locked !== null) {
+                  await this.alertOwner(txCtx, locked, detail);
+                }
+              }
+            );
+          }),
+      },
+      paymentId,
+      totalMinorUnits
+    );
   }
 
   /**
@@ -411,7 +388,7 @@ export class BarionService implements OnApplicationBootstrap {
     const order = await this.connection.getRepository(ctx, Order).findOne({
       where: { code: orderCode },
       relations: {
-        payments: true,
+        payments: { refunds: true },
         customer: { user: true },
         shippingLines: { shippingMethod: true },
         // The guard reads the order's own channels: the emailed link's
@@ -560,7 +537,7 @@ export class BarionService implements OnApplicationBootstrap {
     const order = await this.connection.getRepository(ctx, Order).findOne({
       where: { code: orderCode },
       relations: {
-        payments: true,
+        payments: { refunds: true },
         customer: { user: true },
         shippingLines: { shippingMethod: true },
       },

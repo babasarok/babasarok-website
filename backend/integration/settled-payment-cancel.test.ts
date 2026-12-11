@@ -54,14 +54,17 @@ describe("a settled payment", () => {
 
     expect(payment).toMatchObject({ state: "Settled", nextStates: [] });
 
+    const CancelResultSchema = z.object({
+      cancelPayment: z.object({ __typename: z.string() }),
+    });
     const refused = await run(
       server.admin,
       `mutation($id: ID!) { cancelPayment(id: $id) { __typename } }`,
       { id: payment?.id },
-      z.unknown()
-    ).catch((e: unknown) => e);
+      CancelResultSchema
+    );
 
-    expect(refused).toBeInstanceOf(Error);
+    expect(refused.cancelPayment.__typename).toBe("PaymentStateTransitionError");
     expect(await orderPayments(order.id)).toMatchObject({
       state: "PaymentSettled",
       payments: [{ state: "Settled" }],

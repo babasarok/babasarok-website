@@ -72,6 +72,7 @@ export interface BarionRefundRequest {
 /** Barion's own cumulative refunded total, read back from the payment state. */
 export interface BarionRefundResult {
   refundedMinorUnits: number;
+  confirmed: boolean;
 }
 
 export class BarionRefundAmountExceedsRemainingError extends Error {

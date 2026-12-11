@@ -164,6 +164,52 @@ describe("glsLabelRequest", () => {
     expect(result.ok && result.request.cashOnDelivery?.amount).toBe(15_000);
   });
 
+  it("subtracts settled refunds from covered payments when computing COD", () => {
+    const result = glsLabelRequest(
+      order({
+        shippingMethodCode: "gls-utanvet",
+        deposit: 6000,
+        state: "DepositPaid",
+        payments: [
+          {
+            state: "Settled",
+            amount: 6000,
+            refunds: [
+              { state: "Settled", total: 2000 },
+              { state: "Pending", total: 1000 },
+              { state: "Failed", total: 1000 },
+            ],
+          },
+        ],
+      }),
+      everyLine,
+      sender
+    );
+
+    expect(result.ok && result.request.cashOnDelivery?.amount).toBe(17_000);
+  });
+
+  it("clamps a heavily refunded payment at zero rather than letting it go negative", () => {
+    const result = glsLabelRequest(
+      order({
+        shippingMethodCode: "gls-utanvet",
+        deposit: 6000,
+        state: "DepositPaid",
+        payments: [
+          {
+            state: "Settled",
+            amount: 6000,
+            refunds: [{ state: "Settled", total: 9000 }],
+          },
+        ],
+      }),
+      everyLine,
+      sender
+    );
+
+    expect(result.ok && result.request.cashOnDelivery?.amount).toBe(21_000);
+  });
+
   it("never collects on a prepaid order, even when unpaid", () => {
     const result = glsLabelRequest(order({ payments: [] }), everyLine, sender);
 

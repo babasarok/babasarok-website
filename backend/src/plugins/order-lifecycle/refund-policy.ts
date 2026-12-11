@@ -15,14 +15,20 @@ export interface RefundGatePayment {
 }
 
 /**
- * The refund of this payment is refused iff it carries the deposit role and
- * the owner already started making the product. Every other refusal
- * (unsettled payment, spent refund capacity, order state) is Vendure's own.
+ * The refund of this payment is refused iff it carries the deposit role,
+ * the owner already started making the product, and the order has not yet
+ * settled in full (once settled/delivered, COD aligns with prepaid so the
+ * owner may refund the deposit leg too, e.g. on a return).
  */
 export function depositRefundRefused(
   payment: RefundGatePayment,
-  fulfillmentStartedAt: Date | string | null | undefined
+  fulfillmentStartedAt: Date | string | null | undefined,
+  orderSettled = false
 ): boolean {
+  if (orderSettled) {
+    return false;
+  }
+
   return payment.metadata?.role === "deposit" && fulfillmentStartedAt != null;
 }
 
@@ -32,17 +38,19 @@ export interface RefundPolicyInput {
   fulfillmentStarted: boolean;
   /** The order's settled payments carrying the deposit role. */
   settledDeposits: number;
-  /** The order's settled payments without the deposit role (prepaid money). */
+  /** The order's settled payments without the deposit role (prepaid money or COD remainder). */
   settledNonDeposits: number;
   /** What is still refundable across the settled payments (Ft). */
   refundableTotal: number;
+  /** Whether the order has already settled in full (PaymentSettled / Delivered / végszámla issued). */
+  orderSettled?: boolean;
 }
 
 /**
  * What the owner may refund (why the gate lets or stops her): nothing to
- * refund, full refund (fulfillment not started), partial only (started, the
- * owner's discretion on the prepaid money), or deposit-protected (started,
- * the deposit is the only settled money and stays).
+ * refund, full refund (fulfillment not started), partial/full at owner's
+ * discretion (prepaid or settled COD), or deposit-protected (started,
+ * unsettled COD order holding only the deposit).
  */
 export function refundPolicyStatus(input: RefundPolicyInput): RefundPolicyStatus {
   if (input.refundableTotal <= 0) {
@@ -53,7 +61,7 @@ export function refundPolicyStatus(input: RefundPolicyInput): RefundPolicyStatus
     return "full";
   }
 
-  if (input.settledNonDeposits === 0) {
+  if (input.settledNonDeposits === 0 && !input.orderSettled) {
     return "deposit-protected";
   }
 
