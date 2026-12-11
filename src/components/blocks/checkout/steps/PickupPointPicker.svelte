@@ -52,6 +52,9 @@
 
   /** The chosen point's full data, when the country's points carry it (the snapshot omits the hours). */
   const chosen = $derived(cachedPoint(selected));
+  const openingHours = $derived(
+    chosen?.openingHours.filter((entry) => entry.open.trim() !== "") ?? []
+  );
 
   const visible = $derived.by(() => {
     if (points === null) {
@@ -274,12 +277,12 @@
           <p class="text-sm text-body">{streetLine(selected)}</p>
           <p class="text-sm text-body">{selected.zipCode} {selected.city}</p>
 
-          {#if chosen !== undefined}
+          {#if openingHours.length > 0}
             <details class="text-sm text-body">
               <summary class="cursor-pointer select-none">{i18n.t("checkout.pickup.hours")}</summary
               >
               <ul class="mt-1 flex flex-col">
-                {#each chosen.openingHours as opening (opening.dayOfWeek)}
+                {#each openingHours as opening (opening.dayOfWeek)}
                   <li class="flex justify-between gap-4">
                     <span>
                       {translateMessage(i18n, `checkout.pickup.days.${opening.dayOfWeek}`)}
