@@ -218,7 +218,7 @@ const translation = {
     sameAsShipping: "Azonos a szállítási címmel",
     fullName: "Név *",
     pickupBillingNote: "Személyes átvétel esetén is szükségünk van a címedre a számlához.",
-    codMinTotal: "Minimum {{amount}} termékértéktől elérhető (előleg összege)",
+    codMinTotal: "Minimum {{amount}} termékértéktől elérhető",
     pickup: {
       note: "Válaszd ki a csomagpontot vagy csomagautomatát, ahova kézbesítjük a rendelést.",
       choose: "Csomagpont kiválasztása",

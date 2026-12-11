@@ -245,7 +245,7 @@ const translation = {
     sameAsShipping: "Rovnaká ako doručovacia adresa",
     fullName: "Meno a priezvisko *",
     pickupBillingNote: "Aj pri osobnom prevzatí potrebujeme vašu adresu kvôli faktúre.",
-    codMinTotal: "Dostupné od hodnoty produktov {{amount}} (výška zálohy)",
+    codMinTotal: "Dostupné od hodnoty produktov {{amount}}",
     pickup: {
       note: "Vyberte odberné miesto alebo balíkomat, na ktorý objednávku doručíme.",
       choose: "Vybrať odberné miesto",
