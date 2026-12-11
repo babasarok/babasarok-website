@@ -99,7 +99,7 @@ cancellation the order can be fulfilled with a new label.
 
 ### Status polling
 
-Every 30 minutes, in the worker process, the open parcels of this GLS mode
+Every 10 minutes, in the worker process, the open parcels of this GLS mode
 (`gls_parcel` rows not deleted in GLS, fulfillment not `Delivered`/`Cancelled`)
 SHALL be polled through `GetParcelListStatuses` (at most 100 parcel numbers per
 call, `LanguageIsoCode: HU`; a not-yet-handed-over parcel answers error 26 and

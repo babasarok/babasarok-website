@@ -516,9 +516,9 @@ describe("GLS status poll", () => {
 });
 
 describe("glsStatusPollTask wiring", () => {
-  it("is registered on the scheduler, which runs tasks in the worker, every 30 minutes", () => {
+  it("is registered on the scheduler, which runs tasks in the worker, every 10 minutes", () => {
     expect(config.schedulerOptions?.tasks).toContain(glsStatusPollTask);
     expect(config.plugins).toContain(DefaultSchedulerPlugin);
-    expect(glsStatusPollTask.options.schedule).toBe("*/30 * * * *");
+    expect(glsStatusPollTask.options.schedule).toBe("*/10 * * * *");
   });
 });
