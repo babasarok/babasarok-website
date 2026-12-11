@@ -48,7 +48,7 @@ index 52b8de65f7f4e2f3ec04c201871872bdef6fe959..c4ce7af76eb833f30a111e777cd30957
  
      // Calculate total refund amount from form
      const totalRefundAmount =
-@@ -125,15 +122,36 @@ export function OrderModificationPreviewDialog({
+@@ -131,18 +128,39 @@ export function OrderModificationPreviewDialog({
              return total + refundAmount;
          }, 0) || 0;
  
@@ -82,7 +82,10 @@ index 52b8de65f7f4e2f3ec04c201871872bdef6fe959..c4ce7af76eb833f30a111e777cd30957
      // Confirm handler
      const handleConfirm = async () => {
          if (!previewOrder) return;
-         const input: ModifyOrderInput = { ...modifyOrderInput, dryRun: false };
+         const input: ModifyOrderInput = {
+             ...toModifyOrderInput(modifyOrderInput, orderLineCustomFields),
+             dryRun: false,
+         };
 -        if (priceDifference < 0) {
 +        if (requiredRefund > 0) {
              // Create refunds array from form data
@@ -197,7 +200,7 @@ diff --git a/src/i18n/locales/en.po b/src/i18n/locales/en.po
 index ec4ed9ca789c9408d1d5b510c12b8415efc60c70..9acdaf19c55c00cef9d98b31b21df522e39ee789 100644
 --- a/src/i18n/locales/en.po
 +++ b/src/i18n/locales/en.po
-@@ -7411,3 +7411,19 @@ msgstr "Successfully updated API key"
+@@ -7532,3 +7532,19 @@ msgstr "Successfully updated API key"
  #: src/lib/components/layout/manage-languages-dialog.tsx
  msgid "These languages will be available for all channels to use"
  msgstr "These languages will be available for all channels to use"
@@ -221,7 +224,7 @@ diff --git a/src/i18n/locales/hu.po b/src/i18n/locales/hu.po
 index 6097c803d50e44318412d99b237b3e8bd6bd7f51..a63aad1fe17900570804ac2ef375bd127206e548 100644
 --- a/src/i18n/locales/hu.po
 +++ b/src/i18n/locales/hu.po
-@@ -7394,3 +7394,19 @@ msgstr "API key sikeresen frissítve"
+@@ -7515,3 +7515,19 @@ msgstr "API key sikeresen frissítve"
  #: src/lib/components/layout/manage-languages-dialog.tsx
  msgid "These languages will be available for all channels to use"
  msgstr "Ezek a nyelvek minden csatorna számára elérhetők lesznek"
@@ -589,25 +592,7 @@ diff --git a/src/lib/framework/layout-engine/page-layout.tsx b/src/lib/framework
 index 9b734d06d10c37078f6416316dd736e1025b4ee7..56e8b7222b92677862dcaeaeddaee7d5b8788aec 100644
 --- a/src/lib/framework/layout-engine/page-layout.tsx
 +++ b/src/lib/framework/layout-engine/page-layout.tsx
-@@ -498,8 +498,16 @@ export function PageActionBar({
-     }
-     let visibleMergedItems = mergedItems;
-     if (isMobile && mergedItems.length >= 2) {
-+        // babasarok patch: extension items stay visible on mobile — hosts style the
-+        // action bar to wrap and the app shell clips overflow, so hiding custom
-+        // actions (e.g. extension "create" buttons) was needless; the page's own
-+        // inline items still collapse to the primary one.
-+        const extensionItems = mergedItems.filter(mergedItem => mergedItem.type !== 'inline');
-+
-         visibleMergedItems =
--            primaryItemIndex >= 0 ? [mergedItems[primaryItemIndex]] : [mergedItems[mergedItems.length - 1]];
-+            primaryItemIndex >= 0
-+                ? [...extensionItems, mergedItems[primaryItemIndex]]
-+                : [mergedItems[mergedItems.length - 1]];
-     }
- 
-     // When the page provides its own actions, the primary slot is taken (e.g. Update/Save),
-@@ -521,7 +529,7 @@ export function PageActionBar({
+@@ -527,7 +527,7 @@ export function PageActionBar({
                  <ActionBarItemWrapper
                      key={`ext-${extItem.id ?? extItem.pageId}-${index}`}
                      itemId={itemId}
