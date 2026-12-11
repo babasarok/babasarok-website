@@ -341,6 +341,7 @@ const translation = {
       LINE: "at least one product",
       CUSTOMER: "the customer details",
       SHIPPING_METHOD: "the delivery method",
+      PICKUP_POINT: "the pickup point",
       ADDRESS: "the delivery address ({{parts}})",
       TERMS: "the acceptance of the terms",
     },

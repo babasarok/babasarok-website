@@ -64,7 +64,7 @@ function fakeShop(initial: Partial<Order> = {}): FakeShop {
     },
     shippingAddress: none,
     billingAddress: none,
-    customFields: { message: null, taxNumber: null },
+    customFields: { message: null, taxNumber: null, pickupPoint: null },
     lines: [],
     ...initial,
   };
@@ -105,6 +105,7 @@ function fakeShop(initial: Partial<Order> = {}): FakeShop {
         customFields: {
           message: input.message ?? order.customFields?.message ?? null,
           taxNumber: input.taxNumber ?? order.customFields?.taxNumber ?? null,
+          pickupPoint: order.customFields?.pickupPoint ?? null,
         },
       }),
   };

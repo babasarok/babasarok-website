@@ -33,10 +33,12 @@ declare module "@vendure/core/dist/entity/custom-entity-fields" {
     originDomain: string | null;
     placementSessionId: string | null;
     vatMode: string | null;
+    pickupPoint: PickupPointSnapshot | null;
   }
 
   interface CustomShippingMethodFields {
     requiresAddress: boolean;
+    requiresPickupPoint: boolean;
     deposit: number;
   }
 
@@ -72,3 +74,4 @@ declare module "@vendure/core/dist/entity/custom-entity-fields" {
 
 import "@vendure/core/dist/entity/custom-entity-fields.js";
 import type { Asset } from "@vendure/core";
+import type { PickupPointSnapshot } from "./plugins/gls/gls-pickup-point";

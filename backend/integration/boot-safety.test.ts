@@ -21,7 +21,12 @@ import { z } from "zod";
 import { config as appConfig } from "../dist/vendure-config";
 import { run, startServer } from "./harness";
 
-const GLS_SHIPPING_METHOD_CODES = ["gls-elore-utalas", "gls-utanvet", "gls-sk-home"] as const;
+const GLS_SHIPPING_METHOD_CODES = [
+  "gls-elore-utalas",
+  "gls-utanvet",
+  "gls-sk-home",
+  "gls-csomagpont",
+] as const;
 
 const CREATE_ROLE = `
   mutation CreateRole($input: CreateRoleInput!) {

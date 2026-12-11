@@ -45,6 +45,21 @@ const OrderAddressSchema = z.object({
 
 export type OrderAddress = z.output<typeof OrderAddressSchema>;
 
+/** The GLS pickup point stored on the order, as far as the checkout cares. */
+export const PickupPointSchema = z.object({
+  id: z.string(),
+  type: z.enum(["parcel-shop", "parcel-locker", "depot"]),
+  name: z.string(),
+  street: z.string(),
+  houseNumber: z.string().nullable(),
+  houseNumberInfo: z.string().nullable(),
+  city: z.string(),
+  zipCode: z.string(),
+  countryCode: z.string(),
+});
+
+export type PickupPoint = z.output<typeof PickupPointSchema>;
+
 export const OrderSchema = z.object({
   id: z.string(),
   code: z.string(),
@@ -77,7 +92,11 @@ export const OrderSchema = z.object({
   shippingAddress: OrderAddressSchema.nullable(),
   billingAddress: OrderAddressSchema.nullable(),
   customFields: z
-    .object({ message: z.string().nullable(), taxNumber: z.string().nullable() })
+    .object({
+      message: z.string().nullable(),
+      taxNumber: z.string().nullable(),
+      pickupPoint: PickupPointSchema.nullable(),
+    })
     .nullable(),
   lines: z.array(OrderLineSchema),
   setDiscounts: z.array(SetDiscountSchema).optional(),

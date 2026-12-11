@@ -335,6 +335,7 @@ const translation = {
       LINE: "legalább egy termék",
       CUSTOMER: "a vevő adatai",
       SHIPPING_METHOD: "a szállítási mód",
+      PICKUP_POINT: "a csomagpont kiválasztása",
       ADDRESS: "a szállítási cím ({{parts}})",
       TERMS: "az ÁSZF elfogadása",
     },

@@ -5,6 +5,8 @@ export const GLS_PREPAID_METHOD_CODE = "gls-elore-utalas";
 
 export const GLS_CASH_ON_DELIVERY_METHOD_CODE = "gls-utanvet";
 
+export const GLS_PICKUP_POINT_METHOD_CODE = "gls-csomagpont";
+
 /** The EUR channel's Slovak home delivery (ADR 0022 M8): prepaid only, no COD. */
 const GLS_SK_PREPAID_METHOD_CODE = "gls-sk-home";
 

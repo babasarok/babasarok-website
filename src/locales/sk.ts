@@ -362,6 +362,7 @@ const translation = {
       LINE: "aspoň jeden produkt",
       CUSTOMER: "údaje zákazníka",
       SHIPPING_METHOD: "spôsob doručenia",
+      PICKUP_POINT: "odberné miesto",
       ADDRESS: "doručovacia adresa ({{parts}})",
       TERMS: "súhlas s obchodnými podmienkami",
     },

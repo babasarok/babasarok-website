@@ -97,6 +97,8 @@ export interface BasketApi {
   unsetBillingAddress(): Promise<Result<Order>>;
   setShippingMethod(shippingMethodId: string): Promise<Result<Order>>;
   setOrderCustomFields(input: OrderCustomFieldsInput): Promise<Result<Order>>;
+  /** Stores the buyer's chosen GLS pickup point on the active order. */
+  setOrderPickupPoint(pointId: string): Promise<Result<Order>>;
   transitionToArrangingPayment(): Promise<Result<Order>>;
   /**
    * The gateway redirect for the placed order, addressed by its code; the
@@ -136,7 +138,7 @@ const ORDER_FIELDS = `
   customer { firstName lastName emailAddress phoneNumber }
   shippingAddress { fullName company streetLine1 streetLine2 postalCode city countryCode }
   billingAddress { fullName company streetLine1 streetLine2 postalCode city countryCode }
-  customFields { message taxNumber }
+  customFields { message taxNumber pickupPoint { id type name street houseNumber houseNumberInfo city zipCode countryCode } }
   shippingLines { priceWithTax discountedPriceWithTax shippingMethod { id } }
   lines {
     id quantity unitPriceWithTax discountedLinePriceWithTax
@@ -180,6 +182,21 @@ const OrderResultSchema = z.union([
   OrderSchema.extend({ __typename: z.literal("Order") }),
   ErrorResultSchema,
 ]);
+
+/** The pickup point mutation's outcome: the updated order, or why it was refused. */
+const PickupPointRefusalReasonSchema = z.enum([
+  "NO_ACTIVE_ORDER",
+  "NO_PICKUP_POINT_METHOD",
+  "UNKNOWN_DELIVERY_COUNTRY",
+  "UNKNOWN_POINT",
+]);
+
+const SetPickupPointResultSchema = z.object({
+  setOrderPickupPoint: z.object({
+    order: OrderSchema.nullable(),
+    refusal: z.object({ reason: PickupPointRefusalReasonSchema }).nullable(),
+  }),
+});
 
 const EnvelopeSchema = z.object({
   data: z.unknown().optional(),
@@ -493,6 +510,34 @@ export function createBasketApi(deps: BasketApiDeps): BasketApi {
       orderMutation("setOrderCustomFields", "($input: UpdateOrderInput!)", "(input: $input)", {
         input: { customFields },
       }),
+    async setOrderPickupPoint(pointId) {
+      const result = await request(
+        `mutation SetPickupPoint($pointId: String!) { setOrderPickupPoint(pointId: $pointId) { order { ${ORDER_FIELDS} } refusal { reason } } }`,
+        { pointId },
+        SetPickupPointResultSchema
+      );
+
+      if (!result.ok) {
+        return result;
+      }
+
+      const { order, refusal } = result.value.setOrderPickupPoint;
+
+      if (order !== null) {
+        return { ok: true, value: order };
+      }
+
+      return {
+        ok: false,
+        failure: {
+          reason: "errors.changeFailed",
+          detail:
+            refusal === null
+              ? "missing setOrderPickupPoint result"
+              : `SetPickupPointRefusal: ${refusal.reason}`,
+        },
+      };
+    },
     transitionToArrangingPayment: () =>
       orderMutation(
         "transitionOrderToState",

@@ -352,7 +352,10 @@ export class SetTranslationService {
     await this.shippingMethodService.update(ctx, {
       id: method.id,
       translations: [translation],
-      customFields: { requiresAddress: method.customFields.requiresAddress },
+      customFields: {
+        requiresAddress: method.customFields.requiresAddress,
+        requiresPickupPoint: method.customFields.requiresPickupPoint,
+      },
     });
 
     return true;

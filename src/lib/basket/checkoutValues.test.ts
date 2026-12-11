@@ -89,7 +89,7 @@ describe("valuesFromOrder", () => {
           phoneNumber: "+36301234567",
         },
         shippingAddress: shipping,
-        customFields: { message: "szia", taxNumber: "123" },
+        customFields: { message: "szia", taxNumber: "123", pickupPoint: null },
       })
     );
 

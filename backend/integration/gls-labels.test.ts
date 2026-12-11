@@ -65,6 +65,7 @@ describe("GLS labels", () => {
     expect(
       Object.fromEntries(data.shippingMethods.items.map((m) => [m.code, m.fulfillmentHandlerCode]))
     ).toEqual({
+      "gls-csomagpont": "gls",
       "gls-elore-utalas": "gls",
       "gls-utanvet": "gls",
       szemelyes: "manual-fulfillment",
