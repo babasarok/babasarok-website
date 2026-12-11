@@ -19,8 +19,11 @@
   import { localizedPath, type Locale } from "@/lib/i18n";
   import { basket } from "@/lib/basket/basket.svelte";
   import { createCheckoutSaves } from "@/lib/basket/checkoutSaves";
+  import type { PickupPointSave } from "@/lib/basket/checkoutSaves";
+  import { createPointsCache } from "@/lib/basket/pickupPoints";
   import { pushUrl, replaceUrl } from "@/lib/history";
   import type { Result } from "@/lib/basket/api";
+  import type { GlsDeliveryPoint } from "@/lib/basket/schemas";
   import {
     addressFromForm,
     billingFromForm,
@@ -128,6 +131,9 @@
     apply: (result) => basket.apply(result),
   });
 
+  /** The countries' GLS points live for the wizard's lifetime, shared by every dialog open. */
+  const points = createPointsCache(basket.api);
+
   onMount(() => {
     basket.start();
 
@@ -165,7 +171,8 @@
           steps,
           method,
           stepFromHash(globalThis.location.hash.slice(1)),
-          paymentMethod
+          paymentMethod,
+          order.customFields?.pickupPoint
         );
 
     if (globalThis.location.hash.slice(1) !== step) {
@@ -299,7 +306,7 @@
     }
 
     if (id === "shipping") {
-      return shippingCheck(addressFromForm(data), method);
+      return shippingCheck(addressFromForm(data), method, order?.customFields?.pickupPoint);
     }
 
     if (id === "billing") {
@@ -430,12 +437,35 @@
 
       if (!taken) {
         error = "errors.changeFailed";
+        return false;
       }
 
-      return taken;
+      if (fieldError?.field === "method" || fieldError?.field === "pickupPoint") {
+        fieldError = undefined;
+      }
+
+      return true;
     } finally {
       methodPending = false;
     }
+  }
+
+  /** The picker's save: queued after the method save, its refusal worded in the picker. */
+  async function onPickupPoint(pointId: string): Promise<PickupPointSave> {
+    const result = await saves.pickupPoint(pointId);
+
+    if (result.taken && fieldError?.field === "pickupPoint") {
+      fieldError = undefined;
+    }
+
+    return result;
+  }
+
+  function loadDeliveryPoints(
+    countryCode: string,
+    refresh?: boolean
+  ): Promise<Result<GlsDeliveryPoint[]>> {
+    return points.load(countryCode, refresh);
   }
 
   function formData(id: StepId): FormData {
@@ -468,7 +498,14 @@
         charged: current.shippingWithTax,
       };
 
-      return shippingRows(method, values.address, fee, current.currencyCode, t);
+      return shippingRows(
+        method,
+        values.address,
+        fee,
+        current.currencyCode,
+        t,
+        current.customFields?.pickupPoint
+      );
     }
 
     if (id === "payment") {
@@ -730,6 +767,10 @@
                           {methodPending}
                           pending={advancing}
                           currencyCode={order.currencyCode}
+                          subTotalWithTax={order.subTotalWithTax}
+                          pickupPoint={order.customFields?.pickupPoint ?? undefined}
+                          {onPickupPoint}
+                          loadPoints={loadDeliveryPoints}
                           error={fieldError}
                           {onMethod}
                           onSave={(data) => void saveShipping(data)}

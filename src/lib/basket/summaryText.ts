@@ -6,7 +6,12 @@ import {
 } from "./checkoutValues";
 import type { PaymentMethodId } from "./barion";
 import { formatMoney } from "./money";
-import { requiresAddress, type ShippingQuote } from "./schemas";
+import {
+  requiresAddress,
+  requiresPickupPoint,
+  type PickupPoint,
+  type ShippingQuote,
+} from "./schemas";
 
 export type T = (key: string, vars?: Record<string, unknown>) => string;
 
@@ -66,12 +71,25 @@ export function contactRows(contact: ContactValues, t: T): DetailRow[] {
   ]);
 }
 
+/** The chosen pickup point as one review line: name, address, locality. */
+export function pickupPointLine(point: PickupPoint): string {
+  return joined(
+    [
+      point.name,
+      joined([point.street, point.houseNumber ?? ""], " "),
+      joined([point.zipCode, point.city], " "),
+    ],
+    ", "
+  );
+}
+
 export function shippingRows(
   method: ShippingQuote | undefined,
   address: AddressValues,
   fee: ShippingFee,
   currencyCode: string,
-  t: T
+  t: T,
+  point?: PickupPoint | null
 ): DetailRow[] {
   if (method === undefined) {
     return [];
@@ -85,6 +103,10 @@ export function shippingRows(
     { label: t("checkout.detail.method"), value: method.name },
     { label: t("checkout.detail.fee"), value: price },
   ];
+
+  if (requiresPickupPoint(method) && point !== undefined && point !== null) {
+    delivery.push({ label: t("checkout.detail.pickupPoint"), value: pickupPointLine(point) });
+  }
 
   if (!requiresAddress(method)) {
     return rows(delivery);

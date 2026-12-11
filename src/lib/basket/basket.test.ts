@@ -228,12 +228,12 @@ const pickup: ShippingQuote = {
   name: "Személyes",
   description: "",
   priceWithTax: 0,
-  customFields: { requiresAddress: false, deposit: 0 },
+  customFields: { requiresAddress: false, requiresPickupPoint: false, deposit: 0 },
 };
 const gls: ShippingQuote = {
   ...pickup,
   id: "8",
-  customFields: { requiresAddress: true, deposit: 0 },
+  customFields: { requiresAddress: true, requiresPickupPoint: false, deposit: 0 },
 };
 const EMPTY_ADDRESS: AddressValues = {
   street: "",
@@ -798,6 +798,58 @@ describe("createBasketApi", () => {
     const { api } = apiWith({ data: { product: null } });
 
     expect(await api.configuratorVariantId("rejtett")).toEqual({ ok: true, value: undefined });
+  });
+
+  it("returns the updated order carrying the stored pickup point", async () => {
+    const storedPoint = {
+      id: "1052-NOGROUPGRP01",
+      type: "parcel-shop",
+      name: "SPAR",
+      street: "Váci utca",
+      houseNumber: "10",
+      houseNumberInfo: null,
+      city: "Budapest",
+      zipCode: "1052",
+      countryCode: "HU",
+    };
+    const { api } = apiWith({
+      data: {
+        setOrderPickupPoint: {
+          order: {
+            ...order([]),
+            customFields: { message: null, taxNumber: null, pickupPoint: storedPoint },
+          },
+          refusal: null,
+        },
+      },
+    });
+    const result = await api.setOrderPickupPoint("1052-NOGROUPGRP01");
+
+    expect(result).toMatchObject({ ok: true, value: { id: "1" } });
+
+    if (result.ok) {
+      expect(result.value.customFields?.pickupPoint).toEqual(storedPoint);
+    }
+  });
+
+  it("refuses without an order, naming the reason in the failure detail", async () => {
+    const { api } = apiWith({
+      data: {
+        setOrderPickupPoint: {
+          order: null,
+          refusal: { reason: "UNKNOWN_POINT" },
+        },
+      },
+    });
+    const result = await api.setOrderPickupPoint("nincs-ilyen");
+
+    expect(result).toEqual({
+      ok: false,
+      failure: {
+        reason: "errors.changeFailed",
+        detail: "SetPickupPointRefusal: UNKNOWN_POINT",
+      },
+    });
   });
 
   it("reports malformed responses instead of throwing", async () => {

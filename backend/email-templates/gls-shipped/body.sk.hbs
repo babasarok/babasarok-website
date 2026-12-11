@@ -34,6 +34,10 @@
             <p style="margin:0 0 12px 0;">Vašu zásielku prepravuje GLS. Môžete ju sledovať pomocou
               tlačidla nižšie alebo zadaním čísla zásielky
               <strong>{{parcelNumber}}</strong>.</p>
+            {{#if pickupPoint}}
+              <p style="margin:0 0 12px 0;">Zásielku doručíme na odberné miesto
+                <strong>{{pickupPoint.address}}</strong>.</p>
+            {{/if}}
             <p style="margin:0 0 24px 0;">
               <a
                 href="{{{trackingUrl}}}"

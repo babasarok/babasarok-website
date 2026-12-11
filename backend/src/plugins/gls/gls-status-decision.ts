@@ -2,9 +2,12 @@ import type { GlsParcelStatus } from "./gls-client";
 
 const HANDOVER_CODES: ReadonlySet<number> = new Set([1]);
 
-const DELIVERED_CODES: ReadonlySet<number> = new Set([5, 54, 58, 92]);
+const DELIVERED_CODES: ReadonlySet<number> = new Set([5, 54, 58, 92, 59]);
 
-const PROBLEM_CODES: ReadonlySet<number> = new Set([16, 17, 20, 23, 40]);
+const PROBLEM_CODES: ReadonlySet<number> = new Set([16, 17, 20, 23, 40, 57, 401, 402, 404]);
+
+/** The parcel waits at a pickup point (MyGLS doc 25.12.11: 55 delivered at the ParcelShop, 56 stored in the ParcelShop, 97 placed in a parcellocker). */
+const ARRIVAL_CODES: ReadonlySet<number> = new Set([55, 56, 97]);
 
 const RETURNED_CODES: ReadonlySet<number> = new Set([23, 40]);
 
@@ -13,6 +16,7 @@ const PRE_HANDOVER_CODES: ReadonlySet<number> = new Set([51, 86]);
 export type GlsStatusAction =
   | { kind: "delivered" }
   | { kind: "problem"; status: GlsParcelStatus }
+  | { kind: "arrival"; status: GlsParcelStatus }
   | { kind: "shipped" }
   | { kind: "none" };
 
@@ -31,28 +35,37 @@ export function wasHandedOver(statuses: readonly GlsParcelStatus[]): boolean {
 
 export function glsStatusDecision(statuses: readonly GlsParcelStatus[]): GlsStatusAction {
   const ordered = orderedByDate(statuses);
-  const latest = ordered.at(-1);
 
-  if (!latest) {
+  if (ordered.length === 0) {
     return { kind: "none" };
   }
 
-  if (hasCode(DELIVERED_CODES, latest.code)) {
-    return { kind: "delivered" };
+  const latestCriticalIndex = ordered.findLastIndex(
+    (s) => hasCode(DELIVERED_CODES, s.code) || hasCode(PROBLEM_CODES, s.code)
+  );
+
+  if (latestCriticalIndex !== -1) {
+    const latestCritical = ordered[latestCriticalIndex];
+
+    if (hasCode(DELIVERED_CODES, latestCritical.code)) {
+      return { kind: "delivered" };
+    }
+
+    const arrival = ordered
+      .slice(latestCriticalIndex + 1)
+      .find((s) => hasCode(ARRIVAL_CODES, s.code));
+
+    if (arrival) {
+      return { kind: "arrival", status: arrival };
+    }
+
+    return { kind: "problem", status: latestCritical };
   }
 
-  if (hasCode(PROBLEM_CODES, latest.code)) {
-    return { kind: "problem", status: latest };
-  }
+  const arrival = ordered.find((s) => hasCode(ARRIVAL_CODES, s.code));
 
-  if (ordered.some((s) => hasCode(DELIVERED_CODES, s.code))) {
-    return { kind: "delivered" };
-  }
-
-  const latestProblem = ordered.findLast((s) => hasCode(PROBLEM_CODES, s.code));
-
-  if (latestProblem) {
-    return { kind: "problem", status: latestProblem };
+  if (arrival) {
+    return { kind: "arrival", status: arrival };
   }
 
   if (ordered.some((s) => hasCode(HANDOVER_CODES, s.code))) {

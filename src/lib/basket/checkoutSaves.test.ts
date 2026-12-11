@@ -9,7 +9,7 @@ const gls: ShippingQuote = {
   name: "GLS",
   description: "",
   priceWithTax: 2500,
-  customFields: { requiresAddress: true, deposit: 0 },
+  customFields: { requiresAddress: true, requiresPickupPoint: false, deposit: 0 },
 };
 
 const none: OrderAddress = {
@@ -64,7 +64,7 @@ function fakeShop(initial: Partial<Order> = {}): FakeShop {
     },
     shippingAddress: none,
     billingAddress: none,
-    customFields: { message: null, taxNumber: null },
+    customFields: { message: null, taxNumber: null, pickupPoint: null },
     lines: [],
     ...initial,
   };
@@ -99,12 +99,32 @@ function fakeShop(initial: Partial<Order> = {}): FakeShop {
         ...order,
         shippingLines: [{ priceWithTax: 0, discountedPriceWithTax: 0, shippingMethod: { id } }],
       }),
+    setOrderPickupPoint: (pointId) =>
+      respond("setOrderPickupPoint", {
+        ...order,
+        customFields: {
+          message: order.customFields?.message ?? null,
+          taxNumber: order.customFields?.taxNumber ?? null,
+          pickupPoint: {
+            id: pointId,
+            type: "parcel-shop",
+            name: "SPAR",
+            street: "Váci utca",
+            houseNumber: "10",
+            houseNumberInfo: null,
+            city: "Budapest",
+            zipCode: "1052",
+            countryCode: "HU",
+          },
+        },
+      }),
     setOrderCustomFields: (input: OrderCustomFieldsInput) =>
       respond("setOrderCustomFields", {
         ...order,
         customFields: {
           message: input.message ?? order.customFields?.message ?? null,
           taxNumber: input.taxNumber ?? order.customFields?.taxNumber ?? null,
+          pickupPoint: order.customFields?.pickupPoint ?? null,
         },
       }),
   };
@@ -235,6 +255,60 @@ describe("createCheckoutSaves", () => {
 
     expect(await refusing.method("8")).toBe(false);
     expect(await shop.saves.method("8")).toBe(true);
+  });
+
+  it("queues the pickup point after the shipping method and stores it on the order", async () => {
+    const shop = fakeShop();
+
+    await shop.saves.method("8");
+    const saved = await shop.saves.pickupPoint("1052-NOGROUPGRP01");
+
+    expect(shop.calls).toEqual(["setShippingMethod", "setOrderPickupPoint"]);
+    expect(saved).toEqual({ taken: true, refusal: null });
+    expect(shop.current()?.customFields?.pickupPoint?.id).toBe("1052-NOGROUPGRP01");
+  });
+
+  it("reports the shop API's refusal reason when the point save is refused", async () => {
+    const shop = fakeShop();
+    const refusing = createCheckoutSaves(
+      {
+        ...shop.api,
+        setOrderPickupPoint: () =>
+          Promise.resolve({
+            ok: false,
+            failure: {
+              reason: "errors.changeFailed",
+              detail: "SetPickupPointRefusal: UNKNOWN_POINT",
+            },
+          }),
+      },
+      { order: shop.current, apply: (result) => result }
+    );
+
+    expect(await refusing.pickupPoint("gone")).toEqual({
+      taken: false,
+      refusal: "UNKNOWN_POINT",
+    });
+  });
+
+  it("reports no refusal reason for failures without the shop API's refusal detail", async () => {
+    const shop = fakeShop();
+    const failing = createCheckoutSaves(
+      {
+        ...shop.api,
+        setOrderPickupPoint: () =>
+          Promise.resolve({
+            ok: false,
+            failure: { reason: "errors.server", detail: "HTTP 500: x" },
+          }),
+      },
+      { order: shop.current, apply: (result) => result }
+    );
+
+    expect(await failing.pickupPoint("1052-NOGROUPGRP01")).toEqual({
+      taken: false,
+      refusal: null,
+    });
   });
 
   it("does nothing without an active order", async () => {

@@ -1,4 +1,9 @@
-import type { BasketApi, Result } from "./api";
+import {
+  PickupPointRefusalReasonSchema,
+  type BasketApi,
+  type PickupPointRefusalReason,
+  type Result,
+} from "./api";
 import {
   billingAddressInput,
   customerInput,
@@ -19,8 +24,28 @@ export type SaveApi = Pick<
   | "setBillingAddress"
   | "unsetBillingAddress"
   | "setShippingMethod"
+  | "setOrderPickupPoint"
   | "setOrderCustomFields"
 >;
+
+/** How a pickup-point save ended: stored, or refused with the shop API's reason. */
+export type PickupPointSave =
+  { taken: true; refusal: null } | { taken: false; refusal: PickupPointRefusalReason | null };
+
+const REFUSAL_DETAIL_PREFIX = "SetPickupPointRefusal: ";
+
+/** The refusal reason the shop API folds into the failure detail, null for other failures. */
+export function pickupPointRefusal(detail: string): PickupPointRefusalReason | null {
+  if (!detail.startsWith(REFUSAL_DETAIL_PREFIX)) {
+    return null;
+  }
+
+  const parsed = PickupPointRefusalReasonSchema.safeParse(
+    detail.slice(REFUSAL_DETAIL_PREFIX.length)
+  );
+
+  return parsed.success ? parsed.data : null;
+}
 
 /** The live order the saves read and replace — the basket store in the site. */
 export interface OrderPort {
@@ -34,6 +59,8 @@ export interface CheckoutSaves {
   billing(billing: BillingValues, method: ShippingQuote | undefined): Promise<void>;
   /** Resolves whether the order took the method, so the shown choice can fall back. */
   method(shippingMethodId: string): Promise<boolean>;
+  /** Resolves with how the point save ended — it must ride after the method save. */
+  pickupPoint(pointId: string): Promise<PickupPointSave>;
   message(message: string): Promise<void>;
   /** Resolves once every queued save has settled. */
   settled(): Promise<void>;
@@ -97,6 +124,20 @@ export function createCheckoutSaves(api: SaveApi, port: OrderPort): CheckoutSave
       return enqueue(async () => {
         taken = await apply(api.setShippingMethod(shippingMethodId));
       }).then(() => taken);
+    },
+    pickupPoint: (pointId) => {
+      let saved: PickupPointSave = { taken: false, refusal: null };
+
+      return enqueue(async () => {
+        const applied = port.apply(await api.setOrderPickupPoint(pointId));
+
+        if (!applied.ok) {
+          saved = { taken: false, refusal: pickupPointRefusal(applied.failure.detail) };
+          return;
+        }
+
+        saved = { taken: true, refusal: null };
+      }).then(() => saved);
     },
     message: (message) =>
       enqueue(async () => {

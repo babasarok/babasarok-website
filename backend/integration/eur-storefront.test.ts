@@ -85,6 +85,7 @@ describe("EUR storefront provisioning", () => {
     // The default channel is the admin superset (ADR 0025): it holds the EUR
     // delivery method too.
     expect(defaultChannelRow.shippingMethods.map((method) => method.code).toSorted()).toEqual([
+      "gls-csomagpont",
       "gls-elore-utalas",
       "gls-sk-home",
       "gls-utanvet",

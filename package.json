@@ -43,6 +43,7 @@
     "@skeletonlabs/floating-ui-svelte": "^0.3.9",
     "@tailwindcss/typography": "^0.5.19",
     "@tailwindcss/vite": "^4.3.0",
+    "@tanstack/svelte-virtual": "^3.13.60",
     "@tinacms/astro": "^0.7.0",
     "astro": "^7.3.2",
     "astro-icon": "^1.1.5",

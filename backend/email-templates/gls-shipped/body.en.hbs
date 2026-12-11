@@ -34,6 +34,10 @@
             <p style="margin:0 0 12px 0;">Your parcel is carried by GLS. You can follow it with the
               button below, or by entering parcel number
               <strong>{{parcelNumber}}</strong>.</p>
+            {{#if pickupPoint}}
+              <p style="margin:0 0 12px 0;">Your parcel will be delivered to the pickup point
+                <strong>{{pickupPoint.address}}</strong>.</p>
+            {{/if}}
             <p style="margin:0 0 24px 0;">
               <a
                 href="{{{trackingUrl}}}"

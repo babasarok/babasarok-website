@@ -83,6 +83,7 @@ describe.skipIf(apiUrl === undefined)("basket contract against the live shop API
       termsAccepted: true,
       taxNumber: "12345678-2-42",
     });
+    await api.setOrderPickupPoint("contract-test");
     await api.transitionToArrangingPayment();
     await api.startBarionPayment("contract-test");
     await api.bankTransferInstructions("contract-test");

@@ -8,13 +8,19 @@ import {
   Logger,
   Order,
   OrderService,
+  RequestContextService,
   TransactionalConnection,
   type OrderState,
   type RequestContext,
 } from "@vendure/core";
 import { In, IsNull } from "typeorm";
 import type { OrderLineInput } from "@vendure/common/lib/generated-types";
-import { GlsError, type GlsClient, type GlsParcelStatuses } from "./gls-client";
+import {
+  GlsError,
+  type GlsClient,
+  type GlsParcelStatus,
+  type GlsParcelStatuses,
+} from "./gls-client";
 import type { GlsConfig } from "./gls-config";
 import {
   glsLabelRequest,
@@ -23,6 +29,7 @@ import {
   type LabelOrder,
 } from "./gls-label-request";
 import { GlsParcel } from "./gls-parcel.entity";
+import { GlsParcelArrivedEvent } from "./gls-arrived-event";
 import { GlsParcelProblemEvent } from "./gls-parcel-problem-event";
 import { GlsPollFailureEvent } from "./gls-poll-failure-event";
 import {
@@ -32,6 +39,8 @@ import {
   wasHandedOver,
 } from "./gls-status-decision";
 import { glsSenderAddress } from "./gls-sender";
+import { orderLanguage } from "../../shared/messages";
+import { VENDURE_LANGUAGE_CODES } from "../../language-codes";
 
 export const GLS_CLIENT: InjectionToken<GlsClient> = Symbol("GLS_CLIENT");
 
@@ -73,6 +82,7 @@ export class GlsService {
     private readonly fulfillmentService: FulfillmentService,
     private readonly orderService: OrderService,
     private readonly globalSettingsService: GlobalSettingsService,
+    private readonly requestContextService: RequestContextService,
     @Inject(GLS_CLIENT) private readonly client: GlsClient,
     @Inject(GLS_MODE) private readonly mode: GlsConfig["mode"]
   ) {}
@@ -210,7 +220,7 @@ export class GlsService {
     };
   }
 
-  /** The scheduled poll: GLS's status history decides shipped/delivered/problem per open parcel. */
+  /** The scheduled poll: GLS's status history decides shipped/arrival/delivered/problem per open parcel. */
   async pollStatuses(ctx: RequestContext): Promise<void> {
     const parcels = await this.pollableParcels(ctx);
 
@@ -391,14 +401,19 @@ export class GlsService {
     }
 
     // A handed-over parcel reflects on the fulfillment even when a problem
-    // status is also in the history — the buyer email depends on the Shipped
-    // transition. A delivered parcel needs no "it's on its way".
+    // or arrival status is also in the history — the buyer email depends on
+    // the Shipped transition. A delivered parcel needs no "it's on its way".
     if (
       action.kind !== "delivered" &&
       fulfillment.state === "Pending" &&
       wasHandedOver(wire.statuses)
     ) {
       await this.transition(ctx, parcel, fulfillment, "Shipped");
+    }
+
+    if (action.kind === "arrival") {
+      await this.notifyArrival(ctx, parcel, action.status);
+      return;
     }
 
     if (action.kind === "delivered") {
@@ -478,6 +493,56 @@ export class GlsService {
       id: parcel.orderId,
       isPublic: false,
       note: `GLS ${action.status.code}: ${action.status.description || "problémás állapot"} — a(z) ${parcel.parcelNumber} csomag. Részletek a MyGLS-ben.`,
+    });
+  }
+
+  /**
+   * The parcel waits at the pickup point: the buyer learns it once per
+   * parcel in the order's own language (later arrival codes never repeat
+   * it), the order carries a private note, and nothing moves — the
+   * fulfillment is already Shipped (or the pre-handover hop above just
+   * marked it so).
+   */
+  private async notifyArrival(
+    ctx: RequestContext,
+    parcel: GlsParcel,
+    status: GlsParcelStatus
+  ): Promise<void> {
+    if (parcel.arrivalNotifiedAt !== null) {
+      return;
+    }
+
+    const order = await this.connection
+      .getRepository(ctx, Order)
+      .findOne({ where: { id: parcel.orderId } });
+
+    if (!order) {
+      Logger.warn(
+        `A(z) ${parcel.parcelNumber} GLS-csomag rendelése (${parcel.orderId}) nem található.`,
+        LOG_CONTEXT
+      );
+      return;
+    }
+
+    await this.connection
+      .getRepository(ctx, GlsParcel)
+      .update({ id: parcel.id }, { arrivalNotifiedAt: new Date() });
+    parcel.arrivalNotifiedAt = new Date();
+
+    const arrivalCtx = await this.requestContextService.create({
+      apiType: ctx.apiType,
+      channelOrToken: ctx.channel,
+      languageCode: VENDURE_LANGUAGE_CODES[orderLanguage(order)],
+    });
+
+    await this.eventBus.publish(
+      new GlsParcelArrivedEvent(arrivalCtx, String(order.id), order.code, parcel.parcelNumber)
+    );
+
+    await this.orderService.addNoteToOrder(ctx, {
+      id: parcel.orderId,
+      isPublic: false,
+      note: `A(z) ${parcel.parcelNumber} csomag átvehető a csomagponton (GLS ${status.code}: ${status.description || "átvételre vár"}).`,
     });
   }
 
@@ -653,12 +718,24 @@ function labelOrder(order: Order): LabelOrder {
     deposit: order.shippingLines[0]?.shippingMethod?.customFields?.deposit ?? 0,
     shippingMethodCode: order.shippingLines[0]?.shippingMethod?.code,
     shippingAddress: order.shippingAddress,
+    pickupPoint: order.customFields.pickupPoint ?? null,
+    customerName: buyerName(order.customer),
     customerEmail: order.customer?.emailAddress,
     customerPhone: order.customer?.phoneNumber,
     payments: order.payments.map((p) => ({ state: p.state, amount: p.amount })),
     lines: order.lines.map((l) => ({ id: String(l.id), quantity: l.quantity })),
     fulfillments: order.fulfillments.map((f) => ({ handlerCode: f.handlerCode, state: f.state })),
   };
+}
+
+/** The buyer's name the way the checkout composes recipient names: surname first. */
+function buyerName(customer: Order["customer"]): string | undefined {
+  const composed = [customer?.lastName, customer?.firstName]
+    .map((part) => part?.trim() ?? "")
+    .filter((part) => part !== "")
+    .join(" ");
+
+  return composed === "" ? undefined : composed;
 }
 
 function isParcelGone(error: unknown): boolean {

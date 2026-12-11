@@ -2,6 +2,7 @@ import { messages, messageLanguage } from "../../shared/messages";
 import { paymentArrangement, type ArrangementOrder } from "../../shared/arrangement";
 import { formatMoney as sharedFormatMoney } from "../../shared/currency";
 import type { EmailDetail } from "../../shared/product-definition/index";
+import type { PickupPointSnapshot } from "../gls/gls-pickup-point";
 
 export interface EmailViewLine {
   quantity: number;
@@ -33,13 +34,19 @@ export interface EmailViewOrder {
   totalWithTax: number;
   lines: readonly EmailViewLine[];
   shippingLines: ReadonlyArray<{
-    shippingMethod: { name: string };
+    shippingMethod: {
+      name: string;
+      customFields?: { requiresPickupPoint?: boolean | null };
+    };
     priceWithTax: number;
     discountedPriceWithTax: number;
   }>;
   shippingAddress: EmailViewAddress;
   billingAddress: EmailViewAddress;
-  customFields: { taxNumber?: string | null };
+  customFields: {
+    taxNumber?: string | null;
+    pickupPoint?: PickupPointSnapshot | null;
+  };
   promotions: readonly EmailViewPromotion[];
 }
 
@@ -159,6 +166,26 @@ export function addressLines(address: EmailViewAddress): string[] {
   }
 
   return filled([street, filled([address.postalCode, address.city]).join(" ")]);
+}
+
+function pickupPointAddressLines(point: PickupPointSnapshot): string[] {
+  return filled([
+    point.name,
+    filled([point.street, point.houseNumber]).join(" "),
+    filled([point.zipCode, point.city]).join(" "),
+  ]);
+}
+
+function deliveryAddressLines(order: EmailViewOrder): string[] {
+  const requiresPickupPoint =
+    order.shippingLines.at(0)?.shippingMethod.customFields?.requiresPickupPoint === true;
+  const point = order.customFields.pickupPoint;
+
+  if (requiresPickupPoint && point) {
+    return pickupPointAddressLines(point);
+  }
+
+  return addressLines(order.shippingAddress);
 }
 
 /**
@@ -287,7 +314,7 @@ export function orderEmailView(
 
   return {
     products: emailProducts(order, nativeLines, adminVariantUrl),
-    deliveryAddress: addressLines(order.shippingAddress),
+    deliveryAddress: deliveryAddressLines(order),
     billing: billingView(order),
     deliveryName: shipping?.shippingMethod.name ?? "",
     deliveryPrice: freed

@@ -22,7 +22,13 @@ export const SelectionReasonSchema = z.discriminatedUnion("code", [
   z.strictObject({ code: z.literal("CUSTOM_NOT_ACCEPTED") }),
 ]);
 
-export const CheckoutMissingSchema = z.enum(["LINE", "CUSTOMER", "SHIPPING_METHOD", "TERMS"]);
+export const CheckoutMissingSchema = z.enum([
+  "LINE",
+  "CUSTOMER",
+  "SHIPPING_METHOD",
+  "PICKUP_POINT",
+  "TERMS",
+]);
 
 export const AddressPartSchema = z.enum(["STREET", "HOUSE_NUMBER", "POSTAL_CODE", "CITY"]);
 

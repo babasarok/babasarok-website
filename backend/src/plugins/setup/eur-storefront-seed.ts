@@ -262,6 +262,7 @@ async function seedEurShippingMethod(
     name: "GLS home delivery",
     rate: 0,
     requiresAddress: true,
+    requiresPickupPoint: false,
     deposit: 0,
     fulfillmentHandler: GLS_HANDLER_CODE,
     checker: {

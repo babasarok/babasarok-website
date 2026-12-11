@@ -17,12 +17,12 @@ const pickup: ShippingQuote = {
   name: "Személyes",
   description: "",
   priceWithTax: 0,
-  customFields: { requiresAddress: false, deposit: 0 },
+  customFields: { requiresAddress: false, requiresPickupPoint: false, deposit: 0 },
 };
 const gls: ShippingQuote = {
   ...pickup,
   id: "8",
-  customFields: { requiresAddress: true, deposit: 0 },
+  customFields: { requiresAddress: true, requiresPickupPoint: false, deposit: 0 },
 };
 
 const none: OrderAddress = {
@@ -89,7 +89,7 @@ describe("valuesFromOrder", () => {
           phoneNumber: "+36301234567",
         },
         shippingAddress: shipping,
-        customFields: { message: "szia", taxNumber: "123" },
+        customFields: { message: "szia", taxNumber: "123", pickupPoint: null },
       })
     );
 

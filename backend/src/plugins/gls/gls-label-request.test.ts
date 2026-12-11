@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { formatMoney } from "../../shared/currency";
 import type { GlsAddress } from "./gls-client";
+import type { PickupPointSnapshot } from "./gls-pickup-point";
 import {
   glsLabelRequest,
   splitHouseNumber,
@@ -42,6 +43,8 @@ function order(overrides: Partial<LabelOrder> = {}): LabelOrder {
       { id: "2", quantity: 1 },
     ],
     fulfillments: [],
+    pickupPoint: null,
+    customerName: undefined,
     ...overrides,
   };
 }
@@ -267,6 +270,162 @@ describe("the Slovak delivery method", () => {
     expect(
       glsLabelRequest(order({ shippingMethodCode: "gls-sk-home" }), everyLine, sender).ok
     ).toBe(true);
+  });
+});
+
+describe("the csomagpont delivery method", () => {
+  const spar: PickupPointSnapshot = {
+    id: "1052-NOGROUPGRP01",
+    type: "parcel-shop",
+    name: "SPAR",
+    street: "Váci utca",
+    houseNumber: "10",
+    houseNumberInfo: null,
+    city: "Budapest",
+    zipCode: "1052",
+    countryCode: "HU",
+  };
+
+  /** The point checkout: the customer is in, the delivery address is not. */
+  function pointOrder(overrides: Partial<LabelOrder> = {}): LabelOrder {
+    return order({
+      shippingMethodCode: "gls-csomagpont",
+      shippingAddress: {
+        fullName: "",
+        streetLine1: "",
+        streetLine2: "",
+        city: "",
+        postalCode: "",
+        countryCode: "",
+      },
+      pickupPoint: spar,
+      customerName: "Kovács Béla",
+      customerPhone: "+36709999999",
+      ...overrides,
+    });
+  }
+
+  it("labels the parcel at the chosen csomagpont, the buyer as the contact", () => {
+    const withAddress = pointOrder({
+      shippingAddress: {
+        fullName: "Teszt Címzett",
+        streetLine1: "Váci utca",
+        streetLine2: "10",
+        city: "Budapest",
+        postalCode: "1052",
+        countryCode: "hu",
+        phoneNumber: "+36301234567",
+      },
+    });
+
+    expect(glsLabelRequest(withAddress, everyLine, sender)).toEqual({
+      ok: true,
+      request: {
+        clientReference: "ORD-1",
+        content: "ORD-1",
+        pickupAddress: sender,
+        deliveryAddress: {
+          name: "SPAR",
+          street: "Váci utca",
+          houseNumber: "10",
+          city: "Budapest",
+          zipCode: "1052",
+          countryCode: "HU",
+          contactName: "Teszt Címzett",
+          contactPhone: "+36301234567",
+          contactEmail: "cimzett@example.com",
+        },
+        dropOffPointId: "1052-NOGROUPGRP01",
+      },
+    });
+  });
+
+  it("falls back to the customer's name and phone when the buyer's address has none", () => {
+    const result = glsLabelRequest(pointOrder(), everyLine, sender);
+
+    expect(result.ok && result.request.deliveryAddress).toMatchObject({
+      name: "SPAR",
+      city: "Budapest",
+      zipCode: "1052",
+      contactName: "Kovács Béla",
+      contactPhone: "+36709999999",
+      contactEmail: "cimzett@example.com",
+    });
+    expect(result.ok && result.request.dropOffPointId).toBe("1052-NOGROUPGRP01");
+  });
+
+  it("refuses a point order whose buyer has no phone", () => {
+    expect(glsLabelRequest(pointOrder({ customerPhone: " " }), everyLine, sender)).toEqual({
+      ok: false,
+      reason:
+        "A(z) ORD-1 rendelés csomagponti kézbesítéséhez a vevő adataiból hiányzik: telefonszám.",
+    });
+  });
+
+  it("names every missing buyer contact part", () => {
+    const result = glsLabelRequest(
+      pointOrder({ customerName: " ", customerPhone: " " }),
+      everyLine,
+      sender
+    );
+
+    expect(result).toEqual({
+      ok: false,
+      reason:
+        "A(z) ORD-1 rendelés csomagponti kézbesítéséhez a vevő adataiból hiányzik: név, telefonszám.",
+    });
+  });
+
+  it("refuses a point order without a recorded csomagpont", () => {
+    expect(glsLabelRequest(pointOrder({ pickupPoint: null }), everyLine, sender)).toEqual({
+      ok: false,
+      reason:
+        "A(z) ORD-1 rendeléshez nincs rögzítve csomagpont, ezért nem készülhet hozzá GLS-címke.",
+    });
+  });
+
+  it("names every missing csomagpont part", () => {
+    const incomplete = pointOrder({ pickupPoint: { ...spar, id: " ", name: "", zipCode: "" } });
+
+    expect(glsLabelRequest(incomplete, everyLine, sender)).toEqual({
+      ok: false,
+      reason:
+        "A(z) ORD-1 rendelés csomagpontjának adataiból hiányzik: azonosító, név, irányítószám.",
+    });
+  });
+
+  it("never collects on a point order, even when unpaid", () => {
+    const result = glsLabelRequest(pointOrder({ payments: [] }), everyLine, sender);
+
+    expect(result.ok && result.request.cashOnDelivery).toBeUndefined();
+  });
+
+  it("leaves a home-delivery order's label alone when a point is recorded on it", () => {
+    const result = glsLabelRequest(
+      order({ pickupPoint: spar, customerName: "Kovács Béla" }),
+      everyLine,
+      sender
+    );
+
+    expect(result).toEqual({
+      ok: true,
+      request: {
+        clientReference: "ORD-1",
+        content: "ORD-1",
+        pickupAddress: sender,
+        deliveryAddress: {
+          name: "Teszt Címzett",
+          street: "Váci utca",
+          houseNumber: "10",
+          city: "Budapest",
+          zipCode: "1052",
+          countryCode: "HU",
+          contactName: "Teszt Címzett",
+          contactPhone: "+36301234567",
+          contactEmail: "cimzett@example.com",
+        },
+      },
+    });
   });
 });
 

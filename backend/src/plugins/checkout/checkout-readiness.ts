@@ -14,6 +14,8 @@ export interface CheckoutFacts {
   termsAccepted: boolean;
   shippingMethodRequiresAddress: boolean;
   address: AddressFacts;
+  shippingMethodRequiresPickupPoint: boolean;
+  pickupPointId: string | null;
 }
 
 function missingAddressParts(facts: AddressFacts): AddressPart[] {
@@ -52,6 +54,10 @@ export function checkoutRefusal(facts: CheckoutFacts): Refusal | undefined {
 
   if (!facts.hasShippingMethod) {
     missing.push("SHIPPING_METHOD");
+  }
+
+  if (facts.shippingMethodRequiresPickupPoint && facts.pickupPointId === null) {
+    missing.push("PICKUP_POINT");
   }
 
   if (!facts.termsAccepted) {

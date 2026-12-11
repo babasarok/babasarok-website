@@ -47,6 +47,8 @@ export class CheckoutReadinessProcess implements OrderProcess<string> {
       hasShippingMethod: shippingMethod !== undefined,
       termsAccepted: order.customFields.termsAccepted === true,
       shippingMethodRequiresAddress: shippingMethod?.customFields.requiresAddress === true,
+      shippingMethodRequiresPickupPoint: shippingMethod?.customFields.requiresPickupPoint === true,
+      pickupPointId: order.customFields.pickupPoint?.id ?? null,
       address: {
         street: order.shippingAddress.streetLine1 ?? "",
         houseNumber: order.shippingAddress.streetLine2 ?? "",

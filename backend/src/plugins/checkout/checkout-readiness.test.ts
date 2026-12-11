@@ -8,6 +8,8 @@ const complete: CheckoutFacts = {
   termsAccepted: true,
   shippingMethodRequiresAddress: true,
   address: { street: "Rózsa utca", houseNumber: "12", postalCode: "3900", city: "Szerencs" },
+  shippingMethodRequiresPickupPoint: false,
+  pickupPointId: null,
 };
 
 const noAddress = { street: "", houseNumber: "", postalCode: "", city: "" };
@@ -31,6 +33,8 @@ describe("checkoutRefusal", () => {
       termsAccepted: false,
       shippingMethodRequiresAddress: false,
       address: noAddress,
+      shippingMethodRequiresPickupPoint: false,
+      pickupPointId: null,
     });
 
     expect(refusal).toEqual({
@@ -52,5 +56,38 @@ describe("checkoutRefusal", () => {
     expect(
       checkoutRefusal({ ...complete, address: { ...complete.address, houseNumber: " " } })
     ).toEqual({ code: "CHECKOUT_INCOMPLETE", missing: [], addressParts: ["HOUSE_NUMBER"] });
+  });
+
+  it("refuses a point order without a chosen point", () => {
+    expect(
+      checkoutRefusal({
+        ...complete,
+        shippingMethodRequiresAddress: false,
+        address: noAddress,
+        shippingMethodRequiresPickupPoint: true,
+      })
+    ).toEqual({ code: "CHECKOUT_INCOMPLETE", missing: ["PICKUP_POINT"], addressParts: [] });
+  });
+
+  it("passes a point order with a chosen point and no address", () => {
+    expect(
+      checkoutRefusal({
+        ...complete,
+        shippingMethodRequiresAddress: false,
+        address: noAddress,
+        shippingMethodRequiresPickupPoint: true,
+        pickupPointId: "1052-NOGROUPGRP01",
+      })
+    ).toBeUndefined();
+  });
+
+  it("ignores a stale point of a method that needs none", () => {
+    expect(
+      checkoutRefusal({
+        ...complete,
+        shippingMethodRequiresPickupPoint: false,
+        pickupPointId: "1052-NOGROUPGRP01",
+      })
+    ).toBeUndefined();
   });
 });

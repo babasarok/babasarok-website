@@ -1,9 +1,12 @@
 import type { GlsAddress, GlsParcelRequest } from "./gls-client";
+import type { PickupPointSnapshot } from "./gls-pickup-point";
 import { formatMoney } from "../../shared/currency";
 
 export const GLS_PREPAID_METHOD_CODE = "gls-elore-utalas";
 
 export const GLS_CASH_ON_DELIVERY_METHOD_CODE = "gls-utanvet";
+
+export const GLS_PICKUP_POINT_METHOD_CODE = "gls-csomagpont";
 
 /** The EUR channel's Slovak home delivery (ADR 0022 M8): prepaid only, no COD. */
 const GLS_SK_PREPAID_METHOD_CODE = "gls-sk-home";
@@ -14,6 +17,7 @@ export const GLS_HANDLER_CODE = "gls";
 const GLS_METHODS: ReadonlySet<string> = new Set([
   GLS_PREPAID_METHOD_CODE,
   GLS_CASH_ON_DELIVERY_METHOD_CODE,
+  GLS_PICKUP_POINT_METHOD_CODE,
   GLS_SK_PREPAID_METHOD_CODE,
 ]);
 
@@ -38,6 +42,10 @@ export interface LabelOrder {
   /** The variant's arrangement deposit (0 = full prepay) — ADR 0021 §1. */
   deposit: number;
   shippingAddress: LabelAddress;
+  /** The buyer's chosen pickup point (csomagpont orders); null when none is recorded. */
+  pickupPoint: PickupPointSnapshot | null;
+  /** The buyer's name composed from the customer (surname first), or undefined without one. */
+  customerName: string | undefined;
   customerEmail: string | undefined;
   customerPhone: string | undefined;
   payments: readonly { state: string; amount: number }[];
@@ -88,6 +96,10 @@ export function glsLabelRequest(
     };
   }
 
+  if (method === GLS_PICKUP_POINT_METHOD_CODE) {
+    return pickupPointLabelRequest(order, sender);
+  }
+
   const delivery = deliveryAddress(order);
 
   if (!delivery.ok) {
@@ -131,6 +143,112 @@ export function glsLabelRequest(
       cashOnDelivery: { amount: outstanding, reference: order.code, currency: order.currencyCode },
     },
   };
+}
+
+/**
+ * The csomagpont parcel: GLS delivers to the recorded pickup point and the
+ * buyer is only the contact — prepaid only, the label never collects cash.
+ */
+function pickupPointLabelRequest(order: LabelOrder, sender: GlsAddress): LabelRequestResult {
+  const point = order.pickupPoint;
+
+  if (!point) {
+    return {
+      ok: false,
+      reason: `A(z) ${order.code} rendeléshez nincs rögzítve csomagpont, ezért nem készülhet hozzá GLS-címke.`,
+    };
+  }
+
+  const id = text(point.id);
+  const name = text(point.name);
+  const street = text(point.street);
+  const city = text(point.city);
+  const zipCode = text(point.zipCode);
+  const countryCode = text(point.countryCode);
+
+  if (
+    id === undefined ||
+    name === undefined ||
+    street === undefined ||
+    city === undefined ||
+    zipCode === undefined ||
+    countryCode === undefined
+  ) {
+    const labelled: [string, string | undefined][] = [
+      ["azonosító", id],
+      ["név", name],
+      ["utca", street],
+      ["település", city],
+      ["irányítószám", zipCode],
+      ["ország", countryCode],
+    ];
+
+    return {
+      ok: false,
+      reason: `A(z) ${order.code} rendelés csomagpontjának adataiból hiányzik: ${labelled
+        .filter(([, value]) => value === undefined)
+        .map(([label]) => label)
+        .join(", ")}.`,
+    };
+  }
+
+  const contact = pointContact(order);
+
+  if (!contact.ok) {
+    return {
+      ok: false,
+      reason: `A(z) ${order.code} rendelés csomagponti kézbesítéséhez a vevő adataiból hiányzik: ${contact.missing.join(", ")}.`,
+    };
+  }
+
+  return {
+    ok: true,
+    request: {
+      clientReference: order.code,
+      content: order.code,
+      pickupAddress: sender,
+      deliveryAddress: {
+        name,
+        street,
+        houseNumber: point.houseNumber ?? undefined,
+        houseNumberInfo: point.houseNumberInfo ?? undefined,
+        city,
+        zipCode,
+        countryCode: countryCode.toUpperCase(),
+        contactName: contact.name,
+        contactPhone: contact.phone,
+        contactEmail: text(order.customerEmail),
+      },
+      dropOffPointId: id,
+    },
+  };
+}
+
+/**
+ * The buyer travels to the point, so the parcel's contact is the buyer: the
+ * shipping address's recipient and phone when the order carries an address,
+ * the customer's own details otherwise (point orders record none). PSD makes
+ * the contact name and phone mandatory.
+ */
+function pointContact(
+  order: LabelOrder
+): { ok: true; name: string; phone: string } | { ok: false; missing: string[] } {
+  const name = text(order.shippingAddress.fullName) ?? text(order.customerName);
+  const phone = text(order.shippingAddress.phoneNumber) ?? text(order.customerPhone);
+
+  if (name === undefined || phone === undefined) {
+    const labelled: [string, string | undefined][] = [
+      ["név", name],
+      ["telefonszám", phone],
+    ];
+
+    return {
+      ok: false,
+      missing: labelled.filter(([, value]) => value === undefined).map(([label]) => label),
+    };
+  }
+
+  return { ok: true, name, phone };
 }
 
 export function splitHouseNumber(value: string): {

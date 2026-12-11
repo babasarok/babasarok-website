@@ -45,6 +45,42 @@ const OrderAddressSchema = z.object({
 
 export type OrderAddress = z.output<typeof OrderAddressSchema>;
 
+/** The GLS pickup point stored on the order, as far as the checkout cares. */
+export const PickupPointSchema = z.object({
+  id: z.string(),
+  type: z.enum(["parcel-shop", "parcel-locker", "depot"]),
+  name: z.string(),
+  street: z.string(),
+  houseNumber: z.string().nullable(),
+  houseNumberInfo: z.string().nullable(),
+  city: z.string(),
+  zipCode: z.string(),
+  countryCode: z.string(),
+});
+
+export type PickupPoint = z.output<typeof PickupPointSchema>;
+
+/** The API's shape for "no point chosen": the struct with every part null. */
+const UnsetPickupPointSchema = z
+  .object({
+    id: z.null(),
+    type: z.null(),
+    name: z.null(),
+    street: z.null(),
+    houseNumber: z.null(),
+    houseNumberInfo: z.null(),
+    city: z.null(),
+    zipCode: z.null(),
+    countryCode: z.null(),
+  })
+  .nullable();
+
+/** The order's pickup point: null unless the buyer chose one. */
+const OrderPickupPointSchema = z.union([
+  UnsetPickupPointSchema.transform(() => null),
+  PickupPointSchema,
+]);
+
 export const OrderSchema = z.object({
   id: z.string(),
   code: z.string(),
@@ -77,7 +113,11 @@ export const OrderSchema = z.object({
   shippingAddress: OrderAddressSchema.nullable(),
   billingAddress: OrderAddressSchema.nullable(),
   customFields: z
-    .object({ message: z.string().nullable(), taxNumber: z.string().nullable() })
+    .object({
+      message: z.string().nullable(),
+      taxNumber: z.string().nullable(),
+      pickupPoint: OrderPickupPointSchema,
+    })
     .nullable(),
   lines: z.array(OrderLineSchema),
   setDiscounts: z.array(SetDiscountSchema).optional(),
@@ -91,10 +131,42 @@ export const ShippingQuoteSchema = z.object({
   name: z.string(),
   description: z.string(),
   priceWithTax: z.number(),
-  customFields: z.object({ requiresAddress: z.boolean(), deposit: z.number().int() }).nullable(),
+  customFields: z
+    .object({
+      requiresAddress: z.boolean(),
+      requiresPickupPoint: z.boolean(),
+      deposit: z.number().int(),
+    })
+    .nullable(),
 });
 
 export type ShippingQuote = z.output<typeof ShippingQuoteSchema>;
+
+/** One GLS pickup point of a delivery country, as the shop API returns it. */
+export const GlsDeliveryPointSchema = z.object({
+  id: z.string(),
+  type: z.enum(["parcel-shop", "parcel-locker", "depot"]),
+  name: z.string(),
+  street: z.string(),
+  houseNumber: z.string().nullable(),
+  houseNumberInfo: z.string().nullable(),
+  city: z.string(),
+  zipCode: z.string(),
+  countryCode: z.string(),
+  cardPaymentAllowed: z.boolean(),
+  codHandler: z.boolean(),
+  openingHours: z.array(
+    z.object({
+      dayOfWeek: z.number().int().min(1).max(7),
+      open: z.string(),
+      breakTime: z.string().nullable(),
+    })
+  ),
+  latitude: z.number().nullable(),
+  longitude: z.number().nullable(),
+});
+
+export type GlsDeliveryPoint = z.output<typeof GlsDeliveryPointSchema>;
 
 /** The order's payment-method quote, as far as the payment menu cares. */
 export const PaymentMethodQuoteSchema = z.object({
@@ -107,6 +179,11 @@ export type PaymentMethodQuote = z.output<typeof PaymentMethodQuoteSchema>;
 /** Methods with this flag need a delivery address at checkout. */
 export function requiresAddress(method: ShippingQuote | undefined): boolean {
   return method?.customFields?.requiresAddress === true;
+}
+
+/** Methods with this flag deliver to a GLS pickup point the buyer must choose. */
+export function requiresPickupPoint(method: ShippingQuote | undefined): boolean {
+  return method?.customFields?.requiresPickupPoint === true;
 }
 
 /**

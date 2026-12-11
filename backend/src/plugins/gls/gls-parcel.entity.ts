@@ -46,4 +46,12 @@ export class GlsParcel extends VendureEntity {
 
   @Column({ type: "timestamp", nullable: true })
   problemNotifiedAt!: Date | null;
+
+  /**
+   * When the buyer was emailed that the parcel waits at the pickup point
+   * (the first of the arrival statuses). The ready-for-pickup email fires
+   * once per parcel; later arrival codes (55 then 97) never repeat it.
+   */
+  @Column({ type: "timestamp", nullable: true })
+  arrivalNotifiedAt!: Date | null;
 }

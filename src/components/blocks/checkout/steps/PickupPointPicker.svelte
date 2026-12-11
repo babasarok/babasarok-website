@@ -1,0 +1,433 @@
+<script lang="ts">
+  import { untrack } from "svelte";
+  import {
+    createVirtualizer,
+    measureElement as defaultMeasureElement,
+    observeElementRect as defaultObserveElementRect,
+  } from "@tanstack/svelte-virtual";
+  import Icon from "@iconify/svelte";
+  import Dialog from "@/components/ui/Dialog.svelte";
+  import I18nGate from "@/components/ui/I18nGate.svelte";
+  import TextInput from "@/components/ui/TextInput.svelte";
+  import Button from "@/components/ui/ActionButton.svelte";
+  import type { i18n as I18n } from "i18next";
+  import type { Locale } from "@/lib/i18n";
+  import { translateMessage } from "@/lib/i18next-client";
+  import type { PickupPointRefusalReason, Result } from "@/lib/basket/api";
+  import type { PickupPointSave } from "@/lib/basket/checkoutSaves";
+  import {
+    isRoundTheClock,
+    pointMatchesSearch,
+    sortByDistance,
+    type GeoPosition,
+  } from "@/lib/basket/pickupPoints";
+  import type { GlsDeliveryPoint, PickupPoint } from "@/lib/basket/schemas";
+
+  interface Props {
+    locale: Locale;
+    /** The delivery country the points are queried for. */
+    country: string;
+    /** The point stored on the order; undefined while the buyer hasn't chosen one. */
+    selected: PickupPoint | undefined;
+    loadPoints: (countryCode: string, refresh?: boolean) => Promise<Result<GlsDeliveryPoint[]>>;
+    onPick: (pointId: string) => Promise<PickupPointSave>;
+  }
+
+  let { locale, country, selected, loadPoints, onPick }: Props = $props();
+
+  const ESTIMATED_ROW_HEIGHT = 84;
+
+  let scrollEl = $state<HTMLDivElement | null>(null);
+  let dialogOpen = $state(false);
+  let points = $state<GlsDeliveryPoint[] | null>(null);
+  let loading = $state(false);
+  let loadFailed = $state(false);
+  let query = $state("");
+  let position = $state<GeoPosition | null>(null);
+  let locating = $state(false);
+  let geoNotice = $state(false);
+  let saving = $state(false);
+  /** undefined = nothing to show, null = a failure without the shop API's refusal reason. */
+  let refusal = $state<PickupPointRefusalReason | null | undefined>();
+
+  /** The chosen point's full data, when the country's points carry it (the snapshot omits the hours). */
+  const chosen = $derived(cachedPoint(selected));
+  const openingHours = $derived(
+    chosen?.openingHours.filter((entry) => entry.open.trim() !== "") ?? []
+  );
+
+  const visible = $derived.by(() => {
+    if (points === null) {
+      return [];
+    }
+
+    const matching = points.filter((point) => pointMatchesSearch(point, query));
+
+    if (position === null) {
+      return matching;
+    }
+
+    return sortByDistance(matching, position);
+  });
+
+  const virtualizer = createVirtualizer<HTMLDivElement, HTMLLIElement>({
+    count: 0,
+    getScrollElement: () => scrollEl,
+    estimateSize: () => ESTIMATED_ROW_HEIGHT,
+    overscan: 8,
+    initialRect: { width: 400, height: 384 },
+    observeElementRect: (instance, cb) =>
+      defaultObserveElementRect(instance, (rect) => {
+        if (rect.height > 0) {
+          cb(rect);
+        }
+      }),
+    measureElement: (element, entry, instance) => {
+      const measured = defaultMeasureElement(element, entry, instance);
+
+      if (measured > 0) {
+        return measured;
+      }
+
+      return ESTIMATED_ROW_HEIGHT;
+    },
+  });
+
+  $effect(() => {
+    const items = visible;
+    const element = scrollEl;
+
+    untrack(() => {
+      $virtualizer.setOptions({
+        count: items.length,
+        getScrollElement: () => element,
+        getItemKey: (index) => items[index]?.id ?? index,
+      });
+    });
+  });
+
+  $effect(() => {
+    const resetKey = `${query}:${position?.latitude ?? ""}:${position?.longitude ?? ""}`;
+
+    untrack(() => {
+      if (scrollEl !== null && resetKey.length > 0) {
+        scrollEl.scrollTop = 0;
+      }
+    });
+  });
+
+  function measureRow(node: HTMLLIElement): { update: () => void; destroy: () => void } {
+    untrack(() => $virtualizer.measureElement(node));
+
+    return {
+      update() {
+        untrack(() => $virtualizer.measureElement(node));
+      },
+      destroy() {
+        untrack(() => $virtualizer.measureElement(null));
+      },
+    };
+  }
+
+  function cachedPoint(snapshot: PickupPoint | undefined): GlsDeliveryPoint | undefined {
+    if (snapshot === undefined || points === null) {
+      return undefined;
+    }
+
+    return points.find((point) => point.id === snapshot.id);
+  }
+
+  /**
+   * The points load on the first dialog open — and around a chosen point, for
+   * its opening hours. Untracked: a loading/failure cycle must not re-trigger
+   * the effect, the retry affordance owns that.
+   */
+  $effect(() => {
+    if (dialogOpen || selected !== undefined) {
+      untrack(() => void ensurePoints());
+    }
+  });
+
+  async function ensurePoints(refresh = false): Promise<void> {
+    if (loading || (points !== null && !refresh)) {
+      return;
+    }
+
+    loading = true;
+    loadFailed = false;
+
+    const result = await loadPoints(country, refresh);
+
+    loading = false;
+
+    if (!result.ok) {
+      loadFailed = true;
+      return;
+    }
+
+    points = result.value;
+  }
+
+  function openChanged(open: boolean): void {
+    dialogOpen = open;
+  }
+
+  async function choose(point: GlsDeliveryPoint, close: () => void): Promise<void> {
+    if (saving) {
+      return;
+    }
+
+    saving = true;
+
+    try {
+      const result = await onPick(point.id);
+
+      if (result.taken) {
+        refusal = undefined;
+      } else {
+        refusal = result.refusal;
+      }
+    } finally {
+      saving = false;
+    }
+
+    close();
+  }
+
+  function sortByClosest(): void {
+    if (!("geolocation" in globalThis.navigator)) {
+      geoNotice = true;
+      return;
+    }
+
+    locating = true;
+    geoNotice = false;
+
+    globalThis.navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        position = { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
+        locating = false;
+      },
+      () => {
+        geoNotice = true;
+        locating = false;
+      },
+      { timeout: 10_000 }
+    );
+  }
+
+  function badgeLabel(point: GlsDeliveryPoint, i18n: I18n): string {
+    if (isRoundTheClock(point)) {
+      return i18n.t("checkout.pickup.open24");
+    }
+
+    return typeLabel(point.type, i18n);
+  }
+
+  function typeLabel(type: PickupPoint["type"], i18n: I18n): string {
+    return i18n.t(`checkout.pickup.types.${type}`);
+  }
+
+  function streetLine(point: GlsDeliveryPoint | PickupPoint): string {
+    return [point.street, point.houseNumber, point.houseNumberInfo]
+      .filter((part) => part !== null && part !== "")
+      .join(" ");
+  }
+
+  // The dialog lives inside the checkout form: Enter in the search field
+  // must not submit the wizard's step.
+  function preventSearchSubmit(event: KeyboardEvent): void {
+    if (event.key === "Enter") {
+      event.preventDefault();
+    }
+  }
+</script>
+
+<I18nGate {locale}>
+  {#snippet children(i18n: I18n)}
+    <div class="flex flex-col gap-2" data-testid="pickup-picker">
+      {#if selected === undefined}
+        <div
+          class="flex flex-col items-start gap-3 rounded-lg border border-brown-200 bg-brown-50/60 p-4"
+        >
+          <p class="text-sm text-body">{i18n.t("checkout.pickup.note")}</p>
+
+          <Button
+            type="button"
+            variant="contained"
+            class="flex h-11 items-center gap-2 px-4 uppercase"
+            onclick={() => (dialogOpen = true)}
+          >
+            <Icon icon="mdi:map-marker-radius-outline" class="text-lg" />
+            {i18n.t("checkout.pickup.choose")}
+          </Button>
+        </div>
+      {:else}
+        <div
+          class="flex flex-col gap-1 rounded-lg border border-brown-200 bg-brown-50/60 p-4"
+          data-testid="pickup-summary"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <p class="font-medium text-body">{selected.name}</p>
+            <span class="shrink-0 rounded-full bg-brown-100 px-2 py-0.5 text-xs text-brown-700">
+              {typeLabel(selected.type, i18n)}
+            </span>
+          </div>
+
+          <p class="text-sm text-body">{streetLine(selected)}</p>
+          <p class="text-sm text-body">{selected.zipCode} {selected.city}</p>
+
+          {#if openingHours.length > 0}
+            <details class="text-sm text-body">
+              <summary class="cursor-pointer select-none">{i18n.t("checkout.pickup.hours")}</summary
+              >
+              <ul class="mt-1 flex flex-col">
+                {#each openingHours as opening (opening.dayOfWeek)}
+                  <li class="flex justify-between gap-4">
+                    <span>
+                      {translateMessage(i18n, `checkout.pickup.days.${opening.dayOfWeek}`)}
+                    </span>
+                    <span>{opening.open}</span>
+                  </li>
+                {/each}
+              </ul>
+            </details>
+          {/if}
+
+          <button
+            type="button"
+            class="cursor-pointer self-start text-sm font-medium text-brown-500 underline transition-colors hover:text-brown-700"
+            onclick={() => (dialogOpen = true)}
+          >
+            {i18n.t("checkout.modify")}
+          </button>
+        </div>
+      {/if}
+
+      {#if refusal !== undefined}
+        <p class="text-sm text-danger-500" role="alert" data-testid="pickup-refusal">
+          {refusal === null
+            ? translateMessage(i18n, "errors.changeFailed")
+            : i18n.t(`checkout.pickup.refusal.${refusal}`)}
+        </p>
+      {/if}
+    </div>
+
+    <Dialog
+      aria-label={i18n.t("checkout.pickup.choose")}
+      open={dialogOpen}
+      onOpenChange={openChanged}
+    >
+      {#snippet content(close)}
+        <div class="flex flex-col gap-3" data-testid="pickup-dialog">
+          <div class="flex items-center justify-between">
+            <p class="font-heading text-xl text-dark">{i18n.t("checkout.pickup.choose")}</p>
+            <button
+              type="button"
+              onclick={close}
+              aria-label={i18n.t("checkout.pickup.close")}
+              class="flex shrink-0 cursor-pointer rounded-full p-1.5 text-brown-500 transition-colors hover:bg-brown-100 hover:text-dark"
+            >
+              <Icon icon="mdi:close" class="text-2xl" />
+            </button>
+          </div>
+
+          <label class="flex flex-col gap-1 text-sm font-medium text-body">
+            {i18n.t("checkout.pickup.search")}
+            <TextInput
+              type="search"
+              data-testid="pickup-search"
+              placeholder={i18n.t("checkout.pickup.searchPlaceholder")}
+              autocomplete="off"
+              onkeydown={preventSearchSubmit}
+              bind:value={query}
+            />
+          </label>
+
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <Button
+              type="button"
+              variant="outlined"
+              class="inline-flex h-9 items-center gap-1.5 px-3"
+              onclick={sortByClosest}
+              disabled={locating}
+              aria-busy={locating}
+            >
+              <Icon icon="mdi:map-marker-radius-outline" class="shrink-0 text-base" />
+              {#if locating}
+                {i18n.t("checkout.pickup.locating")}
+              {:else}
+                {i18n.t("checkout.pickup.closest")}
+              {/if}
+            </Button>
+
+            {#if geoNotice}
+              <p class="text-xs text-brown-600" role="status" data-testid="pickup-geo-notice">
+                {i18n.t("checkout.pickup.closestFailed")}
+              </p>
+            {/if}
+          </div>
+
+          {#if loading}
+            <p class="text-sm text-brown-600">{i18n.t("checkout.pickup.loading")}</p>
+          {:else if loadFailed}
+            <div class="flex flex-col items-start gap-2">
+              <p class="text-sm text-danger-500">{i18n.t("checkout.pickup.loadFailed")}</p>
+
+              <Button
+                type="button"
+                variant="outlined"
+                class="h-9 px-3"
+                onclick={() => void ensurePoints(true)}
+              >
+                {i18n.t("checkout.pickup.retry")}
+              </Button>
+            </div>
+          {:else if visible.length === 0}
+            <p class="text-sm text-brown-600">{i18n.t("checkout.pickup.empty")}</p>
+          {:else}
+            <div
+              class="max-h-96 overflow-y-auto pr-1"
+              data-testid="pickup-list"
+              bind:this={scrollEl}
+            >
+              <ul class="relative w-full" style:height={`${$virtualizer.getTotalSize()}px`}>
+                {#each $virtualizer.getVirtualItems() as row (row.key)}
+                  {@const point = visible.at(row.index)}
+                  {#if point !== undefined}
+                    <li
+                      data-index={row.index}
+                      use:measureRow
+                      class="absolute top-0 left-0 w-full pb-1"
+                      style:transform={`translateY(${row.start}px)`}
+                    >
+                      <button
+                        type="button"
+                        data-testid={`pickup-point-${point.id}`}
+                        class="flex w-full cursor-pointer flex-col gap-0.5 rounded-lg border border-brown-200 bg-white px-3 py-2 text-left text-sm transition-all hover:border-brown-400 hover:bg-brown-50/60 disabled:cursor-not-allowed disabled:opacity-60"
+                        disabled={saving}
+                        onclick={() => void choose(point, close)}
+                      >
+                        <span class="flex items-center justify-between gap-2">
+                          <span class="font-medium text-body">{point.name}</span>
+                          <span
+                            class="shrink-0 rounded-full bg-brown-100 px-2 py-0.5 text-xs text-brown-700"
+                          >
+                            {badgeLabel(point, i18n)}
+                          </span>
+                        </span>
+
+                        <span class="text-body">{streetLine(point)}</span>
+                        <span class="text-body">{point.zipCode} {point.city}</span>
+                      </button>
+                    </li>
+                  {/if}
+                {/each}
+              </ul>
+            </div>
+          {/if}
+        </div>
+      {/snippet}
+    </Dialog>
+  {/snippet}
+</I18nGate>

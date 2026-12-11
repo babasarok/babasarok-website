@@ -27,3 +27,7 @@ export type StorefrontCountryCode =
 export function isStorefrontCode(value: string): value is StorefrontCode {
   return Object.hasOwn(STOREFRONTS, value);
 }
+
+export const STOREFRONT_DELIVERY_COUNTRIES: readonly string[] = [
+  ...new Set(Object.values(STOREFRONTS).flatMap((storefront) => storefront.deliveryCountries)),
+];

@@ -9,6 +9,7 @@ import type {
 import {
   GLS_CASH_ON_DELIVERY_METHOD_CODE,
   GLS_HANDLER_CODE,
+  GLS_PICKUP_POINT_METHOD_CODE,
   GLS_PREPAID_METHOD_CODE,
 } from "../gls/gls-label-request";
 import { VAT_MODE_SHIPPING_CALCULATOR_CODE } from "../tax/vat-mode-shipping-calculator";
@@ -19,6 +20,7 @@ export interface SeedShippingMethod {
   name: string;
   rate: number;
   requiresAddress: boolean;
+  requiresPickupPoint: boolean;
   deposit: number;
   fulfillmentHandler: typeof GLS_HANDLER_CODE | "manual-fulfillment";
   checker?: {
@@ -34,6 +36,7 @@ const SHIPPING_METHODS: readonly SeedShippingMethod[] = [
     name: "GLS házhozszállítás",
     rate: 2500,
     requiresAddress: true,
+    requiresPickupPoint: false,
     deposit: 0,
     fulfillmentHandler: GLS_HANDLER_CODE,
   },
@@ -42,6 +45,7 @@ const SHIPPING_METHODS: readonly SeedShippingMethod[] = [
     name: "GLS házhozszállítás utánvéttel (előleg szükséges)",
     rate: 3500,
     requiresAddress: true,
+    requiresPickupPoint: false,
     deposit: 6000,
     fulfillmentHandler: GLS_HANDLER_CODE,
   },
@@ -50,8 +54,18 @@ const SHIPPING_METHODS: readonly SeedShippingMethod[] = [
     name: "Személyes átvétel Telkibányán",
     rate: 0,
     requiresAddress: false,
+    requiresPickupPoint: false,
     deposit: 0,
     fulfillmentHandler: "manual-fulfillment",
+  },
+  {
+    code: GLS_PICKUP_POINT_METHOD_CODE,
+    name: "GLS CsomagPont / CsomagAutomata",
+    rate: 2500,
+    requiresAddress: false,
+    requiresPickupPoint: true,
+    deposit: 0,
+    fulfillmentHandler: GLS_HANDLER_CODE,
   },
 ];
 
@@ -99,7 +113,11 @@ export async function seedShippingMethod(
     translations: method.translations ?? [
       { languageCode: LanguageCode.hu, name: method.name, description: "" },
     ],
-    customFields: { requiresAddress: method.requiresAddress, deposit: method.deposit },
+    customFields: {
+      requiresAddress: method.requiresAddress,
+      requiresPickupPoint: method.requiresPickupPoint,
+      deposit: method.deposit,
+    },
   });
 }
 

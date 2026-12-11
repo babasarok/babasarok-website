@@ -158,7 +158,48 @@ country (`MYGLS_SK_*` beside `MYGLS_HU_*`, the test environment with the
 recording the account it was created under (`gls_parcel.country`) so delete
 and polling route to its client.
 
-## Verified facts (2026-11-13 – 2026-12-06)
+## Amendment — CsomagPont labels via the PSD service (2026-12-11)
+
+The GLS CsomagPont work (the checkout's pickup-point picker recorded on the
+order, S1–S2 of the branch) needed the label to a pickup point too. A point
+parcel is the same `PrintLabels` parcel plus one service entry:
+`ServiceList: [{ Code: "PSD", PSDParameter: { StringValue: "<point id>" } }]`
+— the point's GLS business-key string. The doc types the id as an int, but
+the real point list sends `"6200-NOGROUPGRP02"`-style strings and
+`PSDParameter` is a string-or-integer parameter, so `StringValue` carries it.
+
+- **The delivery address is the point's** (name, street, house number, city,
+  postal code, country from the recorded snapshot); the buyer is the
+  parcel's contact. PSD makes `ContactName`, `ContactPhone` and
+  `ContactEmail` mandatory — the buyer's name (the address's recipient, else
+  the customer's own, surname first), phone (the address's, else the
+  customer's) and email reach GLS as the contact, extending the 2026-11-19
+  decision that the buyer's phone and email go to GLS as the delivery
+  contact.
+- **No `FinalDeliveryAddress`.** The buyer's own address as a backup
+  delivery address was considered and omitted: the contact fields are how
+  GLS reaches the buyer, and the point's address is the only delivery
+  address the parcel carries.
+- **Prepaid only.** A `gls-csomagpont` parcel never collects cash — the
+  point method is prepaid-only by design, and COD combined with PSD is out
+  of scope (the point list's own `codHandler` flags don't change that). The
+  COD path of decision 4 is untouched for the home-delivery methods.
+- **New refusals** in the handler's Hungarian style: a point order without a
+  recorded point, an incomplete point snapshot (missing id, name, street,
+  city, postal code or country, the reason naming the parts), and a buyer
+  contact missing the name or phone PSD requires.
+  [The gls-labels spec](../specs/gls-labels.md) carries the behavior.
+
+## Verified facts (2026-11-13 – 2026-12-11)
+
+- **Pickup-point (PSD) labels (probed 2026-12-11, on `api.test.mygls.hu`, the
+  created label deleted):** a parcel carrying
+  `ServiceList: [{ Code: "PSD", PSDParameter: { StringValue: "6200-NOGROUPGRP02" } }]`
+  — the drop-off point's business-key string id — with the point's address
+  (name, street, house number, city, ZIP, country) as the delivery address
+  and the buyer as the contact is accepted and labelled by the test account;
+  the PDF label came back in the `PrintLabels` response, `%PDF-`-valid, and
+  the parcel deleted like any other.
 
 - **Slovak delivery under the Hungarian account (probed 2026-12-06, on
   `api.test.mygls.hu`, the created label deleted):** a prepaid parcel

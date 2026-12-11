@@ -28,7 +28,7 @@ describe("glsStatusDecision", () => {
 
   it("ships on transit after hand-over", () => {
     expect(
-      glsStatusDecision([status("1", 100), status("31", 200, "szállítás alatt"), status("55", 300)])
+      glsStatusDecision([status("1", 100), status("31", 200, "szállítás alatt"), status("10", 300)])
     ).toEqual({ kind: "shipped" });
   });
 
@@ -38,6 +38,135 @@ describe("glsStatusDecision", () => {
         kind: "delivered",
       });
     }
+  });
+
+  it("delivers on the parcelshop pickup code, alone or after an arrival", () => {
+    expect(glsStatusDecision([status("01", 100), status("59", 200, "Parcelshop pickup")])).toEqual({
+      kind: "delivered",
+    });
+    expect(glsStatusDecision([status("01", 100), status("55", 200), status("059", 300)])).toEqual({
+      kind: "delivered",
+    });
+  });
+
+  it("arrives at the pickup point on the point statuses (zero-padded too)", () => {
+    for (const code of ["55", "055", "56", "056", "97"]) {
+      expect(glsStatusDecision([status("01", 100), status(code, 200)])).toEqual({
+        kind: "arrival",
+        status: status(code, 200),
+      });
+    }
+  });
+
+  it("reports the first arrival after the latest delivery/problem", () => {
+    expect(
+      glsStatusDecision([
+        status("1", 100),
+        status("57", 200, "maximális tárolási idő"),
+        status("55", 300),
+        status("97", 400),
+      ])
+    ).toEqual({ kind: "arrival", status: status("55", 300) });
+  });
+
+  it("an arrival after a problem is the re-attempt's success", () => {
+    expect(
+      glsStatusDecision([
+        status("1", 100),
+        status("401", 200, "a csomagautomata telített"),
+        status("97", 300, "csomag a csomagautomatában"),
+      ])
+    ).toEqual({ kind: "arrival", status: status("97", 300, "csomag a csomagautomatában") });
+  });
+
+  it("an arrival after a delivery does not change the verdict", () => {
+    expect(
+      glsStatusDecision([
+        status("1", 100),
+        status("59", 200, "Parcelshop pickup"),
+        status("55", 300),
+      ])
+    ).toEqual({ kind: "delivered" });
+    expect(
+      glsStatusDecision([
+        status("1", 100),
+        status("59", 200, "Parcelshop pickup"),
+        status("55", 300),
+        status("31", 400, "szállítás alatt"),
+      ])
+    ).toEqual({ kind: "delivered" });
+  });
+
+  it("reports a problem after a delivery even with trailing transit noise", () => {
+    expect(
+      glsStatusDecision([
+        status("1", 100),
+        status("5", 200, "kézbesítve"),
+        status("16", 300, "nem volt készpénz"),
+        status("31", 400, "szállítás alatt"),
+      ])
+    ).toEqual({ kind: "problem", status: status("16", 300, "nem volt készpénz") });
+  });
+
+  it("delivered beats an earlier problem even with trailing transit noise", () => {
+    expect(
+      glsStatusDecision([
+        status("1", 100),
+        status("17", 200, "címzett elutasította"),
+        status("5", 300),
+        status("31", 400, "szállítás alatt"),
+      ])
+    ).toEqual({ kind: "delivered" });
+  });
+
+  it("a problem after an arrival is reported (the parcel no longer waits)", () => {
+    expect(glsStatusDecision([status("1", 100), status("55", 200), status("57", 300)])).toEqual({
+      kind: "problem",
+      status: status("57", 300),
+    });
+  });
+
+  it("reports the locker problem codes", () => {
+    for (const code of ["57", "401", "402", "404"]) {
+      expect(glsStatusDecision([status("01", 100), status(code, 200)])).toEqual({
+        kind: "problem",
+        status: status(code, 200),
+      });
+    }
+  });
+
+  it("keeps every home-delivery code's verdict (regression)", () => {
+    expect(glsStatusDecision([status("01", 100), status("5", 200)])).toEqual({ kind: "delivered" });
+    expect(glsStatusDecision([status("01", 100), status("54", 200)])).toEqual({
+      kind: "delivered",
+    });
+    expect(glsStatusDecision([status("01", 100), status("58", 200)])).toEqual({
+      kind: "delivered",
+    });
+    expect(glsStatusDecision([status("01", 100), status("92", 200)])).toEqual({
+      kind: "delivered",
+    });
+    expect(glsStatusDecision([status("1", 100), status("16", 200)])).toEqual({
+      kind: "problem",
+      status: status("16", 200),
+    });
+    expect(glsStatusDecision([status("1", 100), status("17", 200)])).toEqual({
+      kind: "problem",
+      status: status("17", 200),
+    });
+    expect(glsStatusDecision([status("1", 100), status("20", 200)])).toEqual({
+      kind: "problem",
+      status: status("20", 200),
+    });
+    expect(glsStatusDecision([status("1", 100), status("23", 200)])).toEqual({
+      kind: "problem",
+      status: status("23", 200),
+    });
+    expect(glsStatusDecision([status("1", 100), status("40", 200)])).toEqual({
+      kind: "problem",
+      status: status("40", 200),
+    });
+    expect(glsStatusDecision([status("1", 100), status("31", 200)])).toEqual({ kind: "shipped" });
   });
 
   it("handles a live MyGLS newest-first history with zero-padded codes", () => {

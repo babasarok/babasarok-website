@@ -32,6 +32,7 @@ import { PresetOrOriginalStrategy } from "./preset-or-original-strategy";
 import { env } from "./env";
 import { invoicingRetryDelay } from "./plugins/invoicing/retry-later";
 import { GLS_SENDER_FIELD } from "./plugins/gls/gls-sender";
+import { GLS_PICKUP_POINT_FIELD } from "./plugins/gls/gls-pickup-point";
 import { VAT_MODE_OPTIONS } from "./plugins/tax/vat-mode-field";
 import { BANK_ACCOUNT_FIELDS } from "./plugins/bank-transfer/bank-account";
 import { transferDetailsHandler } from "./plugins/bank-transfer/transfer-details-email";
@@ -40,6 +41,7 @@ import { VatModeTaxLineCalculationStrategy } from "./plugins/tax/vat-mode-tax-li
 import { VatModeRatePlugin } from "./plugins/tax/vat-mode-rate.plugin";
 import { GlsPlugin } from "./plugins/gls/gls.plugin";
 import {
+  glsArrivedHandler,
   glsPollFailureHandler,
   glsProblemHandler,
   glsShippedHandler,
@@ -101,6 +103,7 @@ function emailPluginOptions(): EmailPluginOptions | EmailPluginDevModeOptions {
       nativeOrderConfirmationHandler,
       nativeOrderNotificationHandler,
       glsShippedHandler,
+      glsArrivedHandler,
       glsProblemHandler,
       glsPollFailureHandler,
       szamlazzFlagHandler,
@@ -415,6 +418,7 @@ export const config: VendureConfig = {
           },
         ],
       },
+      GLS_PICKUP_POINT_FIELD,
     ],
     // configText is the dashboard-visible line summary, always Hungarian
     // (written server-side by LineSummaryService from the selections).
@@ -487,6 +491,19 @@ export const config: VendureConfig = {
           {
             languageCode: LanguageCode.hu,
             value: "Igen esetén a vevőnek szállítási címet kell megadnia a rendeléshez.",
+          },
+        ],
+      },
+      {
+        name: "requiresPickupPoint",
+        type: "boolean",
+        defaultValue: false,
+        label: [{ languageCode: LanguageCode.hu, value: "Csomagpont szükséges" }],
+        description: [
+          {
+            languageCode: LanguageCode.hu,
+            value:
+              "Igen esetén a vevőnek GLS csomagpontot vagy csomagautomatát kell választania a rendeléshez.",
           },
         ],
       },
