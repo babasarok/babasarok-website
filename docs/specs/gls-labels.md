@@ -82,8 +82,11 @@ pickup point (the order's recorded `pickupPoint` snapshot) through GLS's PSD
 identifier as the service's drop-off id, and the delivery address is the
 point's own address (name, street, house number, city, postal code, country
 from the snapshot). The buyer is only the parcel's contact — their name (the
-recipient the shipping address carries), their phone (the address's, else
-the customer's) and their email — the fields PSD makes mandatory. The
+recipient the shipping address carries, else the customer's own, composed
+surname first), their phone (the address's, else the customer's) and their
+email. Point orders carry no shipping address, so the buyer's checkout
+contact details reach GLS from the customer. PSD makes the contact name and
+phone mandatory: when the buyer's data lacks one, the handler refuses. The
 buyer's own (empty) shipping address never enters a point parcel, and the
 `FinalDeliveryAddress` backup service is not used.
 
@@ -95,7 +98,10 @@ fulfillment error and nothing created at GLS, when:
 
 - the order has no pickup point recorded (the buyer's choice is missing);
 - the recorded point is incomplete — its GLS identifier, name, street, city,
-  postal code or country is missing (the reason names the missing parts).
+  postal code or country is missing (the reason names the missing parts);
+- the buyer's contact is incomplete — the GLS-required name or phone is
+  missing from both the shipping address and the customer (the reason names
+  the missing parts).
 
 - **Scenario: Prepaid point order**
   - WHEN the owner records the payment on a `gls-csomagpont` order and

@@ -171,10 +171,11 @@ the real point list sends `"6200-NOGROUPGRP02"`-style strings and
 - **The delivery address is the point's** (name, street, house number, city,
   postal code, country from the recorded snapshot); the buyer is the
   parcel's contact. PSD makes `ContactName`, `ContactPhone` and
-  `ContactEmail` mandatory — the buyer's phone (the address's, else the
-  customer's) and email reach GLS as the contact, extending the
-  2026-11-19 decision that the buyer's phone and email go to GLS as the
-  delivery contact.
+  `ContactEmail` mandatory — the buyer's name (the address's recipient, else
+  the customer's own, surname first), phone (the address's, else the
+  customer's) and email reach GLS as the contact, extending the 2026-11-19
+  decision that the buyer's phone and email go to GLS as the delivery
+  contact.
 - **No `FinalDeliveryAddress`.** The buyer's own address as a backup
   delivery address was considered and omitted: the contact fields are how
   GLS reaches the buyer, and the point's address is the only delivery
@@ -184,8 +185,9 @@ the real point list sends `"6200-NOGROUPGRP02"`-style strings and
   of scope (the point list's own `codHandler` flags don't change that). The
   COD path of decision 4 is untouched for the home-delivery methods.
 - **New refusals** in the handler's Hungarian style: a point order without a
-  recorded point, and an incomplete point snapshot (missing id, name,
-  street, city, postal code or country, the reason naming the parts).
+  recorded point, an incomplete point snapshot (missing id, name, street,
+  city, postal code or country, the reason naming the parts), and a buyer
+  contact missing the name or phone PSD requires.
   [The gls-labels spec](../specs/gls-labels.md) carries the behavior.
 
 ## Verified facts (2026-11-13 – 2026-12-11)

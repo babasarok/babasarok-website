@@ -44,6 +44,7 @@ function order(overrides: Partial<LabelOrder> = {}): LabelOrder {
     ],
     fulfillments: [],
     pickupPoint: null,
+    customerName: undefined,
     ...overrides,
   };
 }
@@ -298,6 +299,7 @@ describe("the csomagpont delivery method", () => {
         countryCode: "",
       },
       pickupPoint: spar,
+      customerName: "Kovács Béla",
       customerPhone: "+36709999999",
       ...overrides,
     });
@@ -338,18 +340,40 @@ describe("the csomagpont delivery method", () => {
     });
   });
 
-  it("falls back to the customer's phone when the buyer's address has none", () => {
+  it("falls back to the customer's name and phone when the buyer's address has none", () => {
     const result = glsLabelRequest(pointOrder(), everyLine, sender);
 
     expect(result.ok && result.request.deliveryAddress).toMatchObject({
       name: "SPAR",
       city: "Budapest",
       zipCode: "1052",
+      contactName: "Kovács Béla",
       contactPhone: "+36709999999",
       contactEmail: "cimzett@example.com",
     });
-    expect(result.ok && result.request.deliveryAddress.contactName).toBeUndefined();
     expect(result.ok && result.request.dropOffPointId).toBe("1052-NOGROUPGRP01");
+  });
+
+  it("refuses a point order whose buyer has no phone", () => {
+    expect(glsLabelRequest(pointOrder({ customerPhone: " " }), everyLine, sender)).toEqual({
+      ok: false,
+      reason:
+        "A(z) ORD-1 rendelés csomagponti kézbesítéséhez a vevő adataiból hiányzik: telefonszám.",
+    });
+  });
+
+  it("names every missing buyer contact part", () => {
+    const result = glsLabelRequest(
+      pointOrder({ customerName: " ", customerPhone: " " }),
+      everyLine,
+      sender
+    );
+
+    expect(result).toEqual({
+      ok: false,
+      reason:
+        "A(z) ORD-1 rendelés csomagponti kézbesítéséhez a vevő adataiból hiányzik: név, telefonszám.",
+    });
   });
 
   it("refuses a point order without a recorded csomagpont", () => {
@@ -377,7 +401,11 @@ describe("the csomagpont delivery method", () => {
   });
 
   it("leaves a home-delivery order's label alone when a point is recorded on it", () => {
-    const result = glsLabelRequest(order({ pickupPoint: spar }), everyLine, sender);
+    const result = glsLabelRequest(
+      order({ pickupPoint: spar, customerName: "Kovács Béla" }),
+      everyLine,
+      sender
+    );
 
     expect(result).toEqual({
       ok: true,

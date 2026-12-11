@@ -44,6 +44,8 @@ export interface LabelOrder {
   shippingAddress: LabelAddress;
   /** The buyer's chosen pickup point (csomagpont orders); null when none is recorded. */
   pickupPoint: PickupPointSnapshot | null;
+  /** The buyer's name composed from the customer (surname first), or undefined without one. */
+  customerName: string | undefined;
   customerEmail: string | undefined;
   customerPhone: string | undefined;
   payments: readonly { state: string; amount: number }[];
@@ -190,6 +192,15 @@ function pickupPointLabelRequest(order: LabelOrder, sender: GlsAddress): LabelRe
     };
   }
 
+  const contact = pointContact(order);
+
+  if (!contact.ok) {
+    return {
+      ok: false,
+      reason: `A(z) ${order.code} rendelés csomagponti kézbesítéséhez a vevő adataiból hiányzik: ${contact.missing.join(", ")}.`,
+    };
+  }
+
   return {
     ok: true,
     request: {
@@ -204,13 +215,40 @@ function pickupPointLabelRequest(order: LabelOrder, sender: GlsAddress): LabelRe
         city,
         zipCode,
         countryCode: countryCode.toUpperCase(),
-        contactName: text(order.shippingAddress.fullName),
-        contactPhone: text(order.shippingAddress.phoneNumber) ?? text(order.customerPhone),
+        contactName: contact.name,
+        contactPhone: contact.phone,
         contactEmail: text(order.customerEmail),
       },
       dropOffPointId: id,
     },
   };
+}
+
+/**
+ * The buyer travels to the point, so the parcel's contact is the buyer: the
+ * shipping address's recipient and phone when the order carries an address,
+ * the customer's own details otherwise (point orders record none). PSD makes
+ * the contact name and phone mandatory.
+ */
+function pointContact(
+  order: LabelOrder
+): { ok: true; name: string; phone: string } | { ok: false; missing: string[] } {
+  const name = text(order.shippingAddress.fullName) ?? text(order.customerName);
+  const phone = text(order.shippingAddress.phoneNumber) ?? text(order.customerPhone);
+
+  if (name === undefined || phone === undefined) {
+    const labelled: [string, string | undefined][] = [
+      ["név", name],
+      ["telefonszám", phone],
+    ];
+
+    return {
+      ok: false,
+      missing: labelled.filter(([, value]) => value === undefined).map(([label]) => label),
+    };
+  }
+
+  return { ok: true, name, phone };
 }
 
 export function splitHouseNumber(value: string): {

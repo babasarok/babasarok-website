@@ -654,12 +654,23 @@ function labelOrder(order: Order): LabelOrder {
     shippingMethodCode: order.shippingLines[0]?.shippingMethod?.code,
     shippingAddress: order.shippingAddress,
     pickupPoint: order.customFields.pickupPoint ?? null,
+    customerName: buyerName(order.customer),
     customerEmail: order.customer?.emailAddress,
     customerPhone: order.customer?.phoneNumber,
     payments: order.payments.map((p) => ({ state: p.state, amount: p.amount })),
     lines: order.lines.map((l) => ({ id: String(l.id), quantity: l.quantity })),
     fulfillments: order.fulfillments.map((f) => ({ handlerCode: f.handlerCode, state: f.state })),
   };
+}
+
+/** The buyer's name the way the checkout composes recipient names: surname first. */
+function buyerName(customer: Order["customer"]): string | undefined {
+  const composed = [customer?.lastName, customer?.firstName]
+    .map((part) => part?.trim() ?? "")
+    .filter((part) => part !== "")
+    .join(" ");
+
+  return composed === "" ? undefined : composed;
 }
 
 function isParcelGone(error: unknown): boolean {

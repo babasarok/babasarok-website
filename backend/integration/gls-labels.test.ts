@@ -28,11 +28,12 @@ import {
 } from "./gls-flow";
 import {
   addLine,
+  BUYER,
   chooseShipping,
   newShopper,
-  setCustomer,
   setOrderNotes,
   transitionTo,
+  type Shopper,
 } from "./shop";
 import { FakeGlsClient } from "../dist/plugins/gls/fake-gls-client";
 import { GLS_CLIENT } from "../dist/plugins/gls/gls.service";
@@ -103,15 +104,40 @@ const PlacedSchema = z.object({
   lines: z.array(z.object({ id: z.string(), quantity: z.number() })),
 });
 
+const SET_CUSTOMER = `mutation($input: CreateCustomerInput!) {
+  setCustomerForOrder(input: $input) {
+    __typename ... on Order { code } ... on ErrorResult { errorCode message }
+  }
+}`;
+
+const SetCustomerSchema = z.object({
+  setCustomerForOrder: z.union([
+    z.object({ __typename: z.literal("Order"), code: z.string() }),
+    z.object({ __typename: z.string(), errorCode: z.string(), message: z.string() }),
+  ]),
+});
+
+async function setBuyer(shopper: Shopper, buyer: typeof BUYER): Promise<void> {
+  const data = await run(shopper.client, SET_CUSTOMER, { input: buyer }, SetCustomerSchema);
+
+  if ("errorCode" in data.setCustomerForOrder) {
+    throw new Error(`setCustomerForOrder refused: ${data.setCustomerForOrder.message}`);
+  }
+}
+
 /**
  * A csomagpont order through the checkout the readiness gate guards: the
  * customer is in, no shipping address — the point is what it delivers to.
  */
-async function placePointOrder(server: IntegrationServer, pointId: string): Promise<Placed> {
+async function placePointOrder(
+  server: IntegrationServer,
+  pointId: string,
+  buyer: typeof BUYER = BUYER
+): Promise<Placed> {
   const shopper = newShopper(server);
 
   await addLine(shopper, parna(PAMUT));
-  await setCustomer(shopper);
+  await setBuyer(shopper, buyer);
   await chooseShipping(shopper, "gls-csomagpont");
   await setOrderNotes(shopper, { message: "", termsAccepted: true });
 
@@ -367,12 +393,25 @@ describe("GLS labels", () => {
       city: SPAR.city,
       zipCode: SPAR.zipCode,
       countryCode: SPAR.countryCode,
+      // The point checkout records no shipping address: the buyer's contact
+      // rides the customer, name composed surname first as the site does.
+      contactName: "Kovács Béla",
       contactPhone: "+36301234567",
       contactEmail: "vevo@example.com",
     });
-    // The point checkout records no shipping address, so the parcel has no
-    // contact name until a decision says where the buyer's name comes from.
-    expect(parcel?.request.deliveryAddress.contactName).toBeUndefined();
+  });
+
+  it("refuses a csomagpont order whose buyer has no phone", async () => {
+    await setSender(server, SENDER);
+
+    const order = await placePointOrder(server, SPAR.id, { ...BUYER, phoneNumber: "" });
+
+    const result = await fulfill(server, order);
+
+    expect(handlerError(result)).toContain(
+      `A(z) ${order.code} rendelés csomagponti kézbesítéséhez a vevő adataiból hiányzik: telefonszám.`
+    );
+    expect(gls.parcels.some((p) => p.request.clientReference === order.code)).toBe(false);
   });
 
   it("refuses a csomagpont order whose recorded point is gone", async () => {
