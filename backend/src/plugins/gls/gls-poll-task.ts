@@ -5,8 +5,8 @@ import { GlsService } from "./gls.service";
 export const glsStatusPollTask = new ScheduledTask({
   id: "gls-status-poll",
   description:
-    "GLS-csomagok állapotának lekérdezése 30 percenként (átadás, csomagponti értesítés, kézbesítés, probléma)",
-  schedule: "*/30 * * * *",
+    "GLS-csomagok állapotának lekérdezése 10 percenként (átadás, csomagponti értesítés, kézbesítés, probléma)",
+  schedule: "*/10 * * * *",
   execute: async ({ injector, scheduledContext }) => {
     await injector.get(GlsService).pollStatuses(scheduledContext);
   },
