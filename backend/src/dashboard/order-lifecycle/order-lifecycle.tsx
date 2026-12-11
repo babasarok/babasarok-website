@@ -152,22 +152,38 @@ function RefundPolicyBlock({ context }: { context: PageContextValue }): ReactEle
       )}
       {refundableTotal > 0 && hasBarion && (
         <p className="text-muted-foreground text-xs">
-          Barion fizetésnél a visszatérítés automatikusan elutalja az összeget, és azonnal kiállítja
-          a stornó/helyesbítő számlát.
+          <strong>Barion visszatérítés:</strong> indítsd el a jobb felső{" "}
+          <strong>⋮ → „Visszatérítés és törlés”</strong> menüpontból (tétel törlése nélkül is
+          megadható egyedi összeg). A Barion automatikusan visszautalja az összeget, a Számlázz.hu
+          pedig azonnal kiállítja a stornó vagy helyesbítő számlát.
         </p>
       )}
       {refundableTotal > 0 && hasManualMethod && (
-        <p className="text-muted-foreground text-xs">
-          Átutalásos / utánvétes fizetés visszatérítésekor az összeget kézzel kell visszautalni a
-          bankból, majd a fizetés kártyán a „Visszatérítés lezárása” (Settle refund) gombbal
-          lezárni, hogy a Számlázz.hu kiállítsa a stornó/helyesbítő számlát.
-        </p>
+        <div className="text-muted-foreground flex flex-col gap-1 text-xs">
+          <strong className="text-foreground font-medium">
+            Átutalásos / utánvétes visszatérítés:
+          </strong>
+          <ol className="list-decimal space-y-0.5 pl-4">
+            <li>
+              Indítsd el a jobb felső <strong>⋮ → „Visszatérítés és törlés”</strong> menüpontból
+              (tétel törlése nélkül is megadható egyedi összeg) — ekkor a visszatérítés{" "}
+              <em>Függőben</em> állapotban rögzül, pénz és számla még nem indul.
+            </li>
+            <li>Utald vissza az összeget kézzel a bankból.</li>
+            <li>
+              A fenti <strong>Fizetés részletei</strong> kártyán nyisd le a{" "}
+              <strong>„Visszatérítések”</strong> részt, és kattints a{" "}
+              <strong>„Visszatérítés rendezése”</strong> gombra — ekkor zárul le a visszatérítés, és
+              állítja ki a Számlázz.hu a stornó vagy helyesbítő számlát.
+            </li>
+          </ol>
+        </div>
       )}
       {showSetReminder && (
         <p className="text-muted-foreground text-xs">
-          Szett részleges visszatérítését a „Rendelés módosítása” felületen érdemes elvégezni (nem a
-          „Visszatérítés és törlés” funkcióval), hogy a megbontott szett ára szett-kedvezmény nélkül
-          számolódjon újra.
+          Szett részleges visszatérítését a <strong>⋮ → „Módosítás”</strong> felületen végezd el (ne
+          a „Visszatérítés és törlés” menüponttal), hogy a megmaradó tételek ára szett-kedvezmény
+          nélkül számolódjon újra.
         </p>
       )}
       {pendingRefunds.length > 0 && (
@@ -175,12 +191,15 @@ function RefundPolicyBlock({ context }: { context: PageContextValue }): ReactEle
           <AlertTitle>Függőben lévő visszatérítés</AlertTitle>
           <AlertDescription>
             Függőben lévő visszatérítés:{" "}
-            {pendingRefunds
-              .map((refund) => formatCurrency(refund.total, order.currencyCode))
-              .join(", ")}
-            . Kérjük, utald vissza az összeget a bankból, majd zárd le a visszatérítést a fizetés
-            kártyán („Visszatérítés lezárása” / Settle refund), hogy a Számlázz.hu kiállítsa a
-            stornó/helyesbítő számlát.
+            <strong>
+              {pendingRefunds
+                .map((refund) => formatCurrency(refund.total, order.currencyCode))
+                .join(", ")}
+            </strong>
+            . Utald vissza az összeget a bankból, majd a fenti <strong>Fizetés részletei</strong>{" "}
+            kártyán nyisd le a <strong>„Visszatérítések”</strong> részt és kattints a{" "}
+            <strong>„Visszatérítés rendezése”</strong> gombra — ekkor állítja ki a Számlázz.hu a
+            stornó vagy helyesbítő számlát.
           </AlertDescription>
         </Alert>
       )}
