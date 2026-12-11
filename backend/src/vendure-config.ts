@@ -47,6 +47,8 @@ import {
   glsShippedHandler,
 } from "./plugins/gls/gls-emails";
 import { glsStatusPollTask } from "./plugins/gls/gls-poll-task";
+import { PostaPlugin } from "./plugins/posta/posta.plugin";
+import { postaOrderNotificationHandler } from "./plugins/posta/posta-order-email";
 import { BarionPlugin } from "./plugins/barion/barion.plugin";
 import { barionReconcileTask } from "./plugins/barion/barion-reconcile-task";
 import { barionHandler } from "./plugins/barion/barion.handler";
@@ -109,6 +111,7 @@ function emailPluginOptions(): EmailPluginOptions | EmailPluginDevModeOptions {
       szamlazzFlagHandler,
       barionAlertHandler,
       transferDetailsHandler,
+      postaOrderNotificationHandler,
     ],
     globalTemplateVars: { fromAddress: env.orderEmailFrom },
   };
@@ -286,6 +289,7 @@ export const config: VendureConfig = {
     PricingPlugin,
     CheckoutPlugin,
     GlsPlugin,
+    PostaPlugin,
     // Payments (ADR 0021 slice 1: full prepay) — orders are placed at
     // ArrangingPayment submission (QuoteOrderPlacedStrategy) and the Barion
     // callback records the money afterwards.

@@ -12,6 +12,7 @@ import {
   GLS_PICKUP_POINT_METHOD_CODE,
   GLS_PREPAID_METHOD_CODE,
 } from "../gls/gls-label-request";
+import { POSTA_HANDLER_CODE, POSTA_METHOD_CODE } from "../posta/posta-codes";
 import { VAT_MODE_SHIPPING_CALCULATOR_CODE } from "../tax/vat-mode-shipping-calculator";
 import { withSetupSeedLock } from "./seed-lock";
 
@@ -22,7 +23,7 @@ export interface SeedShippingMethod {
   requiresAddress: boolean;
   requiresPickupPoint: boolean;
   deposit: number;
-  fulfillmentHandler: typeof GLS_HANDLER_CODE | "manual-fulfillment";
+  fulfillmentHandler: typeof GLS_HANDLER_CODE | typeof POSTA_HANDLER_CODE | "manual-fulfillment";
   checker?: {
     code: string;
     arguments: Array<{ name: string; value: string }>;
@@ -66,6 +67,15 @@ const SHIPPING_METHODS: readonly SeedShippingMethod[] = [
     requiresPickupPoint: true,
     deposit: 0,
     fulfillmentHandler: GLS_HANDLER_CODE,
+  },
+  {
+    code: POSTA_METHOD_CODE,
+    name: "Magyar Posta házhozszállítás",
+    rate: 10_000,
+    requiresAddress: true,
+    requiresPickupPoint: false,
+    deposit: 0,
+    fulfillmentHandler: POSTA_HANDLER_CODE,
   },
 ];
 

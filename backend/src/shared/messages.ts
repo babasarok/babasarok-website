@@ -50,6 +50,7 @@ const hu = {
     `Számlázz.hu-figyelmeztetés a(z) ${orderCode} rendelésnél`,
   barionAlertSubject: (orderCode: string): string =>
     `Barion-fizetés figyelmeztetés a(z) ${orderCode} rendelésnél`,
+  postaOrderSubject: (orderCode: string): string => `Magyar Postás rendelés: ${orderCode}`,
 };
 
 type Messages = typeof hu;
@@ -81,6 +82,7 @@ const en: Messages = {
     orderCode ? `GLS status poll failure for order ${orderCode}` : "GLS status poll failure",
   szamlazzFlagSubject: (orderCode) => `Számlázz.hu attention for order ${orderCode}`,
   barionAlertSubject: (orderCode) => `Barion payment attention for order ${orderCode}`,
+  postaOrderSubject: (orderCode) => `Magyar Posta order: ${orderCode}`,
 };
 
 const sk: Messages = {
@@ -112,6 +114,7 @@ const sk: Messages = {
       : "Chyba načítania stavu GLS",
   szamlazzFlagSubject: (orderCode) => `Upozornenie Számlázz.hu pri objednávke ${orderCode}`,
   barionAlertSubject: (orderCode) => `Upozornenie na platbu Barion pri objednávke ${orderCode}`,
+  postaOrderSubject: (orderCode) => `Objednávka s Magyar Posta: ${orderCode}`,
 };
 
 function slovakPlural(count: number, one: string, few: string, many: string): string {

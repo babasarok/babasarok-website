@@ -87,6 +87,10 @@ overwritten):
 | `gls-utanvet`      | GLS házhozszállítás utánvéttel (előleg szükséges) | 3 500             | true              | false                 | 6 000     |
 | `szemelyes`        | Személyes átvétel Telkibányán                     | 0                 | false             | false                 | 0         |
 | `gls-csomagpont`   | GLS CsomagPont / CsomagAutomata                   | 2 500             | false             | true                  | 0         |
+| `posta`            | Magyar Posta házhozszállítás                      | 10 000            | true              | false                 | 0         |
+
+The `posta` method is the legally required dummy with no fulfillment of its
+own — the [magyar-posta spec](magyar-posta.md) covers its behavior.
 
 The `deposit` column is the variant's payment arrangement ([ADR
 0021](../adr/0021-barion-payment-integration.md) §1, the
