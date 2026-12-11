@@ -58,7 +58,7 @@
   closedby="any"
   aria-label={ariaLabel}
   class={cn(
-    "m-auto w-[calc(100vw-2rem)] max-w-lg rounded-2xl border-0 bg-white p-5 shadow-xl overscroll-contain",
+    "m-auto max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-lg overflow-y-auto rounded-2xl border-0 bg-white p-5 shadow-xl overscroll-contain",
     className
   )}
 >

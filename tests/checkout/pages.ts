@@ -556,6 +556,12 @@ export async function expectPickupMapVisible(page: Page): Promise<void> {
   await expect(dialog.getByTestId("pickup-map")).toBeVisible();
 }
 
+export async function switchPickupDialogTab(page: Page, tab: "list" | "map"): Promise<void> {
+  const dialog = step(page, "shipping").getByRole("dialog", { name: "Csomagpont kiválasztása" });
+
+  await dialog.getByTestId(`pickup-view-${tab}`).click();
+}
+
 /**
  * The GLS CsomagPont picker: opens the dialog (if not already open), filters the
  * fake points by postcode and picks one — the setOrderPickupPoint mutation rides

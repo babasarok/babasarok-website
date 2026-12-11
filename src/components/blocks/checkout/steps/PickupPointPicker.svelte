@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { onMount, untrack } from "svelte";
   import {
     createVirtualizer,
     measureElement as defaultMeasureElement,
@@ -40,10 +40,32 @@
 
   const ESTIMATED_ROW_HEIGHT = 84;
 
+  let isWide = $state(false);
   let scrollEl = $state<HTMLDivElement | null>(null);
   let dialogOpen = $state(false);
   let draftPointId = $state<string | undefined>();
   let mobileView = $state<"list" | "map">("list");
+  const showMap = $derived(dialogOpen && (isWide || mobileView === "map"));
+
+  onMount(() => {
+    if (typeof globalThis.matchMedia !== "function") {
+      return;
+    }
+
+    const queryList = globalThis.matchMedia("(min-width: 64rem)");
+
+    isWide = queryList.matches;
+
+    function onMediaChange(event: MediaQueryListEvent): void {
+      isWide = event.matches;
+    }
+
+    queryList.addEventListener("change", onMediaChange);
+
+    return () => {
+      queryList.removeEventListener("change", onMediaChange);
+    };
+  });
   let points = $state<GlsDeliveryPoint[] | null>(null);
   let loading = $state(false);
   let loadFailed = $state(false);
@@ -508,7 +530,7 @@
             </div>
 
             <div class={cn("h-96 lg:h-[30rem]", mobileView === "list" && "hidden lg:block")}>
-              {#if dialogOpen}
+              {#if showMap}
                 <PickupPointMap
                   points={visible}
                   activeId={draftPointId}

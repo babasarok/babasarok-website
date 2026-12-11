@@ -126,14 +126,17 @@
       }
 
       try {
-        const mod = await import("maplibre-gl");
-
-        await import("maplibre-gl/dist/maplibre-gl.css");
+        const [mod, { default: workerUrl }] = await Promise.all([
+          import("maplibre-gl"),
+          import("maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url"),
+          import("maplibre-gl/dist/maplibre-gl.css"),
+        ]);
 
         if (destroyed) {
           return;
         }
 
+        mod.setWorkerUrl(workerUrl);
         maplibregl = mod;
 
         const instance = new mod.Map({

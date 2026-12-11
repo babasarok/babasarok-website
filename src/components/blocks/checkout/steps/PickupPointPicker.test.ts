@@ -370,14 +370,14 @@ describe("PickupPointPicker", () => {
     expect(dialog.hasAttribute("open")).toBe(true);
   });
 
-  it("mounts the pickup map only when the dialog opens and switches mobile list/map tabs", async () => {
+  it("mounts the pickup map only when the mobile map tab is active and switches list/map tabs", async () => {
     renderPicker();
 
     expect(screen.queryByTestId("pickup-map")).toBeNull();
 
     await openDialog();
 
-    expect(screen.getByTestId("pickup-map")).not.toBeNull();
+    expect(screen.queryByTestId("pickup-map")).toBeNull();
 
     const listTab = screen.getByTestId("pickup-view-list");
     const mapTab = screen.getByTestId("pickup-view-map");
@@ -388,9 +388,11 @@ describe("PickupPointPicker", () => {
     await fireEvent.click(mapTab);
     expect(listTab.getAttribute("aria-selected")).toBe("false");
     expect(mapTab.getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByTestId("pickup-map")).not.toBeNull();
 
     await fireEvent.click(listTab);
     expect(listTab.getAttribute("aria-selected")).toBe("true");
     expect(mapTab.getAttribute("aria-selected")).toBe("false");
+    expect(screen.queryByTestId("pickup-map")).toBeNull();
   });
 });
