@@ -58,6 +58,7 @@ const TransitionDataSchema = z.object({ from: z.string(), to: z.string() });
 
 /** The states an order modification can return to: the custom ones and the one the Magyar Posta switch enters from. */
 const MODIFYING_RETURN_STATES = ["DepositPaid", "Returned", "ArrangingPayment"] as const;
+const MODIFYING_RETURN_STATE_SET: ReadonlySet<string> = new Set(MODIFYING_RETURN_STATES);
 
 class LifecycleOrderProcess implements OrderProcess<LifecycleOrderState> {
   private connection: TransactionalConnection | undefined;
@@ -117,7 +118,7 @@ class LifecycleOrderProcess implements OrderProcess<LifecycleOrderState> {
       return paymentRefusal;
     }
 
-    if (!MODIFYING_RETURN_STATES.includes(toState as (typeof MODIFYING_RETURN_STATES)[number])) {
+    if (!MODIFYING_RETURN_STATE_SET.has(toState)) {
       return undefined;
     }
 

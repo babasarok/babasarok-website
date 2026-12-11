@@ -9,8 +9,7 @@ import type { RequestContext } from "@vendure/core";
 export class PostaOrderPlacedEvent extends VendureEvent {
   constructor(
     readonly ctx: RequestContext,
-    readonly orderId: string,
-    readonly orderCode: string
+    readonly orderId: string
   ) {
     super();
   }

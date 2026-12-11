@@ -2,8 +2,8 @@
 
 Hungarian law requires offering Magyar Posta as a delivery option. It is a
 dummy: the checkout offers it (the HU storefront, prepaid only — no COD), the
-order it produces has no fulfillment of its own, and the buyer is never
-emailled. The owner gets one email at placement and does the rest by hand:
+order it produces has no fulfillment of its own, and the buyer gets no extra
+Magyar Posta email. The owner gets one email at placement and does the rest by hand:
 she asks the buyer whether the order continues with GLS or is cancelled, then
 either changes the order's shipping method to the matching GLS one through
 the dashboard's order modification, or cancels (and refunds whatever was

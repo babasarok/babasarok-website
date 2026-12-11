@@ -1,10 +1,5 @@
 import { Injectable, Logger, OnApplicationBootstrap } from "@nestjs/common";
-import {
-  EventBus,
-  Order,
-  OrderStateTransitionEvent,
-  TransactionalConnection,
-} from "@vendure/core";
+import { EventBus, Order, OrderStateTransitionEvent, TransactionalConnection } from "@vendure/core";
 
 import { POSTA_METHOD_CODE } from "./posta-codes";
 import { PostaOrderPlacedEvent } from "./posta-order-event";
@@ -63,6 +58,6 @@ export class PostaPlacementRelayService implements OnApplicationBootstrap {
       return;
     }
 
-    await this.eventBus.publish(new PostaOrderPlacedEvent(event.ctx, String(order.id), order.code));
+    await this.eventBus.publish(new PostaOrderPlacedEvent(event.ctx, String(order.id)));
   }
 }

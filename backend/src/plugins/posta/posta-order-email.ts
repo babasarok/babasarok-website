@@ -1,7 +1,10 @@
 import {
   EntityHydrator,
+  type Injector,
   LanguageCode,
   Order,
+  type RequestContext,
+  RequestContextService,
   TransactionalConnection,
 } from "@vendure/core";
 import { EmailEventListener } from "@vendure/email-plugin";
@@ -10,6 +13,18 @@ import { messages } from "../../shared/messages";
 import { orderEmailSettings, orderOriginDomain } from "../email/order-emails";
 import { formatMoney } from "../email/order-email-view";
 import { PostaOrderPlacedEvent } from "./posta-order-event";
+
+async function huContext(injector: Injector, ctx: RequestContext): Promise<RequestContext> {
+  if (ctx.languageCode === LanguageCode.hu) {
+    return ctx;
+  }
+
+  return injector.get(RequestContextService).create({
+    apiType: ctx.apiType,
+    channelOrToken: ctx.channel,
+    languageCode: LanguageCode.hu,
+  });
+}
 
 /**
  * The owner learns a Magyar Posta order needs her decision, in Hungarian
@@ -20,12 +35,14 @@ import { PostaOrderPlacedEvent } from "./posta-order-event";
 export const postaOrderNotificationHandler = new EmailEventListener("posta-order-notification")
   .on(PostaOrderPlacedEvent)
   .loadData(async ({ event, injector }) => {
+    const ctx = await huContext(injector, event.ctx);
     const connection = injector.get(TransactionalConnection);
+
     const order = await connection
-      .getRepository(event.ctx, Order)
+      .getRepository(ctx, Order)
       .findOneOrFail({ where: { id: event.orderId } });
 
-    await injector.get(EntityHydrator).hydrate(event.ctx, order, {
+    await injector.get(EntityHydrator).hydrate(ctx, order, {
       relations: ["customer", "shippingLines", "shippingLines.shippingMethod"],
     });
 
@@ -44,8 +61,8 @@ export const postaOrderNotificationHandler = new EmailEventListener("posta-order
       adminOrderUrl: `${env.adminUrl.replace(/\/$/, "")}/orders/${order.id}`,
       ...(await orderEmailSettings(
         injector,
-        event.ctx,
-        await orderOriginDomain(connection, event.ctx, event.orderId)
+        ctx,
+        await orderOriginDomain(connection, ctx, event.orderId)
       )),
     };
   })
