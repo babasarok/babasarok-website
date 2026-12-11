@@ -261,6 +261,10 @@ const translation = {
       retry: "Skúsiť znova",
       hours: "Otváracie hodiny",
       open24: "0–24",
+      list: "Zoznam",
+      map: "Mapa",
+      select: "Vybrať",
+      mapLabel: "Mapa odberných miest GLS",
       types: {
         "parcel-shop": "Odberné miesto",
         "parcel-locker": "Balíkomat",

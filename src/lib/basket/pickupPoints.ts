@@ -1,5 +1,5 @@
 import type { Result } from "./api";
-import type { GlsDeliveryPoint } from "./schemas";
+import type { GlsDeliveryPoint, PickupPoint } from "./schemas";
 
 /** The buyer's browser position, as the Geolocation API reports it. */
 export interface GeoPosition {
@@ -78,6 +78,13 @@ export function isRoundTheClock(point: GlsDeliveryPoint): boolean {
     point.openingHours.length > 0 &&
     point.openingHours.every((opening) => opening.open === "00:00-24:00")
   );
+}
+
+/** Formats the point's street, house number, and optional house number info into one line. */
+export function streetLine(point: GlsDeliveryPoint | PickupPoint): string {
+  return [point.street, point.houseNumber, point.houseNumberInfo]
+    .filter((part) => part !== null && part !== "")
+    .join(" ");
 }
 
 /** The API slice the point cache needs. */

@@ -235,7 +235,7 @@ describe("PickupPointPicker", () => {
     expect(screen.getByText("Nincs a keresésnek megfelelő átvételi pont.")).not.toBeNull();
   });
 
-  it("chooses a row, saves it and closes the dialog", async () => {
+  it("highlights a row, enables confirm, and saves only on confirm", async () => {
     const onPick = vi.fn<PickFn>(() =>
       Promise.resolve<PickupPointSave>({ taken: true, refusal: null })
     );
@@ -247,7 +247,20 @@ describe("PickupPointPicker", () => {
       expect(screen.getAllByRole("listitem")).toHaveLength(3);
     });
 
-    await fireEvent.click(screen.getByTestId("pickup-point-1052-NOGROUPGRP01"));
+    const confirm = screen.getByTestId("pickup-confirm");
+
+    expect(confirm.hasAttribute("disabled")).toBe(true);
+
+    const row = screen.getByTestId("pickup-point-1052-NOGROUPGRP01");
+
+    await fireEvent.click(row);
+
+    expect(row.getAttribute("aria-pressed")).toBe("true");
+    expect(confirm.hasAttribute("disabled")).toBe(false);
+    expect(onPick).not.toHaveBeenCalled();
+    expect(dialog.hasAttribute("open")).toBe(true);
+
+    await fireEvent.click(confirm);
 
     await waitFor(() => {
       expect(dialog.hasAttribute("open")).toBe(false);
@@ -269,6 +282,7 @@ describe("PickupPointPicker", () => {
     });
 
     await fireEvent.click(screen.getByTestId("pickup-point-1052-NOGROUPGRP01"));
+    await fireEvent.click(screen.getByTestId("pickup-confirm"));
 
     await waitFor(() => {
       expect(dialog.hasAttribute("open")).toBe(false);
@@ -291,6 +305,7 @@ describe("PickupPointPicker", () => {
     });
 
     await fireEvent.click(screen.getByTestId("pickup-point-1052-NOGROUPGRP01"));
+    await fireEvent.click(screen.getByTestId("pickup-confirm"));
 
     await waitFor(() => {
       expect(screen.getByTestId("pickup-refusal").textContent).toContain(
@@ -353,5 +368,31 @@ describe("PickupPointPicker", () => {
     const dialog = await screen.findByRole("dialog", { name: "Csomagpont kiválasztása" });
 
     expect(dialog.hasAttribute("open")).toBe(true);
+  });
+
+  it("mounts the pickup map only when the mobile map tab is active and switches list/map tabs", async () => {
+    renderPicker();
+
+    expect(screen.queryByTestId("pickup-map")).toBeNull();
+
+    await openDialog();
+
+    expect(screen.queryByTestId("pickup-map")).toBeNull();
+
+    const listTab = screen.getByTestId("pickup-view-list");
+    const mapTab = screen.getByTestId("pickup-view-map");
+
+    expect(listTab.getAttribute("aria-selected")).toBe("true");
+    expect(mapTab.getAttribute("aria-selected")).toBe("false");
+
+    await fireEvent.click(mapTab);
+    expect(listTab.getAttribute("aria-selected")).toBe("false");
+    expect(mapTab.getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByTestId("pickup-map")).not.toBeNull();
+
+    await fireEvent.click(listTab);
+    expect(listTab.getAttribute("aria-selected")).toBe("true");
+    expect(mapTab.getAttribute("aria-selected")).toBe("false");
+    expect(screen.queryByTestId("pickup-map")).toBeNull();
   });
 });
