@@ -1,0 +1,13 @@
+# Hungarian overrides for the built-in @vendure/dashboard catalog: the plugin
+# translation catalogs merge over the built-in ones (loadI18nMessages), so this
+# entry replaces the confusing built-in "Kiszállítva" (= delivered in GLS's own
+# vocabulary) for the Shipped order state.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=utf-8\n"
+"Language: hu\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#. js-lingui-explicit-id
+msgid "orderState.Shipped"
+msgstr "Feladva"
