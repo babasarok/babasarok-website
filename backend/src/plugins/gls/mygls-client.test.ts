@@ -1,7 +1,12 @@
 import { describe, expect, it, vi, type Mock } from "vitest";
 import { z } from "zod";
 import { gzipSync } from "node:zlib";
-import { GlsError, type GlsClient, type GlsDeliveryPoint, type GlsParcelRequest } from "./gls-client";
+import {
+  GlsError,
+  type GlsClient,
+  type GlsDeliveryPoint,
+  type GlsParcelRequest,
+} from "./gls-client";
 import { placeholderLabelPdf } from "./fake-gls-client";
 import {
   createMyGlsClient,
@@ -131,6 +136,7 @@ describe("createLabel", () => {
     });
 
     expect(body.ParcelList?.[0]).not.toHaveProperty("CODAmount");
+    expect(body.ParcelList?.[0]).not.toHaveProperty("ServiceList");
   });
 
   it("sends cash on delivery as the parcel's COD fields", async () => {
@@ -143,6 +149,21 @@ describe("createLabel", () => {
 
     expect(sentBody(fetchMock).ParcelList).toEqual([
       expect.objectContaining({ CODAmount: 12_345, CODReference: "ORD-1", CODCurrency: "HUF" }),
+    ]);
+  });
+
+  it("sends the pickup-point service for a parcel delivered to a csomagpont", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(printLabelsOk());
+
+    await clientWith(fetchMock).createLabel({
+      ...parcel,
+      dropOffPointId: "6200-NOGROUPGRP02",
+    });
+
+    expect(sentBody(fetchMock).ParcelList).toEqual([
+      expect.objectContaining({
+        ServiceList: [{ Code: "PSD", PSDParameter: { StringValue: "6200-NOGROUPGRP02" } }],
+      }),
     ]);
   });
 
@@ -440,13 +461,25 @@ describe("getDeliveryPoints", () => {
     },
     {
       Id: "2000-NOGROUPGRP03",
-      Address: { Name: "Inactive", Street: "Lejárt utca", City: "Szentendre", ZipCode: "2000", CountryIsoCode: "HU" },
+      Address: {
+        Name: "Inactive",
+        Street: "Lejárt utca",
+        City: "Szentendre",
+        ZipCode: "2000",
+        CountryIsoCode: "HU",
+      },
       DeliveryPointType: 1,
       IsActive: false,
     },
     {
       Id: "2500-NOGROUPGRP04",
-      Address: { Name: "Unknown type", Street: "Idegen utca", City: "Esztergom", ZipCode: "2500", CountryIsoCode: "HU" },
+      Address: {
+        Name: "Unknown type",
+        Street: "Idegen utca",
+        City: "Esztergom",
+        ZipCode: "2500",
+        CountryIsoCode: "HU",
+      },
       DeliveryPointType: 7,
     },
   ];
@@ -559,9 +592,9 @@ describe("getDeliveryPoints", () => {
   });
 
   it("reports a non-zero ErrorCode as a rejection", async () => {
-    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
-      jsonResponse({ ErrorCode: 12, ErrorDescription: "Invalid country code" })
-    );
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(jsonResponse({ ErrorCode: 12, ErrorDescription: "Invalid country code" }));
 
     await expect(clientWith(fetchMock).getDeliveryPoints("XX")).rejects.toMatchObject({
       failure: { kind: "rejected", errors: [{ code: 12, description: "Invalid country code" }] },

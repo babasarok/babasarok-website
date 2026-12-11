@@ -6,13 +6,16 @@
  * PDF; cancelling deletes the parcel and drops the PDF, after which a new
  * label can be made. Refusals (no sender address, not a GLS delivery, a
  * partial fulfillment) surface as the handler error the dashboard shows.
- * Utánvét orders collect the outstanding total.
+ * Utánvét orders collect the outstanding total. A csomagpont order labels
+ * at the buyer's recorded pickup point (the PSD service), never at the
+ * buyer's own — for point orders empty — shipping address.
  */
+import { ChannelService, OrderService, RequestContextService } from "@vendure/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { seedCatalog } from "./fixtures";
 import { run, startServer, type IntegrationServer } from "./harness";
-import { szalag } from "./lines";
+import { parna, szalag } from "./lines";
 import {
   fulfill,
   GLS_SENDER as SENDER,
@@ -21,9 +24,21 @@ import {
   recordBankTransfer,
   recordDeposit,
   setSender,
+  type Placed,
 } from "./gls-flow";
+import {
+  addLine,
+  chooseShipping,
+  newShopper,
+  setCustomer,
+  setOrderNotes,
+  transitionTo,
+} from "./shop";
+import { FakeGlsClient } from "../dist/plugins/gls/fake-gls-client";
+import { GLS_CLIENT } from "../dist/plugins/gls/gls.service";
 
 let server: IntegrationServer;
+let gls: FakeGlsClient;
 
 async function labelText(fulfillmentId: string): Promise<string | null> {
   const data = await run(
@@ -43,11 +58,99 @@ async function labelText(fulfillmentId: string): Promise<string | null> {
 beforeAll(async () => {
   server = await startServer();
   await seedCatalog(server);
+
+  const client = server.app.get(GLS_CLIENT);
+
+  if (!(client instanceof FakeGlsClient)) {
+    throw new TypeError("the integration suite must run against the in-process fake GLS");
+  }
+
+  gls = client;
 });
 
 afterAll(async () => {
   await server.stop();
 });
+
+const PAMUT = { material: "int-pamut" } as const;
+
+const SPAR = {
+  id: "1052-NOGROUPGRP01",
+  type: "parcel-shop",
+  name: "SPAR",
+  street: "Váci utca",
+  houseNumber: "10",
+  city: "Budapest",
+  zipCode: "1052",
+  countryCode: "HU",
+} as const;
+
+const SET_POINT = `mutation($pointId: String!) {
+  setOrderPickupPoint(pointId: $pointId) { order { code } refusal { reason } }
+}`;
+
+const SetPointSchema = z.object({
+  setOrderPickupPoint: z.object({
+    order: z.object({ code: z.string() }).nullable(),
+    refusal: z.object({ reason: z.string() }).nullable(),
+  }),
+});
+
+const PlacedSchema = z.object({
+  id: z.string(),
+  code: z.string(),
+  totalWithTax: z.number(),
+  lines: z.array(z.object({ id: z.string(), quantity: z.number() })),
+});
+
+/**
+ * A csomagpont order through the checkout the readiness gate guards: the
+ * customer is in, no shipping address — the point is what it delivers to.
+ */
+async function placePointOrder(server: IntegrationServer, pointId: string): Promise<Placed> {
+  const shopper = newShopper(server);
+
+  await addLine(shopper, parna(PAMUT));
+  await setCustomer(shopper);
+  await chooseShipping(shopper, "gls-csomagpont");
+  await setOrderNotes(shopper, { message: "", termsAccepted: true });
+
+  const stored = await run(shopper.client, SET_POINT, { pointId }, SetPointSchema);
+
+  if (stored.setOrderPickupPoint.refusal !== null || stored.setOrderPickupPoint.order === null) {
+    throw new Error(`setOrderPickupPoint refused: ${JSON.stringify(stored.setOrderPickupPoint)}`);
+  }
+
+  const placed = await transitionTo(shopper, "ArrangingPayment");
+
+  if ("refusal" in placed) {
+    throw new Error(JSON.stringify(placed.refusal));
+  }
+
+  const data = await run(
+    server.admin,
+    `query($code: String!) {
+      orders(options: { filter: { code: { eq: $code } } }) { items { id code totalWithTax lines { id quantity } } }
+    }`,
+    { code: placed.order.code },
+    z.object({ orders: z.object({ items: z.tuple([PlacedSchema]) }) })
+  );
+
+  return data.orders.items[0];
+}
+
+/** The owner's edit dropping the recorded point (the state the guards must catch). */
+async function clearPickupPoint(server: IntegrationServer, order: Placed): Promise<void> {
+  // The readiness gate refuses to place a point order without a point, so the
+  // guard's state is constructed through the service — the admin API's
+  // setOrderCustomFields cannot null a struct field (Vendure core TypeError).
+  const channel = await server.app.get(ChannelService).getDefaultChannel();
+  const ctx = await server.app
+    .get(RequestContextService)
+    .create({ apiType: "admin", channelOrToken: channel });
+
+  await server.app.get(OrderService).updateCustomFields(ctx, order.id, { pickupPoint: null });
+}
 
 describe("GLS labels", () => {
   it("preselects the gls handler on the GLS delivery methods", async () => {
@@ -236,5 +339,54 @@ describe("GLS labels", () => {
     await recordBankTransfer(server, pickup);
 
     expect(handlerError(await fulfill(server, pickup))).toContain("nem GLS-szállítású");
+  });
+
+  it("labels a csomagpont order at the buyer's recorded pickup point", async () => {
+    await setSender(server, SENDER);
+
+    const order = await placePointOrder(server, SPAR.id);
+
+    expect(await recordBankTransfer(server, order)).toBe("PaymentSettled");
+
+    const fulfillment = await fulfill(server, order);
+
+    if (fulfillment.__typename !== "Fulfillment" || !("id" in fulfillment)) {
+      throw new Error(`fulfillment refused: ${JSON.stringify(fulfillment)}`);
+    }
+
+    expect(await labelText(fulfillment.id)).toContain(`PSD ${SPAR.id}`);
+    expect(await labelText(fulfillment.id)).not.toContain("COD");
+
+    const parcel = gls.parcels.find((p) => p.request.clientReference === order.code);
+
+    expect(parcel?.request.dropOffPointId).toBe(SPAR.id);
+    expect(parcel?.request.deliveryAddress).toMatchObject({
+      name: SPAR.name,
+      street: SPAR.street,
+      houseNumber: SPAR.houseNumber,
+      city: SPAR.city,
+      zipCode: SPAR.zipCode,
+      countryCode: SPAR.countryCode,
+      contactPhone: "+36301234567",
+      contactEmail: "vevo@example.com",
+    });
+    // The point checkout records no shipping address, so the parcel has no
+    // contact name until a decision says where the buyer's name comes from.
+    expect(parcel?.request.deliveryAddress.contactName).toBeUndefined();
+  });
+
+  it("refuses a csomagpont order whose recorded point is gone", async () => {
+    await setSender(server, SENDER);
+
+    const order = await placePointOrder(server, SPAR.id);
+
+    await clearPickupPoint(server, order);
+
+    const result = await fulfill(server, order);
+
+    expect(handlerError(result)).toContain(
+      `A(z) ${order.code} rendeléshez nincs rögzítve csomagpont`
+    );
+    expect(gls.parcels.some((p) => p.request.clientReference === order.code)).toBe(false);
   });
 });

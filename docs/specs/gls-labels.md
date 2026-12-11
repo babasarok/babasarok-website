@@ -74,6 +74,49 @@ answer, the reason warns that the parcel may still exist and to check MyGLS
     address, collects no cash, and the fulfillment carries the parcel
     number as its tracking code
 
+### Parcel shop delivery
+
+The `gls-csomagpont` method SHALL label the parcel to the buyer's chosen
+pickup point (the order's recorded `pickupPoint` snapshot) through GLS's PSD
+(Parcel Shop Delivery) service: the parcel carries the point's GLS
+identifier as the service's drop-off id, and the delivery address is the
+point's own address (name, street, house number, city, postal code, country
+from the snapshot). The buyer is only the parcel's contact — their name (the
+recipient the shipping address carries), their phone (the address's, else
+the customer's) and their email — the fields PSD makes mandatory. The
+buyer's own (empty) shipping address never enters a point parcel, and the
+`FinalDeliveryAddress` backup service is not used.
+
+Point orders are prepaid only: the label never collects cash, whatever the
+order's payments. The label-creation refusals, the one-parcel-per-order rule
+and the never-retried-automatically rule carry over from home delivery.
+Beyond those, the handler SHALL refuse, with a Hungarian reason shown as the
+fulfillment error and nothing created at GLS, when:
+
+- the order has no pickup point recorded (the buyer's choice is missing);
+- the recorded point is incomplete — its GLS identifier, name, street, city,
+  postal code or country is missing (the reason names the missing parts).
+
+- **Scenario: Prepaid point order**
+  - WHEN the owner records the payment on a `gls-csomagpont` order and
+    fulfills it
+  - THEN the parcel is created for the chosen point's GLS identifier with
+    the point's address as the delivery address and the buyer as the
+    contact, and the label collects no cash
+- **Scenario: Point order without a chosen point**
+  - WHEN a `gls-csomagpont` order without a recorded pickup point is
+    fulfilled
+  - THEN the fulfillment is refused, naming the missing csomagpont, nothing
+    created at GLS
+- **Scenario: Incomplete point snapshot**
+  - WHEN the recorded pickup point lacks one of its required parts
+  - THEN the fulfillment is refused, naming the missing parts, nothing
+    created at GLS
+- **Scenario: Home orders unaffected**
+  - WHEN a home-delivery GLS order is fulfilled
+  - THEN the parcel labels to the order's shipping address exactly as
+    before, even when a pickup point is recorded on the order
+
 ### Label file
 
 The label PDF SHALL be stored privately at creation (GLS hands it out only

@@ -79,4 +79,46 @@ describe.skipIf(!enabled)("MyGLS test environment", () => {
       failure: { kind: "rejected", errors: [{ code: 4 }] },
     });
   });
+
+  it("creates and deletes a parcel delivered to a real pickup point (PSD)", async () => {
+    const client = testEnvironmentClient();
+    const { points } = await client.getDeliveryPoints("HU");
+    const point = points.find((p) => p.type === "parcel-shop") ?? points.at(0);
+
+    if (!point) {
+      throw new Error("GetDeliveryPoints returned no pickup point to label to.");
+    }
+
+    console.log(
+      `PSD smoke: drop-off point ${point.id} (${point.name}, ${point.zipCode} ${point.city})`
+    );
+
+    const label = await client.createLabel({
+      ...parcel,
+      dropOffPointId: point.id,
+      deliveryAddress: {
+        name: point.name,
+        street: point.street,
+        houseNumber: point.houseNumber,
+        houseNumberInfo: point.houseNumberInfo,
+        city: point.city,
+        zipCode: point.zipCode,
+        countryCode: point.countryCode,
+        contactName: "Teszt Címzett",
+        contactPhone: "+36301234567",
+        contactEmail: "cimzett@example.com",
+      },
+    });
+
+    try {
+      expect(label.parcelNumber).toBeGreaterThan(0);
+      expect(new TextDecoder().decode(label.pdf.slice(0, 5))).toBe("%PDF-");
+    } finally {
+      await client.deleteLabel(label.parcelId);
+    }
+
+    await expect(client.deleteLabel(label.parcelId)).rejects.toMatchObject({
+      failure: { kind: "rejected", errors: [{ code: 4 }] },
+    });
+  });
 });

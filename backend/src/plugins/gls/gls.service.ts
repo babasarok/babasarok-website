@@ -653,6 +653,7 @@ function labelOrder(order: Order): LabelOrder {
     deposit: order.shippingLines[0]?.shippingMethod?.customFields?.deposit ?? 0,
     shippingMethodCode: order.shippingLines[0]?.shippingMethod?.code,
     shippingAddress: order.shippingAddress,
+    pickupPoint: order.customFields.pickupPoint ?? null,
     customerEmail: order.customer?.emailAddress,
     customerPhone: order.customer?.phoneNumber,
     payments: order.payments.map((p) => ({ state: p.state, amount: p.amount })),

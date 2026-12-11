@@ -258,13 +258,17 @@ export class FakeGlsClient implements GlsClient {
 }
 
 function labelText(parcelNumber: number, parcel: GlsParcelRequest): string {
-  const cod = parcel.cashOnDelivery;
+  const parts = [`FAKE GLS LABEL ${parcelNumber}`];
 
-  if (!cod) {
-    return `FAKE GLS LABEL ${parcelNumber}`;
+  if (parcel.dropOffPointId !== undefined) {
+    parts.push(`PSD ${parcel.dropOffPointId}`);
   }
 
-  return `FAKE GLS LABEL ${parcelNumber} COD ${cod.amount} ${cod.currency}`;
+  if (parcel.cashOnDelivery) {
+    parts.push(`COD ${parcel.cashOnDelivery.amount} ${parcel.cashOnDelivery.currency}`);
+  }
+
+  return parts.join(" ");
 }
 
 export function placeholderLabelPdf(text: string): Uint8Array {

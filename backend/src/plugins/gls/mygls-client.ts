@@ -38,6 +38,9 @@ export interface MyGlsClientOptions {
 
 const WEBSHOP_ENGINE = "Vendure";
 
+/** The MyGLS service code of the pickup-point (csomagpont) delivery. */
+const PSD_SERVICE_CODE = "PSD";
+
 const DEFAULT_TIMEOUT_MS = 30_000;
 
 const ErrorInfoSchema = z.object({
@@ -128,29 +131,74 @@ const DataBytesSchema = z
 
 const GetDeliveryPointsResponseSchema = z.object({
   ErrorCode: z.number().int(),
-  ErrorDescription: z.string().nullish().transform((value) => value ?? ""),
-  IsChanged: z.boolean().nullish().transform((value) => value ?? false),
-  LastUpdateTime: z.string().nullish().transform((value) => value ?? null),
+  ErrorDescription: z
+    .string()
+    .nullish()
+    .transform((value) => value ?? ""),
+  IsChanged: z
+    .boolean()
+    .nullish()
+    .transform((value) => value ?? false),
+  LastUpdateTime: z
+    .string()
+    .nullish()
+    .transform((value) => value ?? null),
   Data: DataBytesSchema,
 });
 
 const DeliveryPointOpeningSchema = z.object({
   DayOfWeek: z.number().int(),
-  Open: z.string().nullish().transform((value) => value ?? ""),
-  Break: z.string().nullish().transform((value) => value ?? null),
+  Open: z
+    .string()
+    .nullish()
+    .transform((value) => value ?? ""),
+  Break: z
+    .string()
+    .nullish()
+    .transform((value) => value ?? null),
 });
 
 const DeliveryPointAddressSchema = z.object({
-  Name: z.string().nullish().transform((value) => value ?? ""),
-  Street: z.string().nullish().transform((value) => value ?? ""),
-  HouseNumber: z.string().nullish().transform((value) => value ?? null),
-  HouseNumberInfo: z.string().nullish().transform((value) => value ?? null),
-  City: z.string().nullish().transform((value) => value ?? ""),
-  ZipCode: z.string().nullish().transform((value) => value ?? ""),
-  CountryIsoCode: z.string().nullish().transform((value) => value ?? ""),
-  ContactName: z.string().nullish().transform((value) => value ?? null),
-  ContactPhone: z.string().nullish().transform((value) => value ?? null),
-  ContactEmail: z.string().nullish().transform((value) => value ?? null),
+  Name: z
+    .string()
+    .nullish()
+    .transform((value) => value ?? ""),
+  Street: z
+    .string()
+    .nullish()
+    .transform((value) => value ?? ""),
+  HouseNumber: z
+    .string()
+    .nullish()
+    .transform((value) => value ?? null),
+  HouseNumberInfo: z
+    .string()
+    .nullish()
+    .transform((value) => value ?? null),
+  City: z
+    .string()
+    .nullish()
+    .transform((value) => value ?? ""),
+  ZipCode: z
+    .string()
+    .nullish()
+    .transform((value) => value ?? ""),
+  CountryIsoCode: z
+    .string()
+    .nullish()
+    .transform((value) => value ?? ""),
+  ContactName: z
+    .string()
+    .nullish()
+    .transform((value) => value ?? null),
+  ContactPhone: z
+    .string()
+    .nullish()
+    .transform((value) => value ?? null),
+  ContactEmail: z
+    .string()
+    .nullish()
+    .transform((value) => value ?? null),
 });
 
 const DecimalSchema = z
@@ -165,9 +213,18 @@ const DeliveryPointSchema = z.object({
   Latitude: DecimalSchema,
   Longitude: DecimalSchema,
   DeliveryPointType: z.number().int().nullish(),
-  CardPaymentAllowed: z.boolean().nullish().transform((value) => value ?? false),
-  CodHandler: z.boolean().nullish().transform((value) => value ?? false),
-  IsActive: z.boolean().nullish().transform((value) => value ?? true),
+  CardPaymentAllowed: z
+    .boolean()
+    .nullish()
+    .transform((value) => value ?? false),
+  CodHandler: z
+    .boolean()
+    .nullish()
+    .transform((value) => value ?? false),
+  IsActive: z
+    .boolean()
+    .nullish()
+    .transform((value) => value ?? true),
   DeliveryPointOpeningList: z
     .array(DeliveryPointOpeningSchema)
     .nullish()
@@ -190,7 +247,10 @@ export function myGlsBaseUrl(environment: MyGlsEnvironment, country: MyGlsCountr
   return `https://${myGlsHost(environment, country)}/ParcelService.svc/json/`;
 }
 
-export function myGlsMasterDataBaseUrl(environment: MyGlsEnvironment, country: MyGlsCountry): string {
+export function myGlsMasterDataBaseUrl(
+  environment: MyGlsEnvironment,
+  country: MyGlsCountry
+): string {
   return `https://${myGlsHost(environment, country)}/MasterDataService.svc/json/`;
 }
 
@@ -379,6 +439,13 @@ interface WireAddress {
   ContactEmail?: string;
 }
 
+/** The MyGLS `Service` entry; only the pickup-point (PSD) service is composed today. */
+interface WireService {
+  Code: string;
+  /** The point's GLS business key, e.g. "6200-NOGROUPGRP02". */
+  PSDParameter: { StringValue: string };
+}
+
 interface WireParcel {
   ClientNumber: number;
   ClientReference: string;
@@ -386,6 +453,7 @@ interface WireParcel {
   Content: string;
   PickupAddress: WireAddress;
   DeliveryAddress: WireAddress;
+  ServiceList?: WireService[];
   CODAmount?: number;
   CODReference?: string;
   CODCurrency?: string;
@@ -399,6 +467,7 @@ function wireParcel(parcel: GlsParcelRequest, clientNumber: number): WireParcel 
     Content: parcel.content,
     PickupAddress: wireAddress(parcel.pickupAddress),
     DeliveryAddress: wireAddress(parcel.deliveryAddress),
+    ...pickupPointService(parcel.dropOffPointId),
   };
 
   if (!parcel.cashOnDelivery) {
@@ -410,6 +479,16 @@ function wireParcel(parcel: GlsParcelRequest, clientNumber: number): WireParcel 
     CODAmount: parcel.cashOnDelivery.amount,
     CODReference: parcel.cashOnDelivery.reference,
     CODCurrency: parcel.cashOnDelivery.currency,
+  };
+}
+
+function pickupPointService(dropOffPointId: string | undefined): Pick<WireParcel, "ServiceList"> {
+  if (dropOffPointId === undefined) {
+    return {};
+  }
+
+  return {
+    ServiceList: [{ Code: PSD_SERVICE_CODE, PSDParameter: { StringValue: dropOffPointId } }],
   };
 }
 

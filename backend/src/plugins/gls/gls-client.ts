@@ -22,6 +22,8 @@ export interface GlsParcelRequest {
   content: string;
   pickupAddress: GlsAddress;
   deliveryAddress: GlsAddress;
+  /** GLS's business key of the pickup point the parcel is delivered to (PSD service). */
+  dropOffPointId?: string;
   cashOnDelivery?: GlsCashOnDelivery;
 }
 
@@ -36,7 +38,8 @@ export interface GlsErrorInfo {
   description: string;
 }
 
-export type GlsOperation = "createLabel" | "deleteLabel" | "getParcelStatuses" | "getDeliveryPoints";
+export type GlsOperation =
+  "createLabel" | "deleteLabel" | "getParcelStatuses" | "getDeliveryPoints";
 
 export interface GlsDeliveryPointOpening {
   /** GLS's numbering: 1 = Monday … 7 = Sunday. */
