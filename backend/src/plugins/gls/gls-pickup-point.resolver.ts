@@ -142,7 +142,15 @@ export class GlsPickupPointResolver {
     const updated = await this.orderService.findOne(
       ctx,
       order.id,
-      unique([...relations, "shippingLines", "shippingLines.shippingMethod"])
+      unique([
+        ...relations,
+        "customer",
+        "shippingLines",
+        "shippingLines.shippingMethod",
+        "lines",
+        "lines.productVariant.product.featuredAsset",
+        "promotions",
+      ])
     );
 
     if (updated === undefined) {
