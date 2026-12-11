@@ -49,6 +49,18 @@ function testEnvironmentClient(): GlsClient {
 }
 
 describe.skipIf(!enabled)("MyGLS test environment", () => {
+  it("lists the delivery points", async () => {
+    const client = testEnvironmentClient();
+    const result = await client.getDeliveryPoints("HU");
+
+    expect(result.points.length).toBeGreaterThan(0);
+
+    console.log(
+      `GetDeliveryPoints HU: ${result.points.length} points, IsChanged=${result.changed}, LastUpdateTime=${result.lastUpdateTime}`
+    );
+    console.log(JSON.stringify(result.points.slice(0, 2), null, 2));
+  });
+
   it.each([
     ["a prepaid parcel", undefined],
     ["a cash-on-delivery parcel", { amount: 12_345, reference: "SMOKE", currency: "HUF" }],

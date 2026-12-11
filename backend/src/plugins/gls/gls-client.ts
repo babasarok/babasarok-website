@@ -36,7 +36,39 @@ export interface GlsErrorInfo {
   description: string;
 }
 
-export type GlsOperation = "createLabel" | "deleteLabel" | "getParcelStatuses";
+export type GlsOperation = "createLabel" | "deleteLabel" | "getParcelStatuses" | "getDeliveryPoints";
+
+export interface GlsDeliveryPointOpening {
+  /** GLS's numbering: 1 = Monday … 7 = Sunday. */
+  dayOfWeek: number;
+  open: string;
+  breakTime: string | null;
+}
+
+export interface GlsDeliveryPoint {
+  /** GLS's business key of the point (observed form: "6200-NOGROUPGRP02"). */
+  id: string;
+  type: "parcel-shop" | "parcel-locker" | "depot";
+  name: string;
+  street: string;
+  houseNumber?: string;
+  houseNumberInfo?: string;
+  city: string;
+  zipCode: string;
+  countryCode: string;
+  cardPaymentAllowed: boolean;
+  codHandler: boolean;
+  openingHours: GlsDeliveryPointOpening[];
+  latitude: number | null;
+  longitude: number | null;
+}
+
+export interface GlsDeliveryPoints {
+  points: GlsDeliveryPoint[];
+  /** The server's LastUpdateTime; send it back on the next call to fetch only the changes since. */
+  lastUpdateTime: string | null;
+  changed: boolean;
+}
 
 export type GlsFailure =
   { kind: "rejected"; errors: GlsErrorInfo[] } | { kind: "unreachable"; reason: string };
@@ -97,4 +129,7 @@ export interface GlsClient {
   getParcelStatuses(
     parcelNumbers: readonly number[]
   ): Promise<{ parcels: GlsParcelStatuses[]; errors: GlsStatusError[] }>;
+
+  /** One `GetDeliveryPoints` call; without a LastUpdateTime it returns the country's full list. */
+  getDeliveryPoints(countryCode: string, lastUpdateTime?: string): Promise<GlsDeliveryPoints>;
 }

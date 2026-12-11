@@ -1,9 +1,11 @@
 import { createHash } from "node:crypto";
+import { gunzipSync } from "node:zlib";
 import { z } from "zod";
 import {
   GlsError,
   type GlsAddress,
   type GlsClient,
+  type GlsDeliveryPoint,
   type GlsErrorInfo,
   type GlsLabel,
   type GlsParcelRequest,
@@ -119,11 +121,77 @@ const GetParcelListStatusesResponseSchema = z.object({
     .transform((list) => list ?? []),
 });
 
+const DataBytesSchema = z
+  .union([z.string(), z.array(z.number().int().min(0).max(255))])
+  .nullish()
+  .transform((value) => value ?? null);
+
+const GetDeliveryPointsResponseSchema = z.object({
+  ErrorCode: z.number().int(),
+  ErrorDescription: z.string().nullish().transform((value) => value ?? ""),
+  IsChanged: z.boolean().nullish().transform((value) => value ?? false),
+  LastUpdateTime: z.string().nullish().transform((value) => value ?? null),
+  Data: DataBytesSchema,
+});
+
+const DeliveryPointOpeningSchema = z.object({
+  DayOfWeek: z.number().int(),
+  Open: z.string().nullish().transform((value) => value ?? ""),
+  Break: z.string().nullish().transform((value) => value ?? null),
+});
+
+const DeliveryPointAddressSchema = z.object({
+  Name: z.string().nullish().transform((value) => value ?? ""),
+  Street: z.string().nullish().transform((value) => value ?? ""),
+  HouseNumber: z.string().nullish().transform((value) => value ?? null),
+  HouseNumberInfo: z.string().nullish().transform((value) => value ?? null),
+  City: z.string().nullish().transform((value) => value ?? ""),
+  ZipCode: z.string().nullish().transform((value) => value ?? ""),
+  CountryIsoCode: z.string().nullish().transform((value) => value ?? ""),
+  ContactName: z.string().nullish().transform((value) => value ?? null),
+  ContactPhone: z.string().nullish().transform((value) => value ?? null),
+  ContactEmail: z.string().nullish().transform((value) => value ?? null),
+});
+
+const DecimalSchema = z
+  .union([z.number(), z.string()])
+  .nullish()
+  .transform((value) => parseDecimal(value));
+
+const DeliveryPointSchema = z.object({
+  /** The doc types the id as an int; the real API sends a business-key string. */
+  Id: z.union([z.string(), z.number()]).transform((value) => value.toString()),
+  Address: DeliveryPointAddressSchema,
+  Latitude: DecimalSchema,
+  Longitude: DecimalSchema,
+  DeliveryPointType: z.number().int().nullish(),
+  CardPaymentAllowed: z.boolean().nullish().transform((value) => value ?? false),
+  CodHandler: z.boolean().nullish().transform((value) => value ?? false),
+  IsActive: z.boolean().nullish().transform((value) => value ?? true),
+  DeliveryPointOpeningList: z
+    .array(DeliveryPointOpeningSchema)
+    .nullish()
+    .transform((list) => list ?? []),
+});
+
+const DeliveryPointListSchema = z
+  .array(DeliveryPointSchema)
+  .nullish()
+  .transform((list) => list ?? []);
+
 const PDF_MAGIC = new TextEncoder().encode("%PDF-");
 
-export function myGlsBaseUrl(environment: MyGlsEnvironment, country: MyGlsCountry): string {
+function myGlsHost(environment: MyGlsEnvironment, country: MyGlsCountry): string {
   const host = environment === "test" ? "api.test.mygls" : "api.mygls";
-  return `https://${host}.${country.toLowerCase()}/ParcelService.svc/json/`;
+  return `${host}.${country.toLowerCase()}`;
+}
+
+export function myGlsBaseUrl(environment: MyGlsEnvironment, country: MyGlsCountry): string {
+  return `https://${myGlsHost(environment, country)}/ParcelService.svc/json/`;
+}
+
+export function myGlsMasterDataBaseUrl(environment: MyGlsEnvironment, country: MyGlsCountry): string {
+  return `https://${myGlsHost(environment, country)}/MasterDataService.svc/json/`;
 }
 
 export function passwordDigest(password: string): number[] {
@@ -131,7 +199,8 @@ export function passwordDigest(password: string): number[] {
 }
 
 export function createMyGlsClient(options: MyGlsClientOptions): GlsClient {
-  const baseUrl = myGlsBaseUrl(options.environment, options.country);
+  const parcelUrl = myGlsBaseUrl(options.environment, options.country);
+  const masterDataUrl = myGlsMasterDataBaseUrl(options.environment, options.country);
   const doFetch = options.fetch ?? fetch;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
@@ -142,14 +211,14 @@ export function createMyGlsClient(options: MyGlsClientOptions): GlsClient {
 
   async function post<S extends z.ZodType>(
     operation: GlsError["operation"],
-    method: string,
+    url: string,
     body: Record<string, unknown>,
     schema: S
   ): Promise<z.output<S>> {
     let response: Response;
 
     try {
-      response = await doFetch(baseUrl + method, {
+      response = await doFetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...auth, ...body }),
@@ -176,7 +245,7 @@ export function createMyGlsClient(options: MyGlsClientOptions): GlsClient {
     if (!parsed.success) {
       throw new GlsError(operation, {
         kind: "unreachable",
-        reason: `unexpected ${method} response: ${parsed.error.message}`,
+        reason: `unexpected ${url} response: ${parsed.error.message}`,
       });
     }
 
@@ -187,7 +256,7 @@ export function createMyGlsClient(options: MyGlsClientOptions): GlsClient {
     async createLabel(parcel: GlsParcelRequest): Promise<GlsLabel> {
       const response = await post(
         "createLabel",
-        "PrintLabels",
+        parcelUrl + "PrintLabels",
         {
           ParcelList: [wireParcel(parcel, options.credentials.clientNumber)],
           TypeOfPrinter: options.labelFormat,
@@ -231,7 +300,7 @@ export function createMyGlsClient(options: MyGlsClientOptions): GlsClient {
     async deleteLabel(parcelId: number): Promise<void> {
       const response = await post(
         "deleteLabel",
-        "DeleteLabels",
+        parcelUrl + "DeleteLabels",
         { ParcelIdList: [parcelId] },
         DeleteLabelsResponseSchema
       );
@@ -254,7 +323,7 @@ export function createMyGlsClient(options: MyGlsClientOptions): GlsClient {
     async getParcelStatuses(parcelNumbers) {
       const response = await post(
         "getParcelStatuses",
-        "GetParcelListStatuses",
+        parcelUrl + "GetParcelListStatuses",
         // The status language is the account's country — "HU" is a valid
         // LanguageIsoCode (MyGLS API doc: HR, CS, HU, RO, SK, SL).
         { ParcelNumberList: [...parcelNumbers], LanguageIsoCode: options.country },
@@ -264,6 +333,34 @@ export function createMyGlsClient(options: MyGlsClientOptions): GlsClient {
       return {
         parcels: response.ParcelList.map(wireStatuses),
         errors: response.GetParcelListStatusesErrors.map(wireStatusError),
+      };
+    },
+
+    async getDeliveryPoints(countryCode, lastUpdateTime) {
+      const body: Record<string, unknown> = { CountryIsoCode: countryCode };
+
+      if (lastUpdateTime !== undefined) {
+        body.LastUpdateTime = lastUpdateTime;
+      }
+
+      const response = await post(
+        "getDeliveryPoints",
+        masterDataUrl + "GetDeliveryPoints",
+        body,
+        GetDeliveryPointsResponseSchema
+      );
+
+      if (response.ErrorCode !== 0) {
+        throw new GlsError("getDeliveryPoints", {
+          kind: "rejected",
+          errors: [{ code: response.ErrorCode, description: response.ErrorDescription }],
+        });
+      }
+
+      return {
+        points: parseDeliveryPoints(response.Data),
+        lastUpdateTime: response.LastUpdateTime,
+        changed: response.IsChanged,
       };
     },
   };
@@ -354,6 +451,99 @@ function wireStatusError(error: z.output<typeof StatusErrorSchema>): GlsStatusEr
     parcelIds: error.ParcelIdList,
     clientReferences: error.ClientReferenceList,
   };
+}
+
+/** WCF serializes a Decimal as a JSON number or a string; an unparseable value is no coordinate. */
+function parseDecimal(value: number | string | null | undefined): number | null {
+  if (typeof value === "number") {
+    return value;
+  }
+
+  if (typeof value === "string" && value.trim() !== "") {
+    const parsed = Number(value);
+
+    if (!Number.isNaN(parsed)) {
+      return parsed;
+    }
+  }
+
+  return null;
+}
+
+function deliveryPointType(code: number | null | undefined): GlsDeliveryPoint["type"] | null {
+  if (code === 1) {
+    return "parcel-shop";
+  }
+
+  if (code === 2) {
+    return "parcel-locker";
+  }
+
+  if (code === 3) {
+    return "depot";
+  }
+
+  return null;
+}
+
+function wireDeliveryPoint(point: z.output<typeof DeliveryPointSchema>): GlsDeliveryPoint | null {
+  const type = deliveryPointType(point.DeliveryPointType);
+
+  if (!point.IsActive || type === null) {
+    return null;
+  }
+
+  return {
+    id: point.Id,
+    type,
+    name: point.Address.Name,
+    street: point.Address.Street,
+    houseNumber: point.Address.HouseNumber ?? undefined,
+    houseNumberInfo: point.Address.HouseNumberInfo ?? undefined,
+    city: point.Address.City,
+    zipCode: point.Address.ZipCode,
+    countryCode: point.Address.CountryIsoCode,
+    cardPaymentAllowed: point.CardPaymentAllowed,
+    codHandler: point.CodHandler,
+    openingHours: point.DeliveryPointOpeningList.map((opening) => ({
+      dayOfWeek: opening.DayOfWeek,
+      open: opening.Open,
+      breakTime: opening.Break,
+    })),
+    latitude: point.Latitude,
+    longitude: point.Longitude,
+  };
+}
+
+/** The Data byte list (WCF's base64 string or number array) gunzips to the point-list JSON. */
+function deliveryPointJson(data: string | number[]): unknown {
+  const bytes = typeof data === "string" ? Buffer.from(data, "base64") : Buffer.from(data);
+
+  try {
+    return JSON.parse(gunzipSync(bytes).toString("utf8"));
+  } catch (error) {
+    throw new GlsError("getDeliveryPoints", {
+      kind: "unreachable",
+      reason: `unreadable GetDeliveryPoints payload: ${errorText(error)}`,
+    });
+  }
+}
+
+function parseDeliveryPoints(data: string | number[] | null): GlsDeliveryPoint[] {
+  if (data === null) {
+    return [];
+  }
+
+  const parsed = DeliveryPointListSchema.safeParse(deliveryPointJson(data));
+
+  if (!parsed.success) {
+    throw new GlsError("getDeliveryPoints", {
+      kind: "unreachable",
+      reason: `unexpected GetDeliveryPoints payload: ${parsed.error.message}`,
+    });
+  }
+
+  return parsed.data.map(wireDeliveryPoint).filter((point) => point !== null);
 }
 
 /** WCF JSON dates (`/Date(1585663200000+0100)/`) and ISO strings both occur in GLS APIs. */

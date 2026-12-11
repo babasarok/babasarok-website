@@ -1,8 +1,14 @@
 import { describe, expect, it, vi, type Mock } from "vitest";
 import { z } from "zod";
-import { GlsError, type GlsClient, type GlsParcelRequest } from "./gls-client";
+import { gzipSync } from "node:zlib";
+import { GlsError, type GlsClient, type GlsDeliveryPoint, type GlsParcelRequest } from "./gls-client";
 import { placeholderLabelPdf } from "./fake-gls-client";
-import { createMyGlsClient, myGlsBaseUrl, passwordDigest } from "./mygls-client";
+import {
+  createMyGlsClient,
+  myGlsBaseUrl,
+  myGlsMasterDataBaseUrl,
+  passwordDigest,
+} from "./mygls-client";
 
 const PDF = Array.from(placeholderLabelPdf("FAKE GLS LABEL 1"));
 
@@ -74,6 +80,12 @@ describe("myGlsBaseUrl", () => {
   it("only the live environment reaches the production host", () => {
     expect(myGlsBaseUrl("test", "HU")).toBe("https://api.test.mygls.hu/ParcelService.svc/json/");
     expect(myGlsBaseUrl("live", "HU")).toBe("https://api.mygls.hu/ParcelService.svc/json/");
+    expect(myGlsMasterDataBaseUrl("test", "HU")).toBe(
+      "https://api.test.mygls.hu/MasterDataService.svc/json/"
+    );
+    expect(myGlsMasterDataBaseUrl("live", "HU")).toBe(
+      "https://api.mygls.hu/MasterDataService.svc/json/"
+    );
   });
 });
 
@@ -379,6 +391,189 @@ describe("getParcelStatuses", () => {
     const fetchMock = vi.fn<typeof fetch>().mockRejectedValue(new Error("socket hang up"));
 
     await expect(clientWith(fetchMock).getParcelStatuses([2])).rejects.toMatchObject({
+      failure: { kind: "unreachable" },
+    });
+  });
+});
+
+describe("getDeliveryPoints", () => {
+  const wirePoints = [
+    {
+      Id: "1052-NOGROUPGRP01",
+      Address: {
+        Name: "SPAR Buda",
+        Street: "Váci utca",
+        HouseNumber: "10",
+        HouseNumberInfo: "bejárat az utcáról",
+        City: "Budapest",
+        ZipCode: "1052",
+        CountryIsoCode: "HU",
+      },
+      Latitude: 47.4979,
+      Longitude: "19.0402",
+      Matchcode: "HU1052SPAR10",
+      DeliveryPointType: 1,
+      Dropoffpoint: true,
+      CardPaymentAllowed: true,
+      CodHandler: true,
+      PickupTime: "0-24",
+      DeliveryPointOpeningList: [
+        { DayOfWeek: 1, Open: "00:00-24:00", Break: null },
+        { DayOfWeek: 2, Open: "06:00-18:00", Break: "12:00-12:30" },
+      ],
+    },
+    {
+      Id: "1117-NOGROUPGRP02",
+      Address: {
+        Name: "MOL kültéri csomagautomata",
+        Street: "Körvasút sor",
+        City: "Budapest",
+        ZipCode: "1117",
+        CountryIsoCode: "HU",
+      },
+      Latitude: null,
+      Longitude: null,
+      DeliveryPointType: 2,
+      CardPaymentAllowed: false,
+      CodHandler: false,
+      DeliveryPointOpeningList: null,
+    },
+    {
+      Id: "2000-NOGROUPGRP03",
+      Address: { Name: "Inactive", Street: "Lejárt utca", City: "Szentendre", ZipCode: "2000", CountryIsoCode: "HU" },
+      DeliveryPointType: 1,
+      IsActive: false,
+    },
+    {
+      Id: "2500-NOGROUPGRP04",
+      Address: { Name: "Unknown type", Street: "Idegen utca", City: "Esztergom", ZipCode: "2500", CountryIsoCode: "HU" },
+      DeliveryPointType: 7,
+    },
+  ];
+
+  const expectedPoints: GlsDeliveryPoint[] = [
+    {
+      id: "1052-NOGROUPGRP01",
+      type: "parcel-shop",
+      name: "SPAR Buda",
+      street: "Váci utca",
+      houseNumber: "10",
+      houseNumberInfo: "bejárat az utcáról",
+      city: "Budapest",
+      zipCode: "1052",
+      countryCode: "HU",
+      cardPaymentAllowed: true,
+      codHandler: true,
+      openingHours: [
+        { dayOfWeek: 1, open: "00:00-24:00", breakTime: null },
+        { dayOfWeek: 2, open: "06:00-18:00", breakTime: "12:00-12:30" },
+      ],
+      latitude: 47.4979,
+      longitude: 19.0402,
+    },
+    {
+      id: "1117-NOGROUPGRP02",
+      type: "parcel-locker",
+      name: "MOL kültéri csomagautomata",
+      street: "Körvasút sor",
+      city: "Budapest",
+      zipCode: "1117",
+      countryCode: "HU",
+      cardPaymentAllowed: false,
+      codHandler: false,
+      openingHours: [],
+      latitude: null,
+      longitude: null,
+    },
+  ];
+
+  function gzippedPoints(value: unknown): Buffer {
+    return gzipSync(Buffer.from(JSON.stringify(value), "utf8"));
+  }
+
+  it("parses a base64-encoded gzipped point list", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      jsonResponse({
+        ErrorCode: 0,
+        ErrorDescription: null,
+        IsChanged: true,
+        LastUpdateTime: "/Date(1796972418053+0100)/",
+        Data: gzippedPoints(wirePoints).toString("base64"),
+      })
+    );
+
+    const result = await clientWith(fetchMock).getDeliveryPoints("HU");
+
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      "https://api.test.mygls.hu/MasterDataService.svc/json/GetDeliveryPoints"
+    );
+
+    expect(sentBody(fetchMock)).toMatchObject({
+      Username: "user@example.com",
+      Password: passwordDigest("secret"),
+      CountryIsoCode: "HU",
+    });
+
+    expect(result.changed).toBe(true);
+    expect(result.lastUpdateTime).toBe("/Date(1796972418053+0100)/");
+    expect(result.points).toEqual(expectedPoints);
+  });
+
+  it("parses a number-array-encoded gzipped point list", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      jsonResponse({
+        ErrorCode: 0,
+        IsChanged: true,
+        LastUpdateTime: "/Date(1796972418053+0100)/",
+        Data: Array.from(gzippedPoints(wirePoints)),
+      })
+    );
+
+    const result = await clientWith(fetchMock).getDeliveryPoints("HU");
+
+    expect(result.points).toEqual(expectedPoints);
+  });
+
+  it("sends the cached LastUpdateTime and answers an unchanged server list", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      jsonResponse({
+        ErrorCode: 0,
+        IsChanged: false,
+        LastUpdateTime: "/Date(1796972418053+0100)/",
+        Data: null,
+      })
+    );
+
+    const result = await clientWith(fetchMock).getDeliveryPoints("HU", "2026-12-10T06:00:00Z");
+
+    expect(sentBody(fetchMock)).toMatchObject({
+      CountryIsoCode: "HU",
+      LastUpdateTime: "2026-12-10T06:00:00Z",
+    });
+
+    expect(result).toEqual({
+      points: [],
+      lastUpdateTime: "/Date(1796972418053+0100)/",
+      changed: false,
+    });
+  });
+
+  it("reports a non-zero ErrorCode as a rejection", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      jsonResponse({ ErrorCode: 12, ErrorDescription: "Invalid country code" })
+    );
+
+    await expect(clientWith(fetchMock).getDeliveryPoints("XX")).rejects.toMatchObject({
+      failure: { kind: "rejected", errors: [{ code: 12, description: "Invalid country code" }] },
+    });
+  });
+
+  it("reports an unreadable Data payload as unreachable", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(jsonResponse({ ErrorCode: 0, Data: "not-gzip" }));
+
+    await expect(clientWith(fetchMock).getDeliveryPoints("HU")).rejects.toMatchObject({
       failure: { kind: "unreachable" },
     });
   });
