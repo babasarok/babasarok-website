@@ -6,6 +6,7 @@
     boundsOf,
     DEFAULT_MAP_CENTER,
     DEFAULT_MAP_ZOOM,
+    fliesToUserPosition,
     pointsToGeoJson,
   } from "@/lib/basket/pickupMap";
   import { isRoundTheClock, streetLine, type GeoPosition } from "@/lib/basket/pickupPoints";
@@ -39,6 +40,8 @@
   let map: MapLibre.Map | null = null;
   let popup: MapLibre.Popup | null = null;
   let userMarker: MapLibre.Marker | null = null;
+  let seenPosition: GeoPosition | null = null;
+  let cameraSet = false;
   let wasFiltered = false;
   let lastActiveId: string | undefined;
 
@@ -374,12 +377,15 @@
 
   $effect(() => {
     const pos = position;
+    const initialCamera = !cameraSet;
 
     if (!loaded || map === null || maplibregl === null) {
       return;
     }
 
     if (pos === null) {
+      cameraSet = true;
+      seenPosition = null;
       userMarker?.remove();
       userMarker = null;
       return;
@@ -396,7 +402,19 @@
       userMarker.setLngLat(coords);
     }
 
-    map.flyTo({ center: coords, zoom: 13, duration: 400 });
+    if (
+      fliesToUserPosition({
+        initialCamera,
+        position: pos,
+        seenPosition,
+        hasDraftPoint: activeId !== undefined,
+      })
+    ) {
+      map.flyTo({ center: coords, zoom: 13, duration: 400 });
+    }
+
+    cameraSet = true;
+    seenPosition = pos;
   });
 </script>
 

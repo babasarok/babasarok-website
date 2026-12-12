@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GlsDeliveryPoint } from "./schemas";
-import { boundsOf, pointsToGeoJson } from "./pickupMap";
+import { boundsOf, fliesToUserPosition, pointsToGeoJson } from "./pickupMap";
 
 const ROUND_THE_CLOCK: GlsDeliveryPoint["openingHours"] = [1, 2, 3, 4, 5, 6, 7].map(
   (dayOfWeek) => ({ dayOfWeek, open: "00:00-24:00", breakTime: null })
@@ -75,6 +75,67 @@ describe("pointsToGeoJson", () => {
     const collection = pointsToGeoJson([shop]);
 
     expect(collection.features[0]?.properties.is24h).toBe(false);
+  });
+});
+
+describe("fliesToUserPosition", () => {
+  const position = { latitude: 47.4979, longitude: 19.0402 };
+
+  it("does not move the map opened with a fix when a point is already drafted", () => {
+    expect(
+      fliesToUserPosition({
+        initialCamera: true,
+        position,
+        seenPosition: position,
+        hasDraftPoint: true,
+      })
+    ).toBe(false);
+  });
+
+  it("centers a fix the map opens with when nothing is drafted yet", () => {
+    expect(
+      fliesToUserPosition({
+        initialCamera: true,
+        position,
+        seenPosition: position,
+        hasDraftPoint: false,
+      })
+    ).toBe(true);
+  });
+
+  it("always follows a fresh fix taken while the map is open", () => {
+    const seen = { latitude: 47, longitude: 19 };
+
+    expect(
+      fliesToUserPosition({
+        initialCamera: false,
+        position,
+        seenPosition: seen,
+        hasDraftPoint: true,
+      })
+    ).toBe(true);
+  });
+
+  it("ignores a re-run over an already-seen position", () => {
+    expect(
+      fliesToUserPosition({
+        initialCamera: false,
+        position,
+        seenPosition: position,
+        hasDraftPoint: false,
+      })
+    ).toBe(false);
+  });
+
+  it("never flies without a position", () => {
+    expect(
+      fliesToUserPosition({
+        initialCamera: true,
+        position: null,
+        seenPosition: null,
+        hasDraftPoint: false,
+      })
+    ).toBe(false);
   });
 });
 
