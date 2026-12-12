@@ -1,6 +1,6 @@
 import { SyncJobDataSchema } from "./sync-job";
 
-/** Pending definitions that no queued sync job will pick up. */
+/** Definitions waiting for a sync that no queued job will pick up. */
 export function definitionsToRequeue(
   pendingProductIds: string[],
   queuedJobData: unknown[]
