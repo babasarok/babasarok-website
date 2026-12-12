@@ -1015,7 +1015,15 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
       throw new Error(`A szinkronizált natív termék eltűnt: ${nativeProductId}`);
     }
 
-    const variant = product.variants.at(0);
+    const liveVariants = product.variants.filter((entry) => entry.deletedAt === null);
+
+    if (liveVariants.length > 1) {
+      throw new Error(
+        `A(z) "${definition.id}" termékhez ${liveVariants.length} élő változat tartozik egy helyett.`
+      );
+    }
+
+    const variant = liveVariants.at(0);
 
     if (variant === undefined) {
       throw new Error(`A(z) "${definition.id}" terméknek nincs élő változata.`);
