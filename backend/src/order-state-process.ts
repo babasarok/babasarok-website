@@ -50,7 +50,9 @@ import {
   type RequestContext,
 } from "@vendure/core";
 import { z } from "zod";
+import { depositTransitionRefusal } from "./plugins/order-lifecycle/deposit-transition";
 import { modificationExitRefusal } from "./plugins/order-lifecycle/modification-settlement";
+import { paymentArrangement } from "./shared/arrangement";
 
 type LifecycleOrderState = "DepositPaid" | "Returned";
 
@@ -108,6 +110,10 @@ class LifecycleOrderProcess implements OrderProcess<LifecycleOrderState> {
     toState: string,
     { ctx, order }: OrderTransitionData
   ): Promise<string | undefined> {
+    if (fromState !== "Modifying" && toState === "DepositPaid") {
+      return this.depositPaymentRefusal(ctx, order.id);
+    }
+
     if (fromState !== "Modifying") {
       return undefined;
     }
@@ -162,6 +168,34 @@ class LifecycleOrderProcess implements OrderProcess<LifecycleOrderState> {
       })),
       totalCoveredByPayments(new Order({ payments })),
       order.totalWithTax
+    );
+  }
+
+  /**
+   * The deposit branch's `ArrangingPayment → DepositPaid` guard (ADR 0021
+   * §4): the transition stands only when the order's arrangement is a
+   * deposit and the deposit itself is settled.
+   */
+  private async depositPaymentRefusal(
+    ctx: RequestContext,
+    orderId: ID
+  ): Promise<string | undefined> {
+    if (this.connection === undefined) {
+      return undefined;
+    }
+
+    const loaded = await this.connection.getRepository(ctx, Order).findOne({
+      where: { id: orderId },
+      relations: { shippingLines: { shippingMethod: true }, payments: { refunds: true } },
+    });
+
+    if (loaded === null) {
+      return undefined;
+    }
+
+    return depositTransitionRefusal(
+      paymentArrangement(loaded),
+      totalCoveredByPayments(loaded, "Settled")
     );
   }
 

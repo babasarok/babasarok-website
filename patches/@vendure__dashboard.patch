@@ -23,10 +23,10 @@ index a8e56cfbe11de77a4caa9c0b0151fa61c0acf0cc..fec826303e9ff9fb3efb6666f93db230
                          </AuthProvider>
                      </ThemeProvider>
 diff --git a/src/app/routes/_authenticated/_assets/assets_.$id.tsx b/src/app/routes/_authenticated/_assets/assets_.$id.tsx
-index b21dbc9100f0a16faf5420c7762a97bd8d90e3b7..46b259f431bc036f9862d3229369214c05363b72 100644
+index 906dbf675730c3b30b48da901ff3fc8ead9f3148..cfaf1c871325d89aa630427f111dc16a6467c5c0 100644
 --- a/src/app/routes/_authenticated/_assets/assets_.$id.tsx
 +++ b/src/app/routes/_authenticated/_assets/assets_.$id.tsx
-@@ -79,6 +79,7 @@ function AssetDetailPage() {
+@@ -82,6 +82,7 @@ function AssetDetailPage() {
                            id: t.id,
                            languageCode: t.languageCode,
                            name: t.name,
@@ -34,11 +34,108 @@ index b21dbc9100f0a16faf5420c7762a97bd8d90e3b7..46b259f431bc036f9862d3229369214c
                        }))
                      : [
                            {
+diff --git a/src/app/routes/_authenticated/_orders/components/fulfillment-details.tsx b/src/app/routes/_authenticated/_orders/components/fulfillment-details.tsx
+index de4ec725fad4de3152b1766885b846a2999a010b..e7beb1bcbb4ef177f328f0531a706ce876764ce3 100644
+--- a/src/app/routes/_authenticated/_orders/components/fulfillment-details.tsx
++++ b/src/app/routes/_authenticated/_orders/components/fulfillment-details.tsx
+@@ -1,5 +1,15 @@
+ import { LabeledData } from '@/vdb/components/labeled-data.js';
+ import { CustomFieldsForm } from '@/vdb/components/shared/custom-fields-form.js';
++import {
++    AlertDialog,
++    AlertDialogAction,
++    AlertDialogCancel,
++    AlertDialogContent,
++    AlertDialogDescription,
++    AlertDialogFooter,
++    AlertDialogHeader,
++    AlertDialogTitle,
++} from '@/vdb/components/ui/alert-dialog.js';
+ import { Button } from '@/vdb/components/ui/button.js';
+ import {
+     Dialog,
+@@ -18,6 +28,7 @@ import { useLocalFormat } from '@/vdb/hooks/use-local-format.js';
+ import { isDestructiveTransition, orderStateDictionary } from '@/vdb/utils/state-type.js';
+ import { Trans, useLingui } from '@lingui/react/macro';
+ import { useMutation } from '@tanstack/react-query';
++import { useState } from 'react';
+ import { useForm } from 'react-hook-form';
+ import { toast } from 'sonner';
+ 
+@@ -41,6 +52,7 @@ export function FulfillmentDetails({ order, fulfillment, onSuccess }: Readonly<F
+     const { formatDate } = useLocalFormat();
+     const { t } = useLingui();
+     const { getTranslatedFulfillmentState } = useDynamicTranslations();
++    const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
+     const customFieldConfig = useCustomFieldConfig('Fulfillment');
+     const customFieldsForm = useForm({
+         values: {
+@@ -88,12 +100,24 @@ export function FulfillmentDetails({ order, fulfillment, onSuccess }: Readonly<F
+     };
+ 
+     const handleStateTransition = (state: string) => {
++        if (state === 'Cancelled') {
++            setConfirmCancelOpen(true);
++            return;
++        }
+         transitionFulfillmentMutation.mutate({
+             id: fulfillment.id,
+             state,
+         });
+     };
+ 
++    const handleConfirmCancel = () => {
++        setConfirmCancelOpen(false);
++        transitionFulfillmentMutation.mutate({
++            id: fulfillment.id,
++            state: 'Cancelled',
++        });
++    };
++
+     const getFulfillmentActions = () => {
+         const actions = [];
+ 
+@@ -197,6 +221,35 @@ export function FulfillmentDetails({ order, fulfillment, onSuccess }: Readonly<F
+                     </Form>
+                 </div>
+             )}
++
++            <AlertDialog open={confirmCancelOpen} onOpenChange={setConfirmCancelOpen}>
++                <AlertDialogContent>
++                    <AlertDialogHeader>
++                        <AlertDialogTitle>
++                            <Trans>Cancel fulfillment</Trans>
++                        </AlertDialogTitle>
++                        <AlertDialogDescription>
++                            {fulfillment.method === 'GLS' ? (
++                                <Trans>
++                                    Cancelling this GLS fulfillment deletes the parcel label in MyGLS
++                                    (if it has not yet been handed over to the courier). Are you sure you
++                                    want to cancel it?
++                                </Trans>
++                            ) : (
++                                <Trans>Are you sure you want to cancel this fulfillment?</Trans>
++                            )}
++                        </AlertDialogDescription>
++                    </AlertDialogHeader>
++                    <AlertDialogFooter>
++                        <AlertDialogCancel>
++                            <Trans>Keep fulfillment</Trans>
++                        </AlertDialogCancel>
++                        <AlertDialogAction variant="destructive" onClick={handleConfirmCancel}>
++                            <Trans>Cancel fulfillment</Trans>
++                        </AlertDialogAction>
++                    </AlertDialogFooter>
++                </AlertDialogContent>
++            </AlertDialog>
+         </div>
+     );
+ }
 diff --git a/src/app/routes/_authenticated/_orders/components/order-modification-preview-dialog.tsx b/src/app/routes/_authenticated/_orders/components/order-modification-preview-dialog.tsx
-index 52b8de65f7f4e2f3ec04c201871872bdef6fe959..c4ce7af76eb833f30a111e777cd3095782f17131 100644
+index 5090fffa9a848ef5fae4afb2b52d035f4a3474fa..6dc1c52e00b6bff0facd14de6b89b54045275604 100644
 --- a/src/app/routes/_authenticated/_orders/components/order-modification-preview-dialog.tsx
 +++ b/src/app/routes/_authenticated/_orders/components/order-modification-preview-dialog.tsx
-@@ -114,9 +114,6 @@ export function OrderModificationPreviewDialog({
+@@ -120,9 +120,6 @@ export function OrderModificationPreviewDialog({
  
      // Price difference
      const priceDifference = previewOrder ? previewOrder.totalWithTax - orderSnapshot.totalWithTax : 0;
@@ -48,7 +145,7 @@ index 52b8de65f7f4e2f3ec04c201871872bdef6fe959..c4ce7af76eb833f30a111e777cd30957
  
      // Calculate total refund amount from form
      const totalRefundAmount =
-@@ -131,18 +128,39 @@ export function OrderModificationPreviewDialog({
+@@ -131,9 +128,39 @@ export function OrderModificationPreviewDialog({
              return total + refundAmount;
          }, 0) || 0;
  
@@ -67,6 +164,15 @@ index 52b8de65f7f4e2f3ec04c201871872bdef6fe959..c4ce7af76eb833f30a111e777cd30957
 +                        .reduce((refunded, refund) => refunded + refund.total, 0),
 +                0,
 +            ) ?? 0;
++    const pendingRefundTotal =
++        orderSnapshot.payments?.reduce(
++            (total, payment) =>
++                total +
++                (payment.refunds ?? [])
++                    .filter(refund => refund.state === 'Pending')
++                    .reduce((pending, refund) => pending + refund.total, 0),
++            0,
++        ) ?? 0;
 +    const requiredRefund =
 +        previewOrder && priceDifference < 0 ? Math.max(0, paidAmount - previewOrder.totalWithTax) : 0;
 +    const formattedDiff = previewOrder
@@ -81,8 +187,7 @@ index 52b8de65f7f4e2f3ec04c201871872bdef6fe959..c4ce7af76eb833f30a111e777cd30957
  
      // Confirm handler
      const handleConfirm = async () => {
-         if (!previewOrder) return;
-         const input: ModifyOrderInput = {
+@@ -142,7 +169,7 @@ export function OrderModificationPreviewDialog({
              ...toModifyOrderInput(modifyOrderInput, orderLineCustomFields),
              dryRun: false,
          };
@@ -91,16 +196,32 @@ index 52b8de65f7f4e2f3ec04c201871872bdef6fe959..c4ce7af76eb833f30a111e777cd30957
              // Create refunds array from form data
              const { note, payments } = refundForm.getValues();
              const refunds = Object.entries(payments)
-@@ -172,7 +190,7 @@ export function OrderModificationPreviewDialog({
+@@ -180,8 +207,23 @@ export function OrderModificationPreviewDialog({
+                     {previewOrder && !loading && !error && (
                          <>
                              <OrderTable pageId="order-modification-preview" order={previewOrder} />
++                            {pendingRefundTotal > 0 && priceDifference < 0 && (
++                                <Alert className="border-warning-border bg-warning/10">
++                                    <AlertTitle>
++                                        <Trans>Pending refund on this order</Trans>
++                                    </AlertTitle>
++                                    <AlertDescription>
++                                        <Trans>
++                                            This order already has a pending refund of{' '}
++                                            {formatCurrency(pendingRefundTotal, previewOrder.currencyCode)}.
++                                            Pending refunds are not deducted until settled — settle the
++                                            pending refund first to avoid creating a duplicate refund.
++                                        </Trans>
++                                    </AlertDescription>
++                                </Alert>
++                            )}
                              {/* Refund/payment UI using Alert */}
 -                            {priceDifference < 0 && (
 +                            {requiredRefund > 0 && (
                                  <>
                                      <Alert variant="destructive">
                                          <AlertTitle>
-@@ -212,7 +230,7 @@ export function OrderModificationPreviewDialog({
+@@ -221,7 +263,7 @@ export function OrderModificationPreviewDialog({
                                                                          const availableAmount =
                                                                              payment.amount;
                                                                          const remainingNeeded =
@@ -109,7 +230,7 @@ index 52b8de65f7f4e2f3ec04c201871872bdef6fe959..c4ce7af76eb833f30a111e777cd30957
                                                                              totalRefundAmount;
  
                                                                          // Calculate how much we can still refund from this payment method
-@@ -330,7 +348,7 @@ export function OrderModificationPreviewDialog({
+@@ -339,7 +381,7 @@ export function OrderModificationPreviewDialog({
                                              </AlertDescription>
                                          </Alert>
                                      )}
@@ -175,10 +296,10 @@ index 86d2dc811beed8164ab15dc5193c3ee347a511d4..96b95dbd703b3108e7bbff969a4c1508
                          const value = cell.getValue() as string;
                          const id = row.original.id;
 diff --git a/src/app/routes/_authenticated/_orders/utils/order-utils.ts b/src/app/routes/_authenticated/_orders/utils/order-utils.ts
-index 0015bf719ac54bfb726b819609689d945a18985a..0b4cbcf6eec38857e14de7250090878c7b9367fe 100644
+index 77abe69a81ba5c0c558c190d5813b91f1c972ce9..a96004eb17e208e942b23eb3ef6d42cac3a3cc97 100644
 --- a/src/app/routes/_authenticated/_orders/utils/order-utils.ts
 +++ b/src/app/routes/_authenticated/_orders/utils/order-utils.ts
-@@ -78,10 +78,16 @@ export function canAddFulfillment(order: Order): boolean {
+@@ -79,10 +79,16 @@ export function canAddFulfillment(order: Order): boolean {
              order.nextStates.includes('Delivered')) &&
          order.state !== 'ArrangingAdditionalPayment';
  
@@ -197,7 +318,7 @@ index 0015bf719ac54bfb726b819609689d945a18985a..0b4cbcf6eec38857e14de7250090878c
      );
  }
 diff --git a/src/i18n/locales/en.po b/src/i18n/locales/en.po
-index ec4ed9ca789c9408d1d5b510c12b8415efc60c70..9acdaf19c55c00cef9d98b31b21df522e39ee789 100644
+index dc1b84ba057d97163536c4498492fbd9e7d17894..7e7136d5c4d71fbfa64a3755f7b7ba303c45c16b 100644
 --- a/src/i18n/locales/en.po
 +++ b/src/i18n/locales/en.po
 @@ -7532,3 +7532,19 @@ msgstr "Successfully updated API key"
@@ -221,7 +342,7 @@ index ec4ed9ca789c9408d1d5b510c12b8415efc60c70..9acdaf19c55c00cef9d98b31b21df522
 +msgid "Descending"
 +msgstr "Descending"
 diff --git a/src/i18n/locales/hu.po b/src/i18n/locales/hu.po
-index 6097c803d50e44318412d99b237b3e8bd6bd7f51..a63aad1fe17900570804ac2ef375bd127206e548 100644
+index 0a8376b5cf3fa46a3355e07e97bd663a78c17512..bbd40119c1b522108ab02800174f2415be6a67ec 100644
 --- a/src/i18n/locales/hu.po
 +++ b/src/i18n/locales/hu.po
 @@ -7515,3 +7515,19 @@ msgstr "API key sikeresen frissítve"
@@ -527,10 +648,10 @@ index 1f3e2529d9248a2f9c76348160022da6c2c4bd0e..426a2d1a3eb9defe75374c9ea5fd77a9
                                  navLabel: t`Pagination`,
                                  previousLabel: t`Go to previous page`,
 diff --git a/src/lib/components/data-table/use-generated-columns.tsx b/src/lib/components/data-table/use-generated-columns.tsx
-index 3f488bf7676389f4232de1ce5735a1e6815b339f..671781e753ec2d310e2ad5cde0b13da84be508aa 100644
+index 421691febf869005bfcfdf32d891c98ff89211f4..5ccdc0d2ffe428c743e34f8dd19aa924f10333d8 100644
 --- a/src/lib/components/data-table/use-generated-columns.tsx
 +++ b/src/lib/components/data-table/use-generated-columns.tsx
-@@ -177,7 +177,13 @@ export function useGeneratedColumns<T extends TypedDocumentNode<any, any>>({
+@@ -166,7 +166,13 @@ export function useGeneratedColumns<T extends TypedDocumentNode<any, any>>({
  
              return columnHelper.accessor(fieldInfo.name as any, {
                  id: fieldInfo.name,
@@ -546,7 +667,7 @@ index 3f488bf7676389f4232de1ce5735a1e6815b339f..671781e753ec2d310e2ad5cde0b13da8
                  enableSorting: fieldInfo.isScalar && fieldInfo.type !== 'Boolean' && enableSorting,
                  // Filtering is done on the server side, but we set this to 'equalsString' because
 diff --git a/src/lib/components/shared/configurable-operation-arg-summary.tsx b/src/lib/components/shared/configurable-operation-arg-summary.tsx
-index 61591ee1bb8d275f4762a3bc4de3c5e406f0526e..66ef1b652e8965277da017aab76b570644855048 100644
+index 239d3ef2d24d4b791c938fe2ab5ca21b74d9adbd..6c2df70c00e5b191c23618d8f07fc2120b6198c8 100644
 --- a/src/lib/components/shared/configurable-operation-arg-summary.tsx
 +++ b/src/lib/components/shared/configurable-operation-arg-summary.tsx
 @@ -113,7 +113,7 @@ function CurrencySummary({ value }: Readonly<DashboardFormComponentSummaryProps>
@@ -589,7 +710,7 @@ index a6032e122baa573d665674221c1a569e2717493a..2e372a0ab09f641b0c6eb957eae9fef3
                      chartData={chartData.values}
                      dataLabel={dataTypeLabel}
 diff --git a/src/lib/framework/layout-engine/page-layout.tsx b/src/lib/framework/layout-engine/page-layout.tsx
-index 9b734d06d10c37078f6416316dd736e1025b4ee7..56e8b7222b92677862dcaeaeddaee7d5b8788aec 100644
+index 535c443152d6d77490c139c69b0a8620fe0a05c1..23b60640cdf5a44c877679616fad1eeacd06c2d7 100644
 --- a/src/lib/framework/layout-engine/page-layout.tsx
 +++ b/src/lib/framework/layout-engine/page-layout.tsx
 @@ -527,7 +527,7 @@ export function PageActionBar({

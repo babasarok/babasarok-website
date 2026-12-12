@@ -35,7 +35,7 @@ const LANGUAGE_LABELS: Record<string, string> = {
 
 const VAT_MODE_LABELS: Record<string, string> = {
   aam: "Alanyi adómentes (AAM)",
-  standard: "ÁFA-s (27%)",
+  standard: "ÁFA-s",
 };
 
 function labelFromMap(raw: string | null | undefined, map: Record<string, string>): string | null {

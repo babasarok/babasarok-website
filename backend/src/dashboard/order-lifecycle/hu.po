@@ -11,3 +11,11 @@ msgstr ""
 #. js-lingui-explicit-id
 msgid "orderState.Shipped"
 msgstr "Feladva"
+
+#. js-lingui-explicit-id
+msgid "orderState.DepositPaid"
+msgstr "Előleg befizetve"
+
+#. js-lingui-explicit-id
+msgid "orderState.Returned"
+msgstr "Visszaküldve"
