@@ -492,9 +492,12 @@ configurator changes asks for confirmation, like the stock form does.
 ### Sync recovery
 
 The worker SHALL, on start, fail the sync jobs a previous worker left
-running and re-queue every definition whose sync is pending without a queued
-job. The re-queued sync restarts from zero (the interrupted transaction rolled
-back).
+running and re-queue every definition whose sync is pending or failed
+without a queued job. The re-queued sync restarts from zero (the
+interrupted transaction rolled back). The failed re-queue self-heals a
+failure whose cause a deploy removed: the stored error clears on the next
+worker start without a new save. A failure with a surviving cause simply
+fails again.
 This assumes a single worker. The worker's stop grace period SHALL exceed
 Vendure's 20 s shutdown wait so a redeploy defers the running job.
 
@@ -505,6 +508,9 @@ Vendure's 20 s shutdown wait so a redeploy defers the running job.
 - **Scenario: Pending sync already queued**
   - WHEN a worker starts and a pending definition has a queued job
   - THEN no second job is queued
+- **Scenario: Failed sync whose cause a deploy removed**
+  - WHEN a worker starts and a failed definition has no queued job
+  - THEN the sync is re-queued and, once it succeeds, the stored error clears
 
 ### Shop API catalog surface
 

@@ -169,7 +169,7 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
 
     if (this.processContext.isWorker) {
       try {
-        await this.recoverInterruptedSyncs();
+        await this.recoverUnfinishedSyncs();
       } catch (error: unknown) {
         Logger.error(
           `A megszakadt szinkronizálások helyreállítása nem sikerült: ${error instanceof Error ? error.message : String(error)}`
@@ -179,11 +179,13 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
   }
 
   /**
-   * Heals syncs a crashed or killed worker left behind: its RUNNING jobs are
-   * failed and every pending definition without a queued job is re-queued.
-   * The interrupted transaction rolled back, so a fresh run restarts from zero.
+   * Heals the syncs a previous worker left unfinished, on boot: its RUNNING
+   * jobs are failed, and every pending or failed definition without a queued
+   * job is re-queued. An interrupted transaction rolled back, so a fresh run
+   * restarts from zero; a failed sync retries so an error whose cause a
+   * deploy removed clears itself without a new save.
    */
-  private async recoverInterruptedSyncs(): Promise<void> {
+  async recoverUnfinishedSyncs(): Promise<void> {
     const strategy = this.configService.jobQueueOptions.jobQueueStrategy;
 
     if (
@@ -209,9 +211,10 @@ export class ProductDefinitionService implements OnApplicationBootstrap {
       queueName: { eq: SYNC_QUEUE_NAME },
       state: { in: ["PENDING", "RETRYING"] },
     });
-    const pending = await this.connection.rawConnection
-      .getRepository(ProductDefinition)
-      .find({ where: { syncState: "pending" }, select: { productId: true } });
+    const pending = await this.connection.rawConnection.getRepository(ProductDefinition).find({
+      where: { syncState: In(["pending", "failed"]) },
+      select: { productId: true },
+    });
 
     const productIds = definitionsToRequeue(
       pending.map((row) => row.productId),
