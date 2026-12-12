@@ -398,32 +398,34 @@ function MaterialDetailPage({ route }: { route: AnyRoute }): ReactElement {
   return (
     <Page pageId="material-detail">
       <PageTitle>{creatingNew ? "Új anyag" : title}</PageTitle>
+      {/* One item, not two: on mobile the dashboard keeps only the last inline
+          action bar item, so separate save/delete items would hide the save. */}
       <PageActionBar>
-        <ActionBarItem itemId="save-material">
-          <Button
-            type="button"
-            onClick={() => {
-              void save();
-            }}
-            disabled={pending}
-          >
-            {creatingNew ? "Létrehozás" : "Mentés"}
-          </Button>
-        </ActionBarItem>
-        {!creatingNew && (
-          <ActionBarItem itemId="delete-material">
+        <ActionBarItem itemId="material-actions">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
-              variant="destructive"
               onClick={() => {
-                void remove();
+                void save();
               }}
               disabled={pending}
             >
-              {confirmDelete ? "Biztos? Kattints újra" : "Törlés"}
+              {creatingNew ? "Létrehozás" : "Mentés"}
             </Button>
-          </ActionBarItem>
-        )}
+            {!creatingNew && (
+              <Button
+                type="button"
+                variant="destructive"
+                onClick={() => {
+                  void remove();
+                }}
+                disabled={pending}
+              >
+                {confirmDelete ? "Biztos? Kattints újra" : "Törlés"}
+              </Button>
+            )}
+          </div>
+        </ActionBarItem>
       </PageActionBar>
       <PageLayout>
         <PageBlock column="main" blockId="material-form" title="Anyag">

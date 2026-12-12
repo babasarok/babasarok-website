@@ -27,6 +27,9 @@ import {
  * in-repo fixture images (tests/dashboard/fixtures); the asset server writes
  * to backend/assets on disk, so no external service is involved. The
  * material's borítókép (thumbnail) reuses the same picker and helper.
+ *
+ * The phone-sized test guards the seam between the extension's action bar
+ * markup and the dashboard's mobile collapsing of inline action bar items.
  */
 
 /** A definition referencing e2e-vaszon, for the delete-refusal step below. */
@@ -253,4 +256,25 @@ test("the Anyagok section handles the material lifecycle", async ({ page }) => {
 
     await deleteDefinitionIfPresent(page, "e2e-mat");
   });
+});
+
+test("the material detail keeps save and delete reachable on a phone", async ({ page }) => {
+  // The dashboard's action bar collapses inline items to the last one on
+  // mobile viewports, so the detail page must carry both actions in one
+  // item — a phone-sized viewport is the only way to catch the collapse.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page, "/materials");
+  await ensureMaterials(page, SEED_MATERIALS);
+
+  await page.goto(`${DASHBOARD}/materials`);
+  await page.getByRole("button", { name: /^Pamut/ }).click();
+
+  await expect(page.getByRole("button", { name: "Mentés" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Törlés", exact: true })).toBeVisible();
+
+  // The visible save button works: an unchanged save still round-trips
+  // through the update mutation (and leaves the material as it is).
+  const update = waitForMutation(page, "mutation UpdateMaterial");
+  await page.getByRole("button", { name: "Mentés" }).click();
+  await update;
 });
