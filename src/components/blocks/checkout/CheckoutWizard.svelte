@@ -440,9 +440,9 @@
         return false;
       }
 
-      if (fieldError?.field === "method" || fieldError?.field === "pickupPoint") {
-        fieldError = undefined;
-      }
+      // Every field error the step held belongs to the previous method's
+      // requirements; a different method invalidates them.
+      fieldError = undefined;
 
       return true;
     } finally {

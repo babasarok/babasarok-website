@@ -9,7 +9,7 @@
   import type { Locale } from "@/lib/i18n";
   import { FIELD, type BillingValues } from "@/lib/basket/checkoutValues";
   import type { FieldCheck } from "@/lib/basket/readiness";
-  import { requiresAddress, type ShippingQuote } from "@/lib/basket/schemas";
+  import { requiresAddress, requiresPickupPoint, type ShippingQuote } from "@/lib/basket/schemas";
   import { translateMessage } from "@/lib/i18next-client";
 
   interface Props {
@@ -32,6 +32,7 @@
   let sameAsShipping = $state(seed());
 
   const pickup = $derived(!requiresAddress(method));
+  const point = $derived(requiresPickupPoint(method));
   const showAddress = $derived(pickup || !sameAsShipping || error !== undefined);
   const nameError = $derived(error?.field === "fullName");
 </script>
@@ -64,7 +65,9 @@
       <Collapse open={showAddress}>
         <div class="flex flex-col gap-3 pt-2">
           {#if pickup}
-            <p class="text-xs text-brown-600 italic">{i18n.t("checkout.pickupBillingNote")}</p>
+            <p class="text-xs text-brown-600 italic">
+              {i18n.t(point ? "checkout.pointBillingNote" : "checkout.pickupBillingNote")}
+            </p>
           {/if}
 
           <div class="flex flex-col gap-1">

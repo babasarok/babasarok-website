@@ -14,7 +14,9 @@ import {
   expectPickupMapVisible,
   expectPickupPointHidden,
   expectPickupPointRequired,
+  expectShippingAddressCollapsed,
   expectShippingAlertHidden,
+  expectShippingBlockedByAddress,
   expectShippingBlockedByPickupPoint,
   fillContact,
   fillPickupBilling,
@@ -22,6 +24,7 @@ import {
   openPickupDialog,
   openProductFromList,
   pickupSummary,
+  step,
   switchPickupDialogTab,
 } from "./pages";
 import { createProduct } from "./helpers";
@@ -76,6 +79,27 @@ test("the picker's state follows the delivery method: a method without a point s
 
   await chooseDelivery(page, /CsomagPont/);
   await expectPickupPointRequired(page);
+});
+
+test("a failed Szállítás continue leaves no stale address error after switching to a point method", async ({
+  page,
+}) => {
+  await openProductFromList(page, /E2E Párna/);
+  await chooseOption(page, /50x50/);
+  await addToBasket(page);
+  await goToCheckoutInApp(page);
+  await fillContact(page);
+
+  await chooseDelivery(page, /^GLS házhozszállítás ·/);
+  await expectShippingBlockedByAddress(page);
+
+  await chooseDelivery(page, /CsomagPont/);
+  await choosePickupPoint(page, /SPAR/);
+
+  await expect(pickupSummary(page)).toContainText("SPAR");
+  await expectShippingAddressCollapsed(page);
+  await expectShippingAlertHidden(page);
+  await expect(step(page, "shipping").getByText("Kérjük, add meg az utcát.")).toHaveCount(0);
 });
 
 test("on mobile the pickup dialog stays inside the viewport and loads the map tab without worker errors", async ({
