@@ -528,6 +528,21 @@ export async function expectPickupPointHidden(page: Page): Promise<void> {
   );
 }
 
+/** Continuing from Szállítás without the address an address-gated method needs stays on the step and marks the street. */
+export async function expectShippingBlockedByAddress(page: Page): Promise<void> {
+  const shipping = step(page, "shipping");
+
+  await shipping.getByRole("button", { name: /Tovább a számlázáshoz/ }).click();
+  await expect(page).toHaveURL(/#shipping$/);
+  await expect(shipping.getByLabel(/^Utca/)).toHaveAttribute("aria-invalid", "true");
+  await expect(shipping.getByText("Kérjük, add meg az utcát.")).toBeVisible();
+}
+
+/** The address form sits under the Collapse's aria-hidden wrapper: the method needs no address. */
+export async function expectShippingAddressCollapsed(page: Page): Promise<void> {
+  await expect(collapsedSection(step(page, "shipping").getByLabel(/^Utca/))).toHaveCount(1);
+}
+
 /** Continuing from Szállítás without a chosen pickup point stays on the step and alerts. */
 export async function expectShippingBlockedByPickupPoint(page: Page): Promise<void> {
   const shipping = step(page, "shipping");

@@ -1,8 +1,36 @@
-import { isRoundTheClock, streetLine } from "./pickupPoints";
+import { isRoundTheClock, streetLine, type GeoPosition } from "./pickupPoints";
 import type { GlsDeliveryPoint, PickupPoint } from "./schemas";
 
 export const DEFAULT_MAP_CENTER: [number, number] = [19.5033, 47.1625];
 export const DEFAULT_MAP_ZOOM = 6.5;
+
+export interface UserPositionCamera {
+  /** True while the map's camera has not been placed yet — the map just loaded. */
+  initialCamera: boolean;
+  position: GeoPosition | null;
+  /** The position the camera already reacted to. */
+  seenPosition: GeoPosition | null;
+  /** A pickup point is the draft pick and owns the camera. */
+  hasDraftPoint: boolean;
+}
+
+/**
+ * Whether the buyer's position moves the map camera: a fix taken while the map
+ * is open always does (the "use my location" press was just made), the fix the
+ * map opens with only does when no point is drafted — a drafted point keeps the
+ * initial camera on itself.
+ */
+export function fliesToUserPosition(input: UserPositionCamera): boolean {
+  if (input.position === null) {
+    return false;
+  }
+
+  if (!input.initialCamera && input.position === input.seenPosition) {
+    return false;
+  }
+
+  return !(input.initialCamera && input.hasDraftPoint);
+}
 
 export interface PickupPointFeatureProperties {
   id: string;

@@ -257,7 +257,8 @@ const translation = {
     phoneHint: "pre SMS oznámenia GLS",
     sameAsShipping: "Rovnaká ako doručovacia adresa",
     fullName: "Meno a priezvisko *",
-    pickupBillingNote: "Aj pri osobnom prevzatí potrebujeme vašu adresu kvôli faktúre.",
+    pickupBillingNote: "Pri osobnom prevzatí potrebujeme vašu adresu kvôli faktúre.",
+    pointBillingNote: "Pri doručení na odberné miesto potrebujeme vašu adresu kvôli faktúre.",
     pickup: {
       note: "Vyberte odberné miesto alebo balíkomat, na ktorý objednávku doručíme.",
       choose: "Vybrať odberné miesto",

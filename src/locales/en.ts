@@ -228,7 +228,10 @@ const translation = {
     phoneHint: "for GLS SMS notifications",
     sameAsShipping: "Same as the shipping address",
     fullName: "Name *",
-    pickupBillingNote: "Even for personal pickup we need your address for the invoice.",
+    pickupBillingNote:
+      "Personal pickup needs no delivery address, but we still need one for the invoice.",
+    pointBillingNote:
+      "The parcel is delivered to a pickup point, but we still need your address for the invoice.",
     pickup: {
       note: "Choose the parcel shop or locker your order is delivered to.",
       choose: "Choose a pickup point",

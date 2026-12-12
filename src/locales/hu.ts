@@ -222,7 +222,8 @@ const translation = {
     phoneHint: "GLS SMS értesítéshez",
     sameAsShipping: "Azonos a szállítási címmel",
     fullName: "Név *",
-    pickupBillingNote: "Személyes átvétel esetén is szükségünk van a címedre a számlához.",
+    pickupBillingNote: "Személyes átvétel esetén szükségünk van a címedre a számlához.",
+    pointBillingNote: "Csomagponti kézbesítés esetén szükségünk van a címedre a számlához.",
     pickup: {
       note: "Válaszd ki a csomagpontot vagy csomagautomatát, ahova kézbesítjük a rendelést.",
       choose: "Csomagpont kiválasztása",

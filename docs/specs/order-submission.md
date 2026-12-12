@@ -221,8 +221,11 @@ methods that require an address, a toggle `Azonos a szállítási címmel`
 (default on, and on whenever the order has no billing address) keeps the
 billing address off the order (`unsetOrderBillingAddress`); turning it off
 reveals the billing fields, which then must be complete. For delivery methods
-without a delivery address (`Személyes átvétel`) there is no toggle: the
-billing address is mandatory, because it is the buyer's only address. No
+without a delivery address (`Személyes átvétel`, `GLS CsomagPont`) there is no
+toggle: the billing address is mandatory, because it is the buyer's only
+address. The step says why with a note worded by the method kind: personal
+pickup keeps the "személyes átvétel" wording, a parcel-point method says the
+address is needed for the invoice despite the csomagponti kézbesítés. No
 billing field is copied from the delivery address. No company or tax data is
 collected: we do not sell to businesses, and the backend's `taxNumber` order
 field and native `company` address column stay supported without the site
