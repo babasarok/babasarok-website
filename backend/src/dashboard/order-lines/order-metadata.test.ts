@@ -40,7 +40,7 @@ describe("buildOrderMetadataView", () => {
       items: [
         { label: "Fizetési mód", value: "Banki átutalás" },
         { label: "Rendelés nyelve", value: "de" },
-        { label: "ÁFA mód (leadáskor)", value: "ÁFA-s (27%)" },
+        { label: "ÁFA mód (leadáskor)", value: "ÁFA-s" },
       ],
     });
   });

@@ -95,8 +95,9 @@ spec](order-lifecycle.md)'s decrease rules) — the owner's choice of order.
     `ArrangingPayment`)
 
 The documents follow the order's money as always: a demand instrument fired
-at placement carries the posta total, so when the switch happens before
-payment the owner voids it by hand in Számlázz.hu (the buyer pays the
-corrected amount against the corrected demand); a switch after settlement
+at placement carries the posta total, so completing the switch in
+`ArrangingPayment` withdraws the stale díjbekérő, issues a fresh díjbekérő
+for the updated total and arrangement, and re-sends the transfer-details
+email automatically (`reissue-dijbekero`); a switch after settlement
 fires the refund's helyesbítő számla like any decrease
 ([order-lifecycle spec](order-lifecycle.md)).

@@ -79,6 +79,14 @@ function saveFile(fileName: string, base64: string): void {
   URL.revokeObjectURL(url);
 }
 
+function TrackingCode({ code }: { code: string }): ReactElement {
+  if (code === "") {
+    return <span className="text-muted-foreground font-mono text-sm">—</span>;
+  }
+
+  return <span className="font-mono text-sm">{code}</span>;
+}
+
 function LabelDownload({ fulfillment }: { fulfillment: GlsFulfillment }): ReactElement {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -92,7 +100,7 @@ function LabelDownload({ fulfillment }: { fulfillment: GlsFulfillment }): ReactE
 
       if (!glsLabel) {
         setProblem(
-          "A címke PDF-je már nincs meg nálunk (kézbesítve vagy sztornózva) — a MyGLS-ben nyomtatható újra."
+          "A címke PDF-je nem érhető el (nincs eltárolva, vagy már kézbesítve/sztornózva lett) — a MyGLS-ben nyomtatható újra."
         );
         return;
       }
@@ -110,7 +118,7 @@ function LabelDownload({ fulfillment }: { fulfillment: GlsFulfillment }): ReactE
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="font-mono text-sm">{fulfillment.trackingCode}</span>
+        <TrackingCode code={fulfillment.trackingCode} />
         <Button type="button" variant="secondary" disabled={busy} onClick={() => void download()}>
           Címke letöltése (PDF)
         </Button>
