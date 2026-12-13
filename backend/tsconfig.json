@@ -1,8 +1,10 @@
 {
   "compilerOptions": {
-    "composite": true,
     "target": "ES2023",
     "lib": ["ES2023"],
+    // The integration suite type-checks against these declarations
+    // (tsconfig.integration.json imports ../dist/).
+    "declaration": true,
     "module": "nodenext",
     "outDir": "dist",
     "rootDir": "src",
@@ -16,6 +18,10 @@
     "forceConsistentCasingInFileNames": true,
     "sourceMap": true
   },
+  // No composite: nothing references this project, and Vendure's CLI
+  // (ts-morph) fails to analyze composite projects — it mixes the relative
+  // build-info path with absolute paths ("Paths must either both be absolute
+  // or both be relative").
   "include": ["src"],
   "exclude": ["src/**/dashboard/*", "src/gql/*", "vite.*.*ts"]
 }
