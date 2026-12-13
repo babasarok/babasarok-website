@@ -222,6 +222,9 @@ export default defineConfig([
       // the compiled output is CommonJS, where top-level await is illegal.
       "unicorn/no-process-exit": "off",
       "unicorn/prefer-top-level-await": "off",
+      // vendure-config.ts anchors on __dirname because the ts-node (vendure
+      // dev) and compiled dist paths differ; import.meta is illegal in CJS.
+      "unicorn/prefer-module": "off",
     },
   },
   {
