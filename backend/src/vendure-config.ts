@@ -24,6 +24,7 @@ import { OrderLifecyclePlugin } from "./plugins/order-lifecycle/order-lifecycle.
 import { AssetServerPlugin } from "@vendure/asset-server-plugin";
 import { DashboardPlugin } from "@vendure/dashboard/plugin";
 import { EmailPlugin } from "@vendure/email-plugin";
+import { GraphiqlPlugin } from "@vendure/graphiql-plugin";
 import { DefaultSchedulerPlugin } from "@vendure/core";
 import { LocaleTemplateLoader } from "./plugins/email/localized-template-loader";
 import type { EmailPluginDevModeOptions, EmailPluginOptions } from "@vendure/email-plugin";
@@ -270,15 +271,18 @@ export const config: VendureConfig = {
     type: "postgres",
     url: env.databaseUrl,
     migrations: [path.join(__dirname, "migrations/*.js")],
-    // Schema changes land as generated migrations (generate-migration.ts),
-    // run by the server and worker on boot. No synchronize anywhere: server
-    // and worker share one database.
+    // Schema changes land as generated migrations (vendure migrate
+    // --generate), run by the server and worker on boot. No synchronize
+    // anywhere: server and worker share one database.
   },
   // The GLS poll and the Barion reconciliation sweep run in the worker only
   // (the DefaultSchedulerStrategy's database bookkeeping keeps them
   // exactly-once across processes).
   schedulerOptions: { tasks: [glsStatusPollTask, barionReconcileTask, szamlazzSweepTask] },
   plugins: [
+    // In-browser GraphQL IDE at /graphiql for both APIs — a dev convenience,
+    // not served in production.
+    ...(env.isProduction ? [] : [GraphiqlPlugin.init()]),
     DefaultSchedulerPlugin.init(),
     MaterialPlugin,
     ProductPlugin,
