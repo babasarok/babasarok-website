@@ -596,7 +596,7 @@ Two confirmation sources, one recording path into the order state:
   code signed with the server secret, opening the confirmation page's
   retry and switch-to-transfer from any device (a guest's session does not
   travel); no separate owner flag, the order rests in `ArrangingPayment`
-  with its saved `paymentChoice` visible in the dashboard. _Multi-domain (owner: babasarok.net and babacot.eu
+  with its saved `paymentChoice` visible in the dashboard. _Multi-domain (owner: babasarok.net and bellacot.eu
   simultaneously, same site/infra):_ no structural problem; the one rule
   is that `RedirectUrl` **echoes the origin the buyer started from**
   (store the origin host on the order at placement or derive from the
@@ -1014,13 +1014,13 @@ from the start:
 - Activating `szlahu_kifizdat` (payment dates on the IPN) goes through
   Számlázz customer support — optional; the sweep covers its absence.
 
-### Dual-domain (site on babasarok.net + babacot.eu)
+### Dual-domain (site on babasarok.net + bellacot.eu)
 
 - The API stays single-origin (`api.babasarok.net`); the session cookie
   is keyed to the API host, so a basket carries across both site
   domains.
 - Add the second origin to **`API_ALLOWED_ORIGINS`** in the prod stack's
-  `.env` on the box when babacot.eu goes live — without it its API calls
+  `.env` on the box when bellacot.eu went live — without it its API calls
   die at the browser (CORS).
 - Register the **primary domain** in the Barion shop settings (the
   mandatory shop Redirect URL); the second domain needs no Barion
