@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import "./vendure-custom-fields";
 import { bootstrapWorker, runMigrations } from "@vendure/core";
 import { config } from "./vendure-config";
 

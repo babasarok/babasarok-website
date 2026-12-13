@@ -22,10 +22,12 @@ allowBuilds:
 
 minimumReleaseAgeExclude:
   - "@vendure/asset-server-plugin@3.8.3"
+  - "@vendure/cli@3.8.3"
   - "@vendure/common@3.8.3"
   - "@vendure/core@3.8.3"
   - "@vendure/dashboard@3.8.3"
   - "@vendure/email-plugin@3.8.3"
+  - "@vendure/graphiql-plugin@3.8.3"
   - "@vendure/testing@3.8.3"
 
 patchedDependencies:

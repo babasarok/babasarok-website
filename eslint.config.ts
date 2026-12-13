@@ -213,7 +213,6 @@ export default defineConfig([
       "backend/src/index.ts",
       "backend/src/index-worker.ts",
       "backend/src/migrate.ts",
-      "backend/src/generate-migration.ts",
       "backend/src/env.ts",
       // Compiled to CommonJS, where __dirname is the idiomatic path source.
       "backend/src/vendure-config.ts",
@@ -223,8 +222,6 @@ export default defineConfig([
       // the compiled output is CommonJS, where top-level await is illegal.
       "unicorn/no-process-exit": "off",
       "unicorn/prefer-top-level-await": "off",
-      // generate-migration.ts resolves paths relative to its compiled location.
-      "unicorn/prefer-module": "off",
     },
   },
   {

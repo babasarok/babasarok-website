@@ -1,6 +1,8 @@
 // Declaration merging for the custom fields defined in vendure-config.ts:
 // Vendure augments these classes at runtime, TS sees only the declared shape.
-// Locale-typed custom fields live on the *Translation interfaces.
+// Locale-typed custom fields live on the *Translation interfaces. The process
+// entry points import this module so ts-node (`vendure dev`) merges the
+// declarations into the program — tsc sees them through the tsconfig include.
 declare module "@vendure/core/dist/entity/custom-entity-fields" {
   interface CustomChannelFields {
     configuratorProductionDays: number | null;
