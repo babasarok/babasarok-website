@@ -73,6 +73,8 @@ const catalogProduct: CatalogProduct = {
   popularityRank: null,
   thumbnail: { source: "source/ab/kosar.jpg", focalPoint: null },
   type: { code: "zsak", name: "Zsák" },
+  variantIds: ["1"],
+  facetValueIds: [],
   ordering: { kind: "configurator", definition },
 };
 

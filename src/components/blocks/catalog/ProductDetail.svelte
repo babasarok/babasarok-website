@@ -7,6 +7,7 @@
   import Markdown from "@/components/ui/Markdown.svelte";
   import ProductGallery from "@/components/ui/ProductGallery.svelte";
   import { toProductPageData } from "@/lib/catalog/productPage";
+  import { productSaleBadge, promotionsForVariant } from "@/lib/catalog/promotions";
   import { remoteValue } from "@/lib/catalog/remote.svelte";
   import { bothReady, catalogStore } from "@/lib/catalog/store";
   import type { Locale } from "@/lib/i18n";
@@ -72,6 +73,15 @@
           <p class="py-12 text-center">{i18n.t("catalog.productNotFound")}</p>
         {:else}
           {@const page = toProductPageData(loadedProduct, loadedCatalog, locale, ASSET_BASE)}
+          {@const sale = productSaleBadge(loadedProduct, loadedCatalog.promotions)}
+          {@const configuratorPromotions =
+            loadedProduct.variantIds[0] === undefined
+              ? []
+              : promotionsForVariant(
+                  loadedProduct.variantIds[0],
+                  loadedProduct.facetValueIds,
+                  loadedCatalog.promotions
+                )}
           <div class="relative z-1 mb-12">
             <div class="grid grid-cols-1 items-start justify-start gap-8 lg:grid-cols-2 lg:gap-16">
               <div class="lg:sticky">
@@ -94,6 +104,13 @@
                       {text}
                     </span>
                   {/snippet}
+                  {#if sale}
+                    <span
+                      class="inline-block self-start rounded-full bg-success-600 px-3 py-1 text-xs font-semibold text-white"
+                    >
+                      {sale.text} · {sale.label}
+                    </span>
+                  {/if}
                   {#if page.kind === "ready-made"}
                     {@render badge(i18n.t("readyMade.badge"))}
                   {/if}
@@ -117,9 +134,16 @@
                       slugByProductId={page.slugByProductId}
                       threadColors={page.threadColors}
                       {currencyCode}
+                      promotions={configuratorPromotions}
                     />
                   {:else if page.kind === "ready-made"}
-                    <ReadyMadeOrder {locale} slug={loadedProduct.slug} ordering={page.ordering} />
+                    <ReadyMadeOrder
+                      {locale}
+                      slug={loadedProduct.slug}
+                      ordering={page.ordering}
+                      promotions={loadedCatalog.promotions}
+                      facetValueIds={loadedProduct.facetValueIds}
+                    />
                   {/if}
                 </div>
               </div>

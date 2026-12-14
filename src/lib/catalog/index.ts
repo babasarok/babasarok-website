@@ -11,6 +11,7 @@ import {
   type CatalogProduct,
   type CatalogProductDetail,
   type CatalogProductGroup,
+  type CatalogPromotion,
   type CatalogThreadColor,
 } from "./mappers";
 import {
@@ -35,6 +36,7 @@ export type {
   CatalogProductDetail,
   CatalogProductGroup,
   CatalogProductOrdering,
+  CatalogPromotion,
   CatalogThreadColor,
   ConfiguratorCatalogProduct,
 } from "./mappers";
@@ -48,6 +50,7 @@ export interface Catalog {
   materials: CatalogMaterial[];
   threadColors: CatalogThreadColor[];
   groups: CatalogProductGroup[];
+  promotions: CatalogPromotion[];
 }
 
 async function productsFrom(
@@ -102,6 +105,7 @@ export async function getCatalog(
     materials: response.materials.map(toMaterial),
     threadColors: toThreadColors(response),
     groups: toProductGroups(response),
+    promotions: response.catalogPromotions,
   };
 }
 

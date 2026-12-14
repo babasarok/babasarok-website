@@ -24,7 +24,13 @@
   {/snippet}
 
   {#snippet children(loaded: Catalog)}
-    {@const list = toProductListData(loaded.products, loaded.groups, ASSET_BASE, locale)}
+    {@const list = toProductListData(
+      loaded.products,
+      loaded.groups,
+      ASSET_BASE,
+      locale,
+      loaded.promotions
+    )}
     <ProductList {locale} items={list.items} sets={list.sets} popularOrder={list.popularOrder} />
   {/snippet}
 </CatalogState>

@@ -541,6 +541,14 @@ language as `?languageCode=` (currently `hu`).
   `related`), `label`, `discount` (sets only) and `productIds` (definition
   ids). Groups with fewer than two known members, and sets without a positive
   discount, are omitted. The collections themselves stay private.
+- `catalogPromotions` — active, automatic, single-item percentage promotions
+  in the request channel (enabled, within their start/end window, without a
+  coupon code, using `products_percentage_discount` or `facet_based_discount`
+  and at most single-item conditions `contains_products`/`at_least_n_with_facets`
+  with `minimum = 1`): `id`, localized `name`, `kind` (`percentage`), `value`,
+  `variantIds` and `facetValueIds`. Product cards show a percentage sale badge
+  and product pages show the struck-through list price alongside the discounted
+  price for matching variants.
 - `threadColors` — the values of the private thread-color facet (`id` = the
   facet value code, `label`, `hex`, `swatch`); the facet itself stays hidden
   from the shop's `facets`.

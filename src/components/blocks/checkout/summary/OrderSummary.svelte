@@ -4,7 +4,7 @@
   import SetChips from "./SetChips.svelte";
   import CouponField from "./CouponField.svelte";
   import { formatMoney } from "@/lib/basket/money";
-  import { couponDiscounts, subtotalBeforeCoupons } from "@/lib/basket/coupons";
+  import { subtotalBeforeDiscounts, summaryDiscounts } from "@/lib/basket/coupons";
   import type { Labels } from "@/lib/basket/lineRows";
   import type { Result } from "@/lib/basket/api";
   import type { Order, OrderLine } from "@/lib/basket/schemas";
@@ -50,7 +50,7 @@
   const shippingFree = $derived(
     shippingLine !== undefined && shippingLine.priceWithTax > 0 && order.shippingWithTax === 0
   );
-  const coupons = $derived(couponDiscounts(order).filter((coupon) => coupon.amountWithTax !== 0));
+  const discounts = $derived(summaryDiscounts(order));
 
   function linePriceChange(line: OrderLine): PriceChange | undefined {
     if (shownPrices === undefined) {
@@ -94,13 +94,17 @@
       <div class="flex flex-col gap-1 rounded-xl bg-brown-50 p-4 text-sm text-body">
         <div class="flex items-center justify-between gap-4">
           <span>{i18n.t("checkout.subtotal")}</span>
-          <span>{formatMoney(subtotalBeforeCoupons(order), order.currencyCode, locale)}</span>
+          <span>{formatMoney(subtotalBeforeDiscounts(order), order.currencyCode, locale)}</span>
         </div>
-        {#each coupons as coupon (coupon.code)}
+        {#each discounts as discount (discount.key)}
           <div class="flex items-center justify-between gap-4">
-            <span>{i18n.t("checkout.coupon.discount", { code: coupon.code })}</span>
+            <span>
+              {discount.code === null
+                ? discount.label
+                : i18n.t("checkout.coupon.discount", { code: discount.code })}
+            </span>
             <span class="text-success-600">
-              −{formatMoney(Math.abs(coupon.amountWithTax), order.currencyCode, locale)}
+              −{formatMoney(Math.abs(discount.amountWithTax), order.currencyCode, locale)}
             </span>
           </div>
         {/each}

@@ -185,7 +185,9 @@ const line = (over: Partial<OrderLine> = {}): OrderLine => ({
   id: "10",
   quantity: 1,
   unitPriceWithTax: 11_000,
+  linePriceWithTax: 11_000,
   discountedLinePriceWithTax: 11_000,
+  discounts: [],
   customFields: null,
   invalidReason: null,
   productVariant: {

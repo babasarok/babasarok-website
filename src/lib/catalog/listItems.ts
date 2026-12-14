@@ -2,7 +2,13 @@ import { localizedPath, type Locale } from "@/lib/i18n";
 import { isProductType } from "@/lib/product/productTypes";
 import type { ListProduct } from "@/lib/product-list/query";
 import { imageSrcSet, imageUrl, type SlimImage, type VendureAsset } from "@/lib/vendure/imageUrl";
-import { byPopularity, type CatalogProduct, type CatalogProductGroup } from "./mappers";
+import {
+  byPopularity,
+  type CatalogProduct,
+  type CatalogProductGroup,
+  type CatalogPromotion,
+} from "./mappers";
+import { productSaleBadge } from "./promotions";
 import { totalStock } from "./readyMade";
 
 export interface ProductListItem extends Omit<ListProduct, "date"> {
@@ -12,6 +18,7 @@ export interface ProductListItem extends Omit<ListProduct, "date"> {
   image?: SlimImage | undefined;
   /** Real stock of a ready-made product across its variants; absent for a configurator product. */
   stock?: number | undefined;
+  saleBadge?: string | undefined;
 }
 
 export interface ProductListData {
@@ -42,7 +49,8 @@ export function toProductListData(
   products: readonly CatalogProduct[],
   groups: readonly CatalogProductGroup[],
   assetBase: string,
-  locale: Locale
+  locale: Locale,
+  promotions: readonly CatalogPromotion[] = []
 ): ProductListData {
   const sets = groups.filter((group) => group.kind === "set");
   const items = listedByPopularity(products).map((product): ProductListItem => {
@@ -56,6 +64,7 @@ export function toProductListData(
       product.ordering.kind === "ready-made"
         ? [true, totalStock(product.ordering)]
         : [false, undefined];
+    const sale = productSaleBadge(product, promotions);
 
     return {
       id,
@@ -69,6 +78,7 @@ export function toProductListData(
       image: product.thumbnail ? cardImage(product.thumbnail, assetBase) : undefined,
       readyMade: readyMade || undefined,
       stock: stock ?? undefined,
+      saleBadge: sale?.text,
     };
   });
 

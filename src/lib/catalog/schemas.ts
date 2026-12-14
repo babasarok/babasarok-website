@@ -19,7 +19,12 @@ const ProductRowSchema = z.object({
   }),
   featuredAsset: AssetSchema.nullable(),
   facetValues: z.array(
-    z.object({ code: z.string(), name: z.string(), facet: z.object({ code: z.string() }) })
+    z.object({
+      id: z.string().optional(),
+      code: z.string(),
+      name: z.string(),
+      facet: z.object({ code: z.string() }),
+    })
   ),
   variants: z.array(CatalogVariantSchema),
   optionGroups: z.array(CatalogOptionGroupSchema),
@@ -87,9 +92,23 @@ export const ProductGroupsResponseSchema = z.object({
   ),
 });
 
+export const CatalogPromotionsResponseSchema = z.object({
+  catalogPromotions: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      kind: z.enum(["percentage"]),
+      value: z.number(),
+      variantIds: z.array(z.string()),
+      facetValueIds: z.array(z.string()),
+    })
+  ),
+});
+
 export const CatalogResponseSchema = z.object({
   ...ProductsResponseSchema.shape,
   ...MaterialsResponseSchema.shape,
   ...ThreadColorsResponseSchema.shape,
   ...ProductGroupsResponseSchema.shape,
+  catalogPromotions: CatalogPromotionsResponseSchema.shape.catalogPromotions.default([]),
 });

@@ -113,11 +113,19 @@
                     <span class="text-xs text-brown-500">
                       {basketItem.quantity}
                       {i18n.t("common.piece")}
-                      {#if order}· {formatMoney(
+                      {#if order}
+                        ·
+                        {#if basketItem.discountedLinePriceWithTax < basketItem.linePriceWithTax}
+                          <span class="mr-1 line-through opacity-60">
+                            {formatMoney(basketItem.linePriceWithTax, order.currencyCode, locale)}
+                          </span>
+                        {/if}
+                        {formatMoney(
                           basketItem.discountedLinePriceWithTax,
                           order.currencyCode,
                           locale
-                        )}{/if}
+                        )}
+                      {/if}
                     </span>
                   </div>
                   {#if !basket.pendingPayment}

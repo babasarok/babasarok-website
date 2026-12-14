@@ -30,6 +30,7 @@
     category?: string | undefined;
     image?: SlimImage | undefined;
     stock?: number | undefined;
+    saleBadge?: string | undefined;
   }
 
   function stockBadge(i18n: I18n, product: ProductView): string | undefined {
@@ -204,6 +205,7 @@
               title={product.title}
               category={product.category}
               {badge}
+              saleBadge={product.saleBadge}
               image={product.image}
             />
           {/each}

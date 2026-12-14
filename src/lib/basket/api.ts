@@ -145,7 +145,8 @@ const ORDER_FIELDS = `
   customFields { message taxNumber pickupPoint { id type name street houseNumber houseNumberInfo city zipCode countryCode } }
   shippingLines { priceWithTax discountedPriceWithTax shippingMethod { id } }
   lines {
-    id quantity unitPriceWithTax discountedLinePriceWithTax
+    id quantity unitPriceWithTax linePriceWithTax discountedLinePriceWithTax
+    discounts { description amountWithTax adjustmentSource }
     customFields { selections lengthCm }
     invalidReason
     ${SET_LINE_FIELDS}

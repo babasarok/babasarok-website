@@ -4,6 +4,7 @@
   import CatalogCard from "@/components/ui/CatalogCard.svelte";
   import I18nGate from "@/components/ui/I18nGate.svelte";
   import { listedByPopularity } from "@/lib/catalog/listItems";
+  import { productSaleBadge } from "@/lib/catalog/promotions";
   import { remoteValue } from "@/lib/catalog/remote.svelte";
   import type { Catalog } from "@/lib/catalog";
   import { catalogStore } from "@/lib/catalog/store";
@@ -29,11 +30,13 @@
       {#snippet children(i18n: I18n)}
         <div class="flex flex-wrap justify-center gap-8 gap-y-12 sm:gap-y-8">
           {#each listedByPopularity(loaded.products).slice(0, itemCount) as product (product.id)}
+            {@const sale = productSaleBadge(product, loaded.promotions)}
             <CatalogCard
               href={localizedPath(`/product/${product.slug}/`, locale)}
               title={product.name}
               image={product.thumbnail ?? undefined}
               category={product.tagline ?? undefined}
+              saleBadge={sale?.text}
               detailsLabel={i18n.t("common.details")}
               square
             />

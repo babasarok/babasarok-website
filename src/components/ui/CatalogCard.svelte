@@ -8,12 +8,13 @@
     /** Vendure asset (see `imageUrl`). */
     image?: VendureAsset | undefined;
     category?: string | undefined;
+    saleBadge?: string | undefined;
     detailsLabel: string;
     /** Square, uniform-height variant used by the landing product grid. */
     square?: boolean;
   }
 
-  let { href, title, image, category, detailsLabel, square = false }: Props = $props();
+  let { href, title, image, category, saleBadge, detailsLabel, square = false }: Props = $props();
 </script>
 
 <div
@@ -21,17 +22,26 @@
   data-pagefind-ignore
 >
   {#if image}
-    <VendureImage
-      asset={image}
-      alt={title}
-      presets={["card-sm", "card-lg"]}
-      sizes="(max-width: 575px) 50vw, 300px"
-      loading="lazy"
-      class={[
-        "mx-auto w-full max-w-[50vw] rounded-[20px] transition-all duration-300 group-hover:shadow-[0_20px_40px_0_rgba(0,0,0,0.12)] sm:mx-0 sm:max-w-75",
-        square && "aspect-square object-cover",
-      ]}
-    />
+    <div class="relative mx-auto w-full max-w-[50vw] sm:mx-0 sm:max-w-75">
+      <VendureImage
+        asset={image}
+        alt={title}
+        presets={["card-sm", "card-lg"]}
+        sizes="(max-width: 575px) 50vw, 300px"
+        loading="lazy"
+        class={[
+          "w-full rounded-[20px] transition-all duration-300 group-hover:shadow-[0_20px_40px_0_rgba(0,0,0,0.12)]",
+          square && "aspect-square object-cover",
+        ]}
+      />
+      {#if saleBadge}
+        <span
+          class="absolute right-3 top-3 rounded-full bg-success-600 px-2.5 py-1 text-xs font-semibold text-white shadow-sm"
+        >
+          {saleBadge}
+        </span>
+      {/if}
+    </div>
   {/if}
   <div
     class={[

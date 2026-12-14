@@ -3,6 +3,7 @@
   import IconButton from "@/components/ui/IconButton.svelte";
   import type { HTMLAttributes } from "svelte/elements";
   import ConfiguratorFields from "./ConfiguratorFields.svelte";
+  import type { CatalogPromotion } from "@/lib/catalog/mappers";
   import type { ConfiguratorThreadColor } from "@/lib/configurator/types";
   import type { ProductDefinition } from "@babasarok/product-definition";
   import type { ConfiguratorItem } from "@/lib/configurator/item.svelte";
@@ -19,6 +20,7 @@
     threadColors: ConfiguratorThreadColor[];
     /** The storefront currency the definition's prices are denominated in. */
     currencyCode: string;
+    promotions?: readonly CatalogPromotion[];
     onChange?: (product: ConfiguratorItem) => void;
     /** Drop the card chrome and title header so it reads as part of the page
      * (used on the product page, where the page already shows the title). */
@@ -32,6 +34,7 @@
     definition,
     threadColors,
     currencyCode,
+    promotions = [],
     onChange,
     bare = false,
     class: className,
@@ -75,7 +78,7 @@
         <div class="w-full h-0.5 bg-brown-200"></div>
       {/if}
       <ConfiguratorFields {product} {threadColors} {onChange} {locale} {currencyCode} />
-      <ConfiguratorPrice {product} {definition} {locale} {currencyCode} />
+      <ConfiguratorPrice {product} {definition} {locale} {currencyCode} {promotions} />
     </div>
   {/snippet}
 </I18nGate>
