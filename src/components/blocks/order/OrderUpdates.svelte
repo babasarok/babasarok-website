@@ -61,7 +61,7 @@
                   <span class="sr-only">{i18n.t(`orders.update.kind.${kindOf(update)}`)}</span>
                   <p class="text-body">
                     {i18n.t(updateMessageKey(update.messageCode), {
-                      ...parseMessageArgs(update.messageArgs),
+                      ...parseMessageArgs(update.messageArgs, locale),
                       defaultValue: i18n.t("orders.update.fallback"),
                     })}
                   </p>

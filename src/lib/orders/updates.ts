@@ -7,6 +7,7 @@
 
 import { z } from "zod";
 import { formatMoney } from "@/lib/basket/money";
+import type { Locale } from "@/lib/i18n";
 
 export const UPDATE_KINDS = ["state", "payment", "modification", "shipping", "note"] as const;
 
@@ -22,7 +23,10 @@ export function updateMessageKey(messageCode: string): string {
 const MessageArgsSchema = z.record(z.string(), z.union([z.string(), z.number()]));
 
 /** The update's decoded message arguments: {} for absent or malformed JSON. */
-export function parseMessageArgs(messageArgs: string | null): Record<string, string> {
+export function parseMessageArgs(
+  messageArgs: string | null,
+  locale: Locale
+): Record<string, string> {
   if (messageArgs === null) {
     return {};
   }
@@ -51,7 +55,7 @@ export function parseMessageArgs(messageArgs: string | null): Record<string, str
       (key === "amount" || key === "priceChange") &&
       currencyCode !== null
     ) {
-      formatted[key] = formatMoney(Math.abs(value), currencyCode);
+      formatted[key] = formatMoney(Math.abs(value), currencyCode, locale);
       continue;
     }
 

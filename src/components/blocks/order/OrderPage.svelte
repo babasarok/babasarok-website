@@ -249,7 +249,7 @@
             {#if order.outstandingAmount > 0}
               <p class="text-body">
                 {i18n.t("orders.outstanding")}
-                <strong>{formatMoney(order.outstandingAmount, order.currencyCode)}</strong>
+                <strong>{formatMoney(order.outstandingAmount, order.currencyCode, locale)}</strong>
               </p>
             {/if}
             {#if barionOption !== null}
@@ -262,7 +262,7 @@
                   data-testid="order-pay-barion"
                 >
                   {i18n.t("checkout.payment.pay")}
-                  {formatMoney(barionOption.amount, order.currencyCode)}
+                  {formatMoney(barionOption.amount, order.currencyCode, locale)}
                 </button>
                 <p class="text-sm text-brown-600">{i18n.t("checkout.payment.barionNote")}</p>
               </div>
@@ -298,7 +298,7 @@
             <h2 class="text-lg font-semibold">{i18n.t("orders.paymentTitle")}</h2>
             <p class="text-body">
               {i18n.t("orders.codRemainder", {
-                amount: formatMoney(order.codRemainderAmount, order.currencyCode),
+                amount: formatMoney(order.codRemainderAmount, order.currencyCode, locale),
               })}
             </p>
           </section>
@@ -321,7 +321,7 @@
                     <span class="font-medium">{line.productName}</span>
                   {/if}
                   <span class="font-medium">
-                    {formatMoney(line.linePriceWithTax, order.currencyCode)}
+                    {formatMoney(line.linePriceWithTax, order.currencyCode, locale)}
                   </span>
                 </div>
                 {#if line.selections !== null && line.selections !== ""}
@@ -329,7 +329,7 @@
                 {/if}
                 <p class="text-sm text-brown-600">
                   {i18n.t("orders.quantity", { quantity: line.quantity })} ×
-                  {formatMoney(line.unitPriceWithTax, order.currencyCode)}
+                  {formatMoney(line.unitPriceWithTax, order.currencyCode, locale)}
                 </p>
               </li>
             {/each}
@@ -340,23 +340,23 @@
           >
             <dt class="text-brown-600">{i18n.t("checkout.subtotal")}</dt>
             <dd class="text-right font-medium">
-              {formatMoney(order.totals.subTotal, order.currencyCode)}
+              {formatMoney(order.totals.subTotal, order.currencyCode, locale)}
             </dd>
             <dt class="text-brown-600">{i18n.t("checkout.shipping")}</dt>
             <dd class="text-right font-medium">
               {order.totals.shipping === 0
                 ? i18n.t("checkout.free")
-                : formatMoney(order.totals.shipping, order.currencyCode)}
+                : formatMoney(order.totals.shipping, order.currencyCode, locale)}
             </dd>
             {#if order.totals.depositAmount !== null}
               <dt class="text-brown-600">{i18n.t("orders.deposit")}</dt>
               <dd class="text-right font-medium">
-                {formatMoney(order.totals.depositAmount, order.currencyCode)}
+                {formatMoney(order.totals.depositAmount, order.currencyCode, locale)}
               </dd>
             {/if}
             <dt class="text-base font-semibold">{i18n.t("checkout.total")}</dt>
             <dd class="text-right text-base font-semibold" data-testid="order-total">
-              {formatMoney(order.totals.totalWithTax, order.currencyCode)}
+              {formatMoney(order.totals.totalWithTax, order.currencyCode, locale)}
             </dd>
           </dl>
         </section>
@@ -379,7 +379,7 @@
                   </div>
                   <div class="flex flex-col items-end gap-0.5">
                     <span class="font-medium">
-                      {formatMoney(payment.amount, order.currencyCode)}
+                      {formatMoney(payment.amount, order.currencyCode, locale)}
                     </span>
                     <span class="text-sm text-brown-600">
                       {formatOrderDate(payment.createdAt, locale)}

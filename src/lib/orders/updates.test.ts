@@ -10,23 +10,29 @@ describe("updateMessageKey", () => {
 });
 
 describe("parseMessageArgs", () => {
-  it("decodes string and numeric arguments and formats money values", () => {
-    expect(parseMessageArgs('{"note":"Készül a csomag"}')).toEqual({ note: "Készül a csomag" });
-    expect(parseMessageArgs('{"amount":11000,"currencyCode":"HUF"}')).toEqual({
+  it("decodes string and numeric arguments and formats money values in the page locale", () => {
+    expect(parseMessageArgs('{"note":"Készül a csomag"}', "hu")).toEqual({
+      note: "Készül a csomag",
+    });
+    expect(parseMessageArgs('{"amount":11000,"currencyCode":"HUF"}', "hu")).toEqual({
       amount: "11\u00A0000\u00A0Ft",
       currencyCode: "HUF",
     });
-    expect(parseMessageArgs('{"priceChange":-2500,"currencyCode":"HUF"}')).toEqual({
+    expect(parseMessageArgs('{"priceChange":-2500,"currencyCode":"HUF"}', "hu")).toEqual({
       priceChange: "2500\u00A0Ft",
       currencyCode: "HUF",
+    });
+    expect(parseMessageArgs('{"amount":1250,"currencyCode":"EUR"}', "en")).toEqual({
+      amount: "€12.50",
+      currencyCode: "EUR",
     });
   });
 
   it("answers empty arguments for null, malformed JSON and non-primitive values", () => {
-    expect(parseMessageArgs(null)).toEqual({});
-    expect(parseMessageArgs("not json")).toEqual({});
-    expect(parseMessageArgs('{"nested":{"a":1}}')).toEqual({});
-    expect(parseMessageArgs("[]")).toEqual({});
+    expect(parseMessageArgs(null, "hu")).toEqual({});
+    expect(parseMessageArgs("not json", "hu")).toEqual({});
+    expect(parseMessageArgs('{"nested":{"a":1}}', "hu")).toEqual({});
+    expect(parseMessageArgs("[]", "hu")).toEqual({});
   });
 });
 
