@@ -4,10 +4,13 @@
   import type { i18n as I18n } from "i18next";
   import I18nGate from "@/components/ui/I18nGate.svelte";
   import type { Locale } from "@/lib/i18n";
+  import { formatMoney } from "@/lib/basket/money";
   import type { ConfiguratorProduct } from "@/lib/configurator/types";
 
   interface Props {
     locale: Locale;
+    /** The storefront currency the definition's prices are denominated in. */
+    currencyCode: string;
     product: ConfiguratorProduct;
     href?: string | undefined;
     added?: number;
@@ -15,7 +18,7 @@
     onAdd: () => void;
   }
 
-  let { locale, product, href, added = 0, disabled = false, onAdd }: Props = $props();
+  let { locale, currencyCode, product, href, added = 0, disabled = false, onAdd }: Props = $props();
 
   const configurable = $derived(hasConfigurableOptions(product));
 </script>
@@ -53,7 +56,9 @@
       <div class="flex flex-1 flex-col gap-1 p-2">
         <p class="text-sm font-medium leading-tight text-dark">{product.title}</p>
         {#if product.price}
-          <p class="text-xs text-brown-500">{i18n.t("price.from", { price: product.price })}</p>
+          <p class="text-xs text-brown-500">
+            {i18n.t("price.from", { price: formatMoney(product.price, currencyCode, locale) })}
+          </p>
         {/if}
         <button
           type="button"

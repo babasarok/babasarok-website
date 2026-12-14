@@ -96,7 +96,7 @@ const translation = {
     perWord: " / word",
   },
   price: {
-    from: "from {{price}} Ft",
+    from: "from {{price}}",
     base: "Base price",
     perMeter: "Price per meter",
     perUnit: "Unit price",

@@ -6,6 +6,7 @@ import {
 } from "./checkoutValues";
 import type { PaymentMethodId } from "./barion";
 import { formatMoney } from "./money";
+import type { Locale } from "@/lib/i18n";
 import {
   requiresAddress,
   requiresPickupPoint,
@@ -88,6 +89,7 @@ export function shippingRows(
   address: AddressValues,
   fee: ShippingFee,
   currencyCode: string,
+  locale: Locale,
   t: T,
   point?: PickupPoint | null
 ): DetailRow[] {
@@ -98,7 +100,7 @@ export function shippingRows(
   const price =
     fee.listPrice > 0 && fee.charged === 0
       ? t("checkout.free")
-      : formatMoney(fee.charged, currencyCode);
+      : formatMoney(fee.charged, currencyCode, locale);
   const delivery = [
     { label: t("checkout.detail.method"), value: method.name },
     { label: t("checkout.detail.fee"), value: price },

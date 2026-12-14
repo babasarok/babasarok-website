@@ -180,7 +180,8 @@
               />
               <span class="font-medium text-body">{option.name}</span>
               <span class="text-body">·</span>
-              <span class="text-body">{formatMoney(option.priceWithTax, currencyCode)}</span>
+              <span class="text-body">{formatMoney(option.priceWithTax, currencyCode, locale)}</span
+              >
             </span>
 
             {#if estimate !== undefined}

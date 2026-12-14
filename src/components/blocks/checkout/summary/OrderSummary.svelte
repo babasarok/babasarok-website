@@ -94,13 +94,13 @@
       <div class="flex flex-col gap-1 rounded-xl bg-brown-50 p-4 text-sm text-body">
         <div class="flex items-center justify-between gap-4">
           <span>{i18n.t("checkout.subtotal")}</span>
-          <span>{formatMoney(subtotalBeforeCoupons(order), order.currencyCode)}</span>
+          <span>{formatMoney(subtotalBeforeCoupons(order), order.currencyCode, locale)}</span>
         </div>
         {#each coupons as coupon (coupon.code)}
           <div class="flex items-center justify-between gap-4">
             <span>{i18n.t("checkout.coupon.discount", { code: coupon.code })}</span>
             <span class="text-success-600">
-              −{formatMoney(Math.abs(coupon.amountWithTax), order.currencyCode)}
+              −{formatMoney(Math.abs(coupon.amountWithTax), order.currencyCode, locale)}
             </span>
           </div>
         {/each}
@@ -111,18 +111,18 @@
               <span class="text-brown-500 italic">{i18n.t("checkout.shippingLater")}</span>
             {:else if shippingFree}
               <span class="mr-1 line-through opacity-60">
-                {formatMoney(shippingLine.priceWithTax, order.currencyCode)}
+                {formatMoney(shippingLine.priceWithTax, order.currencyCode, locale)}
               </span>
               {i18n.t("checkout.free")}
             {:else}
-              {formatMoney(order.shippingWithTax, order.currencyCode)}
+              {formatMoney(order.shippingWithTax, order.currencyCode, locale)}
             {/if}
           </span>
         </div>
         <div class="mt-1 flex items-center justify-between gap-4 border-t border-brown-200 pt-2">
           <span class="text-lg font-medium uppercase">{i18n.t("checkout.total")}</span>
           <span data-testid="checkout-total" class="text-lg font-semibold text-dark">
-            {formatMoney(order.totalWithTax, order.currencyCode)}
+            {formatMoney(order.totalWithTax, order.currencyCode, locale)}
           </span>
         </div>
       </div>

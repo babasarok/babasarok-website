@@ -130,7 +130,7 @@
                 · {i18n.t("checkout.setIncomplete")}
               {:else}
                 · {i18n.t("checkout.setInstances", { count: chip.instances })}
-                · −{formatMoney(chip.amount, order.currencyCode)}
+                · −{formatMoney(chip.amount, order.currencyCode, locale)}
               {/if}
             </span>
           </button>

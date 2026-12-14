@@ -115,7 +115,8 @@
                       {i18n.t("common.piece")}
                       {#if order}· {formatMoney(
                           basketItem.discountedLinePriceWithTax,
-                          order.currencyCode
+                          order.currencyCode,
+                          locale
                         )}{/if}
                     </span>
                   </div>

@@ -135,7 +135,7 @@ const translation = {
     perWord: " / slovo",
   },
   price: {
-    from: "od {{price}} Ft",
+    from: "od {{price}}",
     base: "Základná cena",
     perMeter: "Cena za meter",
     perUnit: "Cena za kus",
