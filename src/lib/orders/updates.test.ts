@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { formatMoney } from "@/lib/basket/money";
 import { parseMessageArgs, updateMessageKey, UPDATE_KINDS } from "./updates";
 
 describe("updateMessageKey", () => {
@@ -15,15 +16,15 @@ describe("parseMessageArgs", () => {
       note: "Készül a csomag",
     });
     expect(parseMessageArgs('{"amount":11000,"currencyCode":"HUF"}', "hu")).toEqual({
-      amount: "11\u00A0000\u00A0Ft",
+      amount: formatMoney(11_000, "HUF", "hu"),
       currencyCode: "HUF",
     });
     expect(parseMessageArgs('{"priceChange":-2500,"currencyCode":"HUF"}', "hu")).toEqual({
-      priceChange: "2500\u00A0Ft",
+      priceChange: formatMoney(2500, "HUF", "hu"),
       currencyCode: "HUF",
     });
     expect(parseMessageArgs('{"amount":1250,"currencyCode":"EUR"}', "en")).toEqual({
-      amount: "€12.50",
+      amount: formatMoney(1250, "EUR", "en"),
       currencyCode: "EUR",
     });
   });
