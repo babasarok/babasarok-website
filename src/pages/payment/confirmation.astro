@@ -1,10 +1,9 @@
 ---
 import Base from "../../layouts/Base.astro";
-import PageHeader from "../../components/ui/PageHeader.astro";
-import PaymentConfirmation from "@/components/blocks/payment/PaymentConfirmation.svelte";
 import { entryIdForLocale, localeFromPathname } from "@/lib/i18n";
 import { getEntry } from "astro:content";
 import { createI18n } from "@/lib/i18next";
+import { orderRecoveryUrl } from "@/lib/orders/redirect";
 
 const locale = localeFromPathname(Astro.url.pathname);
 const i18n = createI18n(locale);
@@ -15,22 +14,28 @@ if (!configEntry) {
   throw new Error("Config entry not found");
 }
 
-const config = configEntry.data;
+const recoveryHref = orderRecoveryUrl(locale);
 ---
 
-<Base title={t("payment.title")} compactFooter>
-  <PageHeader
-    title={t("payment.title")}
-    breadcrumb={t("payment.title")}
-    no-shapes
-    class="hidden sm:block"
-  />
-  <!-- TODO: factor out header height -->
-  <div class="h-25 sm:hidden"></div>
+<Base title={t("payment.title")} robots="noindex, follow" compactFooter>
+  <!-- The thin redirect (docs/specs/customer-order-page.md): the code moves
+       into the order page's path, the payment surface's params survive. -->
+  <script>
+    import { orderRecoveryUrl, paymentConfirmationRedirect } from "@/lib/orders/redirect";
+    import { localeFromPathname } from "@/lib/i18n";
 
-  <section class="py-6 sm:py-12.5">
-    <div class="not-prose container">
-      <PaymentConfirmation {locale} supportEmail={config.address?.email} client:load />
+    const search = new URLSearchParams(globalThis.location.search);
+    const target =
+      paymentConfirmationRedirect(globalThis.location.pathname, search) ??
+      orderRecoveryUrl(localeFromPathname(globalThis.location.pathname));
+
+    globalThis.location.replace(target);
+  </script>
+  <noscript>
+    <div class="not-prose container flex min-h-40 items-center justify-center p-6">
+      <a href={recoveryHref} class="text-body hover:text-brown-700 underline">
+        {t("orders.recovery.title")}
+      </a>
     </div>
-  </section>
+  </noscript>
 </Base>

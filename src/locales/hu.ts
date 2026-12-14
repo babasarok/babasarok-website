@@ -1,3 +1,5 @@
+import type { OrderStateName, PaymentStateName } from "@/lib/orders/schemas";
+
 const translation = {
   languageNames: { hu: "Magyar", en: "English", sk: "Slovenčina" },
   languageDialog: {
@@ -484,6 +486,108 @@ const translation = {
   },
   rss: {
     description: "Egyedi, kézzel készített babatermékek.",
+  },
+  orders: {
+    title: "Rendelés",
+    loading: "Betöltés…",
+    placedOn: "Leadva: {{date}}",
+    linesTitle: "Termékek",
+    quantity: "{{quantity}} db",
+    deposit: "Előleg",
+    outstanding: "Fizetendő:",
+    codRemainder: "A futár a kézbesítéskor {{amount}} összeget szed be.",
+    paymentTitle: "Fizetés",
+    paymentsTitle: "Fizetések",
+    deliveryTitle: "Szállítás",
+    billingTitle: "Számlázás",
+    trackShipment: "Csomagkövetés",
+    updatesTitle: "Rendelés frissítései",
+    state: {
+      AddingItems: "Kosár",
+      ArrangingPayment: "Fizetésre vár",
+      ArrangingAdditionalPayment: "Pótfizetés szükséges",
+      DepositPaid: "Előleg megérkezett",
+      PaymentSettled: "Fizetés rendezve",
+      PartiallyShipped: "Részben kiszállítva",
+      Shipped: "Kiszállítva",
+      PartiallyDelivered: "Részben kézbesítve",
+      Delivered: "Kézbesítve",
+      Cancelled: "Törölve",
+      Modifying: "Módosítás alatt",
+      Returned: "Visszaérkezett",
+    } as const satisfies Record<OrderStateName, string>,
+    paymentState: {
+      Created: "Létrehozva",
+      Authorized: "Foglalás alatt",
+      Settled: "Rendezve",
+      Pending: "Függőben",
+      Error: "Hibás",
+      Declined: "Elutasítva",
+    } as const satisfies Record<PaymentStateName, string>,
+    update: {
+      kind: {
+        state: "Állapot",
+        payment: "Fizetés",
+        modification: "Módosítás",
+        shipping: "Szállítás",
+        note: "Üzenet",
+      },
+      fallback: "A rendelés frissült.",
+      messages: {
+        state: {
+          ArrangingPayment: "A rendelés beérkezett, fizetésre vár.",
+          ArrangingAdditionalPayment: "Pótfizetés szükséges a rendeléshez.",
+          DepositPaid: "Az előleg beérkezett.",
+          PaymentAuthorized: "A fizetés zárolva lett.",
+          PaymentSettled: "A fizetés rendezve.",
+          PartiallyShipped: "A rendelés egy része útnak indult.",
+          Shipped: "A csomag útnak indult.",
+          PartiallyDelivered: "A rendelés egy része kézbesítve.",
+          Delivered: "A csomag kézbesítve.",
+          Cancelled: "A rendelés törölve lett.",
+          Modifying: "A rendelés módosítás alatt áll.",
+          Returned: "A csomag visszaérkezett.",
+        },
+        payment: {
+          barion: "Barion fizetés ({{amount}}).",
+          "bank-transfer": "Átutalásos fizetés ({{amount}}).",
+          "cod-remainder": "Utánvétes fizetés ({{amount}}).",
+          refund: "Visszatérítés ({{amount}}).",
+        },
+        modification: {
+          increase: "A rendelés végösszege {{priceChange}} összeggel nőtt.",
+          decrease: "A rendelés végösszege {{priceChange}} összeggel csökkent.",
+        },
+        shipping: {
+          created: "A csomag feladásra előkészítve.",
+          arrived: "A csomag megérkezett az átvételi pontra.",
+        },
+        note: {
+          public: "{{note}}",
+        },
+      },
+    },
+    unauthorized: {
+      title: "A rendelés most nem tekinthető meg",
+      note: "A link érvénytelen vagy lejárt. Kérj új linket a rendelési adataiddal.",
+      recovery: "Link kérése",
+    },
+    error: {
+      title: "A rendelés most nem tölthető be",
+      note: "Hálózati hiba történt. Próbáld újra.",
+    },
+    recovery: {
+      title: "Rendelés megkeresése",
+      intro:
+        "Add meg a rendeléshez megadott email címet és a rendelésszámot, és elküldjük hozzá a megtekintés linkjét.",
+      codeLabel: "Rendelésszám *",
+      submit: "Link kérése",
+      sent: "Elküldtük a linket",
+      sentNote:
+        "Ha az adatok egyeznek egy leadott rendeléssel, a megtekintés linkjét elküldtük a megadott email címre.",
+      failed: "A kérés most nem sikerült. Próbáld újra később.",
+      supportPrefix: "Ha problémád akad, írj nekünk:",
+    },
   },
 } as const;
 

@@ -116,7 +116,12 @@
             {{#if paymentLink}}
               <p style="margin:0 0 12px 0;">Ak bola platba prerušená alebo sa nepodarila, môžete v
                 nej pokračovať tu — opäť kartou, alebo prechodom na bankový prevod:
-                <a href="{{paymentLink}}" style="color:#6f5447;">Pokračovať v platbe</a></p>
+                <a href="{{{paymentLink}}}" style="color:#6f5447;">Pokračovať v platbe</a></p>
+            {{/if}}
+            {{#if orderLink}}
+              <p style="margin:0 0 12px 0;">Vašu objednávku si môžete kedykoľvek pozrieť — jej stav,
+                vaše platby a sledovanie zásielky sú tu:
+                <a href="{{orderLink}}" style="color:#6f5447;">Zobraziť objednávku</a></p>
             {{/if}}
             <p style="margin:0 0 12px 0;">Ďakujeme za vašu dôveru a trpezlivosť! 🤍<br />
               Veríme, že čoskoro budete mať v rukách svoje vlastné, jedinečné

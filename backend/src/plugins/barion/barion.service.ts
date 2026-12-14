@@ -8,11 +8,13 @@ import {
   LanguageCode,
   Logger,
   Order,
+  OrderModification,
   OrderService,
   PaymentMethod,
   PaymentMethodService,
   RequestContext,
   RequestContextService,
+  totalCoveredByPayments,
   TransactionalConnection,
   TranslatorService,
   UserInputError,
@@ -24,9 +26,10 @@ import type { ID } from "@vendure/core";
 import type { PaymentMethodQuote } from "@vendure/common/lib/generated-shop-types";
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
-import { paymentArrangement } from "../../shared/arrangement";
+import { paymentArrangement, type PaymentArrangement } from "../../shared/arrangement";
 import { brandNameForOrder } from "../../shared/brand";
 import { formatMoney } from "../../shared/currency";
+import { orderLanguage } from "../../shared/messages";
 import { executeBarionRefund } from "./barion-refund";
 import { bankTransferDemand } from "../../bank-transfer-handler";
 import { OrderDemandChosenEvent } from "../invoicing/order-demand-chosen-event";
@@ -43,6 +46,7 @@ import {
   type BarionConfig,
 } from "./barion-config";
 import {
+  barionAdditionalPaymentStartRequest,
   barionDepositStartRequest,
   barionStartRequest,
   barionReconcilePlan,
@@ -51,9 +55,11 @@ import {
   type BarionOrderSnapshot,
   type BarionStatus,
 } from "./barion-payment-items";
+import type { BarionStartPaymentRequest } from "./barion-client";
 import { BarionAlertEvent } from "./barion-alert-event";
 import { BarionPayment } from "./barion-payment.entity";
 import { paymentLinkTokenMatches } from "./payment-link";
+import { orderAccessCookieAuthorizes } from "./order-access-cookie";
 import { lineConfigurationText } from "../product/line-configuration";
 import { STOREFRONTS } from "../../shared/storefront";
 import {
@@ -147,13 +153,17 @@ export class BarionService implements OnApplicationBootstrap {
   }
 
   /**
-   * Starts an Immediate Barion payment for the placed order's full total and
+   * Starts an Immediate Barion payment for the placed order's payable and
    * returns the gateway URL. The order is addressed by its code and the caller
    * is authorized by the session (the fresh placement pointer, this session's
-   * own intent row, or the order's registered buyer) — Vendure evicts a
-   * session's pointer when it comes to rest on a placed order, so the pointer
-   * alone cannot carry a retried payment. Refusals travel as coded refusals:
-   * the site owns the wording.
+   * own intent row, or the order's registered buyer), the order page's
+   * order-scoped cookie, or the emailed payment link's token — Vendure evicts
+   * a session's pointer when it comes to rest on a placed order, so the
+   * pointer alone cannot carry a retried payment. The payable is the full
+   * total or the deposit for an order parked in `ArrangingPayment` (ADR 0021
+   * §1), and the outstanding deficit for one in `ArrangingAdditionalPayment`
+   * (a modification raised the total; the customer order page collects it).
+   * Refusals travel as coded refusals: the site owns the wording.
    */
   async createPaymentIntent(
     ctx: RequestContext,
@@ -169,12 +179,24 @@ export class BarionService implements OnApplicationBootstrap {
       relations: {
         lines: { productVariant: true },
         customer: { user: true },
-        payments: true,
+        payments: { refunds: true },
         shippingLines: { shippingMethod: true },
       },
     });
 
-    if (!order || order.active || order.state !== "ArrangingPayment" || coveredByPayments(order)) {
+    if (!order || order.active) {
+      throw barionOrderState();
+    }
+
+    if (order.state === "ArrangingPayment") {
+      if (coveredByPayments(order)) {
+        throw barionOrderState();
+      }
+    } else if (order.state === "ArrangingAdditionalPayment") {
+      if (deficitOf(order) <= 0) {
+        throw barionOrderState();
+      }
+    } else {
       throw barionOrderState();
     }
 
@@ -191,14 +213,6 @@ export class BarionService implements OnApplicationBootstrap {
       .getRepository(ctx, BarionPayment)
       .count({ where: { orderId: order.id } });
 
-    // The arrangement decides what the gateway charges (ADR 0021 §1): the
-    // full total for a prepay variant, the deposit alone for a deferred one.
-    const arrangement = paymentArrangement(order);
-
-    // Unique per attempt: a retried payment after a failure gets its own id;
-    // the client derives the gateway request id from the order code + attempt.
-    // The line's configText is the owner's Hungarian summary; the gateway
-    // describes each line in the buyer's language.
     const lines = await Promise.all(
       order.lines.map(async (line) => ({
         // The entity load carries no translations: the variant name column is
@@ -211,10 +225,10 @@ export class BarionService implements OnApplicationBootstrap {
     );
 
     const snapshot = orderSnapshot(order, lines, ctx.languageCode);
-    const amount = arrangement.kind === "deposit" ? arrangement.deposit : order.totalWithTax;
     // RedirectUrl echoes the origin the buyer started from (the multi-domain
     // rule: cookies are per-domain); the env base is the fallback for
-    // non-HTTP callers.
+    // non-HTTP callers. The landing page is the order page in the order's own
+    // language; Barion appends the paymentId.
     const redirectOrigin = barionOriginFromRequest(ctx.req);
     const startOptions = {
       orderCode: order.code,
@@ -224,17 +238,14 @@ export class BarionService implements OnApplicationBootstrap {
       redirectUrl: barionRedirectUrl(
         redirectOrigin ?? this.config.redirectBase,
         order.code,
-        ctx.languageCode
+        orderLanguage(order)
       ),
       callbackUrl: barionCallbackUrl(this.config.callbackBase),
     };
 
-    const request =
-      arrangement.kind === "deposit"
-        ? barionDepositStartRequest(snapshot, arrangement.deposit, startOptions)
-        : barionStartRequest(snapshot, startOptions);
+    const payable = payableIntent(order, paymentArrangement(order), snapshot, startOptions);
 
-    const started = await this.client.startPayment(request).catch((error: unknown) => {
+    const started = await this.client.startPayment(payable.request).catch((error: unknown) => {
       Logger.error(
         `A(z) ${order.code} rendelés Barion fizetésindítása meghiúsult: ${errorText(error)}`,
         LOG_CONTEXT
@@ -249,8 +260,8 @@ export class BarionService implements OnApplicationBootstrap {
         orderCode: order.code,
         sessionId: String(ctx.session?.id),
         status: "Processing",
-        role: arrangement.kind === "deposit" ? "deposit" : "full",
-        amount,
+        role: payable.role,
+        amount: payable.amount,
         currencyCode: order.currencyCode,
         redirectOrigin: redirectOrigin ?? null,
       })
@@ -487,8 +498,9 @@ export class BarionService implements OnApplicationBootstrap {
    * The caller may act on the order: it is the session that placed it, the
    * session's fresh placement (the pointer Vendure has not evicted yet), the
    * session already started an intent on it, the caller is the order's
-   * registered buyer, or the caller holds the order's emailed payment link
-   * (any device).
+   * registered buyer, the caller holds the order's emailed payment link
+   * (any device), or the request carries the order page's order-scoped
+   * session cookie for this order.
    */
   private async authorizedForOrder(
     ctx: RequestContext,
@@ -496,6 +508,10 @@ export class BarionService implements OnApplicationBootstrap {
     linkToken?: string | null
   ): Promise<boolean> {
     if (paymentLinkTokenMatches(this.linkSecret, order.code, linkToken)) {
+      return true;
+    }
+
+    if (orderAccessCookieAuthorizes(ctx, order)) {
       return true;
     }
 
@@ -579,7 +595,10 @@ export class BarionService implements OnApplicationBootstrap {
 
     const linked = paymentLinkTokenMatches(this.linkSecret, order.code, linkToken);
 
-    if (!row || !(linked || accessible(ctx, order, row))) {
+    if (
+      !row ||
+      !(linked || accessible(ctx, order, row) || orderAccessCookieAuthorizes(ctx, order))
+    ) {
       return { paymentId: null, status: "Processing", currencyCode: null, bankTransfer: null };
     }
 
@@ -758,7 +777,7 @@ export class BarionService implements OnApplicationBootstrap {
     await this.connection.withTransaction(ctx, async (txCtx) => {
       const order = await this.connection
         .getRepository(txCtx, Order)
-        .findOne({ where: { id: row.orderId }, relations: { payments: true } });
+        .findOne({ where: { id: row.orderId }, relations: { payments: { refunds: true } } });
 
       const plan = barionSettlePlan(order, row.role, row.paymentId);
 
@@ -812,7 +831,9 @@ export class BarionService implements OnApplicationBootstrap {
       // A deposit-role payment leaves the un-shippable ArrangingPayment: the
       // deposit is on the order, the branch proceeds (ADR 0021 §4). The
       // payment-method-agnostic rule: every deposit is equivalent, whoever
-      // recorded it.
+      // recorded it. A deficit payment rides the unsettled increase
+      // modifications and settles the covered order — the payment process
+      // never transitions out of ArrangingAdditionalPayment on its own.
       if (plan.deposit) {
         const transition = await this.orderService.transitionToState(
           txCtx,
@@ -825,6 +846,8 @@ export class BarionService implements OnApplicationBootstrap {
             `A(z) ${row.orderCode} rendelés nem mozdítható DepositPaid-ba: ${transition.message}`
           );
         }
+      } else if (plan.order.state === "ArrangingAdditionalPayment") {
+        await this.settleRecordedDeficit(txCtx, plan.order.id, row.paymentId);
       }
 
       await this.connection
@@ -842,6 +865,64 @@ export class BarionService implements OnApplicationBootstrap {
         );
       }
     });
+  }
+
+  /**
+   * The recorded deficit payment rides the unsettled increase modifications
+   * (the dashboard's manual recording attaches them the same way) and settles
+   * the covered order — the payment process never transitions out of
+   * `ArrangingAdditionalPayment` on its own. A still-uncovered order (a
+   * stale, smaller gateway payment) keeps collecting: the buyer starts the
+   * next deficit intent.
+   */
+  private async settleRecordedDeficit(
+    ctx: RequestContext,
+    orderId: ID,
+    paymentId: string
+  ): Promise<void> {
+    const order = await this.connection.getRepository(ctx, Order).findOne({
+      where: { id: orderId },
+      relations: { payments: { refunds: true } },
+    });
+
+    if (order === null) {
+      return;
+    }
+
+    const payment = order.payments.find((candidate) => candidate.transactionId === paymentId);
+
+    if (payment !== undefined) {
+      const modifications = await this.connection.getRepository(ctx, OrderModification).find({
+        where: { order: { id: order.id } },
+        relations: { payment: true, refund: true },
+      });
+      const unsettledIncreases = modifications.filter(
+        (modification) => !modification.isSettled && modification.priceChange > 0
+      );
+
+      if (
+        unsettledIncreases.length > 0 &&
+        unsettledIncreases.reduce((sum, modification) => sum + modification.priceChange, 0) ===
+          payment.amount
+      ) {
+        for (const modification of unsettledIncreases) {
+          modification.payment = payment;
+          await this.connection.getRepository(ctx, OrderModification).save(modification);
+        }
+      }
+    }
+
+    if (totalCoveredByPayments(order) < order.totalWithTax) {
+      return;
+    }
+
+    const transition = await this.orderService.transitionToState(ctx, order.id, "PaymentSettled");
+
+    if (isGraphQlErrorResult(transition)) {
+      throw new Error(
+        `A(z) ${order.code} rendelés pótfizetése rögzült, de nem mozdítható PaymentSettled-be: ${transition.message}`
+      );
+    }
   }
 
   /**
@@ -1031,4 +1112,61 @@ function orderSnapshot(
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/** The order's outstanding deficit, refund-adjusted — the `ArrangingAdditionalPayment` exit guard's own arithmetic. */
+function deficitOf(order: Order): number {
+  return order.totalWithTax - totalCoveredByPayments(order);
+}
+
+/** What the gateway charges for one intent: the request, its amount and the recorded role. */
+interface PayableIntent {
+  request: BarionStartPaymentRequest;
+  amount: number;
+  role: "full" | "deposit" | "additional";
+}
+
+/**
+ * The arrangement decides what the gateway charges (ADR 0021 §1): the full
+ * total for a prepay variant, the deposit alone for a deferred one, the
+ * outstanding deficit for an order collecting the money a modification
+ * raised. Unique per attempt: a retried payment after a failure gets its own
+ * id; the client derives the gateway request id from the order code + attempt.
+ */
+function payableIntent(
+  order: Order,
+  arrangement: PaymentArrangement,
+  snapshot: BarionOrderSnapshot,
+  options: {
+    orderCode: string;
+    attempt: number;
+    payeeEmail: string;
+    redirectUrl: string;
+    callbackUrl: string;
+    brandName: string;
+  }
+): PayableIntent {
+  if (order.state === "ArrangingAdditionalPayment") {
+    const deficit = deficitOf(order);
+
+    return {
+      request: barionAdditionalPaymentStartRequest(snapshot, deficit, options),
+      amount: deficit,
+      role: "additional",
+    };
+  }
+
+  if (arrangement.kind === "deposit") {
+    return {
+      request: barionDepositStartRequest(snapshot, arrangement.deposit, options),
+      amount: arrangement.deposit,
+      role: "deposit",
+    };
+  }
+
+  return {
+    request: barionStartRequest(snapshot, options),
+    amount: order.totalWithTax,
+    role: "full",
+  };
 }

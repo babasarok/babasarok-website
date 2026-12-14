@@ -277,7 +277,9 @@ export async function latestConfirmationEmail(
 /**
  * The payment link of the first buyer confirmation newer than `after`, as a
  * site-relative path (the link's origin is the backend's configured site
- * base, not necessarily the site under test).
+ * base, not necessarily the site under test). The payment link is the only
+ * email link carrying a `token` param (the recovery email's capability link
+ * carries `t=`), addressed to the order page.
  */
 export async function emailedPaymentLink(
   request: APIRequestContext,
@@ -298,11 +300,56 @@ export async function emailedPaymentLink(
   const item = MailboxItemSchema.parse(
     await (await request.get(`${MAILBOX}/item/${fileName ?? ""}`)).json()
   );
-  const href = /href="([^"]*payment\/confirmation[^"]*)"/.exec(item.body)?.[1];
+  const href = /href="([^"]*\/orders\/[^"]*token=[^"]*)"/.exec(item.body)?.[1];
 
   expect(href, "the confirmation email carries the payment link").toBeDefined();
 
   const url = new URL((href ?? "").replaceAll("&#x3D;", "=").replaceAll("&amp;", "&"));
+
+  return `${url.pathname}${url.search}`;
+}
+
+/**
+ * The capability link of the newest recovery email (an `/orders/<code>?t=…`
+ * address) newer than `after`, as a site-relative path. The confirmation
+ * emails' order links are plain, so only the recovery email matches.
+ */
+export async function emailedOrderLink(
+  request: APIRequestContext,
+  after?: string
+): Promise<string> {
+  let href: string | undefined;
+
+  await expect
+    .poll(async () => {
+      const list = MailboxListSchema.parse(await (await request.get(`${MAILBOX}/list`)).json());
+
+      for (const email of list) {
+        if (after !== undefined && email.fileName <= after) {
+          continue;
+        }
+
+        if (email.recipient !== BUYER.email) {
+          continue;
+        }
+
+        const item = MailboxItemSchema.parse(
+          await (await request.get(`${MAILBOX}/item/${email.fileName}`)).json()
+        );
+        const body = item.body.replaceAll("&#x3D;", "=").replaceAll("&amp;", "&");
+        const match = /href="([^"]*\/orders\/[^"?]*\?t=[^"]*)"/.exec(body);
+
+        if (match !== null) {
+          href = match[1];
+          return href;
+        }
+      }
+
+      return;
+    })
+    .toBeDefined();
+
+  const url = new URL(href ?? "");
 
   return `${url.pathname}${url.search}`;
 }
@@ -313,10 +360,17 @@ export async function expectPaymentActions(page: Page): Promise<void> {
   await expect(page.getByTestId("confirmation-switch")).toBeVisible();
 }
 
+/** The order code of an order-page address (`/orders/<code>…`), legacy query included. */
+function orderCodeOf(url: string): string {
+  const fromPath = /\/orders\/([^/?]+)/.exec(new URL(url).pathname)?.[1];
+
+  return fromPath ?? new URL(url).searchParams.get("orderCode") ?? "";
+}
+
 export async function switchToTransferOnConfirmation(page: Page): Promise<void> {
   await page.getByTestId("confirmation-switch").click();
   await expect(page.getByText("Átutalásra váltottál")).toBeVisible();
-  await expectTransferDetails(page, new URL(page.url()).searchParams.get("orderCode") ?? "");
+  await expectTransferDetails(page, orderCodeOf(page.url()));
 }
 
 export async function expectEmptyBasket(page: Page): Promise<void> {

@@ -60,12 +60,21 @@ export function barionReconcilePlan(
   return { kind: "settle" };
 }
 
-/** The slice of the order the settle plan reads: its money and its state machine position. */
+/**
+ * The slice of the order the settle plan reads: its money and its state machine position.
+ * `refunds` carries each payment's refunds when they were loaded (the
+ * refund-adjusted coverage of `ArrangingAdditionalPayment` reads them).
+ */
 export interface BarionReconcileOrder {
   id: ID;
   state: string;
   totalWithTax: number;
-  payments: { state: string; amount: number; transactionId: string | null }[];
+  payments: {
+    state: string;
+    amount: number;
+    transactionId: string | null;
+    refunds?: { state: string; total: number }[];
+  }[];
 }
 
 /**
@@ -102,7 +111,8 @@ export function coveredByPayments(order: {
  * The Succeeded branch of the convergence, decided on the order's reality:
  * this very payment already on the order is a repeated callback; an order
  * that is covered, or whose deposit is recorded, does not need the money
- * (the buyer paid twice); an order still in `ArrangingPayment` takes the
+ * (the buyer paid twice); an order still collecting — `ArrangingPayment`, or
+ * `ArrangingAdditionalPayment` while a deficit remains — takes the
  * recording; any other state takes no payment at all.
  */
 export function barionSettlePlan(
@@ -118,15 +128,50 @@ export function barionSettlePlan(
     return { kind: "duplicate" };
   }
 
+  if (order.state === "ArrangingAdditionalPayment") {
+    // Gross coverage can hide a deficit (a settled refund took money back
+    // out): the recording decision reads the same refund-adjusted coverage
+    // the ArrangingAdditionalPayment exit guard does.
+    const covered = refundAdjustedCovered(order.payments);
+
+    if (covered >= order.totalWithTax) {
+      return { kind: "notNeeded", orderState: order.state };
+    }
+
+    return { kind: "record", order, deposit: false };
+  }
+
   if (coveredByPayments(order) || order.state === "DepositPaid") {
     return { kind: "notNeeded", orderState: order.state };
   }
 
-  if (order.state !== "ArrangingPayment") {
-    return { kind: "unrecordableState", orderState: order.state };
+  if (order.state === "ArrangingPayment") {
+    return { kind: "record", order, deposit: role === "deposit" };
   }
 
-  return { kind: "record", order, deposit: role === "deposit" };
+  return { kind: "unrecordableState", orderState: order.state };
+}
+
+/** Vendure's refund-adjusted coverage: non-failed payments minus their settled refunds. */
+function refundAdjustedCovered(
+  payments: { state: string; amount: number; refunds?: { state: string; total: number }[] }[]
+): number {
+  return payments
+    .filter(
+      (payment) =>
+        payment.state !== "Error" && payment.state !== "Declined" && payment.state !== "Cancelled"
+    )
+    .reduce(
+      (sum, payment) =>
+        sum +
+        payment.amount -
+        Math.abs(
+          (payment.refunds ?? [])
+            .filter((refund) => refund.state === "Settled")
+            .reduce((refunded, refund) => refunded + refund.total, 0)
+        ),
+      0
+    );
 }
 
 export interface BarionOrderSnapshot {
@@ -155,6 +200,8 @@ interface GatewayText {
   lineDescription: (orderCode: string) => string;
   depositName: (orderCode: string, brandName: string) => string;
   depositDescription: (orderCode: string) => string;
+  additionalPaymentName: (orderCode: string, brandName: string) => string;
+  additionalPaymentDescription: (orderCode: string) => string;
 }
 
 /** The gateway's own item wording, in the order's language. */
@@ -168,6 +215,10 @@ const GATEWAY_TEXT = {
     depositName: (orderCode, brandName) => `Előleg — ${brandName} rendelés #${orderCode}`,
     depositDescription: (orderCode) =>
       `A(z) #${orderCode} rendelés előlege — a fennmaradó összeget a kézbesítéskor kell megfizetni.`,
+    additionalPaymentName: (orderCode, brandName) =>
+      `Kiegészítő fizetés — ${brandName} rendelés #${orderCode}`,
+    additionalPaymentDescription: (orderCode) =>
+      `A(z) #${orderCode} rendelés hátralékának kiegyenlítése.`,
   },
   en: {
     shippingName: "Shipping",
@@ -178,6 +229,10 @@ const GATEWAY_TEXT = {
     depositName: (orderCode, brandName) => `Deposit — ${brandName} order #${orderCode}`,
     depositDescription: (orderCode) =>
       `The deposit for order #${orderCode} — the remainder is collected at delivery.`,
+    additionalPaymentName: (orderCode, brandName) =>
+      `Additional payment — ${brandName} order #${orderCode}`,
+    additionalPaymentDescription: (orderCode) =>
+      `Paying the outstanding balance of order #${orderCode}.`,
   },
   sk: {
     shippingName: "Doprava",
@@ -188,6 +243,10 @@ const GATEWAY_TEXT = {
     depositName: (orderCode, brandName) => `Záloha — ${brandName} objednávka #${orderCode}`,
     depositDescription: (orderCode) =>
       `Záloha na objednávku #${orderCode} — zvyšok sa platí pri doručení.`,
+    additionalPaymentName: (orderCode, brandName) =>
+      `Doplatok — ${brandName} objednávka #${orderCode}`,
+    additionalPaymentDescription: (orderCode) =>
+      `Doplatok na objednávku #${orderCode} — vyrovnanie zostatku.`,
   },
 } satisfies Record<Language, GatewayText>;
 
@@ -276,6 +335,49 @@ export function barionDepositStartRequest(
       {
         name: depositItemName(order.code, order.languageCode, options.brandName),
         description: gatewayText(order.languageCode).depositDescription(order.code),
+        quantity: 1,
+        unit: gatewayText(order.languageCode).unit,
+        unitPrice: total,
+        total,
+      },
+    ],
+    payer: barionPayer(order),
+  };
+}
+
+/**
+ * The deficit payment's request (a modification raised the total after
+ * placement): total = the outstanding deficit, items = the one bare line
+ * naming the order — the same what-you-see-is-what-you-pay rendering as the
+ * deposit's, since the items behind a deficit are the modification's doing.
+ */
+export function barionAdditionalPaymentStartRequest(
+  order: BarionOrderSnapshot,
+  deficit: number,
+  options: {
+    orderCode: string;
+    attempt: number;
+    payeeEmail: string;
+    redirectUrl: string;
+    callbackUrl: string;
+    brandName: string;
+  }
+): BarionStartPaymentRequest {
+  const total = toMajorUnits(deficit, order.currencyCode);
+
+  return {
+    orderCode: options.orderCode,
+    attempt: options.attempt,
+    currencyCode: order.currencyCode,
+    locale: barionLocale(order.languageCode),
+    total,
+    payeeEmail: options.payeeEmail,
+    redirectUrl: options.redirectUrl,
+    callbackUrl: options.callbackUrl,
+    items: [
+      {
+        name: gatewayText(order.languageCode).additionalPaymentName(order.code, options.brandName),
+        description: gatewayText(order.languageCode).additionalPaymentDescription(order.code),
         quantity: 1,
         unit: gatewayText(order.languageCode).unit,
         unitPrice: total,

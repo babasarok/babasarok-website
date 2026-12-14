@@ -10,6 +10,7 @@ import {
   PaymentService,
   RequestContext,
   RequestContextService,
+  totalCoveredByPayments,
   TransactionalConnection,
 } from "@vendure/core";
 import { IssuedDocument } from "./issued-document.entity";
@@ -24,6 +25,7 @@ import {
   coveredTotal,
   ipnCurrencyNote,
   parseIpnBody,
+  paymentsRecordedFrom,
   reconcileDocument,
   type IpnNotification,
   type Reconciliation,
@@ -167,7 +169,7 @@ export class SzamlazzPaymentsService {
   ): Promise<void> {
     const order = await this.connection.getRepository(ctx, Order).findOne({
       where: { id: orderId },
-      relations: { payments: true, shippingLines: { shippingMethod: true } },
+      relations: { payments: { refunds: true }, shippingLines: { shippingMethod: true } },
     });
 
     if (!order) {
@@ -190,24 +192,28 @@ export class SzamlazzPaymentsService {
       return;
     }
 
+    const deficit = order.totalWithTax - totalCoveredByPayments(order);
     const decision = reconcileDocument({
       state: order.state,
       arrangement: paymentArrangement(order),
       covered: coveredTotal(order.payments),
+      deficit,
       total: order.totalWithTax,
       cumulative: state.payments.reduce((sum, payment) => sum + payment.amount, 0),
+      documentPaid: paymentsRecordedFrom(order.payments, state.documentNumber),
       tipus: state.tipus,
       deadlinePassed: deadlinePassedOf(state.paymentDeadline),
     });
 
-    await this.executeDecision(ctx, order, state, decision);
+    await this.executeDecision(ctx, order, state, decision, deficit);
   }
 
   private async executeDecision(
     ctx: RequestContext,
     order: Order,
     state: AgentDocumentState,
-    decision: Reconciliation
+    decision: Reconciliation,
+    deficit: number
   ): Promise<void> {
     if (decision.kind === "none") {
       return;
@@ -266,6 +272,33 @@ export class SzamlazzPaymentsService {
 
     Logger.info(
       `A(z) ${order.code} rendelésre ${formatMoney(decision.amount, order.currencyCode, "hu-HU")} átutalás rögzítve (Számlázz.hu: ${state.documentNumber}).`,
+      LOG_CONTEXT
+    );
+
+    if (order.state === "ArrangingAdditionalPayment" && decision.amount >= deficit) {
+      await this.settleAdditionalPayment(ctx, order.id);
+    }
+  }
+
+  /**
+   * The default payment process never settles an order out of
+   * `ArrangingAdditionalPayment` (Vendure's own exclusion), so a completed
+   * deficit recording moves the order on itself — the same explicit
+   * transition the deposit recording and the GLS delivery leg make.
+   */
+  private async settleAdditionalPayment(ctx: RequestContext, orderId: ID): Promise<void> {
+    const transition = await this.orderService.transitionToState(ctx, orderId, "PaymentSettled");
+
+    if (isGraphQlErrorResult(transition)) {
+      Logger.error(
+        `A(z) ${String(orderId)} azonosítójú rendelés pótfizetése rögzült, de nem mozdítható PaymentSettled-be: ${transition.message}`,
+        LOG_CONTEXT
+      );
+      return;
+    }
+
+    Logger.info(
+      `A(z) ${String(orderId)} azonosítójú rendelés pótfizetése kiegyenlítette az összeget — PaymentSettled.`,
       LOG_CONTEXT
     );
   }

@@ -329,12 +329,12 @@ describe("the order emails' payment path", () => {
 
     const prefix = language === "en" ? "" : `/${language}`;
 
-    return `${prefix}/payment/confirmation?orderCode=${code}&token=${paymentLinkToken(secret, code)}`;
+    return `${prefix}/orders/${code}?token=${paymentLinkToken(secret, code)}`;
   }
 
   /** The payment link as a browser reads it: the href with its HTML entities decoded. */
   function paymentHref(html: string): string | undefined {
-    const href = /href="([^"]*payment\/confirmation[^"]*)"/.exec(html)?.[1];
+    const href = /href="([^"]*\/orders\/[^"]*token[^"]*)"/.exec(html)?.[1];
 
     return href?.replaceAll("&#x3D;", "=").replaceAll("&amp;", "&");
   }
@@ -364,7 +364,7 @@ describe("the order emails' payment path", () => {
     expect(text).not.toContain("Barion");
     // No payment page opens for a bank-transfer buyer: the díjbekérő is the demand.
     expect(text).not.toContain("fizetési oldal");
-    expect(html).not.toContain("/payment/confirmation");
+    expect(html).not.toMatch(/orders\/[^"]*token/);
   });
 
   it("words the deposit for each payment choice", async () => {
@@ -374,7 +374,7 @@ describe("the order emails' payment path", () => {
     expect(barion.text).toContain("Barion");
     expect(barion.text).toContain("előlegszámla");
     expect(barion.text).toContain("futárnak");
-    expect(paymentHref(barion.html)).toContain("/payment/confirmation?orderCode=");
+    expect(paymentHref(barion.html)).toContain("/orders/");
 
     const transfer = await buyerEmail(
       await placeNativeOrder(0, undefined, "gls-utanvet", "bank-transfer")
@@ -384,7 +384,7 @@ describe("the order emails' payment path", () => {
     expect(transfer.text).toContain("díjbekérőt");
     expect(transfer.text).toContain("előlegszámla");
     expect(transfer.text).toContain("futárnak");
-    expect(transfer.html).not.toContain("/payment/confirmation");
+    expect(transfer.html).not.toMatch(/orders\/[^"]*token/);
   });
 
   it("links the payment page without a prefix from an English Barion order", async () => {

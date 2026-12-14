@@ -287,9 +287,8 @@ function OrderModifyNoticesBlock({ context }: { context: PageContextValue }): Re
   return (
     <div className="flex flex-col gap-2 text-sm">
       <p className="text-muted-foreground text-xs">
-        A rendelés végösszege jelenleg nem növelhető — csak csökkentés vagy változatlan összegű
-        módosítás menthető. Összegnöveléshez töröld a rendelést teljes visszatérítéssel, és a vevő
-        adja le újra.
+        A rendelés végösszege növelhető is: a különbözetet a vevő a rendelési oldalán fizetheti meg
+        (Barion vagy átutalás), utánvétes rendelésnél pedig a futár szedja be a kézbesítéskor.
       </p>
       {hasLiveGlsFulfillment(context.entity) && (
         <Alert className="border-warning-border bg-warning/10">

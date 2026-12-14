@@ -10,7 +10,6 @@ import {
 import type { ModifyOrderInput } from "@vendure/common/lib/generated-types";
 import type { Observable } from "rxjs";
 import { isRestContext } from "../../shared/rest-guard";
-import { formatMoney } from "../../shared/currency";
 import { GLS_HANDLER_CODE } from "../gls/gls-label-request";
 
 /** Aborts the dry run's own transaction: nothing of the probe is kept. */
@@ -28,11 +27,12 @@ interface DryRunPreview {
 }
 
 /**
- * Refuses an order modification that would raise the order's total, at the
- * preview (`dryRun`) and at the save alike: the shop has no way to collect
- * an increase, so the owner cancels with a full refund and the buyer orders
- * again. The new total comes from Vendure's own dry run, executed in a
- * transaction of its own that is always rolled back.
+ * Guards an order modification at the preview (`dryRun`) and at the save
+ * alike: it is refused while a live GLS fulfillment exists (the parcel's
+ * frozen COD amount must not diverge from the order), and a modification
+ * that would silently replace or drop the shipping method is refused before
+ * anything is saved. Raising the total is allowed — the deficit is collected
+ * afterwards (the customer order page, the COD remainder at delivery).
  */
 @Injectable()
 export class ModificationPriceGuardInterceptor implements NestInterceptor {
@@ -81,12 +81,6 @@ export class ModificationPriceGuardInterceptor implements NestInterceptor {
       shippingMethodsChanged(order.shippingLines, preview.shippingMethodIds)
     ) {
       throw new UserInputError(SHIPPING_METHOD_SWAP_MESSAGE);
-    }
-
-    if (preview !== undefined && preview.totalWithTax > order.totalWithTax) {
-      throw new UserInputError(
-        raisedTotalMessage(order.totalWithTax, preview.totalWithTax, order.currencyCode)
-      );
     }
 
     return next.handle();
@@ -143,12 +137,5 @@ function hasLiveGlsFulfillment(
       fulfillment.handlerCode === GLS_HANDLER_CODE &&
       fulfillment.state !== "Cancelled" &&
       fulfillment.state !== "Delivered"
-  );
-}
-
-function raisedTotalMessage(before: number, after: number, currencyCode: string): string {
-  return (
-    `A módosítás nem emelheti a rendelés végösszegét (${formatMoney(before, currencyCode, "hu-HU")} → ${formatMoney(after, currencyCode, "hu-HU")}). ` +
-    "Ilyenkor a rendelést teljes visszatérítéssel kell törölni, és a vevő újra leadhatja."
   );
 }

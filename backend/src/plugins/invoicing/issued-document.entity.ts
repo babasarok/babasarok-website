@@ -30,7 +30,13 @@ export class IssuedDocument extends VendureEntity {
   @Column({ type: "varchar" })
   fizmod!: string;
 
-  @Column({ type: "bigint" })
+  @Column({
+    type: "bigint",
+    transformer: {
+      to: (value: number) => value,
+      from: Number,
+    },
+  })
   amount!: number;
 
   @Column()
@@ -55,4 +61,12 @@ export class IssuedDocument extends VendureEntity {
   @Index("IDX_issued_document_refund")
   @Column({ type: "int", nullable: true })
   refundId!: number | null;
+
+  /**
+   * The settled payment a positive helyesbítő documents (the paid increase's
+   * completing payment) — one correction per settled payment.
+   */
+  @Index("IDX_issued_document_payment")
+  @Column({ type: "int", nullable: true })
+  paymentId!: number | null;
 }

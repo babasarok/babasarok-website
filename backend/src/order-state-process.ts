@@ -98,6 +98,13 @@ class LifecycleOrderProcess implements OrderProcess<LifecycleOrderState> {
       // The way back to the state the modification was entered from
       // (the default process offers only its own states).
       to: [...MODIFYING_RETURN_STATES],
+      // The exit into ArrangingAdditionalPayment is NOT listed here on
+      // purpose: the default process already carries it (the process
+      // transition lists are concat-merged), and listing it again would
+      // duplicate the target in the order's `nextStates`. It is the one
+      // Modifying exit the return-state rule below never restricts — the
+      // deficit's money reaches it later (the customer order page's
+      // payment, the COD remainder collected at delivery).
     },
   };
 

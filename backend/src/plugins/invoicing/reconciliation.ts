@@ -150,8 +150,37 @@ export function coveredTotal(payments: readonly { state: string; amount: number 
 
 const COVERING_STATES = new Set(["Authorized", "Settled"]);
 
+/**
+ * The money already recorded on the order from one document: the covering
+ * payments that carry its number (`szamlazzDocument` metadata, or the
+ * transactionId the deposit recording stamps). The deficit states' recording
+ * rides on it — a fresh document state means only the money not yet
+ * recorded from that document.
+ */
+export function paymentsRecordedFrom(
+  payments: ReadonlyArray<{
+    state: string;
+    amount: number;
+    transactionId?: string | null;
+    metadata?: Record<string, unknown> | null;
+  }>,
+  documentNumber: string
+): number {
+  return payments
+    .filter((payment) => COVERING_STATES.has(payment.state))
+    .filter(
+      (payment) =>
+        payment.metadata?.["szamlazzDocument"] === documentNumber ||
+        payment.transactionId === documentNumber
+    )
+    .reduce((sum, payment) => sum + payment.amount, 0);
+}
+
 /** The `<tipus>` code of a végszámla — issued paid once the remainder is recorded. */
 const VEGSZAMLA_TIPUS = "VS";
+
+/** The `<tipus>` code of a díjbekérő — the only open demand in the deficit states. */
+const DIJBEKERO_TIPUS = "D";
 
 export type ReconciliationFlag = "partial-deposit" | "unpaid-deadline";
 
@@ -168,9 +197,13 @@ export interface ReconcileInput {
   arrangement: PaymentArrangement;
   /** The order's settled/authorized payments total. */
   covered: number;
+  /** The order's still-owed money (Vendure's own coverage rule, refunds netted). */
+  deficit: number;
   total: number;
   /** The fresh document's cumulative paid amount (`<kifizetesek>` sum). */
   cumulative: number;
+  /** The order's payments already recorded from this document. */
+  documentPaid: number;
   /** The fresh document's type code (`<alap><tipus>`). */
   tipus: string;
   /** The fresh document's deadline has passed (`<fizh>` < today). */
@@ -189,11 +222,15 @@ export function reconcileDocument(input: ReconcileInput): Reconciliation {
   }
 
   if (input.cumulative <= 0) {
-    if (input.state === "ArrangingPayment" && input.deadlinePassed) {
+    if (isPayableState(input.state) && input.deadlinePassed) {
       return { kind: "flag", flag: "unpaid-deadline" };
     }
 
     return { kind: "none" };
+  }
+
+  if (input.state === "ArrangingAdditionalPayment") {
+    return additionalPaymentReconciliation(input);
   }
 
   if (input.state !== "ArrangingPayment") {
@@ -207,6 +244,34 @@ export function reconcileDocument(input: ReconcileInput): Reconciliation {
   }
 
   return fullReconciliation(input);
+}
+
+const PAYABLE_STATES = new Set(["ArrangingPayment", "ArrangingAdditionalPayment"]);
+
+function isPayableState(state: string): boolean {
+  return PAYABLE_STATES.has(state);
+}
+
+/**
+ * The deficit states' documents (the order-lifecycle spec's routing): only a
+ * díjbekérő is an open demand there — settlement documents' money is already
+ * on the order — and the recording is per document: a fresh state carries the
+ * money not yet recorded from that document, clamped to the order's deficit.
+ */
+function additionalPaymentReconciliation(input: ReconcileInput): Reconciliation {
+  if (input.tipus !== DIJBEKERO_TIPUS) {
+    return { kind: "none" };
+  }
+
+  const delta = input.cumulative - input.documentPaid;
+
+  if (delta <= 0 || input.deficit <= 0) {
+    return { kind: "none" };
+  }
+
+  const amount = Math.min(delta, input.deficit);
+
+  return { kind: "record-full", amount, excess: delta - amount };
 }
 
 function depositReconciliation(

@@ -33,6 +33,7 @@ declare module "@vendure/core/dist/entity/custom-entity-fields" {
     languageCode: string | null;
     originDomain: string | null;
     placementSessionId: string | null;
+    accessToken: string | null;
     vatMode: string | null;
     pickupPoint: PickupPointSnapshot | null;
   }

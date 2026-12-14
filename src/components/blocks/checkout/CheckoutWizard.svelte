@@ -50,10 +50,10 @@
   import type { SetMembers } from "@/lib/basket/setDiscounts";
   import {
     barionRetryErrorKey,
-    paymentConfirmationUrl,
     paymentMethodsFor,
     type PaymentMethodId,
   } from "@/lib/basket/barion";
+  import { customerOrderUrl } from "@/lib/orders/params";
   import {
     layoutSteps,
     nextStep,
@@ -644,10 +644,10 @@
 
       if (!intent.ok) {
         // The placed order is inactive, so re-submitting the wizard cannot
-        // retry: the confirmation page owns the retry (same session, the
-        // placed order is still the intent's target). The basket stays — it
-        // is only cleared once the payment is confirmed.
-        globalThis.location.assign(paymentConfirmationUrl(result.order.code, locale));
+        // retry: the order page owns the retry (same session, the placed
+        // order is still the intent's target). The basket stays — it is only
+        // cleared once the payment is confirmed.
+        globalThis.location.assign(customerOrderUrl(result.order.code, locale));
         return;
       }
 

@@ -1,4 +1,5 @@
 import type hu from "./hu";
+import type { OrderStateName, PaymentStateName } from "@/lib/orders/schemas";
 
 type ShapeOf<T> = T extends string ? string : { [K in keyof T]: ShapeOf<T[K]> };
 
@@ -512,6 +513,107 @@ const translation = {
   },
   rss: {
     description: "Jedinečné, ručne vyrábané potreby pre bábätká",
+  },
+  orders: {
+    title: "Objednávka",
+    loading: "Načítava sa…",
+    placedOn: "Odoslané: {{date}}",
+    linesTitle: "Produkty",
+    quantity: "{{quantity}} ks",
+    deposit: "Záloha",
+    outstanding: "Na úhradu:",
+    codRemainder: "Kuriér pri dodaní vyberie {{amount}}.",
+    paymentTitle: "Platba",
+    paymentsTitle: "Platby",
+    deliveryTitle: "Doručenie",
+    billingTitle: "Fakturácia",
+    trackShipment: "Sledovanie zásielky",
+    updatesTitle: "Aktualizácie objednávky",
+    state: {
+      AddingItems: "Košík",
+      ArrangingPayment: "Čaká na platbu",
+      ArrangingAdditionalPayment: "Je potrebná doplatok",
+      DepositPaid: "Záloha prijatá",
+      PaymentSettled: "Platba vyrovnaná",
+      PartiallyShipped: "Čiastočne odoslané",
+      Shipped: "Odoslané",
+      PartiallyDelivered: "Čiastočne doručené",
+      Delivered: "Doručené",
+      Cancelled: "Zrušené",
+      Modifying: "Prebieha úprava",
+      Returned: "Vrátené odosielateľovi",
+    } as const satisfies Record<OrderStateName, string>,
+    paymentState: {
+      Created: "Vytvorené",
+      Authorized: "Predautorizované",
+      Settled: "Vyrovnané",
+      Pending: "Čakajúce",
+      Error: "Chybné",
+      Declined: "Zamietnuté",
+    } as const satisfies Record<PaymentStateName, string>,
+    update: {
+      kind: {
+        state: "Stav",
+        payment: "Platba",
+        modification: "Úprava",
+        shipping: "Doručenie",
+        note: "Správa",
+      },
+      fallback: "Objednávka sa aktualizovala.",
+      messages: {
+        state: {
+          ArrangingPayment: "Objednávka bola prijatá a čaká na platbu.",
+          ArrangingAdditionalPayment: "Pre objednávku je potrebný doplatok.",
+          DepositPaid: "Záloha bola prijatá.",
+          PaymentAuthorized: "Platba bola predautorizovaná.",
+          PaymentSettled: "Platba je vyrovnaná.",
+          PartiallyShipped: "Časť objednávky bola odoslaná.",
+          Shipped: "Zásielka je na ceste.",
+          PartiallyDelivered: "Časť objednávky bola doručená.",
+          Delivered: "Zásielka bola doručená.",
+          Cancelled: "Objednávka bola zrušená.",
+          Modifying: "Objednávka sa práve upravuje.",
+          Returned: "Zásielka sa vrátila odosielateľovi.",
+        },
+        payment: {
+          barion: "Platba cez Barion ({{amount}}).",
+          "bank-transfer": "Platba bankovým prevodom ({{amount}}).",
+          "cod-remainder": "Platba na dobierku ({{amount}}).",
+          refund: "Vrátenie platby ({{amount}}).",
+        },
+        modification: {
+          increase: "Celková suma objednávky sa zvýšila o {{priceChange}}.",
+          decrease: "Celková suma objednávky sa znížila o {{priceChange}}.",
+        },
+        shipping: {
+          created: "Zásielka je pripravená na odoslanie.",
+          arrived: "Zásielka dorazila na výdajné miesto.",
+        },
+        note: {
+          public: "{{note}}",
+        },
+      },
+    },
+    unauthorized: {
+      title: "Objednávku sa teraz nedá zobraziť",
+      note: "Odkaz je neplatný alebo vypršal. Vyžiadajte si nový odkaz s údajmi objednávky.",
+      recovery: "Vyžiadať odkaz",
+    },
+    error: {
+      title: "Objednávku sa teraz nedá načítať",
+      note: "Vyskytla sa sieťová chyba. Skúste to znova.",
+    },
+    recovery: {
+      title: "Nájsť objednávku",
+      intro: "Zadajte e-mailovú adresu a číslo objednávky a pošleme vám odkaz na jej zobrazenie.",
+      codeLabel: "Číslo objednávky *",
+      submit: "Vyžiadať odkaz",
+      sent: "Odkaz bol odoslaný",
+      sentNote:
+        "Ak údaje zodpovedajú odoslanej objednávke, odkaz na jej zobrazenie sme poslali na zadanú e-mailovú adresu.",
+      failed: "Požiadavku sa teraz nepodarilo dokončiť. Skúste to prosím neskôr.",
+      supportPrefix: "Ak narazíte na problém, napíšte nám:",
+    },
   },
 } as const satisfies ShapeOf<typeof hu>;
 

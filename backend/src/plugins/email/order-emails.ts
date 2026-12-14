@@ -27,6 +27,7 @@ import {
   type OrderEmailView,
 } from "./order-email-view";
 import { paymentLinkToken, paymentLinkUrl } from "../barion/payment-link";
+import { orderPageUrl } from "../customer-orders/order-page-link";
 import { loadEmailTransferInstructions } from "../bank-transfer/load-transfer-instructions";
 import { transferEmailView, type TransferEmailView } from "../bank-transfer/transfer-email-view";
 
@@ -122,6 +123,7 @@ function onNativeOrderPlaced(
       view: OrderEmailView;
       deposit: string | undefined;
       paymentPath: EmailPaymentPath;
+      orderLink: string;
       paymentLink: string | undefined;
       transfer: TransferEmailView | undefined;
     }
@@ -183,6 +185,7 @@ function onNativeOrderPlaced(
                 languageCode
               )
             : undefined,
+        orderLink: orderPageUrl(order.customFields.originDomain, order.code, languageCode),
         transfer:
           instructions === null ? undefined : transferEmailView(instructions, money, languageCode),
         ...(await orderEmailSettings(injector, ctx, order.customFields.originDomain ?? null)),
@@ -198,6 +201,7 @@ function onNativeOrderPlaced(
       paidByBarion: event.data.paymentPath === "barion",
       paidByTransfer: event.data.paymentPath === "bank-transfer",
       paymentLink: event.data.paymentLink,
+      orderLink: event.data.orderLink,
       transfer: event.data.transfer,
       ...event.data.view,
     }));
