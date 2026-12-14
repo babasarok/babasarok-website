@@ -80,7 +80,7 @@
     {#snippet priceTag(price: number | undefined | null)}
       {#if price}
         <span class="text-xs font-medium whitespace-nowrap opacity-70"
-          >{surcharge(price, currencyCode)}</span
+          >{surcharge(price, currencyCode, locale)}</span
         >
       {/if}
     {/snippet}
@@ -192,7 +192,7 @@
                   {#each items as item (item.label)}
                     <option value={item.value}>
                       {item.label || item.value}{item.price
-                        ? ` (${surcharge(item.price, currencyCode)})`
+                        ? ` (${surcharge(item.price, currencyCode, locale)})`
                         : ""}
                     </option>
                   {/each}
@@ -209,7 +209,7 @@
                         color_id: item.value,
                         hex: item.value,
                         label: item.price
-                          ? `${item.label ?? item.value} (${surcharge(item.price, currencyCode)})`
+                          ? `${item.label ?? item.value} (${surcharge(item.price, currencyCode, locale)})`
                           : (item.label ?? undefined),
                       }}
                       {selected}
@@ -294,7 +294,7 @@
                     />
                     {#if field.price}
                       <span class="text-xs font-medium whitespace-nowrap text-sand-700">
-                        {surcharge(field.price, currencyCode)}{field.price_unit === "word"
+                        {surcharge(field.price, currencyCode, locale)}{field.price_unit === "word"
                           ? i18n.t("basket.perWord")
                           : ""}
                       </span>

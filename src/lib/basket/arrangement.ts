@@ -1,5 +1,6 @@
 import { formatMoney } from "./money";
 import { depositAmount, type ShippingQuote } from "./schemas";
+import type { Locale } from "@/lib/i18n";
 
 /**
  * The deferred delivery variant's deposit disclosure (ADR 0021 §1): the
@@ -10,7 +11,8 @@ import { depositAmount, type ShippingQuote } from "./schemas";
 export function depositDisclosure(
   method: ShippingQuote | undefined,
   totalWithTax: number,
-  currency: string
+  currency: string,
+  locale: Locale
 ): { deposit: string; remainder: string } | null {
   const deposit = depositAmount(method);
 
@@ -21,7 +23,7 @@ export function depositDisclosure(
   const payable = Math.min(deposit, totalWithTax);
 
   return {
-    deposit: formatMoney(payable, currency),
-    remainder: formatMoney(totalWithTax - payable, currency),
+    deposit: formatMoney(payable, currency, locale),
+    remainder: formatMoney(totalWithTax - payable, currency, locale),
   };
 }

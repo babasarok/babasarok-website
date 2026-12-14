@@ -89,7 +89,7 @@
               {materialInfo.label || materialInfo.material_id}
               {#if material.price}
                 <span class="text-xs font-medium whitespace-nowrap opacity-70"
-                  >{surcharge(material.price, currencyCode)}</span
+                  >{surcharge(material.price, currencyCode, locale)}</span
                 >
               {/if}
             </Button>

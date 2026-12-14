@@ -51,7 +51,7 @@
             <p>
               {price.basePrice.price === undefined
                 ? "??"
-                : formatMoney(price.basePrice.price, currencyCode)}
+                : formatMoney(price.basePrice.price, currencyCode, locale)}
               {#if price.priced_by_length}
                 /m
               {/if}
@@ -61,7 +61,7 @@
           {#each activeOptions as opt (opt.label)}
             <div class="flex justify-between">
               <p>{opt.label}</p>
-              <p>{surcharge(opt.price, currencyCode)}</p>
+              <p>{surcharge(opt.price, currencyCode, locale)}</p>
             </div>
           {/each}
 
@@ -71,7 +71,7 @@
               <p>
                 {price.per_meter_price === undefined
                   ? "??"
-                  : `${formatMoney(price.per_meter_price, currencyCode)}/m`}
+                  : `${formatMoney(price.per_meter_price, currencyCode, locale)}/m`}
               </p>
             </div>
           {/if}
@@ -80,7 +80,9 @@
             <div class="flex justify-between font-medium text-brown-700">
               <p>{i18n.t("price.perUnit")}</p>
               <p>
-                {price.unitPrice === undefined ? "??" : formatMoney(price.unitPrice, currencyCode)}
+                {price.unitPrice === undefined
+                  ? "??"
+                  : formatMoney(price.unitPrice, currencyCode, locale)}
               </p>
             </div>
           {/if}
@@ -99,7 +101,9 @@
           {/if}
         </p>
         <p class="text-base font-semibold text-brown-800">
-          {price.totalPrice === undefined ? "--" : formatMoney(price.totalPrice, currencyCode)}
+          {price.totalPrice === undefined
+            ? "--"
+            : formatMoney(price.totalPrice, currencyCode, locale)}
         </p>
       </div>
     </div>

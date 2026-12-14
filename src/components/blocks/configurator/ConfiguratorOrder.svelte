@@ -407,8 +407,8 @@
           >
             <Icon icon="mdi:alert-circle" class="shrink-0" />
             {i18n.t("order.priceChangedBasket", {
-              shown: formatMoney(priceNotice.shown, priceNotice.currencyCode),
-              actual: formatMoney(priceNotice.actual, priceNotice.currencyCode),
+              shown: formatMoney(priceNotice.shown, priceNotice.currencyCode, locale),
+              actual: formatMoney(priceNotice.actual, priceNotice.currencyCode, locale),
             })}
           </div>
         {/if}
@@ -499,6 +499,7 @@
               {relatedProducts}
               {basketCountByProductId}
               {slugByProductId}
+              {currencyCode}
               materialParams={buildMaterialParams(item)}
               ready={!busy}
               onAddRelated={addRelated}
@@ -508,7 +509,7 @@
 
         {#if relatedGroups.length > 0}
           <div class="mt-6">
-            <RelatedItems groups={relatedGroups} {slugByProductId} {locale} />
+            <RelatedItems groups={relatedGroups} {slugByProductId} {locale} {currencyCode} />
           </div>
         {/if}
       {:else}

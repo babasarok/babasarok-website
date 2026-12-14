@@ -4,6 +4,7 @@
   import type { i18n as I18n } from "i18next";
   import I18nGate from "@/components/ui/I18nGate.svelte";
   import type { Locale } from "@/lib/i18n";
+  import { formatMoney } from "@/lib/basket/money";
   import { productPath } from "@/lib/product/pageParams";
 
   interface RelatedGroup {
@@ -20,9 +21,11 @@
      */
     groups: RelatedGroup[];
     slugByProductId?: Record<string, string | undefined>;
+    /** The storefront currency the definition's prices are denominated in. */
+    currencyCode: string;
   }
 
-  let { locale, groups, slugByProductId = {} }: Props = $props();
+  let { locale, groups, slugByProductId = {}, currencyCode }: Props = $props();
 </script>
 
 <I18nGate {locale}>
@@ -66,7 +69,9 @@
                   <p class="text-sm font-medium leading-tight text-dark">{related.title}</p>
                   {#if related.price}
                     <p class="text-xs text-brown-500">
-                      {i18n.t("price.from", { price: related.price })}
+                      {i18n.t("price.from", {
+                        price: formatMoney(related.price, currencyCode, locale),
+                      })}
                     </p>
                   {/if}
                 </div>

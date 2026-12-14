@@ -13,6 +13,8 @@
     relatedProducts: ConfiguratorProduct[];
     basketCountByProductId?: Record<string, number>;
     slugByProductId?: Record<string, string | undefined>;
+    /** The storefront currency the definition's prices are denominated in. */
+    currencyCode: string;
     /** The current item's materials, preselected on the sibling page the card links to. */
     materialParams: URLSearchParams;
     ready: boolean;
@@ -25,6 +27,7 @@
     relatedProducts,
     basketCountByProductId = {},
     slugByProductId = {},
+    currencyCode,
     materialParams,
     ready,
     onAddRelated,
@@ -53,6 +56,7 @@
           {@const slug = slugByProductId[related.product_id]}
           <SetSiblingCard
             {locale}
+            {currencyCode}
             product={related}
             href={slug ? productPath(slug, locale, materialParams) : undefined}
             added={basketCountByProductId[related.product_id] ?? 0}

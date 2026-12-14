@@ -120,7 +120,9 @@
    */
   const pending = $derived(basket.pendingPayment && order !== null);
   const disclosure = $derived(
-    order === null ? null : depositDisclosure(method, order.totalWithTax, order.currencyCode)
+    order === null
+      ? null
+      : depositDisclosure(method, order.totalWithTax, order.currencyCode, locale)
   );
   const wizardSteps = $derived(
     pending ? steps.filter((stepDef) => stepDef.id === "payment") : steps
@@ -503,6 +505,7 @@
         values.address,
         fee,
         current.currencyCode,
+        locale,
         t,
         current.customFields?.pickupPoint
       );
@@ -813,7 +816,7 @@
                           shippingRows={stepRows("shipping", saved, order, t)}
                           billingRows={stepRows("billing", saved, order, t)}
                           paymentRows={stepRows("payment", saved, order, t)}
-                          total={formatMoney(order.totalWithTax, order.currencyCode)}
+                          total={formatMoney(order.totalWithTax, order.currencyCode, locale)}
                           bind:terms={termsAccepted}
                           {error}
                           {submitFailure}

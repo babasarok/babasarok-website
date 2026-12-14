@@ -232,7 +232,7 @@
           {#if count > 1}
             <div class="flex justify-between text-xs text-brown-600">
               <p>{i18n.t("price.perUnit")}</p>
-              <p>{formatMoney(variant.priceWithTax, ordering.currencyCode)}</p>
+              <p>{formatMoney(variant.priceWithTax, ordering.currencyCode, locale)}</p>
             </div>
           {/if}
 
@@ -246,7 +246,7 @@
               {/if}
             </p>
             <p class="text-base font-semibold text-brown-800">
-              {formatMoney(variant.priceWithTax * count, ordering.currencyCode)}
+              {formatMoney(variant.priceWithTax * count, ordering.currencyCode, locale)}
             </p>
           </div>
         </div>
@@ -273,8 +273,8 @@
         >
           <Icon icon="mdi:alert-circle" class="shrink-0" />
           {i18n.t("order.priceChangedBasket", {
-            shown: formatMoney(priceNotice.shown, priceNotice.currencyCode),
-            actual: formatMoney(priceNotice.actual, priceNotice.currencyCode),
+            shown: formatMoney(priceNotice.shown, priceNotice.currencyCode, locale),
+            actual: formatMoney(priceNotice.actual, priceNotice.currencyCode, locale),
           })}
         </div>
       {/if}

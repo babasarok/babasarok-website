@@ -71,7 +71,7 @@ export function transferRows(instructions: TransferInstructions, locale: Locale)
   }
 
   rows.push(
-    { key: "amount", value: formatMoney(instructions.amount, instructions.currencyCode) },
+    { key: "amount", value: formatMoney(instructions.amount, instructions.currencyCode, locale) },
     { key: "reference", value: instructions.reference ?? "" },
     {
       key: "deadline",

@@ -91,7 +91,7 @@
               <span class="text-xs select-none">{line.quantity} {i18n.t("common.piece")}</span>
             </div>
             <p class="text-sm font-medium text-dark">
-              {formatMoney(line.discountedLinePriceWithTax, currencyCode)}
+              {formatMoney(line.discountedLinePriceWithTax, currencyCode, locale)}
             </p>
           </div>
         </div>
@@ -186,8 +186,8 @@
             <p class="flex items-start gap-1 rounded-lg bg-warning-50 p-2 text-sm text-warning-800">
               <Icon icon="mdi:alert-circle" class="mt-0.5 shrink-0" />
               {i18n.t("order.priceChanged", {
-                shown: formatMoney(priceChange.shown, currencyCode),
-                actual: formatMoney(priceChange.actual, currencyCode),
+                shown: formatMoney(priceChange.shown, currencyCode, locale),
+                actual: formatMoney(priceChange.actual, currencyCode, locale),
               })}
             </p>
           {/if}

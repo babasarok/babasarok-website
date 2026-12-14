@@ -89,7 +89,7 @@ const translation = {
     perWord: " / szó",
   },
   price: {
-    from: "{{price}} Ft-tól",
+    from: "{{price}}-tól",
     base: "Alapár",
     perMeter: "Méterár",
     perUnit: "Egységár",

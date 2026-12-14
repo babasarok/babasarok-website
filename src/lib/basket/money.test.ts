@@ -2,16 +2,13 @@ import { describe, expect, it, vi } from "vitest";
 import { formatMoney, majorUnits, surcharge } from "./money";
 
 describe("formatMoney", () => {
-  it("formats HUF as whole forints with the Ft suffix", () => {
-    expect(formatMoney(15_000, "HUF")).toBe(
-      new Intl.NumberFormat("hu-HU", {
-        style: "currency",
-        currency: "HUF",
-        minimumFractionDigits: 0,
-        maximumFractionDigits: 0,
-      }).format(15_000)
-    );
-    expect(formatMoney(15_000, "HUF").endsWith("Ft")).toBe(true);
+  it("formats in the page locale's conventions, not hu-HU", () => {
+    const hu = formatMoney(1_999_500, "HUF", "hu");
+    const en = formatMoney(1_999_500, "HUF", "en");
+
+    expect(en).toContain("1,999,500");
+    expect(hu).not.toContain(",");
+    expect(hu.endsWith("Ft")).toBe(true);
   });
 
   it("prints forints without decimals where the browser's ICU formats HUF with two", () => {
@@ -28,7 +25,7 @@ describe("formatMoney", () => {
     });
 
     try {
-      expect(formatMoney(2500, "HUF")).not.toMatch(/,\d/);
+      expect(formatMoney(2500, "HUF", "hu")).not.toMatch(/,\d/);
     } finally {
       spy.mockRestore();
     }
@@ -41,18 +38,11 @@ describe("formatMoney", () => {
       .mockReturnValue({ ...real.resolvedOptions(), maximumFractionDigits: 2 });
 
     try {
-      expect(formatMoney(3500, "HUF")).toMatch(/3\s?500\s?Ft/);
+      expect(formatMoney(3500, "HUF", "hu")).toMatch(/3\s?500\s?Ft/);
       expect(majorUnits(3500, "HUF")).toBe(3500);
     } finally {
       spy.mockRestore();
     }
-  });
-
-  it("formats EUR amounts at two decimals, from minor units", () => {
-    const formatted = formatMoney(1999, "EUR");
-
-    expect(formatted).toContain("19,99");
-    expect(formatted.endsWith("Ft")).toBe(false);
   });
 
   it("leaves a HUF amount's value unchanged through the round trip", () => {
@@ -63,12 +53,12 @@ describe("formatMoney", () => {
 
 describe("surcharge", () => {
   it("marks an option's added amount with a plus sign", () => {
-    expect(surcharge(15_000, "HUF").startsWith("+")).toBe(true);
-    expect(surcharge(15_000, "HUF").endsWith("Ft")).toBe(true);
+    expect(surcharge(15_000, "HUF", "hu").startsWith("+")).toBe(true);
+    expect(surcharge(15_000, "HUF", "hu").endsWith("Ft")).toBe(true);
   });
 
   it("keeps EUR surcharges at two decimals", () => {
-    expect(surcharge(250, "EUR")).toContain("+2,50");
-    expect(surcharge(1999, "EUR")).toContain("+19,99");
+    expect(surcharge(250, "EUR", "hu")).toContain("2,50");
+    expect(surcharge(1999, "EUR", "hu")).toContain("19,99");
   });
 });

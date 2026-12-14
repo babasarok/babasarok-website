@@ -77,13 +77,13 @@ describe("contactRows", () => {
 
 describe("shippingRows", () => {
   it("is empty when no method is chosen", () => {
-    expect(shippingRows(undefined, address, charged, "HUF", t)).toEqual([]);
+    expect(shippingRows(undefined, address, charged, "HUF", "hu", t)).toEqual([]);
   });
 
   it("lists the method, what the order charges and the delivery address", () => {
-    expect(shippingRows(gls, address, charged, "HUF", t)).toEqual([
+    expect(shippingRows(gls, address, charged, "HUF", "hu", t)).toEqual([
       { label: "checkout.detail.method", value: "GLS" },
-      { label: "checkout.detail.fee", value: formatMoney(2500, "HUF") },
+      { label: "checkout.detail.fee", value: formatMoney(2500, "HUF", "hu") },
       { label: "checkout.detail.address", value: addressValue },
     ]);
   });
@@ -91,27 +91,27 @@ describe("shippingRows", () => {
   it("names Slovakia in the delivery address and leaves other codes raw", () => {
     const slovak = { ...address, country: "SK" };
 
-    expect(shippingRows(gls, slovak, charged, "EUR", t)[2]).toEqual({
+    expect(shippingRows(gls, slovak, charged, "EUR", "hu", t)[2]).toEqual({
       label: "checkout.detail.address",
       value: "Fő u. 12, 3894 Telkibánya, checkout.countrySK",
     });
-    expect(shippingRows(gls, { ...address, country: "DE" }, charged, "EUR", t)[2]).toEqual({
+    expect(shippingRows(gls, { ...address, country: "DE" }, charged, "EUR", "hu", t)[2]).toEqual({
       label: "checkout.detail.address",
       value: "Fő u. 12, 3894 Telkibánya, DE",
     });
   });
 
   it("says free when a promotion zeroed a charged delivery", () => {
-    expect(shippingRows(gls, address, { listPrice: 2500, charged: 0 }, "HUF", t)[1]).toEqual({
+    expect(shippingRows(gls, address, { listPrice: 2500, charged: 0 }, "HUF", "hu", t)[1]).toEqual({
       label: "checkout.detail.fee",
       value: "checkout.free",
     });
   });
 
   it("omits the address for a method that needs none", () => {
-    expect(shippingRows(pickup, address, { listPrice: 0, charged: 0 }, "HUF", t)).toEqual([
+    expect(shippingRows(pickup, address, { listPrice: 0, charged: 0 }, "HUF", "hu", t)).toEqual([
       { label: "checkout.detail.method", value: "Személyes átvétel" },
-      { label: "checkout.detail.fee", value: formatMoney(0, "HUF") },
+      { label: "checkout.detail.fee", value: formatMoney(0, "HUF", "hu") },
     ]);
   });
 });
