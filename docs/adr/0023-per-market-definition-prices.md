@@ -107,6 +107,11 @@ data migration wraps the existing amounts.
    storefront, and the dashboard shows "EUR prices missing" on the definition
    list and the product page. The 0 Ft save rule runs per fully priced
    storefront.
+   _Revised 2026-12-14: the length-pricing source field's option prices are not
+   amounts. The source field carries no buyer-facing price — the line valuation
+   skips it (it scales, it does not price) and the editor hides its price
+   inputs — so its options' prices never make a storefront incomplete; the
+   projection fills them with 0 and the completeness check ignores them._
 4. **Editing.** Every price input shows one field per storefront, side by
    side, labelled with the storefront's currency; a "copy prices from another
    storefront" action fills a storefront from another (for a storefront split).
