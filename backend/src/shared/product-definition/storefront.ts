@@ -1,4 +1,4 @@
-import { hasAnyStorefrontPrice } from "./stored";
+import { hasAnyStorefrontPrice, lengthPricingSourceFieldId } from "./stored";
 import type { StorefrontCode } from "../storefront";
 import type { StorefrontMoney } from "./model";
 import type { ProductDefinition, ProductField } from "./product";
@@ -14,18 +14,23 @@ function projectedPrice(price: StorefrontMoney, storefront: StorefrontCode): num
   return price[storefront];
 }
 
-function projectField(field: StoredProductField, storefront: StorefrontCode): ProductField | null {
+function projectField(
+  field: StoredProductField,
+  storefront: StorefrontCode,
+  sourceFieldId: string | undefined
+): ProductField | null {
   if (field.kind === "choice") {
+    const scales = field.id === sourceFieldId;
     const options: Extract<ProductField, { kind: "choice" }>["options"] = [];
 
     for (const option of field.options) {
       const price = projectedPrice(option.price, storefront);
 
-      if (price === undefined) {
+      if (price === undefined && !scales) {
         return null;
       }
 
-      options.push({ ...option, price });
+      options.push({ ...option, price: price ?? 0 });
     }
 
     return { ...field, options };
@@ -34,11 +39,11 @@ function projectField(field: StoredProductField, storefront: StorefrontCode): Pr
   if (field.kind === "input" || field.kind === "toggle") {
     const price = projectedPrice(field.price, storefront);
 
-    if (price === undefined) {
+    if (price === undefined && field.id !== sourceFieldId) {
       return null;
     }
 
-    return { ...field, price };
+    return { ...field, price: price ?? 0 };
   }
 
   if (field.kind === "material") {
@@ -91,9 +96,10 @@ export function definitionForStorefront(
   }
 
   const fields: ProductDefinition["fields"] = [];
+  const sourceFieldId = lengthPricingSourceFieldId(stored);
 
   for (const field of stored.fields) {
-    const projected = projectField(field, storefront);
+    const projected = projectField(field, storefront, sourceFieldId);
 
     if (projected === null) {
       return null;
@@ -130,14 +136,19 @@ export function missingStorefrontPrices(
     missing.basePrice = true;
   }
 
+  const sourceFieldId = lengthPricingSourceFieldId(stored);
+
   for (const field of stored.fields) {
     if (field.kind === "choice") {
-      push(
-        field.id,
-        field.options
-          .filter((option) => option.price[storefront] === undefined)
-          .map((option) => option.id)
-      );
+      if (field.id !== sourceFieldId) {
+        push(
+          field.id,
+          field.options
+            .filter((option) => option.price[storefront] === undefined)
+            .map((option) => option.id)
+        );
+      }
+
       continue;
     }
 
@@ -158,7 +169,7 @@ export function missingStorefrontPrices(
           ? field.pricing.price
           : field.pricing.pricePerWord;
 
-    if (price[storefront] === undefined) {
+    if (field.id !== sourceFieldId && price[storefront] === undefined) {
       missing.fields.push({ fieldId: field.id, optionIds: [] });
     }
   }

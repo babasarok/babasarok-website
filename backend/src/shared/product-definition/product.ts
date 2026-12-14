@@ -37,6 +37,7 @@ export const ProductDefinitionSchema = z.strictObject({
 });
 
 export type ProductPricing = z.output<typeof ProductPricingSchema>;
+export type ProductPricingInput = z.input<typeof ProductPricingSchema>;
 export type ProductField = z.output<typeof ProductFieldSchema>;
 export type ProductDefinition = z.output<typeof ProductDefinitionSchema>;
 export type ProductDefinitionInput = z.input<typeof ProductDefinitionSchema>;

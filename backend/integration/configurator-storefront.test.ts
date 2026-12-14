@@ -30,6 +30,7 @@ import { run, startServer, type IntegrationServer } from "./harness";
 const COMPLETE_ID = "m17-configurator-assign";
 const INCOMPLETE_ID = "m17-configurator-incomplete";
 const SOFT_DELETED_VARIANT_ID = "m17-soft-deleted-variant";
+const LENGTH_ID = "m17-configurator-length";
 
 const MembershipGraph = z.object({
   storefrontCode: z.string(),
@@ -386,6 +387,37 @@ describe("configurator storefront assignment", () => {
     expect(synced.syncState).toBe("synced");
     expect(huPriceOf(afterSync)).toBe(13_000);
   });
+
+  it("assigns a length-priced product whose source field carries no EUR price", async () => {
+    await run(
+      server.supersetAdmin,
+      CREATE_DEFINITION,
+      { definition: lengthDefinitionInput(LENGTH_ID), name: "M17 Méteráru" },
+      z.unknown()
+    );
+    await waitForSync(LENGTH_ID);
+
+    const nativeProductId = await nativeIdOf(LENGTH_ID);
+    const result = await run(
+      server.admin,
+      AssignMutation,
+      { input: { productId: String(nativeProductId), storefrontCode: "eur" } },
+      z.object({ assignConfiguratorToStorefront: MembershipGraph })
+    );
+
+    expect(result.assignConfiguratorToStorefront).toMatchObject({
+      storefrontCode: "eur",
+      productAssigned: true,
+    });
+    expect(result.assignConfiguratorToStorefront.variants).toEqual([
+      expect.objectContaining({ assigned: true, price: 350 }),
+    ]);
+
+    const product = await loadProduct(nativeProductId);
+
+    expect(inEurChannel(product)).toBe(true);
+    expect(eurPriceOf(product)).toBe(350);
+  });
 });
 
 async function createDefinition(
@@ -438,6 +470,36 @@ function definitionInput(
             label: { hu: "Piros" },
             price: eurOptions ? { hu: 200, eur: 250 } : { hu: 200 },
           },
+        ],
+      },
+    ],
+    forbiddenMaterialCombinations: [],
+  };
+}
+
+function lengthDefinitionInput(id: string): StoredProductDefinitionInput {
+  return {
+    id,
+    basePrice: { hu: 5000, eur: 350 },
+    pricing: { kind: "length", sourceFieldId: "hossz" },
+    fields: [
+      {
+        kind: "input",
+        id: "hossz",
+        label: { hu: "Hosszúság" },
+        visibility: { kind: "always" },
+        required: true,
+        price: { hu: 0 },
+      },
+      {
+        kind: "material",
+        id: "anyag",
+        label: { hu: "Anyag" },
+        colorCount: { kind: "fixed", count: 1 },
+        options: [
+          { materialId: "int-pamut", price: { hu: 500, eur: 25 } },
+          { materialId: "int-vaszon", price: { hu: 1500, eur: 60 } },
+          { materialId: "int-len", price: { hu: 2500, eur: 95 } },
         ],
       },
     ],

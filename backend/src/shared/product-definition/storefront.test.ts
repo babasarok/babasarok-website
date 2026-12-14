@@ -106,6 +106,41 @@ function withoutChoiceOptionEur(
   return { ...definition, fields };
 }
 
+/** The length fixture with an input field as the pricing source — its price
+ * is inert the same way a choice source's option prices are. */
+const inputSourceProduct = StoredProductDefinitionSchema.parse({
+  ...lengthProduct,
+  pricing: { kind: "length", sourceFieldId: "hossz" },
+  fields: [
+    {
+      kind: "input",
+      id: "hossz",
+      label: { hu: "Hosszúság" },
+      visibility: { kind: "always" },
+      required: true,
+      price: 0,
+    },
+    ...lengthProduct.fields.filter((field) => field.id !== "sizes"),
+  ],
+});
+
+function withoutFieldEurPrice(
+  definition: StoredProductDefinition,
+  fieldId: string
+): StoredProductDefinition {
+  const fields: StoredProductDefinition["fields"] = definition.fields.map((field) => {
+    if ((field.kind !== "input" && field.kind !== "toggle") || field.id !== fieldId) {
+      return field;
+    }
+
+    const { eur: _eur, ...price } = field.price;
+
+    return { ...field, price };
+  });
+
+  return { ...definition, fields };
+}
+
 function projectedPriceValues(definition: ProductDefinition): number[] {
   return [
     definition.basePrice,
@@ -164,6 +199,48 @@ describe("definitionForStorefront", () => {
 
     expect(definitionForStorefront(stored, "eur")).toBeNull();
   });
+
+  it("projects a EUR length definition whose source options carry no EUR price", () => {
+    const stored = withoutChoiceOptionEur(
+      withoutChoiceOptionEur(
+        fullyPriceEur(StoredProductDefinitionSchema.parse(lengthProduct)),
+        "sizes",
+        "200"
+      ),
+      "sizes",
+      "380"
+    );
+    const projected = definitionForStorefront(stored, "eur");
+
+    if (projected === null) {
+      throw new Error("A length definition is sellable without EUR prices on its source options.");
+    }
+
+    const sizes = projected.fields.find((field) => field.kind === "choice" && field.id === "sizes");
+
+    if (sizes === undefined || sizes.kind !== "choice") {
+      throw new Error("The length fixture has no sizes field.");
+    }
+
+    expect(sizes.options.map((option) => option.price)).toEqual([0, 0]);
+  });
+
+  it("projects a EUR length definition whose input source field carries no EUR price", () => {
+    const stored = withoutFieldEurPrice(fullyPriceEur(inputSourceProduct), "hossz");
+    const projected = definitionForStorefront(stored, "eur");
+
+    if (projected === null) {
+      throw new Error("A length definition is sellable without a EUR price on its source field.");
+    }
+
+    const hossz = projected.fields.find((field) => field.kind === "input");
+
+    if (hossz === undefined) {
+      throw new Error("The input-source fixture has no input field.");
+    }
+
+    expect(hossz.price).toBe(0);
+  });
 });
 
 describe("hasMissingStorefrontPrices", () => {
@@ -184,6 +261,26 @@ describe("hasMissingStorefrontPrices", () => {
     const unpriced = StoredProductDefinitionSchema.parse(unitProduct);
 
     expect(hasMissingStorefrontPrices(unpriced, "eur")).toBe(false);
+  });
+
+  it("stays silent for a length definition whose only missing EUR prices are the source options", () => {
+    const stored = withoutChoiceOptionEur(
+      withoutChoiceOptionEur(
+        fullyPriceEur(StoredProductDefinitionSchema.parse(lengthProduct)),
+        "sizes",
+        "200"
+      ),
+      "sizes",
+      "380"
+    );
+
+    expect(hasMissingStorefrontPrices(stored, "eur")).toBe(false);
+  });
+
+  it("stays silent for a length definition whose only missing EUR price is its input source's", () => {
+    const stored = withoutFieldEurPrice(fullyPriceEur(inputSourceProduct), "hossz");
+
+    expect(hasMissingStorefrontPrices(stored, "eur")).toBe(false);
   });
 });
 
@@ -230,6 +327,26 @@ describe("missingStorefrontPrices", () => {
       fieldId: material.id,
       optionIds: material.options.map((option) => option.materialId),
     });
+  });
+
+  it("ignores the length source field's options", () => {
+    const stored = withoutChoiceOptionEur(
+      withoutChoiceOptionEur(
+        fullyPriceEur(StoredProductDefinitionSchema.parse(lengthProduct)),
+        "sizes",
+        "200"
+      ),
+      "sizes",
+      "380"
+    );
+
+    expect(missingStorefrontPrices(stored, "eur")).toBeNull();
+  });
+
+  it("ignores an input source field's own price", () => {
+    const stored = withoutFieldEurPrice(fullyPriceEur(inputSourceProduct), "hossz");
+
+    expect(missingStorefrontPrices(stored, "eur")).toBeNull();
   });
 });
 

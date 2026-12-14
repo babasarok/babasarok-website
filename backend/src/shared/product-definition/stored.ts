@@ -8,7 +8,7 @@ import { MaterialIdSchema } from "./material";
 import { StorefrontMoneySchema } from "./model";
 import type { StorefrontMoney } from "./model";
 import { ProductDefinitionSchema, ProductPricingSchema } from "./product";
-import type { ProductDefinition, ProductField } from "./product";
+import type { ProductDefinition, ProductField, ProductPricingInput } from "./product";
 
 const StoredChoiceFieldSchema = ChoiceFieldSchema.extend({
   options: z.array(ChoiceOptionSchema.extend({ price: StorefrontMoneySchema })).min(1),
@@ -205,6 +205,16 @@ export function preserveEurPricesFromHuEdit(
   };
 }
 
+/** The choice field whose custom value is the buyer-entered length, when the
+ * definition prices per metre. Its options' prices never reach a buyer price
+ * (the line valuation skips the source field — it scales, it does not price),
+ * so they are not amounts and never make a storefront incomplete. */
+export function lengthPricingSourceFieldId(definition: {
+  pricing: ProductPricingInput;
+}): string | undefined {
+  return definition.pricing.kind === "length" ? definition.pricing.sourceFieldId : undefined;
+}
+
 /** Whether at least one amount carries the storefront. Also accepts the
  * editor's input shape (plain strings) so the live draft drives the same
  * verdict the saved definition gets. */
@@ -216,8 +226,21 @@ export function hasAnyStorefrontPrice(
     return true;
   }
 
+  const sourceFieldId = lengthPricingSourceFieldId(definition);
+
   for (const field of definition.fields) {
-    if (field.kind === "choice" || field.kind === "material") {
+    if (field.kind === "choice") {
+      if (
+        field.id !== sourceFieldId &&
+        field.options.some((option) => option.price[storefront] !== undefined)
+      ) {
+        return true;
+      }
+
+      continue;
+    }
+
+    if (field.kind === "material") {
       if (field.options.some((option) => option.price[storefront] !== undefined)) {
         return true;
       }
@@ -226,7 +249,7 @@ export function hasAnyStorefrontPrice(
     }
 
     if (field.kind === "input" || field.kind === "toggle") {
-      if (field.price[storefront] !== undefined) {
+      if (field.id !== sourceFieldId && field.price[storefront] !== undefined) {
         return true;
       }
 
