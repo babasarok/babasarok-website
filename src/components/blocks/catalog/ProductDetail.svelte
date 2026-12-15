@@ -10,6 +10,7 @@
   import { toProductPageData } from "@/lib/catalog/productPage";
   import {
     productConditionalOffers,
+    productNamesForVariants,
     productSaleBadge,
     promotionsForVariant,
     storewidePromotions,
@@ -75,8 +76,25 @@
     return "";
   }
 
-  function formatOffer(i18n: I18n, offer: ProductOffer, currency: string | undefined): string {
+  function formatOffer(
+    i18n: I18n,
+    offer: ProductOffer,
+    currency: string | undefined,
+    catalogProducts: ReadonlyArray<{ name: string; variantIds: readonly string[] }>
+  ): string {
     if (offer.kind === "buyXGetY") {
+      const productsX = productNamesForVariants(offer.variantIdsX, catalogProducts).join(", ");
+      const productsY = productNamesForVariants(offer.variantIdsY, catalogProducts).join(", ");
+
+      if (productsX !== "" && productsY !== "") {
+        return i18n.t("promotions.buyXGetYNamed", {
+          amountX: offer.amountX,
+          productsX,
+          amountY: offer.amountY,
+          productsY,
+        });
+      }
+
       return i18n.t("promotions.buyXGetY", {
         amountX: offer.amountX,
         amountY: offer.amountY,
@@ -100,7 +118,25 @@
       });
     }
 
-    return `${offer.name} · ${formatReward(i18n, offer.reward, currency)}`;
+    const reward = formatReward(i18n, offer.reward, currency);
+
+    if (offer.role === "orderTrigger") {
+      return i18n.t("promotions.orderTrigger", { reward });
+    }
+
+    const partnerNames = productNamesForVariants(offer.partnerVariantIds, catalogProducts).join(
+      ", "
+    );
+
+    if (partnerNames === "") {
+      return reward;
+    }
+
+    if (offer.role === "trigger") {
+      return i18n.t("promotions.crossSellTrigger", { products: partnerNames, reward });
+    }
+
+    return i18n.t("promotions.crossSellReward", { products: partnerNames, reward });
   }
 
   function retry(): void {
@@ -224,7 +260,7 @@
                         class="rounded-lg border border-success-200 bg-success-50 px-3 py-2 text-xs text-success-800"
                       >
                         <span class="font-semibold">{offer.name}:</span>
-                        {formatOffer(i18n, offer, currencyCode)}
+                        {formatOffer(i18n, offer, currencyCode, loadedCatalog.products)}
                       </p>
                     {/each}
                   </div>

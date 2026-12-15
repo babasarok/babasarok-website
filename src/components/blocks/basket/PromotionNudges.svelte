@@ -8,7 +8,7 @@
     type PromotionNudge,
   } from "@/lib/basket/promotionNudges";
   import type { Order } from "@/lib/basket/schemas";
-  import type { PromotionReward } from "@/lib/catalog/promotions";
+  import { productNamesForVariants, type PromotionReward } from "@/lib/catalog/promotions";
   import { remoteValue } from "@/lib/catalog/remote.svelte";
   import { catalogStore } from "@/lib/catalog/store";
   import type { Locale } from "@/lib/i18n";
@@ -22,6 +22,10 @@
   let { locale, order, i18n }: Props = $props();
 
   const catalog = remoteValue(() => catalogStore.catalog(locale));
+
+  const catalogProducts = $derived(
+    catalog.current.status === "ready" ? catalog.current.value.products : []
+  );
 
   const nudges = $derived(
     catalog.current.status === "ready"
@@ -69,6 +73,16 @@
     }
 
     if (nudge.kind === "addRewardItem") {
+      const products = productNamesForVariants(nudge.variantIdsY, catalogProducts).join(", ");
+
+      if (products !== "") {
+        return i18n.t("promotions.nudgeAddRewardNamed", {
+          count: nudge.remainingY,
+          products,
+          name: nudge.name,
+        });
+      }
+
       return i18n.t("promotions.nudgeAddReward", {
         count: nudge.remainingY,
         name: nudge.name,
@@ -76,9 +90,34 @@
     }
 
     if (nudge.kind === "addTriggerItem") {
+      const productsX = productNamesForVariants(nudge.variantIdsX, catalogProducts).join(", ");
+      const productsY = productNamesForVariants(nudge.variantIdsY, catalogProducts).join(", ");
+
+      if (productsX !== "" && productsY !== "") {
+        return i18n.t("promotions.nudgeAddTriggerNamed", {
+          count: nudge.remainingX,
+          productsX,
+          amountY: nudge.amountY,
+          productsY,
+          name: nudge.name,
+        });
+      }
+
       return i18n.t("promotions.nudgeAddTrigger", {
         count: nudge.remainingX,
         amountY: nudge.amountY,
+        name: nudge.name,
+      });
+    }
+
+    const rewardProducts = productNamesForVariants(nudge.rewardVariantIds, catalogProducts).join(
+      ", "
+    );
+
+    if (rewardProducts !== "") {
+      return i18n.t("promotions.nudgeCrossSellNamed", {
+        products: rewardProducts,
+        reward: rewardLabel(nudge.reward),
         name: nudge.name,
       });
     }

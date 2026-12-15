@@ -193,7 +193,7 @@ describe("projectCatalogPromotions", () => {
     ]);
   });
 
-  it("projects fixed-amount item discounts (order_line_fixed_discount)", () => {
+  it("projects fixed-amount item discounts (order_line_fixed_discount) keeping their conditions", () => {
     const fixed = candidate({
       id: 20,
       name: "2000 Ft kedvezmény",
@@ -221,9 +221,22 @@ describe("projectCatalogPromotions", () => {
         kind: "fixed",
         scope: "item",
         value: 2000,
-        variantIds: ["3212"],
+        variantIds: [],
         facetValueIds: [],
-        conditions: [],
+        conditions: [
+          {
+            kind: "containsProducts",
+            amount: null,
+            taxInclusive: null,
+            minimum: 1,
+            variantIds: ["3212"],
+            facetValueIds: [],
+            amountX: null,
+            variantIdsX: [],
+            amountY: null,
+            variantIdsY: [],
+          },
+        ],
       },
     ]);
   });

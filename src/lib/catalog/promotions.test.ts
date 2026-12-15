@@ -301,6 +301,8 @@ describe("storewidePromotions and productConditionalOffers", () => {
         kind: "buyXGetY",
         amountX: 2,
         amountY: 1,
+        variantIdsX: ["10"],
+        variantIdsY: ["11"],
       },
     ]);
   });

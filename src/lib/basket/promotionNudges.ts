@@ -25,6 +25,7 @@ export type PromotionNudge =
       name: string;
       kind: "addRewardItem";
       remainingY: number;
+      variantIdsY: string[];
     }
   | {
       key: string;
@@ -33,12 +34,15 @@ export type PromotionNudge =
       kind: "addTriggerItem";
       remainingX: number;
       amountY: number;
+      variantIdsX: string[];
+      variantIdsY: string[];
     }
   | {
       key: string;
       promotionId: string;
       name: string;
       kind: "crossSell";
+      rewardVariantIds: string[];
       reward: PromotionReward;
     };
 
@@ -141,6 +145,7 @@ export function promotionNudges(
           name: promotion.name,
           kind: "addRewardItem",
           remainingY: bxgy.amountY - qtyY,
+          variantIdsY: bxgy.variantIdsY,
         });
       } else if (qtyX > 0 && qtyX < bxgy.amountX) {
         nudges.push({
@@ -150,6 +155,8 @@ export function promotionNudges(
           kind: "addTriggerItem",
           remainingX: bxgy.amountX - qtyX,
           amountY: bxgy.amountY,
+          variantIdsX: bxgy.variantIdsX,
+          variantIdsY: bxgy.variantIdsY,
         });
       }
 
@@ -254,6 +261,7 @@ export function promotionNudges(
         promotionId: promotion.id,
         name: promotion.name,
         kind: "crossSell",
+        rewardVariantIds: promotion.variantIds,
         reward,
       });
     }

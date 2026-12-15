@@ -217,6 +217,30 @@ describe("summaryDiscounts and subtotalBeforeDiscounts", () => {
     expect(subtotalBeforeDiscounts(active)).toBe(8000);
   });
 
+  it("treats empty-string couponCode from Vendure dashboard saves as an automatic promotion", () => {
+    const active = order({
+      subTotalWithTax: 8000,
+      promotions: [{ id: "5", couponCode: "" }],
+      lines: [
+        line({
+          linePriceWithTax: 10_000,
+          discountedLinePriceWithTax: 8000,
+          discounts: [
+            {
+              description: "Készletes akció",
+              amountWithTax: -2000,
+              adjustmentSource: "PROMOTION:5",
+            },
+          ],
+        }),
+      ],
+    });
+
+    expect(summaryDiscounts(active)).toEqual([
+      { key: "PROMOTION:5", code: null, label: "Készletes akció", amountWithTax: -2000 },
+    ]);
+  });
+
   it("sums the same promotion across multiple order lines", () => {
     const active = order({
       subTotalWithTax: 16_000,

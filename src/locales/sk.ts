@@ -175,12 +175,21 @@ const translation = {
     rewardFreeShipping: "doprava zdarma",
     multiBuy: "Kúpte aspoň {{count}} ks: {{reward}}",
     buyXGetY: "Kúpte {{amountX}} ks, {{amountY}} ks zdarma",
+    buyXGetYNamed:
+      "Kúpte {{amountX}} ks {{productsX}} a získate {{amountY}} ks {{productsY}} zdarma",
+    crossSellTrigger: "Kúpte tento produkt a získate {{products}} so zľavou: {{reward}}!",
+    crossSellReward: "Pri kúpe produktu {{products}} získate na tento produkt: {{reward}}!",
+    orderTrigger: "Pri kúpe tohto produktu získate: {{reward}}!",
     minimumOrder: "Nad {{amount}}: {{reward}}",
     nudgeSpendMore: "Pridajte ešte {{remaining}} a získate {{reward}} ({{name}})",
     nudgeAddQuantity: "Pridajte ešte {{count}} ks a získate {{reward}} ({{name}})",
     nudgeAddReward: "Pridajte do košíka ešte {{count}} ks darčekového produktu ({{name}})",
+    nudgeAddRewardNamed: "Pridajte do košíka ešte {{count}} ks {{products}} zdarma ({{name}})",
     nudgeAddTrigger: "Pridajte ešte {{count}} ks a získate {{amountY}} ks zdarma ({{name}})",
+    nudgeAddTriggerNamed:
+      "Pridajte ešte {{count}} ks {{productsX}} a získate {{amountY}} ks {{productsY}} zdarma ({{name}})",
     nudgeCrossSell: "Ponuka: {{name}} ({{reward}})",
+    nudgeCrossSellNamed: "Ponuka odomknutá: {{products}} teraz {{reward}} ({{name}})",
   },
   readyMade: {
     badge: "Produkt na sklade",

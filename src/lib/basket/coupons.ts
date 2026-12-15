@@ -16,7 +16,7 @@ function couponCodeBySource(order: Order): Map<string, string> {
   const codeBySource = new Map<string, string>();
 
   for (const promotion of order.promotions) {
-    if (promotion.couponCode === null) {
+    if (promotion.couponCode === null || promotion.couponCode.trim() === "") {
       continue;
     }
 

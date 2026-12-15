@@ -387,26 +387,6 @@ function projectSinglePromotion(promotion: PromotionCandidate): CatalogPromotion
         continue;
       }
 
-      if (singleScope !== null) {
-        const variantsValid = singleScope.variantIds === null || singleScope.variantIds.length > 0;
-        const facetsValid =
-          singleScope.facetValueIds === null || singleScope.facetValueIds.length > 0;
-
-        if (variantsValid && facetsValid) {
-          results.push({
-            id: String(promotion.id),
-            name: promotion.name,
-            kind: "fixed",
-            scope: "item",
-            value: Math.round(discount),
-            variantIds: singleScope.variantIds ?? [],
-            facetValueIds: singleScope.facetValueIds ?? [],
-            conditions: [],
-          });
-          continue;
-        }
-      }
-
       results.push({
         id: String(promotion.id),
         name: promotion.name,

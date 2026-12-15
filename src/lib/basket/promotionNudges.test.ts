@@ -188,6 +188,7 @@ describe("promotionNudges", () => {
         name: "1+1 ajándék",
         kind: "addRewardItem",
         remainingY: 1,
+        variantIdsY: ["200"],
       },
     ]);
   });

@@ -39,6 +39,8 @@ export type ProductOffer =
       kind: "buyXGetY";
       amountX: number;
       amountY: number;
+      variantIdsX: string[];
+      variantIdsY: string[];
     }
   | {
       key: string;
@@ -53,8 +55,26 @@ export type ProductOffer =
       promotionId: string;
       name: string;
       kind: "crossSell";
+      role: "trigger" | "reward" | "orderTrigger";
+      partnerVariantIds: string[];
       reward: PromotionReward;
     };
+
+export function productNamesForVariants(
+  variantIds: readonly string[],
+  products: ReadonlyArray<{ name: string; variantIds: readonly string[] }>
+): string[] {
+  const wanted = new Set(variantIds);
+  const names: string[] = [];
+
+  for (const product of products) {
+    if (product.variantIds.some((id) => wanted.has(id))) {
+      names.push(product.name);
+    }
+  }
+
+  return [...new Set(names)];
+}
 
 export type StorewideNotice =
   | { key: string; promotionId: string; name: string; kind: "freeShipping" }
@@ -351,6 +371,8 @@ export function productConditionalOffers(
           kind: "buyXGetY",
           amountX: bxgy.amountX,
           amountY: bxgy.amountY,
+          variantIdsX: bxgy.variantIdsX,
+          variantIdsY: bxgy.variantIdsY,
         });
       }
 
@@ -410,11 +432,34 @@ export function productConditionalOffers(
     );
 
     if (crossCondition !== undefined) {
+      const isTrigger =
+        (crossCondition.kind === "containsProducts" &&
+          matchesAnyVariant(productVariants, crossCondition.variantIds)) ||
+        (crossCondition.kind === "hasFacetValues" &&
+          matchesAnyVariant(product.facetValueIds, crossCondition.facetValueIds));
+      const hasDistinctRewardVariants =
+        promotion.scope === "item" && promotion.variantIds.length > 0;
+
+      if (!hasDistinctRewardVariants) {
+        offers.push({
+          key: `${promotion.id}-${promotion.kind}-${promotion.scope}-order-trigger`,
+          promotionId: promotion.id,
+          name: promotion.name,
+          kind: "crossSell",
+          role: "orderTrigger",
+          partnerVariantIds: [],
+          reward: promotionReward(promotion),
+        });
+        continue;
+      }
+
       offers.push({
         key: `${promotion.id}-${promotion.kind}-${promotion.scope}-cross`,
         promotionId: promotion.id,
         name: promotion.name,
         kind: "crossSell",
+        role: isTrigger ? "trigger" : "reward",
+        partnerVariantIds: isTrigger ? promotion.variantIds : crossCondition.variantIds,
         reward: promotionReward(promotion),
       });
       continue;

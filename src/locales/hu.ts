@@ -130,12 +130,21 @@ const translation = {
     rewardFreeShipping: "ingyenes szállítás",
     multiBuy: "Vegyél legalább {{count}} db-ot: {{reward}}",
     buyXGetY: "Vegyél {{amountX}} db-ot, {{amountY}} db ajándék",
+    buyXGetYNamed:
+      "Vegyél {{amountX}} db {{productsX}} terméket, és {{amountY}} db {{productsY}} ajándék",
+    crossSellTrigger: "Vásárolj ebből a termékből, és a(z) {{products}} {{reward}}!",
+    crossSellReward: "{{products}} vásárlása esetén erre a termékre {{reward}} jár!",
+    orderTrigger: "Ennek a terméknek a megvásárlásakor {{reward}} jár!",
     minimumOrder: "{{amount}} felett: {{reward}}",
     nudgeSpendMore: "Még {{remaining}} és tied a(z) {{reward}} ({{name}})",
     nudgeAddQuantity: "Még {{count}} db és tied a(z) {{reward}} ({{name}})",
     nudgeAddReward: "Adj a kosárhoz még {{count}} db ajándék terméket ({{name}})",
+    nudgeAddRewardNamed: "Adj a kosárhoz még {{count}} db {{products}} ajándék terméket ({{name}})",
     nudgeAddTrigger: "Még {{count}} db és {{amountY}} db ajándék jár ({{name}})",
+    nudgeAddTriggerNamed:
+      "Még {{count}} db {{productsX}} és {{amountY}} db {{productsY}} ajándék jár ({{name}})",
     nudgeCrossSell: "Ajánlat: {{name}} ({{reward}})",
+    nudgeCrossSellNamed: "Ajánlat elérhető: {{products}} most {{reward}} ({{name}})",
   },
   readyMade: {
     badge: "Raktári termék",
