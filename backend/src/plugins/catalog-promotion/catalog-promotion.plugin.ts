@@ -1,6 +1,8 @@
 import gql from "graphql-tag";
+import { APP_INTERCEPTOR } from "@nestjs/core";
 import { PluginCommonModule, VendurePlugin } from "@vendure/core";
 import { ShopCatalogPromotionResolver } from "./catalog-promotion.resolver";
+import { PromotionGuardInterceptor } from "./promotion-guard.interceptor";
 
 const shopCatalogPromotionSchema = gql`
   enum CatalogPromotionKind {
@@ -54,6 +56,7 @@ const shopCatalogPromotionSchema = gql`
 
 @VendurePlugin({
   imports: [PluginCommonModule],
+  providers: [{ provide: APP_INTERCEPTOR, useClass: PromotionGuardInterceptor }],
   shopApiExtensions: {
     schema: shopCatalogPromotionSchema,
     resolvers: [ShopCatalogPromotionResolver],

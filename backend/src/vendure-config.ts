@@ -265,8 +265,14 @@ export const config: VendureConfig = {
     paymentMethodEligibilityCheckers: [bankTransferChecker],
   },
   promotionOptions: {
-    promotionConditions: [...defaultPromotionConditions, productSetMembersCondition],
-    promotionActions: [...defaultPromotionActions, productSetDiscountAction],
+    promotionConditions: [
+      ...defaultPromotionConditions.filter((condition) => condition.code !== "customer_group"),
+      productSetMembersCondition,
+    ],
+    promotionActions: [
+      ...defaultPromotionActions.filter((action) => action.code !== "order_line_fixed_discount"),
+      productSetDiscountAction,
+    ],
   },
   dbConnectionOptions: {
     type: "postgres",
