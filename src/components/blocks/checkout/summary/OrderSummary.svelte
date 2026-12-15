@@ -124,12 +124,7 @@
           </div>
         {/each}
         <div class="flex items-center justify-between gap-4">
-          <span>
-            {i18n.t("checkout.shipping")}
-            {#if shippingLabels.length > 0}
-              <span class="block text-xs text-success-600">{shippingLabels.join(", ")}</span>
-            {/if}
-          </span>
+          <span>{i18n.t("checkout.shipping")}</span>
           <span class="text-right">
             {#if shippingLine === undefined}
               <span class="text-brown-500 italic">{i18n.t("checkout.shippingLater")}</span>
@@ -150,6 +145,9 @@
             {/if}
           </span>
         </div>
+        {#if shippingLabels.length > 0}
+          <p class="text-xs text-success-600">{shippingLabels.join(", ")}</p>
+        {/if}
         <div class="mt-1 flex items-center justify-between gap-4 border-t border-brown-200 pt-2">
           <span class="text-lg font-medium uppercase">{i18n.t("checkout.total")}</span>
           <span data-testid="checkout-total" class="text-lg font-semibold text-dark">
