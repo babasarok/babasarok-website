@@ -580,9 +580,7 @@ describe("the modification emails", () => {
         input: {
           orderId: order.id,
           dryRun: false,
-          surcharges: [
-            { description: "Extra", listPrice: 1500, listPriceIncludesTax: true, taxRate: 27 },
-          ],
+          surcharges: [{ description: "Extra", price: 1500, priceIncludesTax: true, taxRate: 27 }],
         },
       },
       z.object({ modifyOrder: z.object({ __typename: z.literal("Order") }) })
