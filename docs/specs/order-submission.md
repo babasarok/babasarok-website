@@ -108,10 +108,12 @@ carry the value from the `shipping-method-deposit` migration (the owner's
 dashboard edits keep it afterwards; the seed fills only freshly created
 rows).
 
-The system SHALL seed a promotion that gives free shipping when the order's
-subtotal with tax, after line, set and coupon discounts, is at least 60 000. The
-delivery of an order qualifying for it is charged at 0 and its shipping line
-keeps the method's price as the list price.
+Free shipping is configured by the owner in the dashboard as a native Vendure
+promotion (`minimum_order_amount` with `taxInclusive: true` and the
+`free_shipping` action) rather than seeded at backend start. When such a
+promotion is enabled, the delivery of an order whose subtotal with tax — after
+line, set and coupon discounts — reaches its threshold is charged at 0 and its
+shipping line keeps the method's price as the list price.
 
 - **Scenario: Free delivery above a threshold**
   - WHEN the basket's discounted subtotal with tax reaches 60 000 and a

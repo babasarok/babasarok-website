@@ -11,7 +11,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { run, startServer, type IntegrationServer } from "./harness";
-import { SET_GROUP_NAMES, seedCatalog } from "./fixtures";
+import { SET_GROUP_NAMES, seedCatalog, seedFreeShippingPromotion } from "./fixtures";
 import { feszek, parna, takaro } from "./lines";
 import type { RefusedError } from "./shop";
 import {
@@ -36,6 +36,7 @@ let server: IntegrationServer;
 beforeAll(async () => {
   server = await startServer();
   await seedCatalog(server);
+  await seedFreeShippingPromotion(server, FREE_SHIPPING_THRESHOLD);
 });
 
 afterAll(async () => {

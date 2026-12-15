@@ -357,6 +357,39 @@ export interface Catalog {
   nativeIds: ReadonlyMap<ProductId, number>;
 }
 
+export async function seedFreeShippingPromotion(
+  server: IntegrationServer,
+  threshold = 60_000
+): Promise<void> {
+  const result = await run(
+    server.admin,
+    `mutation($input: CreatePromotionInput!) {
+      createPromotion(input: $input) { __typename ... on Promotion { id } ... on ErrorResult { message } }
+    }`,
+    {
+      input: {
+        enabled: true,
+        conditions: [
+          {
+            code: "minimum_order_amount",
+            arguments: [
+              { name: "amount", value: String(threshold) },
+              { name: "taxInclusive", value: "true" },
+            ],
+          },
+        ],
+        actions: [{ code: "free_shipping", arguments: [] }],
+        translations: [{ languageCode: "hu", name: "Ingyenes szállítás", description: "" }],
+      },
+    },
+    z.object({ createPromotion: z.object({ __typename: z.string() }) })
+  );
+
+  if (result.createPromotion.__typename !== "Promotion") {
+    throw new Error("The free-shipping promotion was not created.");
+  }
+}
+
 export async function seedCatalog(server: IntegrationServer): Promise<Catalog> {
   await createMaterials(server);
 

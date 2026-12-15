@@ -9,7 +9,6 @@ import {
   PaymentMethodService,
   PluginCommonModule,
   ProductVariantPrice,
-  PromotionService,
   RequestContext,
   RequestContextService,
   ShippingMethodService,
@@ -46,7 +45,6 @@ export class ChannelSetupPlugin implements OnApplicationBootstrap {
     private zoneService: ZoneService,
     private requestContextService: RequestContextService,
     private shippingMethodService: ShippingMethodService,
-    private promotionService: PromotionService,
     private paymentMethodService: PaymentMethodService
   ) {}
 
@@ -97,7 +95,7 @@ export class ChannelSetupPlugin implements OnApplicationBootstrap {
       ZONE_NAME,
       channelVatMode(huChannel)
     );
-    await seedDelivery(this.connection, this.shippingMethodService, this.promotionService, huCtx);
+    await seedDelivery(this.connection, this.shippingMethodService, huCtx);
     await seedBankTransferPaymentMethod(this.connection, this.paymentMethodService, huCtx);
     await seedEurStorefront(ctx, configured, {
       connection: this.connection,

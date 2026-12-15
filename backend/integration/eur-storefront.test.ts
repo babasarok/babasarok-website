@@ -148,7 +148,7 @@ describe("EUR storefront provisioning", () => {
       posta: [3, 7],
       szemelyes: [null, null],
     });
-    expect(defaultChannelRow.promotions).toHaveLength(1);
+    expect(defaultChannelRow.promotions).toHaveLength(0);
 
     expect(eurChannel.defaultCurrencyCode).toBe(CurrencyCode.EUR);
     expect(eurChannel.availableCurrencyCodes).toEqual([CurrencyCode.EUR]);
