@@ -524,6 +524,9 @@ const translation = {
     outstanding: "Na úhradu:",
     codRemainder: "Kuriér pri dodaní vyberie {{amount}}.",
     paymentTitle: "Platba",
+    bankTransferReceivedTitle: "Vašu objednávku sme prijali — čaká na prevod",
+    bankTransferReceivedNote:
+      "Objednávku sme zaznamenali. Sumu môžete uhradiť podľa údajov nižšie a po pripísaní platby stav automaticky aktualizujeme.",
     payByCardAlternativeHint: "Radšej by ste zaplatili kartou?",
     payByCardAlternative: "Zaplatiť kartou (Barion)",
     paymentsTitle: "Platby",

@@ -4,6 +4,7 @@
   import type { i18n as I18n } from "i18next";
   import { localizedPath, type Locale } from "@/lib/i18n";
   import { ordersApi } from "@/lib/orders/client.svelte";
+  import { parseRecoveryCode } from "@/lib/orders/params";
 
   interface Props {
     locale: Locale;
@@ -17,6 +18,14 @@
   let sending = $state(false);
   let sent = $state(false);
   let failed = $state(false);
+
+  $effect(() => {
+    const prefilled = parseRecoveryCode(new URLSearchParams(globalThis.location.search));
+
+    if (prefilled !== "") {
+      orderCode = prefilled;
+    }
+  });
 
   /**
    * The answer is generic by contract: the mutation returns true whether or

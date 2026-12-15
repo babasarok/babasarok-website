@@ -125,7 +125,9 @@ describe("OrderPage's access flow", () => {
     await waitFor(() => {
       expect(screen.getByTestId("order-unauthorized")).toBeDefined();
     });
-    expect(screen.getByTestId("order-recovery-link")).toBeDefined();
+    expect(screen.getByTestId("order-recovery-link").getAttribute("href")).toBe(
+      "/hu/orders?code=ABC123"
+    );
   });
 
   it("falls back to the payment card for an old payment-link token, never the order view", async () => {
@@ -282,5 +284,8 @@ describe("OrderPage's rendered order", () => {
     ).toBeGreaterThan(0);
     expect(alternative.contains(barionButton)).toBe(true);
     expect(barionButton.textContent).toContain("Fizetés bankkártyával (Barion)");
+    const statusCard = screen.getByTestId("order-status-card");
+    expect(statusCard.className).toContain("bg-success-50");
+    expect(statusCard.textContent).toContain("Rendelésedet rögzítettük — átutalásra vár");
   });
 });

@@ -30,9 +30,27 @@ export function parseOrderPageParams(search: URLSearchParams): OrderPageParams {
   return parsed.success ? parsed.data : {};
 }
 
+const RecoveryCodeSchema = z.string().trim().min(1);
+
+export function parseRecoveryCode(search: URLSearchParams): string {
+  const parsed = RecoveryCodeSchema.safeParse(search.get("code"));
+
+  return parsed.success ? parsed.data : "";
+}
+
 /** The order page's address for the order, without a query. */
 export function customerOrderUrl(orderCode: string, locale: Locale): string {
   return localizedPath(`/orders/${encodeURIComponent(orderCode)}`, locale);
+}
+
+export function orderRecoveryUrl(locale: Locale, orderCode?: string): string {
+  const base = localizedPath("/orders", locale);
+
+  if (orderCode === undefined || orderCode.trim() === "") {
+    return base;
+  }
+
+  return `${base}?code=${encodeURIComponent(orderCode.trim())}`;
 }
 
 /** The current address without the exchanged access token; every other param survives. */

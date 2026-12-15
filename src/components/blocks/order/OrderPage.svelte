@@ -11,7 +11,7 @@
   import { formatMoney } from "@/lib/basket/money";
   import { barionRetryErrorKey, type BarionRefusalKey } from "@/lib/basket/barion";
   import { ordersApi } from "@/lib/orders/client.svelte";
-  import { parseOrderPageParams, withoutAccessToken } from "@/lib/orders/params";
+  import { orderRecoveryUrl, parseOrderPageParams, withoutAccessToken } from "@/lib/orders/params";
   import { formatOrderDate } from "@/lib/orders/format";
   import { replaceUrl } from "@/lib/history";
   import { ORDER_STATES, PAYMENT_STATES, type CustomerOrder } from "@/lib/orders/schemas";
@@ -58,6 +58,13 @@
   );
   const transferOption = $derived(
     order?.paymentOptions.find((option) => option.method === "bank-transfer") ?? null
+  );
+  const bankTransferConfirmed = $derived(
+    order !== null &&
+      order.state === "ArrangingPayment" &&
+      transferOption !== null &&
+      instructionsAvailable &&
+      paymentId === undefined
   );
 
   async function loadWithToken(accessToken: string): Promise<void> {
@@ -227,17 +234,37 @@
           />
         {/if}
 
-        <div class="flex flex-col gap-2 rounded-2xl border border-brown-200 bg-white p-6">
-          <p class="text-sm text-brown-600">
+        <div
+          class="flex flex-col gap-2 rounded-2xl border p-6 {bankTransferConfirmed
+            ? 'border-success-600 bg-success-50 text-success-800'
+            : 'border-brown-200 bg-white'}"
+          data-testid="order-status-card"
+        >
+          <p class="text-sm {bankTransferConfirmed ? 'text-success-800' : 'text-brown-600'}">
             {i18n.t("checkout.orderNumber")}
-            <strong class="text-body" data-testid="order-page-code">{order.code}</strong>
+            <strong
+              class={bankTransferConfirmed ? "text-success-800" : "text-body"}
+              data-testid="order-page-code"
+            >
+              {order.code}
+            </strong>
           </p>
           <div class="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 class="text-lg font-semibold">{stateLabel(i18n, order.state)}</h2>
-            <p class="text-sm text-brown-600">
+            <h2 class="flex items-center gap-2 text-lg font-semibold">
+              {#if bankTransferConfirmed}
+                <Icon icon="mdi:check-circle" class="shrink-0 text-2xl text-success-600" />
+                {i18n.t("orders.bankTransferReceivedTitle")}
+              {:else}
+                {stateLabel(i18n, order.state)}
+              {/if}
+            </h2>
+            <p class="text-sm {bankTransferConfirmed ? 'text-success-800' : 'text-brown-600'}">
               {i18n.t("orders.placedOn", { date: formatOrderDate(order.createdAt, locale) })}
             </p>
           </div>
+          {#if bankTransferConfirmed}
+            <p class="text-sm text-success-800">{i18n.t("orders.bankTransferReceivedNote")}</p>
+          {/if}
         </div>
 
         {#if order.paymentOptions.length > 0}
@@ -494,7 +521,7 @@
         <p class="text-lg font-semibold">{i18n.t("orders.unauthorized.title")}</p>
         <p class="text-sm text-body">{i18n.t("orders.unauthorized.note")}</p>
         <a
-          href={localizedPath("/orders", locale)}
+          href={orderRecoveryUrl(locale, code)}
           class="mt-2 flex h-11 items-center justify-center rounded-md bg-brown-500 px-4 text-sm font-medium uppercase text-white transition-all hover:bg-brown-700"
           data-testid="order-recovery-link"
         >

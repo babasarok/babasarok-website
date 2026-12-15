@@ -504,6 +504,9 @@ const translation = {
     outstanding: "Still to pay:",
     codRemainder: "The courier collects {{amount}} at delivery.",
     paymentTitle: "Payment",
+    bankTransferReceivedTitle: "Order received — awaiting bank transfer",
+    bankTransferReceivedNote:
+      "We have recorded your order. Use the transfer details below to pay, and we will update its status automatically once the payment arrives.",
     payByCardAlternativeHint: "Prefer to pay by card instead?",
     payByCardAlternative: "Pay by card (Barion)",
     paymentsTitle: "Payments",

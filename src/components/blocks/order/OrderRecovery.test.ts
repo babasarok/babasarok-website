@@ -9,6 +9,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import OrderRecovery from "./OrderRecovery.svelte";
 
 import { getClientI18n } from "@/lib/i18next-client";
+import { replaceUrl } from "@/lib/history";
 import { ordersApi } from "@/lib/orders/client.svelte";
 
 const linkMock = vi.spyOn(ordersApi, "requestCustomerOrderLink");
@@ -20,6 +21,7 @@ beforeAll(async () => {
 
 afterEach(() => {
   cleanup();
+  replaceUrl("/orders");
 });
 
 async function submit(email: string, code: string): Promise<void> {
@@ -70,5 +72,28 @@ describe("OrderRecovery", () => {
       expect(screen.getByRole("alert").textContent).toContain("A kérés most nem sikerült");
     });
     expect(screen.queryByText("Elküldtük a linket")).toBeNull();
+  });
+
+  it("prefills the order code when opened with ?code= from an order page", async () => {
+    replaceUrl("/orders?code=ABC123");
+    linkMock.mockResolvedValue({ ok: true, value: true });
+
+    render(OrderRecovery, { props: { locale: "hu", supportEmail: null } });
+
+    const codeInput = await screen.findByLabelText(/^Rendelésszám/);
+    expect(codeInput).toBeInstanceOf(HTMLInputElement);
+
+    if (codeInput instanceof HTMLInputElement) {
+      expect(codeInput.value).toBe("ABC123");
+    }
+
+    await fireEvent.input(screen.getByLabelText(/^Email cím/), {
+      target: { value: "buyer@example.com" },
+    });
+    await fireEvent.click(screen.getByTestId("order-recovery-submit"));
+
+    await waitFor(() => {
+      expect(linkMock).toHaveBeenCalledWith("buyer@example.com", "ABC123");
+    });
   });
 });
