@@ -3,6 +3,11 @@ import { APP_INTERCEPTOR } from "@nestjs/core";
 import { PluginCommonModule, VendurePlugin } from "@vendure/core";
 import { ShopCatalogPromotionResolver } from "./catalog-promotion.resolver";
 import { PromotionGuardInterceptor } from "./promotion-guard.interceptor";
+import {
+  AdminPromotionFieldResolver,
+  AdminPromotionUsageResolver,
+} from "./promotion-usage.resolver";
+import { PromotionUsageService } from "./promotion-usage.service";
 
 const shopCatalogPromotionSchema = gql`
   enum CatalogPromotionKind {
@@ -54,12 +59,49 @@ const shopCatalogPromotionSchema = gql`
   }
 `;
 
+const adminPromotionUsageSchema = gql`
+  type PromotionUsageOrder {
+    id: ID!
+    code: String!
+    state: String!
+    orderPlacedAt: DateTime
+    createdAt: DateTime!
+    customerName: String
+    currencyCode: String!
+    totalWithTax: Int!
+    countsTowardLimit: Boolean!
+  }
+
+  type PromotionUsage {
+    usedCount: Int!
+    usageLimit: Int
+    remainingCount: Int
+    orders: [PromotionUsageOrder!]!
+  }
+
+  extend type Promotion {
+    usageCount: Int!
+  }
+
+  extend type Query {
+    promotionUsage(promotionId: ID!): PromotionUsage
+  }
+`;
+
 @VendurePlugin({
   imports: [PluginCommonModule],
-  providers: [{ provide: APP_INTERCEPTOR, useClass: PromotionGuardInterceptor }],
+  providers: [
+    PromotionUsageService,
+    { provide: APP_INTERCEPTOR, useClass: PromotionGuardInterceptor },
+  ],
   shopApiExtensions: {
     schema: shopCatalogPromotionSchema,
     resolvers: [ShopCatalogPromotionResolver],
   },
+  adminApiExtensions: {
+    schema: adminPromotionUsageSchema,
+    resolvers: [AdminPromotionUsageResolver, AdminPromotionFieldResolver],
+  },
+  dashboard: "../../dashboard/catalog-promotion/promotion-usage.tsx",
 })
 export class CatalogPromotionPlugin {}
