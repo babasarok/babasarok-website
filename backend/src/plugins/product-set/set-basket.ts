@@ -5,8 +5,9 @@ import { materialPicks } from "./material-picks";
 import { allocateSetDiscounts, type AllocationGroup, type SetInstance } from "./set-allocation";
 import { lineSetStates, type LineSetState, type StateLine } from "./set-line-states";
 
-export const PRODUCT_SET_CONDITION_CODE = "babasarok-product-set-members";
-export const PRODUCT_SET_ACTION_CODE = "babasarok-product-set-discount";
+import { PRODUCT_SET_ACTION_CODE, PRODUCT_SET_CONDITION_CODE } from "./set-codes";
+
+export { PRODUCT_SET_ACTION_CODE, PRODUCT_SET_CONDITION_CODE };
 
 /** The parts of a related-items collection the group parsing reads. */
 export interface SetCollection {

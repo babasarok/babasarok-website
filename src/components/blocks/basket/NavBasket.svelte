@@ -7,6 +7,7 @@
   import { basket } from "@/lib/basket/basket.svelte";
   import { paymentConfirmationUrl } from "@/lib/basket/barion";
   import { formatMoney } from "@/lib/basket/money";
+  import PromotionNudges from "./PromotionNudges.svelte";
 
   interface Props {
     locale: Locale;
@@ -151,6 +152,11 @@
                 </li>
               {/each}
             </ul>
+            {#if !basket.pendingPayment && order}
+              <div class="mt-2">
+                <PromotionNudges {locale} {order} {i18n} />
+              </div>
+            {/if}
             {#if basket.pendingPayment && order}
               <a
                 href={paymentConfirmationUrl(order.code, locale)}

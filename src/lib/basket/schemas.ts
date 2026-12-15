@@ -95,6 +95,7 @@ export const OrderSchema = z.object({
   state: z.string(),
   currencyCode: z.string(),
   totalQuantity: z.number().int(),
+  subTotal: z.number().optional(),
   subTotalWithTax: z.number(),
   shippingWithTax: z.number(),
   totalWithTax: z.number(),
@@ -105,6 +106,7 @@ export const OrderSchema = z.object({
     z.object({
       priceWithTax: z.number(),
       discountedPriceWithTax: z.number(),
+      discounts: z.array(DiscountSchema).optional(),
       shippingMethod: z.object({ id: z.string() }),
     })
   ),

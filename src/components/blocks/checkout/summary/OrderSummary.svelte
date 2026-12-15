@@ -3,8 +3,13 @@
   import LineCard from "./LineCard.svelte";
   import SetChips from "./SetChips.svelte";
   import CouponField from "./CouponField.svelte";
+  import PromotionNudges from "@/components/blocks/basket/PromotionNudges.svelte";
   import { formatMoney } from "@/lib/basket/money";
-  import { subtotalBeforeDiscounts, summaryDiscounts } from "@/lib/basket/coupons";
+  import {
+    shippingDiscountLabels,
+    subtotalBeforeDiscounts,
+    summaryDiscounts,
+  } from "@/lib/basket/coupons";
   import type { Labels } from "@/lib/basket/lineRows";
   import type { Result } from "@/lib/basket/api";
   import type { Order, OrderLine } from "@/lib/basket/schemas";
@@ -50,6 +55,12 @@
   const shippingFree = $derived(
     shippingLine !== undefined && shippingLine.priceWithTax > 0 && order.shippingWithTax === 0
   );
+  const shippingDiscounted = $derived(
+    shippingLine !== undefined &&
+      shippingLine.priceWithTax > order.shippingWithTax &&
+      order.shippingWithTax > 0
+  );
+  const shippingLabels = $derived(shippingDiscountLabels(order));
   const discounts = $derived(summaryDiscounts(order));
 
   function linePriceChange(line: OrderLine): PriceChange | undefined {
@@ -80,6 +91,10 @@
 
       <SetChips {locale} {order} {onHighlight} />
 
+      {#if onRemoveLine !== undefined}
+        <PromotionNudges {locale} {order} {i18n} />
+      {/if}
+
       {#if basketInfo}
         <div class="flex items-start gap-2 rounded-lg bg-brown-100 p-2 text-xs text-brown-600">
           <Icon icon="mdi:information-outline" class="mt-0.5 shrink-0" />
@@ -109,7 +124,12 @@
           </div>
         {/each}
         <div class="flex items-center justify-between gap-4">
-          <span>{i18n.t("checkout.shipping")}</span>
+          <span>
+            {i18n.t("checkout.shipping")}
+            {#if shippingLabels.length > 0}
+              <span class="block text-xs text-success-600">{shippingLabels.join(", ")}</span>
+            {/if}
+          </span>
           <span class="text-right">
             {#if shippingLine === undefined}
               <span class="text-brown-500 italic">{i18n.t("checkout.shippingLater")}</span>
@@ -117,7 +137,14 @@
               <span class="mr-1 line-through opacity-60">
                 {formatMoney(shippingLine.priceWithTax, order.currencyCode, locale)}
               </span>
-              {i18n.t("checkout.free")}
+              <span class="text-success-600">{i18n.t("checkout.free")}</span>
+            {:else if shippingDiscounted}
+              <span class="mr-1 line-through opacity-60">
+                {formatMoney(shippingLine.priceWithTax, order.currencyCode, locale)}
+              </span>
+              <span class="text-success-600">
+                {formatMoney(order.shippingWithTax, order.currencyCode, locale)}
+              </span>
             {:else}
               {formatMoney(order.shippingWithTax, order.currencyCode, locale)}
             {/if}

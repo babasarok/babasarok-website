@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   couponDiscounts,
+  isCouponEffective,
+  shippingDiscountLabels,
   subtotalBeforeCoupons,
   subtotalBeforeDiscounts,
   summaryDiscounts,
@@ -247,5 +249,68 @@ describe("summaryDiscounts and subtotalBeforeDiscounts", () => {
       { key: "PROMOTION:5", code: null, label: "Készletes akció", amountWithTax: -4000 },
     ]);
     expect(subtotalBeforeDiscounts(active)).toBe(20_000);
+  });
+});
+
+describe("isCouponEffective", () => {
+  it("is true when a coupon produces an order, line, or shipping discount", () => {
+    const withShipping = order({
+      couponCodes: ["FREESHIP"],
+      promotions: [{ id: "12", couponCode: "FREESHIP" }],
+      shippingLines: [
+        {
+          priceWithTax: 2000,
+          discountedPriceWithTax: 0,
+          discounts: [
+            {
+              description: "Ingyenes szállítás",
+              amountWithTax: -2000,
+              adjustmentSource: "PROMOTION:12",
+            },
+          ],
+          shippingMethod: { id: "1" },
+        },
+      ],
+    });
+
+    expect(isCouponEffective(withShipping, "FREESHIP")).toBe(true);
+  });
+
+  it("is false when a valid coupon currently yields 0 discount", () => {
+    const unmet = order({
+      couponCodes: ["MIN50K"],
+      promotions: [],
+      discounts: [],
+    });
+
+    expect(isCouponEffective(unmet, "MIN50K")).toBe(false);
+  });
+});
+
+describe("shippingDiscountLabels", () => {
+  it("returns unique descriptions of negative shipping line discounts", () => {
+    const active = order({
+      shippingLines: [
+        {
+          priceWithTax: 2000,
+          discountedPriceWithTax: 0,
+          discounts: [
+            {
+              description: "Ingyenes szállítás",
+              amountWithTax: -2000,
+              adjustmentSource: "PROMOTION:12",
+            },
+            {
+              description: "Ingyenes szállítás",
+              amountWithTax: -500,
+              adjustmentSource: "PROMOTION:13",
+            },
+          ],
+          shippingMethod: { id: "1" },
+        },
+      ],
+    });
+
+    expect(shippingDiscountLabels(active)).toEqual(["Ingyenes szállítás"]);
   });
 });

@@ -50,7 +50,8 @@ export function toProductListData(
   groups: readonly CatalogProductGroup[],
   assetBase: string,
   locale: Locale,
-  promotions: readonly CatalogPromotion[] = []
+  promotions: readonly CatalogPromotion[] = [],
+  currencyCode?: string
 ): ProductListData {
   const sets = groups.filter((group) => group.kind === "set");
   const items = listedByPopularity(products).map((product): ProductListItem => {
@@ -64,7 +65,7 @@ export function toProductListData(
       product.ordering.kind === "ready-made"
         ? [true, totalStock(product.ordering)]
         : [false, undefined];
-    const sale = productSaleBadge(product, promotions);
+    const sale = productSaleBadge(product, promotions, currencyCode, locale);
 
     return {
       id,
@@ -77,6 +78,7 @@ export function toProductListData(
       category: product.tagline ?? undefined,
       image: product.thumbnail ? cardImage(product.thumbnail, assetBase) : undefined,
       readyMade: readyMade || undefined,
+      onSale: sale === null ? undefined : true,
       stock: stock ?? undefined,
       saleBadge: sale?.text,
     };

@@ -92,15 +92,30 @@ export const ProductGroupsResponseSchema = z.object({
   ),
 });
 
+const CatalogPromotionConditionSchema = z.object({
+  kind: z.enum(["minimumOrderAmount", "containsProducts", "hasFacetValues", "buyXGetY"]),
+  amount: z.number().int().nullable(),
+  taxInclusive: z.boolean().nullable(),
+  minimum: z.number().int().nullable(),
+  variantIds: z.array(z.string()),
+  facetValueIds: z.array(z.string()),
+  amountX: z.number().int().nullable(),
+  variantIdsX: z.array(z.string()),
+  amountY: z.number().int().nullable(),
+  variantIdsY: z.array(z.string()),
+});
+
 export const CatalogPromotionsResponseSchema = z.object({
   catalogPromotions: z.array(
     z.object({
       id: z.string(),
       name: z.string(),
-      kind: z.enum(["percentage"]),
+      kind: z.enum(["percentage", "fixed", "freeShipping", "buyXGetY"]),
+      scope: z.enum(["item", "order", "shipping"]),
       value: z.number(),
       variantIds: z.array(z.string()),
       facetValueIds: z.array(z.string()),
+      conditions: z.array(CatalogPromotionConditionSchema),
     })
   ),
 });

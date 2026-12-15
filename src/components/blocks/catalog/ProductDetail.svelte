@@ -6,8 +6,16 @@
   import I18nGate from "@/components/ui/I18nGate.svelte";
   import Markdown from "@/components/ui/Markdown.svelte";
   import ProductGallery from "@/components/ui/ProductGallery.svelte";
+  import { formatMoney } from "@/lib/basket/money";
   import { toProductPageData } from "@/lib/catalog/productPage";
-  import { productSaleBadge, promotionsForVariant } from "@/lib/catalog/promotions";
+  import {
+    productConditionalOffers,
+    productSaleBadge,
+    promotionsForVariant,
+    storewidePromotions,
+    type ProductOffer,
+    type PromotionReward,
+  } from "@/lib/catalog/promotions";
   import { remoteValue } from "@/lib/catalog/remote.svelte";
   import { bothReady, catalogStore } from "@/lib/catalog/store";
   import type { Locale } from "@/lib/i18n";
@@ -33,11 +41,67 @@
 
   /** The catalog resources load only after a storefront selection, so the currency is known before any price renders. */
   let storefront = $state<StorefrontState>(storefrontState.get());
+  let selectedVariantId = $state<string>();
   const currencyCode = $derived(
     storefront.status === "ready" ? storefront.selection.currency : undefined
   );
 
   onMount(() => storefrontState.subscribe((value) => (storefront = value)));
+
+  $effect(() => {
+    if (slug !== "") {
+      selectedVariantId = undefined;
+    }
+  });
+
+  function formatReward(i18n: I18n, reward: PromotionReward, currency: string | undefined): string {
+    if (reward.kind === "percentage") {
+      return i18n.t("promotions.rewardPercentage", { percent: reward.value });
+    }
+
+    if (reward.kind === "fixed") {
+      return i18n.t("promotions.rewardFixed", {
+        amount:
+          currency === undefined
+            ? String(reward.value)
+            : formatMoney(reward.value, currency, locale),
+      });
+    }
+
+    if (reward.kind === "freeShipping") {
+      return i18n.t("promotions.rewardFreeShipping");
+    }
+
+    return "";
+  }
+
+  function formatOffer(i18n: I18n, offer: ProductOffer, currency: string | undefined): string {
+    if (offer.kind === "buyXGetY") {
+      return i18n.t("promotions.buyXGetY", {
+        amountX: offer.amountX,
+        amountY: offer.amountY,
+      });
+    }
+
+    if (offer.kind === "multiBuy") {
+      return i18n.t("promotions.multiBuy", {
+        count: offer.minimum,
+        reward: formatReward(i18n, offer.reward, currency),
+      });
+    }
+
+    if (offer.kind === "minimumOrder") {
+      return i18n.t("promotions.minimumOrder", {
+        amount:
+          currency === undefined
+            ? String(offer.amount)
+            : formatMoney(offer.amount, currency, locale),
+        reward: formatReward(i18n, offer.reward, currency),
+      });
+    }
+
+    return `${offer.name} · ${formatReward(i18n, offer.reward, currency)}`;
+  }
 
   function retry(): void {
     catalog.retry();
@@ -73,7 +137,22 @@
           <p class="py-12 text-center">{i18n.t("catalog.productNotFound")}</p>
         {:else}
           {@const page = toProductPageData(loadedProduct, loadedCatalog, locale, ASSET_BASE)}
-          {@const sale = productSaleBadge(loadedProduct, loadedCatalog.promotions)}
+          {@const activeVariantId = page.kind === "ready-made" ? selectedVariantId : undefined}
+          {@const sale = productSaleBadge(
+            loadedProduct,
+            loadedCatalog.promotions,
+            currencyCode,
+            locale,
+            activeVariantId
+          )}
+          {@const notices = storewidePromotions(loadedCatalog.promotions).filter(
+            (notice) => notice.kind !== "orderPercentage"
+          )}
+          {@const offers = productConditionalOffers(
+            loadedProduct,
+            loadedCatalog.promotions,
+            activeVariantId
+          )}
           {@const configuratorPromotions =
             loadedProduct.variantIds[0] === undefined
               ? []
@@ -111,6 +190,22 @@
                       {sale.text} · {sale.label}
                     </span>
                   {/if}
+                  {#each notices as notice (notice.key)}
+                    <span
+                      class="inline-block self-start rounded-full bg-success-50 px-3 py-1 text-xs font-medium text-success-800 border border-success-200"
+                    >
+                      {#if notice.kind === "freeShipping"}
+                        {i18n.t("promotions.freeShipping")}
+                      {:else}
+                        {i18n.t("promotions.orderFixed", {
+                          amount:
+                            currencyCode === undefined
+                              ? String(notice.value)
+                              : formatMoney(notice.value, currencyCode, locale),
+                        })}
+                      {/if}
+                    </span>
+                  {/each}
                   {#if page.kind === "ready-made"}
                     {@render badge(i18n.t("readyMade.badge"))}
                   {/if}
@@ -122,6 +217,18 @@
                     })
                   )}
                 </div>
+                {#if offers.length > 0}
+                  <div class="mt-3 flex flex-col gap-1.5">
+                    {#each offers as offer (offer.key)}
+                      <p
+                        class="rounded-lg border border-success-200 bg-success-50 px-3 py-2 text-xs text-success-800"
+                      >
+                        <span class="font-semibold">{offer.name}:</span>
+                        {formatOffer(i18n, offer, currencyCode)}
+                      </p>
+                    {/each}
+                  </div>
+                {/if}
                 <div class="mt-6">
                   {#if page.kind === "configurator" && currencyCode !== undefined}
                     <ConfiguratorOrder
@@ -143,6 +250,7 @@
                       ordering={page.ordering}
                       promotions={loadedCatalog.promotions}
                       facetValueIds={loadedProduct.facetValueIds}
+                      onSelectVariant={(variantId) => (selectedVariantId = variantId)}
                     />
                   {/if}
                 </div>

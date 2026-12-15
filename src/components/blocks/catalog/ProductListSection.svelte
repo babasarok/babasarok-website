@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import ProductList from "@/components/blocks/product/ProductList.svelte";
   import ProductListSkeleton from "@/components/blocks/product/ProductListSkeleton.svelte";
   import { toProductListData } from "@/lib/catalog/listItems";
@@ -6,6 +7,8 @@
   import type { Catalog } from "@/lib/catalog";
   import { catalogStore } from "@/lib/catalog/store";
   import type { Locale } from "@/lib/i18n";
+  import { storefrontState } from "@/lib/storefront/client";
+  import type { StorefrontState } from "@/lib/storefront/policy";
   import { ASSET_BASE } from "@/lib/vendure/client";
   import CatalogState from "./CatalogState.svelte";
 
@@ -16,6 +19,12 @@
   let { locale }: Props = $props();
 
   const catalog = remoteValue(() => catalogStore.catalog(locale));
+  let storefront = $state<StorefrontState>(storefrontState.get());
+  const currencyCode = $derived(
+    storefront.status === "ready" ? storefront.selection.currency : undefined
+  );
+
+  onMount(() => storefrontState.subscribe((value) => (storefront = value)));
 </script>
 
 <CatalogState {locale} remote={catalog.current} retry={catalog.retry}>
@@ -29,7 +38,8 @@
       loaded.groups,
       ASSET_BASE,
       locale,
-      loaded.promotions
+      loaded.promotions,
+      currencyCode
     )}
     <ProductList {locale} items={list.items} sets={list.sets} popularOrder={list.popularOrder} />
   {/snippet}

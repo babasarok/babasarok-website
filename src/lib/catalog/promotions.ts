@@ -1,3 +1,5 @@
+import { formatMoney } from "@/lib/basket/money";
+import type { Locale } from "@/lib/i18n";
 import type { CatalogProduct, CatalogPromotion } from "./mappers";
 
 export interface DiscountedPrice {
@@ -10,11 +12,87 @@ export interface DiscountedPrice {
 
 export interface SaleBadge {
   percentOff: number;
+  fixedAmount: number;
   label: string;
   text: string;
 }
 
-function matchesPromotion(
+export type PromotionReward =
+  | { kind: "percentage"; value: number }
+  | { kind: "fixed"; value: number }
+  | { kind: "freeShipping" }
+  | { kind: "buyXGetY" };
+
+export type ProductOffer =
+  | {
+      key: string;
+      promotionId: string;
+      name: string;
+      kind: "multiBuy";
+      minimum: number;
+      reward: PromotionReward;
+    }
+  | {
+      key: string;
+      promotionId: string;
+      name: string;
+      kind: "buyXGetY";
+      amountX: number;
+      amountY: number;
+    }
+  | {
+      key: string;
+      promotionId: string;
+      name: string;
+      kind: "minimumOrder";
+      amount: number;
+      reward: PromotionReward;
+    }
+  | {
+      key: string;
+      promotionId: string;
+      name: string;
+      kind: "crossSell";
+      reward: PromotionReward;
+    };
+
+export type StorewideNotice =
+  | { key: string; promotionId: string; name: string; kind: "freeShipping" }
+  | { key: string; promotionId: string; name: string; kind: "orderFixed"; value: number }
+  | { key: string; promotionId: string; name: string; kind: "orderPercentage"; value: number };
+
+export function promotionReward(promotion: CatalogPromotion): PromotionReward {
+  if (promotion.kind === "percentage") {
+    return { kind: "percentage", value: promotion.value };
+  }
+
+  if (promotion.kind === "fixed") {
+    return { kind: "fixed", value: promotion.value };
+  }
+
+  if (promotion.kind === "freeShipping") {
+    return { kind: "freeShipping" };
+  }
+
+  return { kind: "buyXGetY" };
+}
+
+function isUnconditionalItemDiscount(promotion: CatalogPromotion): boolean {
+  if (promotion.conditions.length > 0) {
+    return false;
+  }
+
+  if (
+    promotion.scope === "item" &&
+    (promotion.kind === "percentage" || promotion.kind === "fixed")
+  ) {
+    return true;
+  }
+
+  return promotion.scope === "order" && promotion.kind === "percentage";
+}
+
+function matchesItemTarget(
   variantId: string,
   facetValueIds: readonly string[],
   promotion: CatalogPromotion
@@ -23,7 +101,7 @@ function matchesPromotion(
   const hasFacetScope = promotion.facetValueIds.length > 0;
 
   if (!hasVariantScope && !hasFacetScope) {
-    return false;
+    return true;
   }
 
   if (hasVariantScope && !promotion.variantIds.includes(variantId)) {
@@ -42,7 +120,11 @@ export function promotionsForVariant(
   facetValueIds: readonly string[],
   promotions: readonly CatalogPromotion[]
 ): CatalogPromotion[] {
-  return promotions.filter((promotion) => matchesPromotion(variantId, facetValueIds, promotion));
+  return promotions.filter(
+    (promotion) =>
+      isUnconditionalItemDiscount(promotion) &&
+      matchesItemTarget(variantId, facetValueIds, promotion)
+  );
 }
 
 export function applyCatalogPromotions(
@@ -56,8 +138,17 @@ export function applyCatalogPromotions(
   let totalDiscount = 0;
 
   for (const promotion of promotions) {
-    if (promotion.value > 0) {
+    if (promotion.value <= 0) {
+      continue;
+    }
+
+    if (promotion.kind === "percentage") {
       totalDiscount += Math.round((priceWithTax * promotion.value) / 100);
+      continue;
+    }
+
+    if (promotion.kind === "fixed") {
+      totalDiscount += Math.round(promotion.value);
     }
   }
 
@@ -77,45 +168,280 @@ export function applyCatalogPromotions(
   };
 }
 
+function badgeForMatched(
+  matched: readonly CatalogPromotion[],
+  currencyCode?: string,
+  locale?: Locale
+): SaleBadge | null {
+  if (matched.length === 0) {
+    return null;
+  }
+
+  const totalPercent = Math.min(
+    100,
+    Math.round(
+      matched
+        .filter((promotion) => promotion.kind === "percentage")
+        .reduce((sum, promotion) => sum + promotion.value, 0)
+    )
+  );
+  const totalFixed = Math.round(
+    matched
+      .filter((promotion) => promotion.kind === "fixed")
+      .reduce((sum, promotion) => sum + promotion.value, 0)
+  );
+
+  if (totalPercent <= 0 && totalFixed <= 0) {
+    return null;
+  }
+
+  if (totalPercent > 0) {
+    return {
+      percentOff: totalPercent,
+      fixedAmount: totalFixed,
+      label: matched[0].name,
+      text: `−${totalPercent}%`,
+    };
+  }
+
+  const fixedText =
+    currencyCode !== undefined && locale !== undefined
+      ? `−${formatMoney(totalFixed, currencyCode, locale)}`
+      : `−${totalFixed}`;
+
+  return {
+    percentOff: 0,
+    fixedAmount: totalFixed,
+    label: matched[0].name,
+    text: fixedText,
+  };
+}
+
 export function productSaleBadge(
   product: Pick<CatalogProduct, "ordering" | "variantIds" | "facetValueIds">,
-  promotions: readonly CatalogPromotion[]
+  promotions: readonly CatalogPromotion[],
+  currencyCode?: string,
+  locale?: Locale,
+  selectedVariantId?: string
 ): SaleBadge | null {
   if (promotions.length === 0) {
     return null;
   }
 
   const variantIds =
-    product.ordering.kind === "ready-made"
-      ? product.ordering.variants.filter((variant) => !variant.soldOut).map((variant) => variant.id)
-      : product.variantIds;
+    selectedVariantId === undefined
+      ? product.ordering.kind === "ready-made"
+        ? product.ordering.variants
+            .filter((variant) => !variant.soldOut)
+            .map((variant) => variant.id)
+        : product.variantIds
+      : [selectedVariantId];
 
   let best: SaleBadge | null = null;
 
   for (const variantId of variantIds) {
     const matched = promotionsForVariant(variantId, product.facetValueIds, promotions);
+    const candidate = badgeForMatched(matched, currencyCode, locale);
 
-    if (matched.length === 0) {
+    if (candidate === null) {
       continue;
     }
 
-    const totalPercent = Math.min(
-      100,
-      Math.round(matched.reduce((sum, promotion) => sum + promotion.value, 0))
-    );
-
-    if (totalPercent <= 0) {
-      continue;
-    }
-
-    if (best === null || totalPercent > best.percentOff) {
-      best = {
-        percentOff: totalPercent,
-        label: matched[0].name,
-        text: `−${totalPercent}%`,
-      };
+    if (
+      best === null ||
+      candidate.percentOff > best.percentOff ||
+      (candidate.percentOff === best.percentOff && candidate.fixedAmount > best.fixedAmount)
+    ) {
+      best = candidate;
     }
   }
 
   return best;
+}
+
+export function storewidePromotions(promotions: readonly CatalogPromotion[]): StorewideNotice[] {
+  const notices: StorewideNotice[] = [];
+
+  for (const promotion of promotions) {
+    if (promotion.conditions.length > 0) {
+      continue;
+    }
+
+    if (promotion.kind === "freeShipping") {
+      notices.push({
+        key: `${promotion.id}-freeShipping`,
+        promotionId: promotion.id,
+        name: promotion.name,
+        kind: "freeShipping",
+      });
+      continue;
+    }
+
+    if (promotion.scope === "order" && promotion.kind === "fixed" && promotion.value > 0) {
+      notices.push({
+        key: `${promotion.id}-orderFixed`,
+        promotionId: promotion.id,
+        name: promotion.name,
+        kind: "orderFixed",
+        value: promotion.value,
+      });
+      continue;
+    }
+
+    if (promotion.scope === "order" && promotion.kind === "percentage" && promotion.value > 0) {
+      notices.push({
+        key: `${promotion.id}-orderPercentage`,
+        promotionId: promotion.id,
+        name: promotion.name,
+        kind: "orderPercentage",
+        value: promotion.value,
+      });
+    }
+  }
+
+  return notices;
+}
+
+function variantSetForProduct(
+  product: Pick<CatalogProduct, "ordering" | "variantIds">,
+  selectedVariantId?: string
+): string[] {
+  if (selectedVariantId !== undefined) {
+    return [selectedVariantId];
+  }
+
+  if (product.ordering.kind === "ready-made") {
+    return product.ordering.variants
+      .filter((variant) => !variant.soldOut)
+      .map((variant) => variant.id);
+  }
+
+  return [...product.variantIds];
+}
+
+function matchesAnyVariant(ids: readonly string[], targets: readonly string[]): boolean {
+  return ids.some((id) => targets.includes(id));
+}
+
+export function productConditionalOffers(
+  product: Pick<CatalogProduct, "ordering" | "variantIds" | "facetValueIds">,
+  promotions: readonly CatalogPromotion[],
+  selectedVariantId?: string
+): ProductOffer[] {
+  const productVariants = variantSetForProduct(product, selectedVariantId);
+  const offers: ProductOffer[] = [];
+
+  for (const promotion of promotions) {
+    if (promotion.conditions.length === 0) {
+      continue;
+    }
+
+    const bxgy = promotion.conditions.find((condition) => condition.kind === "buyXGetY");
+
+    if (bxgy !== undefined && bxgy.amountX !== null && bxgy.amountY !== null) {
+      const relevant =
+        matchesAnyVariant(productVariants, bxgy.variantIdsX) ||
+        matchesAnyVariant(productVariants, bxgy.variantIdsY);
+
+      if (relevant) {
+        offers.push({
+          key: `${promotion.id}-${promotion.kind}-${promotion.scope}-bxgy`,
+          promotionId: promotion.id,
+          name: promotion.name,
+          kind: "buyXGetY",
+          amountX: bxgy.amountX,
+          amountY: bxgy.amountY,
+        });
+      }
+
+      continue;
+    }
+
+    const multiBuyVariant = promotion.conditions.find(
+      (condition) =>
+        condition.kind === "containsProducts" &&
+        condition.minimum !== null &&
+        condition.minimum > 1 &&
+        matchesAnyVariant(productVariants, condition.variantIds)
+    );
+
+    if (multiBuyVariant !== undefined && multiBuyVariant.minimum !== null) {
+      offers.push({
+        key: `${promotion.id}-${promotion.kind}-${promotion.scope}-multibuy`,
+        promotionId: promotion.id,
+        name: promotion.name,
+        kind: "multiBuy",
+        minimum: multiBuyVariant.minimum,
+        reward: promotionReward(promotion),
+      });
+      continue;
+    }
+
+    const multiBuyFacet = promotion.conditions.find(
+      (condition) =>
+        condition.kind === "hasFacetValues" &&
+        condition.minimum !== null &&
+        condition.minimum > 1 &&
+        matchesAnyVariant(product.facetValueIds, condition.facetValueIds)
+    );
+
+    if (multiBuyFacet !== undefined && multiBuyFacet.minimum !== null) {
+      offers.push({
+        key: `${promotion.id}-${promotion.kind}-${promotion.scope}-multibuy-facet`,
+        promotionId: promotion.id,
+        name: promotion.name,
+        kind: "multiBuy",
+        minimum: multiBuyFacet.minimum,
+        reward: promotionReward(promotion),
+      });
+      continue;
+    }
+
+    const crossCondition = promotion.conditions.find(
+      (condition) =>
+        (condition.kind === "containsProducts" &&
+          condition.minimum === 1 &&
+          (matchesAnyVariant(productVariants, condition.variantIds) ||
+            matchesAnyVariant(productVariants, promotion.variantIds))) ||
+        (condition.kind === "hasFacetValues" &&
+          condition.minimum === 1 &&
+          (matchesAnyVariant(product.facetValueIds, condition.facetValueIds) ||
+            matchesAnyVariant(product.facetValueIds, promotion.facetValueIds)))
+    );
+
+    if (crossCondition !== undefined) {
+      offers.push({
+        key: `${promotion.id}-${promotion.kind}-${promotion.scope}-cross`,
+        promotionId: promotion.id,
+        name: promotion.name,
+        kind: "crossSell",
+        reward: promotionReward(promotion),
+      });
+      continue;
+    }
+
+    const minOrder = promotion.conditions.find(
+      (condition) => condition.kind === "minimumOrderAmount" && condition.amount !== null
+    );
+
+    if (
+      minOrder !== undefined &&
+      minOrder.amount !== null &&
+      promotion.scope === "item" &&
+      productVariants.some((variantId) =>
+        matchesItemTarget(variantId, product.facetValueIds, promotion)
+      )
+    ) {
+      offers.push({
+        key: `${promotion.id}-${promotion.kind}-${promotion.scope}-minorder`,
+        promotionId: promotion.id,
+        name: promotion.name,
+        kind: "minimumOrder",
+        amount: minOrder.amount,
+        reward: promotionReward(promotion),
+      });
+    }
+  }
+
+  return offers;
 }

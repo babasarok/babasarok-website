@@ -27,9 +27,17 @@
     ordering: ReadyMadeOrdering;
     promotions?: readonly CatalogPromotion[];
     facetValueIds?: readonly string[];
+    onSelectVariant?: (variantId: string | undefined) => void;
   }
 
-  let { locale, slug, ordering, promotions = [], facetValueIds = [] }: Props = $props();
+  let {
+    locale,
+    slug,
+    ordering,
+    promotions = [],
+    facetValueIds = [],
+    onSelectVariant,
+  }: Props = $props();
 
   let pickedVariantId = $state<string>();
   let count = $state(1);
@@ -44,6 +52,10 @@
   let restored = false;
 
   const variant = $derived(initialVariant(ordering, pickedVariantId));
+
+  $effect(() => {
+    onSelectVariant?.(variant?.id);
+  });
   const sale = $derived(
     variant === undefined
       ? null

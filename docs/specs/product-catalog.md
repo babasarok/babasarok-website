@@ -541,14 +541,20 @@ language as `?languageCode=` (currently `hu`).
   `related`), `label`, `discount` (sets only) and `productIds` (definition
   ids). Groups with fewer than two known members, and sets without a positive
   discount, are omitted. The collections themselves stay private.
-- `catalogPromotions` — active, automatic, single-item percentage promotions
-  in the request channel (enabled, within their start/end window, without a
-  coupon code, using `products_percentage_discount` or `facet_based_discount`
-  and at most single-item conditions `contains_products`/`at_least_n_with_facets`
-  with `minimum = 1`): `id`, localized `name`, `kind` (`percentage`), `value`,
-  `variantIds` and `facetValueIds`. Product cards show a percentage sale badge
-  and product pages show the struck-through list price alongside the discounted
-  price for matching variants.
+- `catalogPromotions` — active, non-exhausted, automatic promotions in the
+  request channel (enabled, within their start/end window, without a coupon
+  code, global `usageLimit` not reached, excluding customer-group and
+  product-set promotions): `id`, localized `name`, `kind` (`percentage` |
+  `fixed` | `freeShipping` | `buyXGetY`), `scope` (`item` | `order` |
+  `shipping`), `value`, `variantIds`, `facetValueIds` and `conditions`
+  (`minimumOrderAmount`, `containsProducts`, `hasFacetValues`, `buyXGetY`).
+  Single-item conditions (`minimum = 1`) that overlap the action's targets are
+  absorbed into `variantIds`/`facetValueIds` with `conditions: []`. Product
+  cards show a sale badge (`−N%` / `−X Ft`) and an "On sale" filter when
+  discounted items exist; product pages show a variant-aware sale badge,
+  struck-through list price alongside the discounted price, storewide notices
+  (unconditional free shipping / fixed order discount), and conditional offer
+  callouts (multi-buy, Buy X Get Y, minimum order, cross-sell).
 - `threadColors` — the values of the private thread-color facet (`id` = the
   facet value code, `label`, `hex`, `swatch`); the facet itself stays hidden
   from the shop's `facets`.

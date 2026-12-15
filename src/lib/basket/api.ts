@@ -134,7 +134,7 @@ export interface BasketApi {
 }
 
 const ORDER_FIELDS = `
-  id code state currencyCode totalQuantity subTotalWithTax shippingWithTax totalWithTax
+  id code state currencyCode totalQuantity subTotal subTotalWithTax shippingWithTax totalWithTax
   discounts { description amountWithTax adjustmentSource }
   couponCodes
   promotions { id couponCode }
@@ -143,7 +143,11 @@ const ORDER_FIELDS = `
   shippingAddress { fullName company streetLine1 streetLine2 postalCode city countryCode }
   billingAddress { fullName company streetLine1 streetLine2 postalCode city countryCode }
   customFields { message taxNumber pickupPoint { id type name street houseNumber houseNumberInfo city zipCode countryCode } }
-  shippingLines { priceWithTax discountedPriceWithTax shippingMethod { id } }
+  shippingLines {
+    priceWithTax discountedPriceWithTax
+    discounts { description amountWithTax adjustmentSource }
+    shippingMethod { id }
+  }
   lines {
     id quantity unitPriceWithTax linePriceWithTax discountedLinePriceWithTax
     discounts { description amountWithTax adjustmentSource }

@@ -43,10 +43,25 @@ const CatalogPromotionsSchema = z.object({
     z.object({
       id: z.string(),
       name: z.string(),
-      kind: z.enum(["percentage"]),
+      kind: z.enum(["percentage", "fixed", "freeShipping", "buyXGetY"]),
+      scope: z.enum(["item", "order", "shipping"]),
       value: z.number(),
       variantIds: z.array(z.string()),
       facetValueIds: z.array(z.string()),
+      conditions: z.array(
+        z.object({
+          kind: z.enum(["minimumOrderAmount", "containsProducts", "hasFacetValues", "buyXGetY"]),
+          amount: z.number().nullable(),
+          taxInclusive: z.boolean().nullable(),
+          minimum: z.number().nullable(),
+          variantIds: z.array(z.string()),
+          facetValueIds: z.array(z.string()),
+          amountX: z.number().nullable(),
+          variantIdsX: z.array(z.string()),
+          amountY: z.number().nullable(),
+          variantIdsY: z.array(z.string()),
+        })
+      ),
     })
   ),
 });
@@ -105,7 +120,7 @@ describe("catalogPromotions shop API and order line discounts", () => {
       translations: [{ languageCode: "hu", name: "Kuponos akció" }],
     });
 
-    await createPromotion({
+    const multiBuyId = await createPromotion({
       enabled: true,
       conditions: [
         {
@@ -131,21 +146,57 @@ describe("catalogPromotions shop API and order line discounts", () => {
     const shopper = newShopper(server);
     const { catalogPromotions } = await run(
       shopper.client,
-      `query { catalogPromotions { id name kind value variantIds facetValueIds } }`,
+      `query {
+        catalogPromotions {
+          id name kind scope value variantIds facetValueIds
+          conditions {
+            kind amount taxInclusive minimum variantIds facetValueIds
+            amountX variantIdsX amountY variantIdsY
+          }
+        }
+      }`,
       {},
       CatalogPromotionsSchema
     );
 
-    expect(catalogPromotions).toEqual([
-      {
-        id: promoId,
-        name: "Készletes akció",
-        kind: "percentage",
-        value: 20,
-        variantIds: [parnaVariantId],
-        facetValueIds: [],
-      },
-    ]);
+    expect(catalogPromotions).toEqual(
+      expect.arrayContaining([
+        {
+          id: promoId,
+          name: "Készletes akció",
+          kind: "percentage",
+          scope: "item",
+          value: 20,
+          variantIds: [parnaVariantId],
+          facetValueIds: [],
+          conditions: [],
+        },
+        {
+          id: multiBuyId,
+          name: "Kettőtől olcsóbb",
+          kind: "percentage",
+          scope: "item",
+          value: 25,
+          variantIds: [parnaVariantId],
+          facetValueIds: [],
+          conditions: [
+            {
+              kind: "containsProducts",
+              amount: null,
+              taxInclusive: null,
+              minimum: 2,
+              variantIds: [parnaVariantId],
+              facetValueIds: [],
+              amountX: null,
+              variantIdsX: [],
+              amountY: null,
+              variantIdsY: [],
+            },
+          ],
+        },
+      ])
+    );
+    expect(catalogPromotions.some((entry) => entry.name === "Kuponos akció")).toBe(false);
 
     await addLine(shopper, parna({ material: "int-pamut" }));
 

@@ -118,3 +118,53 @@ export function subtotalBeforeDiscounts(order: Order): number {
 
   return order.subTotalWithTax - discounted;
 }
+
+export function isCouponEffective(order: Order, code: string): boolean {
+  const sources = new Set(
+    order.promotions
+      .filter((promotion) => promotion.couponCode === code)
+      .map((promotion) => `PROMOTION:${promotion.id}`)
+  );
+
+  if (sources.size === 0) {
+    return false;
+  }
+
+  for (const discount of order.discounts) {
+    if (sources.has(discount.adjustmentSource) && discount.amountWithTax !== 0) {
+      return true;
+    }
+  }
+
+  for (const line of order.lines) {
+    for (const discount of line.discounts) {
+      if (sources.has(discount.adjustmentSource) && discount.amountWithTax !== 0) {
+        return true;
+      }
+    }
+  }
+
+  for (const shippingLine of order.shippingLines) {
+    for (const discount of shippingLine.discounts ?? []) {
+      if (sources.has(discount.adjustmentSource) && discount.amountWithTax !== 0) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+export function shippingDiscountLabels(order: Order): string[] {
+  const labels: string[] = [];
+
+  for (const shippingLine of order.shippingLines) {
+    for (const discount of shippingLine.discounts ?? []) {
+      if (discount.amountWithTax < 0 && discount.description.trim() !== "") {
+        labels.push(discount.description);
+      }
+    }
+  }
+
+  return [...new Set(labels)];
+}

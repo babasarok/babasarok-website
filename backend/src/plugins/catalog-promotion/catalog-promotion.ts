@@ -1,12 +1,32 @@
 import type { ConfigurableOperation } from "@vendure/common/lib/generated-types";
 
+export type CatalogPromotionKind = "percentage" | "fixed" | "freeShipping" | "buyXGetY";
+export type CatalogPromotionScope = "item" | "order" | "shipping";
+export type CatalogPromotionConditionKind =
+  "minimumOrderAmount" | "containsProducts" | "hasFacetValues" | "buyXGetY";
+
+export interface CatalogPromotionCondition {
+  kind: CatalogPromotionConditionKind;
+  amount: number | null;
+  taxInclusive: boolean | null;
+  minimum: number | null;
+  variantIds: string[];
+  facetValueIds: string[];
+  amountX: number | null;
+  variantIdsX: string[];
+  amountY: number | null;
+  variantIdsY: string[];
+}
+
 export interface CatalogPromotionProjection {
   id: string;
   name: string;
-  kind: "percentage";
+  kind: CatalogPromotionKind;
+  scope: CatalogPromotionScope;
   value: number;
   variantIds: string[];
   facetValueIds: string[];
+  conditions: CatalogPromotionCondition[];
 }
 
 export interface PromotionCandidate {
@@ -17,6 +37,7 @@ export interface PromotionCandidate {
   couponCode: string | null;
   startsAt: Date | null;
   endsAt: Date | null;
+  exhausted?: boolean;
   channelIds: ReadonlyArray<string | number>;
   conditions: readonly ConfigurableOperation[];
   actions: readonly ConfigurableOperation[];
@@ -24,8 +45,16 @@ export interface PromotionCandidate {
 
 const PRODUCTS_PERCENTAGE_ACTION = "products_percentage_discount";
 const FACET_PERCENTAGE_ACTION = "facet_based_discount";
+const ORDER_LINE_FIXED_ACTION = "order_line_fixed_discount";
+const ORDER_PERCENTAGE_ACTION = "order_percentage_discount";
+const ORDER_FIXED_ACTION = "order_fixed_discount";
+const FREE_SHIPPING_ACTION = "free_shipping";
+const BUY_X_GET_Y_ACTION = "buy_x_get_y_free";
+
+const MINIMUM_ORDER_AMOUNT_CONDITION = "minimum_order_amount";
 const CONTAINS_PRODUCTS_CONDITION = "contains_products";
 const HAS_FACETS_CONDITION = "at_least_n_with_facets";
+const BUY_X_GET_Y_CONDITION = "buy_x_get_y_free";
 
 function argValue(operation: ConfigurableOperation, name: string): string | undefined {
   return operation.args.find((arg) => arg.name === name)?.value;
@@ -73,6 +102,10 @@ function parseNumber(raw: string | undefined): number | null {
   return parsed;
 }
 
+function parseBoolean(raw: string | undefined): boolean {
+  return raw === "true";
+}
+
 function intersect(existing: string[] | null, next: string[]): string[] {
   if (existing === null) {
     return next;
@@ -88,7 +121,7 @@ function isActiveInChannel(
   channelId: string | number,
   now: Date
 ): boolean {
-  if (!promotion.enabled || promotion.deletedAt !== null) {
+  if (!promotion.enabled || promotion.deletedAt !== null || promotion.exhausted === true) {
     return false;
   }
 
@@ -113,25 +146,55 @@ function isActiveInChannel(
   return true;
 }
 
-interface ScopeConstraints {
-  variantIds: string[] | null;
-  facetValueIds: string[] | null;
+function emptyCondition(kind: CatalogPromotionConditionKind): CatalogPromotionCondition {
+  return {
+    kind,
+    amount: null,
+    taxInclusive: null,
+    minimum: null,
+    variantIds: [],
+    facetValueIds: [],
+    amountX: null,
+    variantIdsX: [],
+    amountY: null,
+    variantIdsY: [],
+  };
 }
 
-function conditionScope(conditions: readonly ConfigurableOperation[]): ScopeConstraints | null {
-  let variantIds: string[] | null = null;
-  let facetValueIds: string[] | null = null;
+function parseConditions(
+  conditions: readonly ConfigurableOperation[]
+): CatalogPromotionCondition[] | null {
+  const parsed: CatalogPromotionCondition[] = [];
 
   for (const condition of conditions) {
+    if (condition.code === MINIMUM_ORDER_AMOUNT_CONDITION) {
+      const amount = parseNumber(argValue(condition, "amount"));
+
+      if (amount === null || amount <= 0) {
+        return null;
+      }
+
+      parsed.push({
+        ...emptyCondition("minimumOrderAmount"),
+        amount: Math.round(amount),
+        taxInclusive: parseBoolean(argValue(condition, "taxInclusive")),
+      });
+      continue;
+    }
+
     if (condition.code === CONTAINS_PRODUCTS_CONDITION) {
       const minimum = parseNumber(argValue(condition, "minimum"));
       const ids = parseIdList(argValue(condition, "productVariantIds"));
 
-      if (minimum === null || minimum > 1 || minimum < 1 || ids === null) {
+      if (minimum === null || minimum < 1 || ids === null || ids.length === 0) {
         return null;
       }
 
-      variantIds = intersect(variantIds, ids);
+      parsed.push({
+        ...emptyCondition("containsProducts"),
+        minimum: Math.round(minimum),
+        variantIds: ids,
+      });
       continue;
     }
 
@@ -139,11 +202,70 @@ function conditionScope(conditions: readonly ConfigurableOperation[]): ScopeCons
       const minimum = parseNumber(argValue(condition, "minimum"));
       const ids = parseIdList(argValue(condition, "facets"));
 
-      if (minimum === null || minimum > 1 || minimum < 1 || ids === null) {
+      if (minimum === null || minimum < 1 || ids === null || ids.length === 0) {
         return null;
       }
 
-      facetValueIds = intersect(facetValueIds, ids);
+      parsed.push({
+        ...emptyCondition("hasFacetValues"),
+        minimum: Math.round(minimum),
+        facetValueIds: ids,
+      });
+      continue;
+    }
+
+    if (condition.code === BUY_X_GET_Y_CONDITION) {
+      const amountX = parseNumber(argValue(condition, "amountX"));
+      const amountY = parseNumber(argValue(condition, "amountY"));
+      const variantIdsX = parseIdList(argValue(condition, "variantIdsX"));
+      const variantIdsY = parseIdList(argValue(condition, "variantIdsY"));
+
+      if (
+        amountX === null ||
+        amountX < 1 ||
+        amountY === null ||
+        amountY < 1 ||
+        variantIdsX === null ||
+        variantIdsX.length === 0 ||
+        variantIdsY === null ||
+        variantIdsY.length === 0
+      ) {
+        return null;
+      }
+
+      parsed.push({
+        ...emptyCondition("buyXGetY"),
+        amountX: Math.round(amountX),
+        variantIdsX,
+        amountY: Math.round(amountY),
+        variantIdsY,
+      });
+      continue;
+    }
+
+    return null;
+  }
+
+  return parsed;
+}
+
+interface SingleItemScope {
+  variantIds: string[] | null;
+  facetValueIds: string[] | null;
+}
+
+function singleItemScope(conditions: readonly CatalogPromotionCondition[]): SingleItemScope | null {
+  let variantIds: string[] | null = null;
+  let facetValueIds: string[] | null = null;
+
+  for (const condition of conditions) {
+    if (condition.kind === "containsProducts" && condition.minimum === 1) {
+      variantIds = intersect(variantIds, condition.variantIds);
+      continue;
+    }
+
+    if (condition.kind === "hasFacetValues" && condition.minimum === 1) {
+      facetValueIds = intersect(facetValueIds, condition.facetValueIds);
       continue;
     }
 
@@ -154,12 +276,13 @@ function conditionScope(conditions: readonly ConfigurableOperation[]): ScopeCons
 }
 
 function projectSinglePromotion(promotion: PromotionCandidate): CatalogPromotionProjection[] {
-  const scope = conditionScope(promotion.conditions);
+  const conditions = parseConditions(promotion.conditions);
 
-  if (scope === null) {
+  if (conditions === null) {
     return [];
   }
 
+  const singleScope = singleItemScope(conditions);
   const results: CatalogPromotionProjection[] = [];
 
   for (const action of promotion.actions) {
@@ -167,23 +290,45 @@ function projectSinglePromotion(promotion: PromotionCandidate): CatalogPromotion
       const discount = parseNumber(argValue(action, "discount"));
       const actionVariants = parseIdList(argValue(action, "productVariantIds"));
 
-      if (discount === null || discount <= 0 || actionVariants === null) {
+      if (
+        discount === null ||
+        discount <= 0 ||
+        actionVariants === null ||
+        actionVariants.length === 0
+      ) {
         continue;
       }
 
-      const variantIds = intersect(scope.variantIds, actionVariants);
+      if (singleScope !== null) {
+        const intersected = intersect(singleScope.variantIds, actionVariants);
 
-      if (variantIds.length === 0) {
-        continue;
+        if (
+          intersected.length > 0 &&
+          (singleScope.facetValueIds === null || singleScope.facetValueIds.length > 0)
+        ) {
+          results.push({
+            id: String(promotion.id),
+            name: promotion.name,
+            kind: "percentage",
+            scope: "item",
+            value: discount,
+            variantIds: intersected,
+            facetValueIds: singleScope.facetValueIds ?? [],
+            conditions: [],
+          });
+          continue;
+        }
       }
 
       results.push({
         id: String(promotion.id),
         name: promotion.name,
         kind: "percentage",
+        scope: "item",
         value: discount,
-        variantIds,
-        facetValueIds: scope.facetValueIds ?? [],
+        variantIds: actionVariants,
+        facetValueIds: [],
+        conditions,
       });
       continue;
     }
@@ -192,17 +337,93 @@ function projectSinglePromotion(promotion: PromotionCandidate): CatalogPromotion
       const discount = parseNumber(argValue(action, "discount"));
       const actionFacets = parseIdList(argValue(action, "facets"));
 
-      if (discount === null || discount <= 0 || actionFacets === null) {
+      if (
+        discount === null ||
+        discount <= 0 ||
+        actionFacets === null ||
+        actionFacets.length === 0
+      ) {
         continue;
       }
 
-      const facetValueIds = intersect(scope.facetValueIds, actionFacets);
+      if (singleScope !== null) {
+        const intersected = intersect(singleScope.facetValueIds, actionFacets);
 
-      if (facetValueIds.length === 0) {
+        if (
+          intersected.length > 0 &&
+          (singleScope.variantIds === null || singleScope.variantIds.length > 0)
+        ) {
+          results.push({
+            id: String(promotion.id),
+            name: promotion.name,
+            kind: "percentage",
+            scope: "item",
+            value: discount,
+            variantIds: singleScope.variantIds ?? [],
+            facetValueIds: intersected,
+            conditions: [],
+          });
+          continue;
+        }
+      }
+
+      results.push({
+        id: String(promotion.id),
+        name: promotion.name,
+        kind: "percentage",
+        scope: "item",
+        value: discount,
+        variantIds: [],
+        facetValueIds: actionFacets,
+        conditions,
+      });
+      continue;
+    }
+
+    if (action.code === ORDER_LINE_FIXED_ACTION) {
+      const discount = parseNumber(argValue(action, "discount"));
+
+      if (discount === null || discount <= 0) {
         continue;
       }
 
-      if (scope.variantIds !== null && scope.variantIds.length === 0) {
+      if (singleScope !== null) {
+        const variantsValid = singleScope.variantIds === null || singleScope.variantIds.length > 0;
+        const facetsValid =
+          singleScope.facetValueIds === null || singleScope.facetValueIds.length > 0;
+
+        if (variantsValid && facetsValid) {
+          results.push({
+            id: String(promotion.id),
+            name: promotion.name,
+            kind: "fixed",
+            scope: "item",
+            value: Math.round(discount),
+            variantIds: singleScope.variantIds ?? [],
+            facetValueIds: singleScope.facetValueIds ?? [],
+            conditions: [],
+          });
+          continue;
+        }
+      }
+
+      results.push({
+        id: String(promotion.id),
+        name: promotion.name,
+        kind: "fixed",
+        scope: "item",
+        value: Math.round(discount),
+        variantIds: [],
+        facetValueIds: [],
+        conditions,
+      });
+      continue;
+    }
+
+    if (action.code === ORDER_PERCENTAGE_ACTION) {
+      const discount = parseNumber(argValue(action, "discount"));
+
+      if (discount === null || discount <= 0) {
         continue;
       }
 
@@ -210,9 +431,65 @@ function projectSinglePromotion(promotion: PromotionCandidate): CatalogPromotion
         id: String(promotion.id),
         name: promotion.name,
         kind: "percentage",
+        scope: "order",
         value: discount,
-        variantIds: scope.variantIds ?? [],
-        facetValueIds,
+        variantIds: [],
+        facetValueIds: [],
+        conditions,
+      });
+      continue;
+    }
+
+    if (action.code === ORDER_FIXED_ACTION) {
+      const discount = parseNumber(argValue(action, "discount"));
+
+      if (discount === null || discount <= 0) {
+        continue;
+      }
+
+      results.push({
+        id: String(promotion.id),
+        name: promotion.name,
+        kind: "fixed",
+        scope: "order",
+        value: Math.round(discount),
+        variantIds: [],
+        facetValueIds: [],
+        conditions,
+      });
+      continue;
+    }
+
+    if (action.code === FREE_SHIPPING_ACTION) {
+      results.push({
+        id: String(promotion.id),
+        name: promotion.name,
+        kind: "freeShipping",
+        scope: "shipping",
+        value: 0,
+        variantIds: [],
+        facetValueIds: [],
+        conditions,
+      });
+      continue;
+    }
+
+    if (action.code === BUY_X_GET_Y_ACTION) {
+      const bxgy = conditions.find((condition) => condition.kind === "buyXGetY");
+
+      if (bxgy === undefined) {
+        continue;
+      }
+
+      results.push({
+        id: String(promotion.id),
+        name: promotion.name,
+        kind: "buyXGetY",
+        scope: "item",
+        value: 0,
+        variantIds: bxgy.variantIdsY,
+        facetValueIds: [],
+        conditions,
       });
     }
   }

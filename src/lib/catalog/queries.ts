@@ -51,7 +51,15 @@ const THREAD_COLORS = `threadColors { id label hex swatch { source focalPoint { 
 
 const PRODUCT_GROUPS = `productGroups { id kind label discount productIds }`;
 
-const CATALOG_PROMOTIONS = `catalogPromotions { id name kind value variantIds facetValueIds }`;
+const CATALOG_PROMOTIONS = `
+  catalogPromotions {
+    id name kind scope value variantIds facetValueIds
+    conditions {
+      kind amount taxInclusive minimum variantIds facetValueIds
+      amountX variantIdsX amountY variantIdsY
+    }
+  }
+`;
 
 export const CATALOG_QUERY = `
   query Catalog($skip: Int!, $take: Int!) {

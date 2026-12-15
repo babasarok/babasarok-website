@@ -66,12 +66,16 @@
       date: item.date ? new Date(item.date) : undefined,
       sets: item.sets,
       readyMade: item.readyMade,
+      onSale: item.onSale,
       stock: item.stock,
+      saleBadge: item.saleBadge,
       href: item.href,
       category: item.category,
       image: item.image,
     }))
   );
+
+  const hasSaleItems = $derived(products.some((product) => product.onSale === true));
 
   let view: ProductListViewState = $state({ ...DEFAULT_LIST_STATE });
 
@@ -105,6 +109,10 @@
 
   function toggleReadyMade(): void {
     setView({ ...view, readyMade: !view.readyMade });
+  }
+
+  function toggleOnSale(): void {
+    setView({ ...view, onSale: !view.onSale });
   }
 
   function clearView(): void {
@@ -160,9 +168,12 @@
           selectedTypes={view.types}
           selectedSets={view.sets}
           readyMadeOnly={view.readyMade}
+          {hasSaleItems}
+          onSaleOnly={view.onSale}
           onToggleType={toggleType}
           onToggleSet={toggleSet}
           onToggleReadyMade={toggleReadyMade}
+          onToggleOnSale={toggleOnSale}
         />
       </aside>
     {/snippet}
@@ -185,9 +196,12 @@
             selectedTypes={view.types}
             selectedSets={view.sets}
             readyMadeOnly={view.readyMade}
+            {hasSaleItems}
+            onSaleOnly={view.onSale}
             onToggleType={toggleType}
             onToggleSet={toggleSet}
             onToggleReadyMade={toggleReadyMade}
+            onToggleOnSale={toggleOnSale}
             onClear={clearView}
           />
           {@render sortSelect(i18n, "sm")}

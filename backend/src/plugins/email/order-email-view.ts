@@ -270,11 +270,10 @@ export function discountSummary(
   return [...bySource.entries()]
     .map(([source, entry]) => {
       const amount = formatMoney(entry.amount, money, languageCode);
+      const code = couponCodeOf(source, promotions);
+      const name = code === null ? entry.description : `${entry.description} (${code})`;
 
       if (entry.orderLevel) {
-        const code = couponCodeOf(source, promotions);
-        const name = code === null ? entry.description : `${entry.description} (${code})`;
-
         return `${name}: ${amount}`;
       }
 
@@ -282,7 +281,7 @@ export function discountSummary(
         .map((number) => messages(languageCode).productOrdinal(number))
         .join(", ");
 
-      return `${entry.description}: ${amount} (${products})`;
+      return `${name}: ${amount} (${products})`;
     })
     .join("\n");
 }
