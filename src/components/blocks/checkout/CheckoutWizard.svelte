@@ -2,7 +2,6 @@
   import { onMount, tick } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import Icon from "@iconify/svelte";
-  import TransferDetails from "@/components/blocks/payment/TransferDetails.svelte";
   import StepStrip from "./wizard/StepStrip.svelte";
   import StepSummary from "./wizard/StepSummary.svelte";
   import Collapse from "./wizard/Collapse.svelte";
@@ -98,7 +97,7 @@
   let advancing = $state(false);
   let sending = $state(false);
   let busy = $state(false);
-  let success = $state<{ code: string } | null>(null);
+  let redirecting = $state(false);
   let highlightedLines = $state<readonly string[]>([]);
   let termsAccepted = $state(false);
   let paymentMethod = $state<PaymentMethodId>();
@@ -410,8 +409,9 @@
 
       const code = switched.value;
 
+      redirecting = true;
       basket.finish();
-      success = { code };
+      globalThis.location.assign(customerOrderUrl(code, locale));
       return;
     }
 
@@ -658,34 +658,19 @@
     }
 
     sending = false;
+    redirecting = true;
     basket.finish();
-    success = { code: result.order.code };
+    globalThis.location.assign(customerOrderUrl(result.order.code, locale));
   }
 </script>
 
 <I18nGate {locale}>
   {#snippet children(i18n: I18n)}
     <div class="mx-auto flex w-full max-w-160 flex-col gap-6 text-body lg:max-w-6xl">
-      {#if success}
+      {#if redirecting}
         <div
-          class="flex flex-col items-center gap-3 rounded-2xl border border-success-600 bg-success-50 p-8 text-center lg:mx-auto lg:max-w-160"
-        >
-          <Icon icon="mdi:check-circle" class="text-4xl text-success-600" />
-          <p class="text-success-800">
-            {i18n.t("checkout.success")}
-          </p>
-          <p class="text-success-800">
-            {i18n.t("checkout.orderNumber")}
-            <strong data-testid="order-code">{success.code}</strong>
-          </p>
-          <TransferDetails {locale} orderCode={success.code} />
-          <a
-            href={localizedPath("/product/", locale)}
-            class="mt-2 flex h-11 items-center justify-center rounded-md bg-brown-500 px-4 text-sm font-medium uppercase text-white transition-all hover:bg-brown-700"
-          >
-            {i18n.t("checkout.backToProducts")}
-          </a>
-        </div>
+          class="min-h-64 w-full animate-pulse rounded-xl border border-brown-200 bg-brown-100 lg:mx-auto lg:max-w-160"
+        ></div>
       {:else if basket.loaded && (order === null || order.lines.length === 0)}
         <div
           class="flex flex-col items-center gap-3 rounded-2xl border border-brown-200 bg-brown-50 p-8 text-center lg:mx-auto lg:max-w-160"

@@ -32,19 +32,13 @@ test("a placed order opens on the order page, recovers by email, and the old con
   await goToCheckoutInApp(page);
   await completeDetailsWithPickup(page);
   await acceptTermsAndSubmit(page);
-  await expectOrderPlaced(page);
 
-  const code = (await page.getByTestId("order-code").textContent()) ?? "";
+  // Placing a transfer order lands directly on the order page for the placing
+  // session, with the full view and the díjbekérő transfer details visible.
+  const code = await expectOrderPlaced(page);
 
   expect(code).not.toBe("");
-
-  // The placing session opens the order: the full view renders, and the
-  // unpaid transfer order shows its payment surface with the díjbekérő.
-  await page.goto(`/hu/orders/${code}`, { waitUntil: "domcontentloaded" });
-  await expect(page.getByTestId("order-view")).toBeVisible();
-  await expect(page.getByTestId("order-page-code")).toContainText(code);
   await expect(page.getByTestId("order-payment-options")).toBeVisible();
-  await expect(page.getByTestId("transfer-details")).toBeVisible({ timeout: 20_000 });
 
   const baseURL = testInfo.project.use.baseURL;
 

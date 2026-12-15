@@ -218,12 +218,16 @@ export async function continueFromPayment(page: Page, name: RegExp): Promise<voi
 /** The account the e2e server seeds on the channel (backend/scripts/e2e-server.ts). */
 const E2E_ACCOUNT_NUMBER = "11111111-22222222-33333333";
 
-/** A transfer order's success card: the account, and the díjbekérő-based reference note. */
-export async function expectOrderPlaced(page: Page): Promise<void> {
-  const orderCode = (await page.getByTestId("order-code").textContent()) ?? "";
+/** A transfer order redirects to its order page, showing the code and díjbekérő transfer details. */
+export async function expectOrderPlaced(page: Page): Promise<string> {
+  await page.waitForURL(/\/orders\/[^/?#]+/);
+  const orderCode = orderCodeOf(page.url());
 
-  await expect(page.getByTestId("order-code")).not.toBeEmpty();
+  await expect(page.getByTestId("order-view")).toBeVisible();
+  await expect(page.getByTestId("order-page-code")).toContainText(orderCode);
   await expectTransferDetails(page, orderCode);
+
+  return orderCode;
 }
 
 async function expectTransferDetails(page: Page, orderCode: string): Promise<void> {
