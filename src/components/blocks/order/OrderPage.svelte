@@ -59,6 +59,7 @@
   const transferOption = $derived(
     order?.paymentOptions.find((option) => option.method === "bank-transfer") ?? null
   );
+  const payableNow = $derived(order?.paymentOptions[0]?.amount ?? 0);
   const bankTransferConfirmed = $derived(
     order !== null &&
       order.state === "ArrangingPayment" &&
@@ -273,10 +274,10 @@
             data-testid="order-payment-options"
           >
             <h2 class="text-lg font-semibold">{i18n.t("orders.paymentTitle")}</h2>
-            {#if order.outstandingAmount > 0}
+            {#if payableNow > 0}
               <p class="text-body">
                 {i18n.t("orders.outstanding")}
-                <strong>{formatMoney(order.outstandingAmount, order.currencyCode, locale)}</strong>
+                <strong>{formatMoney(payableNow, order.currencyCode, locale)}</strong>
               </p>
             {/if}
             {#if transferOption !== null && !instructionsFetched}

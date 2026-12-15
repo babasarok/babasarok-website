@@ -166,6 +166,22 @@ class LifecycleOrderProcess implements OrderProcess<LifecycleOrderState> {
       relations: { refunds: true },
     });
 
+    const paid = totalCoveredByPayments(new Order({ payments }));
+    let depositCovered = false;
+
+    if (toState === "ArrangingAdditionalPayment") {
+      const loaded = await this.connection.getRepository(ctx, Order).findOne({
+        where: { id: order.id },
+        relations: { shippingLines: { shippingMethod: true } },
+      });
+
+      if (loaded !== null) {
+        const arrangement = paymentArrangement(loaded);
+
+        depositCovered = arrangement.kind === "deposit" && paid >= arrangement.deposit;
+      }
+    }
+
     return modificationExitRefusal(
       toState,
       modifications.map((modification) => ({
@@ -173,8 +189,9 @@ class LifecycleOrderProcess implements OrderProcess<LifecycleOrderState> {
         hasPayment: modification.payment != null,
         hasRefund: modification.refund != null,
       })),
-      totalCoveredByPayments(new Order({ payments })),
-      order.totalWithTax
+      paid,
+      order.totalWithTax,
+      depositCovered
     );
   }
 

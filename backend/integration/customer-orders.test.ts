@@ -569,9 +569,9 @@ describe("the modification emails", () => {
   }
 
   it("emails the deficit when a raise leaves the order in ArrangingAdditionalPayment, and offers the deficit's methods", async () => {
-    const order = await placedRemainderOrder();
+    const order = await placeOrder(server, "gls-elore-utalas");
 
-    await recordDeposit(server, order);
+    await recordBankTransfer(server, order);
     await transitionOrder(server, order, "Modifying");
     await insertRaise(order, 1500);
     await transitionOrder(server, order, "ArrangingAdditionalPayment");
@@ -584,7 +584,7 @@ describe("the modification emails", () => {
 
     expect(email.recipient).toBe("vevo@example.com");
 
-    expect(emailText(email.body)).toContain(forintText(order.totalWithTax - 6000));
+    expect(emailText(email.body)).toContain(forintText(1500));
     expect(email.body).toContain(`${env.barion.redirectBase}/hu/orders/${order.code}`);
 
     const placingShopper = newShopper(server);
@@ -597,8 +597,8 @@ describe("the modification emails", () => {
 
     expect(view.customerOrder?.state).toBe("ArrangingAdditionalPayment");
     expect(view.customerOrder?.paymentOptions).toEqual([
-      { method: "barion", amount: order.totalWithTax - 6000 },
-      { method: "bank-transfer", amount: order.totalWithTax - 6000 },
+      { method: "barion", amount: 1500 },
+      { method: "bank-transfer", amount: 1500 },
     ]);
   });
 

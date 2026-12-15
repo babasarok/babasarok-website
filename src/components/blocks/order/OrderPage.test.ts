@@ -288,4 +288,25 @@ describe("OrderPage's rendered order", () => {
     expect(statusCard.className).toContain("bg-success-50");
     expect(statusCard.textContent).toContain("Rendelésedet rögzítettük — átutalásra vár");
   });
+
+  it("shows the deposit due now rather than the full COD total in the payment card", async () => {
+    const codDeposit = CustomerOrderSchema.parse({
+      ...order,
+      paymentArrangement: "deposit",
+      outstandingAmount: 14_500,
+      codRemainderAmount: 14_500,
+      totals: { subTotal: 11_000, shipping: 3500, totalWithTax: 14_500, depositAmount: 6000 },
+      paymentOptions: [{ method: "barion", amount: 6000 }],
+    });
+    orderMock.mockImplementation(() => viewOf(codDeposit));
+
+    render(OrderPage, { props: { locale: "hu", code: "ABC123", supportEmail: null } });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("order-payment-options")).toBeDefined();
+    });
+    const paymentSection = textOf(screen.getByTestId("order-payment-options"));
+    expect(paymentSection).toContain("6000 Ft");
+    expect(paymentSection).not.toContain("14 500 Ft");
+  });
 });

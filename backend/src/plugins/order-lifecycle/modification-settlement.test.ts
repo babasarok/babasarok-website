@@ -72,6 +72,9 @@ describe("modificationExitRefusal", () => {
     expect(
       modificationExitRefusal("ArrangingAdditionalPayment", [increase], 6000, 11_300)
     ).toBeUndefined();
+    expect(
+      modificationExitRefusal("ArrangingAdditionalPayment", [increase], 6000, 11_300, true)
+    ).toBe("message.cannot-transition-no-additional-payments-needed");
   });
 
   it("still blocks an unsettled increase from a state the deficit does not reach", () => {

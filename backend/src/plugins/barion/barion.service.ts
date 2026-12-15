@@ -613,6 +613,14 @@ export class BarionService implements OnApplicationBootstrap {
       return null;
     }
 
+    if (order.state === "ArrangingPayment") {
+      const switched = (await this.latestIntentRow(ctx, order.id))?.status === "Switched";
+
+      if (order.customFields.paymentChoice !== "bank-transfer" && !switched) {
+        return null;
+      }
+    }
+
     return loadTransferInstructions(this.connection, ctx, order, new Date());
   }
 
