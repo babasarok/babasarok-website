@@ -355,15 +355,24 @@ function addressView(address: Order["shippingAddress"]): {
   postcode: string;
   country: string;
   phoneNumber: string | null;
-} {
+} | null {
+  const fullName = firstNonEmpty(address.fullName, address.company);
+  const streetLine1 = address.streetLine1?.trim() ?? "";
+  const city = address.city?.trim() ?? "";
+  const postcode = address.postalCode?.trim() ?? "";
+
+  if (fullName === "" && streetLine1 === "" && city === "" && postcode === "") {
+    return null;
+  }
+
   return {
-    fullName: firstNonEmpty(address.fullName, address.company),
-    streetLine1: address.streetLine1 ?? "",
-    streetLine2: address.streetLine2 ?? null,
-    city: address.city ?? "",
-    postcode: address.postalCode ?? "",
-    country: address.countryCode ?? "",
-    phoneNumber: address.phoneNumber ?? null,
+    fullName,
+    streetLine1,
+    streetLine2: address.streetLine2?.trim() || null,
+    city,
+    postcode,
+    country: address.countryCode?.trim() ?? "",
+    phoneNumber: address.phoneNumber?.trim() || null,
   };
 }
 

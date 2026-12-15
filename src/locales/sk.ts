@@ -524,6 +524,8 @@ const translation = {
     outstanding: "Na úhradu:",
     codRemainder: "Kuriér pri dodaní vyberie {{amount}}.",
     paymentTitle: "Platba",
+    payByCardAlternativeHint: "Radšej by ste zaplatili kartou?",
+    payByCardAlternative: "Zaplatiť kartou (Barion)",
     paymentsTitle: "Platby",
     deliveryTitle: "Doručenie",
     billingTitle: "Fakturácia",

@@ -504,6 +504,8 @@ const translation = {
     outstanding: "Still to pay:",
     codRemainder: "The courier collects {{amount}} at delivery.",
     paymentTitle: "Payment",
+    payByCardAlternativeHint: "Prefer to pay by card instead?",
+    payByCardAlternative: "Pay by card (Barion)",
     paymentsTitle: "Payments",
     deliveryTitle: "Delivery",
     billingTitle: "Billing",

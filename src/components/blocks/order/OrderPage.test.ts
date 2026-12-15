@@ -18,6 +18,7 @@ import { replaceUrl } from "@/lib/history";
 const orderMock = vi.spyOn(ordersApi, "customerOrder");
 const exchangeMock = vi.spyOn(ordersApi, "exchangeCustomerOrderToken");
 const statusMock = vi.spyOn(basket.api, "barionPaymentStatus");
+const transferMock = vi.spyOn(basket.api, "bankTransferInstructions");
 
 const order = CustomerOrderSchema.parse({
   code: "ABC123",
@@ -68,6 +69,7 @@ beforeEach(() => {
   orderMock.mockReset();
   exchangeMock.mockReset();
   statusMock.mockReset();
+  transferMock.mockReset();
   open("/hu/orders/ABC123");
 });
 
@@ -241,5 +243,44 @@ describe("OrderPage's rendered order", () => {
     expect(entries[0].textContent).toContain("A rendelés beérkezett, fizetésre vár.");
     expect(entries[1].textContent).toContain("A rendelés frissült.");
     expect(entries[1].querySelector("a")).not.toBeNull();
+  });
+
+  it("leads with bank transfer details and demotes Barion to an alternative when transfer instructions exist", async () => {
+    const transferOrder = CustomerOrderSchema.parse({
+      ...order,
+      paymentOptions: [
+        { method: "barion", amount: 13_500 },
+        { method: "bank-transfer", amount: 13_500 },
+      ],
+    });
+    orderMock.mockImplementation(() => viewOf(transferOrder));
+    transferMock.mockResolvedValue({
+      ok: true,
+      value: {
+        beneficiary: "Babasarok Kft.",
+        accountNumber: "11773016-11111018",
+        iban: "HU42117730161111101800000000",
+        swift: null,
+        reference: "D-2026-001",
+        amount: 13_500,
+        currencyCode: "HUF",
+        deadline: "2026-12-20",
+      },
+    });
+
+    render(OrderPage, { props: { locale: "hu", code: "ABC123", supportEmail: null } });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("transfer-details")).toBeDefined();
+    });
+    const transferDetails = screen.getByTestId("transfer-details");
+    const alternative = screen.getByTestId("order-barion-alternative");
+    const barionButton = screen.getByTestId("order-pay-barion");
+
+    expect(
+      transferDetails.compareDocumentPosition(alternative) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeGreaterThan(0);
+    expect(alternative.contains(barionButton)).toBe(true);
+    expect(barionButton.textContent).toContain("Fizetés bankkártyával (Barion)");
   });
 });

@@ -497,6 +497,8 @@ const translation = {
     outstanding: "Fizetendő:",
     codRemainder: "A futár a kézbesítéskor {{amount}} összeget szed be.",
     paymentTitle: "Fizetés",
+    payByCardAlternativeHint: "Ha mégis bankkártyával szeretnél fizetni:",
+    payByCardAlternative: "Fizetés bankkártyával (Barion)",
     paymentsTitle: "Fizetések",
     deliveryTitle: "Szállítás",
     billingTitle: "Számlázás",

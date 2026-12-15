@@ -252,28 +252,50 @@
                 <strong>{formatMoney(order.outstandingAmount, order.currencyCode, locale)}</strong>
               </p>
             {/if}
-            {#if barionOption !== null}
+            {#if transferOption !== null && !instructionsFetched}
+              <p class="text-sm text-brown-600">{i18n.t("orders.loading")}</p>
+            {:else if transferOption !== null && instructionsAvailable}
               <div class="flex flex-col items-start gap-2">
-                <button
-                  type="button"
-                  onclick={payNow}
-                  disabled={paying}
-                  class="flex h-11 cursor-pointer items-center justify-center rounded-md bg-brown-500 px-4 text-sm font-medium uppercase text-white transition-all hover:bg-brown-700 disabled:cursor-not-allowed disabled:opacity-60"
-                  data-testid="order-pay-barion"
-                >
-                  {i18n.t("checkout.payment.pay")}
-                  {formatMoney(barionOption.amount, order.currencyCode, locale)}
-                </button>
-                <p class="text-sm text-brown-600">{i18n.t("checkout.payment.barionNote")}</p>
+                <TransferDetails {locale} orderCode={code} token={paymentToken} />
               </div>
-            {/if}
-            {#if transferOption !== null}
-              <div class="flex flex-col items-start gap-2">
-                {#if !instructionsFetched}
-                  <p class="text-sm text-brown-600">{i18n.t("orders.loading")}</p>
-                {:else if instructionsAvailable}
-                  <TransferDetails {locale} orderCode={code} token={paymentToken} />
-                {:else}
+              {#if barionOption !== null}
+                <div
+                  class="mt-1 flex flex-col items-start gap-2 border-t border-brown-200 pt-3"
+                  data-testid="order-barion-alternative"
+                >
+                  <p class="text-sm text-brown-600">
+                    {i18n.t("orders.payByCardAlternativeHint")}
+                  </p>
+                  <button
+                    type="button"
+                    onclick={payNow}
+                    disabled={paying}
+                    class="flex h-10 cursor-pointer items-center justify-center rounded-md border border-brown-500 px-4 text-sm font-medium text-brown-700 transition-all hover:bg-brown-100 disabled:cursor-not-allowed disabled:opacity-60"
+                    data-testid="order-pay-barion"
+                  >
+                    {i18n.t("orders.payByCardAlternative")}
+                    ({formatMoney(barionOption.amount, order.currencyCode, locale)})
+                  </button>
+                </div>
+              {/if}
+            {:else}
+              {#if barionOption !== null}
+                <div class="flex flex-col items-start gap-2">
+                  <button
+                    type="button"
+                    onclick={payNow}
+                    disabled={paying}
+                    class="flex h-11 cursor-pointer items-center justify-center rounded-md bg-brown-500 px-4 text-sm font-medium uppercase text-white transition-all hover:bg-brown-700 disabled:cursor-not-allowed disabled:opacity-60"
+                    data-testid="order-pay-barion"
+                  >
+                    {i18n.t("checkout.payment.pay")}
+                    {formatMoney(barionOption.amount, order.currencyCode, locale)}
+                  </button>
+                  <p class="text-sm text-brown-600">{i18n.t("checkout.payment.barionNote")}</p>
+                </div>
+              {/if}
+              {#if transferOption !== null}
+                <div class="flex flex-col items-start gap-2">
                   <button
                     type="button"
                     onclick={switchToTransfer}
@@ -283,8 +305,8 @@
                   >
                     {i18n.t("payment.switchToTransfer")}
                   </button>
-                {/if}
-              </div>
+                </div>
+              {/if}
             {/if}
             {#if payError}
               <p class="text-sm text-danger-500" role="alert">{i18n.t(payError)}</p>
@@ -434,15 +456,23 @@
         country: string;
         phoneNumber: string | null;
       })}
+        {@const locality = [address.postcode, address.city].filter((part) => part !== "").join(" ")}
+        {@const locationLine = [locality, address.country].filter((part) => part !== "").join(", ")}
         <address class="mt-2 flex flex-col gap-0.5 text-sm not-italic text-body">
-          <span class="font-medium">{address.fullName}</span>
-          <span
-            >{address.streetLine1}{address.streetLine2 === null
-              ? ""
-              : ` ${address.streetLine2}`}</span
-          >
-          <span>{address.postcode} {address.city}, {address.country}</span>
-          {#if address.phoneNumber !== null}
+          {#if address.fullName !== ""}
+            <span class="font-medium">{address.fullName}</span>
+          {/if}
+          {#if address.streetLine1 !== ""}
+            <span
+              >{address.streetLine1}{address.streetLine2 === null
+                ? ""
+                : ` ${address.streetLine2}`}</span
+            >
+          {/if}
+          {#if locationLine !== ""}
+            <span>{locationLine}</span>
+          {/if}
+          {#if address.phoneNumber !== null && address.phoneNumber !== ""}
             <span>{address.phoneNumber}</span>
           {/if}
         </address>
