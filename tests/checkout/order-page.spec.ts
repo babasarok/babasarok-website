@@ -57,11 +57,11 @@ test("a placed order opens on the order page, recovers by email, and the old con
     await stranger.goto(`/hu/orders/${code}`, { waitUntil: "domcontentloaded" });
     await expect(stranger.getByTestId("order-unauthorized")).toBeVisible();
 
-    // The refusal leads to the recovery form, which answers generically.
+    // The refusal leads to the recovery form with the order code prefilled.
     await stranger.getByTestId("order-recovery-link").click();
-    await expect(stranger).toHaveURL(/\/hu\/orders\/?$/);
+    await expect(stranger).toHaveURL(new RegExp(String.raw`/hu/orders/?\?code=${code}$`));
+    await expect(stranger.getByLabel(/^Rendelésszám/)).toHaveValue(code);
     await stranger.getByLabel(/^Email cím/).fill("teszt@example.com");
-    await stranger.getByLabel(/^Rendelésszám/).fill(code);
     await stranger.getByTestId("order-recovery-submit").click();
     await expect(stranger.getByText("Elküldtük a linket")).toBeVisible();
 
