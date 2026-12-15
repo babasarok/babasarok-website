@@ -550,7 +550,7 @@ describe("The order page's order-scoped session cookie", () => {
     );
 
     const emails = await emailsFor(order.code, 3);
-    const linkEmail = emails.find((email) => email.body.includes("?t"));
+    const linkEmail = emails.find((email) => email.subject.startsWith("A rendelésed megnyitható"));
 
     expect(linkEmail).toBeDefined();
 
@@ -597,7 +597,7 @@ describe("The order page's order-scoped session cookie", () => {
 
     const emails = await emailsFor(order.code, 3);
     const accessToken = /[?&]t(?:&#x3D;|=)([A-Za-z0-9_-]+)/.exec(
-      emails.find((email) => email.body.includes("?t"))?.body ?? ""
+      emails.find((email) => email.subject.startsWith("A rendelésed megnyitható"))?.body ?? ""
     )?.[1];
 
     expect(accessToken).toBeTruthy();
