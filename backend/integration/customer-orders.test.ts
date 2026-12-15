@@ -573,7 +573,20 @@ describe("the modification emails", () => {
 
     await recordBankTransfer(server, order);
     await transitionOrder(server, order, "Modifying");
-    await insertRaise(order, 1500);
+    await run(
+      server.admin,
+      `mutation($input: ModifyOrderInput!) { modifyOrder(input: $input) { __typename } }`,
+      {
+        input: {
+          orderId: order.id,
+          dryRun: false,
+          surcharges: [
+            { description: "Extra", listPrice: 1500, listPriceIncludesTax: true, taxRate: 27 },
+          ],
+        },
+      },
+      z.object({ modifyOrder: z.object({ __typename: z.literal("Order") }) })
+    );
     await transitionOrder(server, order, "ArrangingAdditionalPayment");
 
     const email = await waitForEmail(

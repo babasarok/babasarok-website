@@ -170,15 +170,19 @@ class LifecycleOrderProcess implements OrderProcess<LifecycleOrderState> {
     let depositCovered = false;
 
     if (toState === "ArrangingAdditionalPayment") {
-      const loaded = await this.connection.getRepository(ctx, Order).findOne({
-        where: { id: order.id },
-        relations: { shippingLines: { shippingMethod: true } },
-      });
+      const previous = await this.stateBeforeModifying(ctx, order.id);
 
-      if (loaded !== null) {
-        const arrangement = paymentArrangement(loaded);
+      if (previous === "DepositPaid") {
+        const loaded = await this.connection.getRepository(ctx, Order).findOne({
+          where: { id: order.id },
+          relations: { shippingLines: { shippingMethod: true } },
+        });
 
-        depositCovered = arrangement.kind === "deposit" && paid >= arrangement.deposit;
+        if (loaded !== null) {
+          const arrangement = paymentArrangement(loaded);
+
+          depositCovered = arrangement.kind === "deposit" && paid >= arrangement.deposit;
+        }
       }
     }
 
