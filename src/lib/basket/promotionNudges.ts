@@ -116,6 +116,105 @@ export function facetsByVariant(
   return map;
 }
 
+function orderSubtotalForCondition(order: Order, taxInclusive: boolean | null): number {
+  return taxInclusive === false ? (order.subTotal ?? order.subTotalWithTax) : order.subTotalWithTax;
+}
+
+function arePromotionConditionsSatisfied(
+  order: Order,
+  promotion: CatalogPromotion,
+  facetsByVariantId: ReadonlyMap<string, readonly string[]>
+): boolean {
+  for (const condition of promotion.conditions) {
+    if (condition.kind === "minimumOrderAmount") {
+      if (
+        condition.amount === null ||
+        orderSubtotalForCondition(order, condition.taxInclusive) < condition.amount
+      ) {
+        return false;
+      }
+
+      continue;
+    }
+
+    if (condition.kind === "containsProducts") {
+      if (
+        condition.minimum === null ||
+        variantQuantity(order, condition.variantIds) < condition.minimum
+      ) {
+        return false;
+      }
+
+      continue;
+    }
+
+    if (condition.kind === "hasFacetValues") {
+      if (
+        condition.minimum === null ||
+        facetQuantity(order, condition.facetValueIds, facetsByVariantId) < condition.minimum
+      ) {
+        return false;
+      }
+
+      continue;
+    }
+
+    return false;
+  }
+
+  return true;
+}
+
+function hasFreeShippingEarned(
+  order: Order,
+  promotions: readonly CatalogPromotion[],
+  facetsByVariantId: ReadonlyMap<string, readonly string[]>
+): boolean {
+  if (order.shippingLines.length > 0 && order.shippingWithTax === 0) {
+    return true;
+  }
+
+  for (const promotion of promotions) {
+    if (promotion.kind !== "freeShipping") {
+      continue;
+    }
+
+    if (
+      isPromotionApplied(order, promotion.id) ||
+      arePromotionConditionsSatisfied(order, promotion, facetsByVariantId)
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function deduplicateFreeShippingNudges(nudges: readonly PromotionNudge[]): PromotionNudge[] {
+  let bestFreeShipping: (PromotionNudge & { kind: "spendMore" }) | null = null;
+
+  for (const nudge of nudges) {
+    if (nudge.kind !== "spendMore" || nudge.reward.kind !== "freeShipping") {
+      continue;
+    }
+
+    if (bestFreeShipping === null || nudge.remaining < bestFreeShipping.remaining) {
+      bestFreeShipping = nudge;
+    }
+  }
+
+  if (bestFreeShipping === null) {
+    return [...nudges];
+  }
+
+  return nudges.filter(
+    (nudge) =>
+      nudge.kind !== "spendMore" ||
+      nudge.reward.kind !== "freeShipping" ||
+      nudge === bestFreeShipping
+  );
+}
+
 export function promotionNudges(
   order: Order,
   promotions: readonly CatalogPromotion[],
@@ -125,10 +224,15 @@ export function promotionNudges(
     return [];
   }
 
+  const freeShippingEarned = hasFreeShippingEarned(order, promotions, facetsByVariantId);
   const nudges: PromotionNudge[] = [];
 
   for (const promotion of promotions) {
     if (promotion.conditions.length === 0 || isPromotionApplied(order, promotion.id)) {
+      continue;
+    }
+
+    if (promotion.kind === "freeShipping" && freeShippingEarned) {
       continue;
     }
 
@@ -170,10 +274,7 @@ export function promotionNudges(
 
     for (const condition of promotion.conditions) {
       if (condition.kind === "minimumOrderAmount" && condition.amount !== null) {
-        const current =
-          condition.taxInclusive === false
-            ? (order.subTotal ?? order.subTotalWithTax)
-            : order.subTotalWithTax;
+        const current = orderSubtotalForCondition(order, condition.taxInclusive);
 
         if (current < condition.amount) {
           missingAmount =
@@ -267,5 +368,5 @@ export function promotionNudges(
     }
   }
 
-  return nudges;
+  return deduplicateFreeShippingNudges(nudges);
 }

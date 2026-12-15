@@ -152,7 +152,7 @@ describe("productSaleBadge", () => {
     expect(badge).toEqual({
       percentOff: 30,
       fixedAmount: 0,
-      label: "Készletes akció",
+      label: "Készletes akció + Téli akció",
       text: "−30%",
     });
   });

@@ -230,4 +230,129 @@ describe("promotionNudges", () => {
 
     expect(promotionNudges(applied, [threshold])).toEqual([]);
   });
+
+  it("shows only the lowest-threshold free-shipping nudge when multiple are active", () => {
+    const regular = promo({
+      id: "30",
+      name: "Ingyenes szállítás 25 000 Ft-tól",
+      conditions: [
+        {
+          kind: "minimumOrderAmount",
+          amount: 25_000,
+          taxInclusive: true,
+          minimum: null,
+          variantIds: [],
+          facetValueIds: [],
+          amountX: null,
+          variantIdsX: [],
+          amountY: null,
+          variantIdsY: [],
+        },
+      ],
+    });
+    const weekend = promo({
+      id: "31",
+      name: "Hétvégi ingyenes szállítás 15 000 Ft-tól",
+      conditions: [
+        {
+          kind: "minimumOrderAmount",
+          amount: 15_000,
+          taxInclusive: true,
+          minimum: null,
+          variantIds: [],
+          facetValueIds: [],
+          amountX: null,
+          variantIdsX: [],
+          amountY: null,
+          variantIdsY: [],
+        },
+      ],
+    });
+
+    expect(promotionNudges(order(), [regular, weekend])).toEqual([
+      {
+        key: "31-freeShipping-shipping-spend",
+        promotionId: "31",
+        name: "Hétvégi ingyenes szállítás 15 000 Ft-tól",
+        kind: "spendMore",
+        remaining: 5000,
+        reward: { kind: "freeShipping" },
+      },
+    ]);
+  });
+
+  it("suppresses higher free-shipping nudges when a lower or 0 Ft free-shipping promo is already met", () => {
+    const regular = promo({
+      id: "30",
+      name: "Ingyenes szállítás 25 000 Ft-tól",
+      conditions: [
+        {
+          kind: "minimumOrderAmount",
+          amount: 25_000,
+          taxInclusive: true,
+          minimum: null,
+          variantIds: [],
+          facetValueIds: [],
+          amountX: null,
+          variantIdsX: [],
+          amountY: null,
+          variantIdsY: [],
+        },
+      ],
+    });
+    const freeForAll = promo({
+      id: "32",
+      name: "Hétvégi ingyenes szállítás",
+      conditions: [
+        {
+          kind: "minimumOrderAmount",
+          amount: 0,
+          taxInclusive: true,
+          minimum: null,
+          variantIds: [],
+          facetValueIds: [],
+          amountX: null,
+          variantIdsX: [],
+          amountY: null,
+          variantIdsY: [],
+        },
+      ],
+    });
+
+    expect(promotionNudges(order(), [regular, freeForAll])).toEqual([]);
+  });
+
+  it("suppresses free-shipping nudges when a 0 Ft shipping method is selected", () => {
+    const regular = promo({
+      id: "30",
+      name: "Ingyenes szállítás 25 000 Ft-tól",
+      conditions: [
+        {
+          kind: "minimumOrderAmount",
+          amount: 25_000,
+          taxInclusive: true,
+          minimum: null,
+          variantIds: [],
+          facetValueIds: [],
+          amountX: null,
+          variantIdsX: [],
+          amountY: null,
+          variantIdsY: [],
+        },
+      ],
+    });
+    const pickupOrder = order({
+      shippingWithTax: 0,
+      shippingLines: [
+        {
+          priceWithTax: 0,
+          discountedPriceWithTax: 0,
+          discounts: [],
+          shippingMethod: { id: "pickup" },
+        },
+      ],
+    });
+
+    expect(promotionNudges(pickupOrder, [regular])).toEqual([]);
+  });
 });
