@@ -8,7 +8,7 @@ import { z } from "zod";
 import { run, startServer, type IntegrationServer } from "./harness";
 import { seedCatalog } from "./fixtures";
 import { parna } from "./lines";
-import { addLine, newShopper } from "./shop";
+import { addLine, applyCoupon, completeCheckout, newShopper, transitionTo } from "./shop";
 
 let server: IntegrationServer;
 let parnaVariantId: string;
@@ -248,5 +248,145 @@ describe("catalogPromotions shop API and order line discounts", () => {
       },
     ]);
     expect(activeOrder.subTotalWithTax).toBe(line.discountedLinePriceWithTax);
+  });
+});
+
+const PromotionUsageSchema = z.object({
+  promotion: z.object({
+    id: z.string(),
+    usageCount: z.number(),
+  }),
+  promotionUsage: z.object({
+    usedCount: z.number(),
+    usageLimit: z.number().nullable(),
+    remainingCount: z.number().nullable(),
+    orders: z.array(
+      z.object({
+        id: z.string(),
+        code: z.string(),
+        state: z.string(),
+        customerName: z.string().nullable(),
+        currencyCode: z.string(),
+        totalWithTax: z.number(),
+        countsTowardLimit: z.boolean(),
+      })
+    ),
+  }),
+});
+
+type PromotionUsageResult = z.infer<typeof PromotionUsageSchema>;
+
+async function queryPromotionUsage(promotionId: string): Promise<PromotionUsageResult> {
+  return run(
+    server.admin,
+    `query($promotionId: ID!) {
+      promotion(id: $promotionId) {
+        id
+        usageCount
+      }
+      promotionUsage(promotionId: $promotionId) {
+        usedCount
+        usageLimit
+        remainingCount
+        orders {
+          id
+          code
+          state
+          customerName
+          currencyCode
+          totalWithTax
+          countsTowardLimit
+        }
+      }
+    }`,
+    { promotionId },
+    PromotionUsageSchema
+  );
+}
+
+describe("promotionUsage admin API and Promotion.usageCount", () => {
+  it("tracks placed orders, ignores active baskets, and excludes cancelled orders from the limit", async () => {
+    const couponPromoId = await createPromotion({
+      enabled: true,
+      couponCode: "TRACK-ME-2",
+      usageLimit: 2,
+      conditions: [],
+      actions: [
+        {
+          code: "order_percentage_discount",
+          arguments: [{ name: "discount", value: "10" }],
+        },
+      ],
+      translations: [{ languageCode: "hu", name: "Követett kupon" }],
+    });
+
+    const activeBasketShopper = newShopper(server);
+    await addLine(activeBasketShopper, parna({ material: "int-pamut" }));
+    await applyCoupon(activeBasketShopper, "TRACK-ME-2");
+
+    const beforePlacement = await queryPromotionUsage(couponPromoId);
+    expect(beforePlacement.promotion.usageCount).toBe(0);
+    expect(beforePlacement.promotionUsage).toEqual({
+      usedCount: 0,
+      usageLimit: 2,
+      remainingCount: 2,
+      orders: [],
+    });
+
+    const placedShopper = newShopper(server);
+    await addLine(placedShopper, parna({ material: "int-pamut" }));
+    await applyCoupon(placedShopper, "TRACK-ME-2");
+    await completeCheckout(placedShopper);
+    const transition = await transitionTo(placedShopper, "ArrangingPayment");
+
+    if (!("order" in transition)) {
+      throw new Error(`Unexpected transition refusal: ${JSON.stringify(transition.refusal)}`);
+    }
+
+    const placedOrder = transition.order;
+
+    const afterPlacement = await queryPromotionUsage(couponPromoId);
+    expect(afterPlacement.promotion.usageCount).toBe(1);
+    expect(afterPlacement.promotionUsage.usedCount).toBe(1);
+    expect(afterPlacement.promotionUsage.usageLimit).toBe(2);
+    expect(afterPlacement.promotionUsage.remainingCount).toBe(1);
+    expect(afterPlacement.promotionUsage.orders).toHaveLength(1);
+    expect(afterPlacement.promotionUsage.orders[0]).toMatchObject({
+      code: placedOrder.code,
+      state: "ArrangingPayment",
+      currencyCode: "HUF",
+      totalWithTax: placedOrder.totalWithTax,
+      countsTowardLimit: true,
+    });
+
+    const placedOrderId = afterPlacement.promotionUsage.orders[0]?.id;
+
+    if (!placedOrderId) {
+      throw new Error("Expected placed order ID");
+    }
+
+    await run(
+      server.admin,
+      `mutation($input: CancelOrderInput!) {
+        cancelOrder(input: $input) {
+          __typename
+          ... on Order { id state }
+        }
+      }`,
+      { input: { orderId: placedOrderId, cancelShipping: true } },
+      z.unknown()
+    );
+
+    const afterCancel = await queryPromotionUsage(couponPromoId);
+    expect(afterCancel.promotion.usageCount).toBe(0);
+    expect(afterCancel.promotionUsage.usedCount).toBe(0);
+    expect(afterCancel.promotionUsage.remainingCount).toBe(2);
+    expect(afterCancel.promotionUsage.orders).toHaveLength(1);
+    expect(afterCancel.promotionUsage.orders[0]).toMatchObject({
+      id: placedOrderId,
+      code: placedOrder.code,
+      state: "Cancelled",
+      countsTowardLimit: false,
+    });
   });
 });
