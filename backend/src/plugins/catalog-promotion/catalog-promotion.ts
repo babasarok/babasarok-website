@@ -170,7 +170,7 @@ function parseConditions(
     if (condition.code === MINIMUM_ORDER_AMOUNT_CONDITION) {
       const amount = parseNumber(argValue(condition, "amount"));
 
-      if (amount === null || amount <= 0) {
+      if (amount === null || amount < 0) {
         return null;
       }
 
