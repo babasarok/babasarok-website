@@ -13,7 +13,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { paymentLinkToken } from "../src/plugins/barion/payment-link";
-import { seedCatalog } from "./fixtures";
+import { seedCatalog, seedFreeShippingPromotion } from "./fixtures";
 import {
   emailsFor,
   emailText,
@@ -52,6 +52,7 @@ let server: IntegrationServer;
 beforeAll(async () => {
   server = await startServer();
   await seedCatalog(server);
+  await seedFreeShippingPromotion(server);
 });
 
 afterAll(async () => {

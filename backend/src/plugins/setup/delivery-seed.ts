@@ -1,10 +1,5 @@
-import { LanguageCode, Promotion, ShippingMethod } from "@vendure/core";
-import type {
-  PromotionService,
-  RequestContext,
-  ShippingMethodService,
-  TransactionalConnection,
-} from "@vendure/core";
+import { LanguageCode, ShippingMethod } from "@vendure/core";
+import type { RequestContext, ShippingMethodService, TransactionalConnection } from "@vendure/core";
 
 import {
   GLS_CASH_ON_DELIVERY_METHOD_CODE,
@@ -91,9 +86,6 @@ const SHIPPING_METHODS: readonly SeedShippingMethod[] = [
   },
 ];
 
-const FREE_SHIPPING_PROMOTION_NAME = "Ingyenes szállítás 60 000 Ft felett";
-const FREE_SHIPPING_THRESHOLD = 60_000;
-
 export async function seedShippingMethod(
   connection: TransactionalConnection,
   shippingMethodService: ShippingMethodService,
@@ -145,57 +137,18 @@ export async function seedShippingMethod(
   });
 }
 
-async function seedFreeShippingPromotion(
-  connection: TransactionalConnection,
-  promotionService: PromotionService,
-  ctx: RequestContext
-): Promise<void> {
-  const existing = await connection.getRepository(ctx, Promotion).findOne({
-    where: { translations: { name: FREE_SHIPPING_PROMOTION_NAME } },
-    withDeleted: true,
-  });
-
-  if (existing !== null) {
-    return;
-  }
-
-  const created = await promotionService.createPromotion(ctx, {
-    enabled: true,
-    conditions: [
-      {
-        code: "minimum_order_amount",
-        arguments: [
-          { name: "amount", value: String(FREE_SHIPPING_THRESHOLD) },
-          { name: "taxInclusive", value: "true" },
-        ],
-      },
-    ],
-    actions: [{ code: "free_shipping", arguments: [] }],
-    translations: [
-      { languageCode: LanguageCode.hu, name: FREE_SHIPPING_PROMOTION_NAME, description: "" },
-    ],
-  });
-
-  if ("errorCode" in created) {
-    throw new Error(created.message);
-  }
-}
-
 /**
- * Create-if-missing, never overwritten: the owner edits the methods and the
- * promotion in the dashboard afterwards (ADR 0013 decisions 2 and 3).
+ * Create-if-missing, never overwritten: the owner edits the methods in the
+ * dashboard afterwards (ADR 0013 decision 2).
  */
 export async function seedDelivery(
   connection: TransactionalConnection,
   shippingMethodService: ShippingMethodService,
-  promotionService: PromotionService,
   ctx: RequestContext
 ): Promise<void> {
   await withSetupSeedLock(connection, async () => {
     for (const method of SHIPPING_METHODS) {
       await seedShippingMethod(connection, shippingMethodService, ctx, method);
     }
-
-    await seedFreeShippingPromotion(connection, promotionService, ctx);
   });
 }
