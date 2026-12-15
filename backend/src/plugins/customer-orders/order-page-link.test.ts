@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { localePrefix, orderPageLinkUrl, orderPageUrl } from "./order-page-link";
+import { localePrefix, orderPageEmailUrl, orderPageLinkUrl, orderPageUrl } from "./order-page-link";
 
 describe("the order page's locale prefix", () => {
   it.each([
@@ -63,6 +63,15 @@ describe("the order page's URL", () => {
   it("carries the recovery token only on the capability link", () => {
     expect(orderPageLinkUrl("babasarok.net", "AB123", "tok en+x", "hu")).toBe(
       "https://babasarok.net/hu/orders/AB123?t=tok%20en%2Bx"
+    );
+  });
+
+  it("includes the access token on email links when present and falls back to plain otherwise", () => {
+    expect(orderPageEmailUrl("babasarok.net", "AB123", "tok123", "hu")).toBe(
+      "https://babasarok.net/hu/orders/AB123?t=tok123"
+    );
+    expect(orderPageEmailUrl("babasarok.net", "AB123", null, "hu")).toBe(
+      "https://babasarok.net/hu/orders/AB123"
     );
   });
 });

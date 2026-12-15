@@ -1,5 +1,4 @@
 import { Injectable } from "@nestjs/common";
-import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import {
   EntityHydrator,
@@ -28,6 +27,7 @@ import { GlsParcel } from "../gls/gls-parcel.entity";
 import { CustomerOrderLinkRequestedEvent } from "./order-link-requested-event";
 import {
   canAccessCustomerOrder,
+  generateOrderAccessToken,
   orderAccessTokenMatches,
   setCustomerOrderSessionCookie,
 } from "./order-access";
@@ -117,8 +117,7 @@ export class CustomerOrdersService {
       order.customer != null &&
       email.trim().toLowerCase() === order.customer.emailAddress.toLowerCase()
     ) {
-      const token = randomBytes(32).toString("base64url");
-      order.customFields.accessToken = token;
+      order.customFields.accessToken = generateOrderAccessToken();
       await this.connection.getRepository(ctx, Order).save(order);
 
       await this.eventBus.publish(

@@ -526,7 +526,7 @@ describe("the recovery flow", () => {
 });
 
 describe("the confirmation email's order link", () => {
-  it("links the order page plainly, in the order's language, without a token", async () => {
+  it("links the order page in the order's language with a capability token openable on any browser", async () => {
     const { order } = await placedOrder(server);
 
     const emails = await emailsFor(order.code, 2);
@@ -536,17 +536,29 @@ describe("the confirmation email's order link", () => {
 
     const text = confirmation?.body ?? "";
 
-    expect(text).toContain(`${env.barion.redirectBase}/hu/orders/${order.code}`);
-    expect(text).not.toContain(`?t=`);
+    expect(text).toContain(`${env.barion.redirectBase}/hu/orders/${order.code}?t=`);
+
+    const token = text.match(String.raw`/orders/${order.code}\?t=([^\s"'<>]+)`)?.[1];
+
+    expect(token).toBeTruthy();
+
+    const freshBrowser = newShopper(server);
+    const view = await run(
+      freshBrowser.client,
+      ORDER_VIEW,
+      { orderCode: order.code, accessToken: token },
+      ViewSchema
+    );
+
+    expect(view.customerOrder?.code).toBe(order.code);
 
     const english = await placeOrder(server, "gls-elore-utalas", undefined, "en");
     const enEmails = await emailsFor(english.code, 2);
     const enConfirmation = enEmails.find((email) => email.recipient === "vevo@example.com");
 
     expect(enConfirmation?.body ?? "").toContain(
-      `${env.barion.redirectBase}/orders/${english.code}`
+      `${env.barion.redirectBase}/orders/${english.code}?t=`
     );
-    expect(enConfirmation?.body ?? "").not.toContain(`?t=`);
   });
 });
 

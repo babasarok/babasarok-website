@@ -27,7 +27,7 @@ import {
   type OrderEmailView,
 } from "./order-email-view";
 import { paymentLinkToken, paymentLinkUrl } from "../barion/payment-link";
-import { orderPageBase, orderPageUrl } from "../customer-orders/order-page-link";
+import { orderPageBase, orderPageEmailUrl } from "../customer-orders/order-page-link";
 import { loadEmailTransferInstructions } from "../bank-transfer/load-transfer-instructions";
 import { transferEmailView, type TransferEmailView } from "../bank-transfer/transfer-email-view";
 
@@ -185,9 +185,10 @@ function onNativeOrderPlaced(
                 languageCode
               )
             : undefined,
-        orderLink: orderPageUrl(
+        orderLink: orderPageEmailUrl(
           order.customFields.originDomain,
           order.code,
+          order.customFields.accessToken,
           languageCode,
           env.barion.redirectBase
         ),

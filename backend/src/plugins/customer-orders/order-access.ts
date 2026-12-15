@@ -1,4 +1,9 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+
+/** Mints a per-order unguessable capability token (256 bits, URL-safe). */
+export function generateOrderAccessToken(): string {
+  return randomBytes(32).toString("base64url");
+}
 
 /**
  * The order page's access seam (docs/specs/customer-order-page.md): pure,

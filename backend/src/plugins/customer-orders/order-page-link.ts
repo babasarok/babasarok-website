@@ -49,3 +49,18 @@ export function orderPageLinkUrl(
 ): string {
   return `${orderPageUrl(originDomain, orderCode, languageCode, siteBase)}?t=${encodeURIComponent(token)}`;
 }
+
+/** The email order link: carries the order's capability token when minted so it opens on any device. */
+export function orderPageEmailUrl(
+  originDomain: string | null | undefined,
+  orderCode: string,
+  accessToken: string | null | undefined,
+  languageCode: string,
+  siteBase?: string
+): string {
+  if (accessToken !== null && accessToken !== undefined && accessToken !== "") {
+    return orderPageLinkUrl(originDomain, orderCode, accessToken, languageCode, siteBase);
+  }
+
+  return orderPageUrl(originDomain, orderCode, languageCode, siteBase);
+}

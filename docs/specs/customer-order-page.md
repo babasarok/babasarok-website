@@ -238,26 +238,26 @@ order details.
     (`/payment/confirmation?orderCode=…&token=…`)
   - THEN the redirect lands on `/orders/<code>` with the query preserved, and
     the page shows the payment banner and actions
-- **Scenario: A bare confirmation link**
-  - WHEN the buyer opens an order link from a confirmation email on another
-    device
+- **Scenario: A bare order URL without a token**
+  - WHEN a stranger or another device opens `/orders/<code>` without a token
   - THEN the generic refusal view offers the recovery form
 
 ### Email touchpoints
 
 The system SHALL send:
 
-- the order page link `{originDomain}{localePrefix}/orders/<code>` in
+- the order page capability link `{siteBase}{localePrefix}/orders/<code>?t=<token>` in
   **every** order confirmation email (Barion and bank transfer alike), in the
-  order's language, plain — without a token (the recovery flow delivers the
-  capability);
+  order's language, so the buyer can open it from any browser (exchanged for
+  the order-scoped cookie on landing; `/orders` recovery rotates the token and
+  invalidates older links);
 - an "additional payment required" email when the order enters
   `ArrangingAdditionalPayment` **from `Modifying`** (an owner modification
-  raised the total): the deficit, the payment options and the order link, in
-  the order's language;
+  raised the total): the deficit, the payment options and the order capability
+  link, in the order's language;
 - a "COD remainder updated" email when the order enters `DepositPaid` **from
   `Modifying`**: the updated remainder the courier collects and the order
-  link, in the order's language.
+  capability link, in the order's language.
 
 The automatic GLS settle-on-delivery hop
 (`Shipped → Modifying → ArrangingAdditionalPayment`) SHALL NOT email: it
@@ -268,7 +268,8 @@ status banner and the state the feed shows.
 
 - **Scenario: The confirmation email carries the order link**
   - WHEN an order confirmation email is sent (any payment method)
-  - THEN it links the order page in the order's language, without a token
+  - THEN it links the order page in the order's language with the order's
+    capability token, openable from any browser
 - **Scenario: A raised order emails the buyer**
   - WHEN the owner saves a raise on a paid order and the order leaves
     `Modifying` into `ArrangingAdditionalPayment`

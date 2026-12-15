@@ -315,8 +315,7 @@ export async function emailedPaymentLink(
 
 /**
  * The capability link of the newest recovery email (an `/orders/<code>?t=…`
- * address) newer than `after`, as a site-relative path. The confirmation
- * emails' order links are plain, so only the recovery email matches.
+ * address) newer than `after`, as a site-relative path.
  */
 export async function emailedOrderLink(
   request: APIRequestContext,
@@ -334,6 +333,10 @@ export async function emailedOrderLink(
         }
 
         if (email.recipient !== BUYER.email) {
+          continue;
+        }
+
+        if (!email.subject.startsWith("A rendelésed megnyitható")) {
           continue;
         }
 

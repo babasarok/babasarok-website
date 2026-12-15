@@ -2,7 +2,7 @@ import { Order, TransactionalConnection, totalCoveredByPayments } from "@vendure
 import { EmailEventListener } from "@vendure/email-plugin";
 import { bankTransferAllowed } from "../../bank-transfer-handler";
 import { messages, orderLanguage } from "../../shared/messages";
-import { orderPageUrl } from "../customer-orders/order-page-link";
+import { orderPageEmailUrl } from "../customer-orders/order-page-link";
 import {
   CustomerAdditionalPaymentRequiredEvent,
   CustomerCodRemainderUpdatedEvent,
@@ -44,9 +44,10 @@ export const additionalPaymentRequiredHandler = new EmailEventListener(
       deficit: formatMoney(deficit, { currencyCode: order.currencyCode }, languageCode),
       bankTransfer: await bankTransferAllowed(connection, event.ctx, order),
       barion: env.barion.mode !== "disabled",
-      orderLink: orderPageUrl(
+      orderLink: orderPageEmailUrl(
         order.customFields.originDomain,
         order.code,
+        order.customFields.accessToken,
         languageCode,
         env.barion.redirectBase
       ),
@@ -94,9 +95,10 @@ export const codRemainderUpdatedHandler = new EmailEventListener("cod-remainder-
       buyerEmail: order.customer?.emailAddress ?? "",
       subject: messages(orderLanguage(order)).codRemainderSubject(order.code),
       remainder: formatMoney(remainder, { currencyCode: order.currencyCode }, languageCode),
-      orderLink: orderPageUrl(
+      orderLink: orderPageEmailUrl(
         order.customFields.originDomain,
         order.code,
+        order.customFields.accessToken,
         languageCode,
         env.barion.redirectBase
       ),
