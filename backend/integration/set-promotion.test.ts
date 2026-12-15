@@ -14,7 +14,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { run, startServer, type IntegrationServer } from "./harness";
-import { SET_GROUP_NAMES, seedCatalog, type Catalog } from "./fixtures";
+import { SET_GROUP_NAMES, seedCatalog, seedFreeShippingPromotion, type Catalog } from "./fixtures";
 import { feszek, kendo, parna, szalag, takaro } from "./lines";
 import { addLine, adjustLine, chooseShipping, newShopper, removeLine, type Order } from "./shop";
 
@@ -27,6 +27,7 @@ let catalog: Catalog;
 beforeAll(async () => {
   server = await startServer();
   catalog = await seedCatalog(server);
+  await seedFreeShippingPromotion(server);
 });
 
 afterAll(async () => {

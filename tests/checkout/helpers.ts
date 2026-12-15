@@ -241,8 +241,50 @@ export async function raisePrice(): Promise<void> {
   await findShopProduct(PRICED_PRODUCT_ID, (price) => price === PRICED_AFTER);
 }
 
+const E2E_FREE_SHIPPING_PROMOTION_NAME = "E2E Ingyenes szállítás";
+
+async function ensureFreeShippingPromotion(): Promise<void> {
+  const { promotions } = await gql(
+    `query { promotions { items { id name } } }`,
+    {},
+    z.object({
+      promotions: z.object({ items: z.array(z.object({ id: z.string(), name: z.string() })) }),
+    }),
+    HU_SELECTION.token
+  );
+
+  if (promotions.items.some((item) => item.name === E2E_FREE_SHIPPING_PROMOTION_NAME)) {
+    return;
+  }
+
+  await gql(
+    `mutation($input: CreatePromotionInput!) { createPromotion(input: $input) { __typename } }`,
+    {
+      input: {
+        enabled: true,
+        conditions: [
+          {
+            code: "minimum_order_amount",
+            arguments: [
+              { name: "amount", value: "60000" },
+              { name: "taxInclusive", value: "true" },
+            ],
+          },
+        ],
+        actions: [{ code: "free_shipping", arguments: [] }],
+        translations: [
+          { languageCode: "hu", name: E2E_FREE_SHIPPING_PROMOTION_NAME, description: "" },
+        ],
+      },
+    },
+    z.unknown(),
+    HU_SELECTION.token
+  );
+}
+
 export async function createDeliveryProduct(): Promise<void> {
   await createDefinition(plainDefinition("e2e-delivery", 30_000), "E2E Szállítás");
+  await ensureFreeShippingPromotion();
   await findShopProduct("e2e-delivery", () => true);
 }
 
