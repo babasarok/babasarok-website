@@ -21,6 +21,7 @@ import {
 import { lifecycleOrderProcess } from "./order-state-process";
 import { settledPaymentProcess } from "./payment-state-process";
 import { OrderLifecyclePlugin } from "./plugins/order-lifecycle/order-lifecycle.plugin";
+import { CatalogPromotionPlugin } from "./plugins/catalog-promotion/catalog-promotion.plugin";
 import { AssetServerPlugin } from "@vendure/asset-server-plugin";
 import { DashboardPlugin } from "@vendure/dashboard/plugin";
 import { EmailPlugin } from "@vendure/email-plugin";
@@ -264,8 +265,14 @@ export const config: VendureConfig = {
     paymentMethodEligibilityCheckers: [bankTransferChecker],
   },
   promotionOptions: {
-    promotionConditions: [...defaultPromotionConditions, productSetMembersCondition],
-    promotionActions: [...defaultPromotionActions, productSetDiscountAction],
+    promotionConditions: [
+      ...defaultPromotionConditions.filter((condition) => condition.code !== "customer_group"),
+      productSetMembersCondition,
+    ],
+    promotionActions: [
+      ...defaultPromotionActions.filter((action) => action.code !== "order_line_fixed_discount"),
+      productSetDiscountAction,
+    ],
   },
   dbConnectionOptions: {
     type: "postgres",
@@ -300,6 +307,7 @@ export const config: VendureConfig = {
     BarionPlugin,
     InvoicingPlugin,
     OrderLifecyclePlugin,
+    CatalogPromotionPlugin,
     ChannelSetupPlugin,
     // Booted after ChannelSetupPlugin so the channel events of its own boot
     // seeding (zones, pricesIncludeTax) never reach the VAT-mode listener:

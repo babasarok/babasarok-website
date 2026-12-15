@@ -19,9 +19,12 @@
     selectedTypes: ProductType[];
     selectedSets: string[];
     readyMadeOnly: boolean;
+    hasSaleItems: boolean;
+    onSaleOnly: boolean;
     onToggleType: (value: ProductType) => void;
     onToggleSet: (id: string) => void;
     onToggleReadyMade: () => void;
+    onToggleOnSale: () => void;
   }
 
   let {
@@ -31,9 +34,12 @@
     selectedTypes,
     selectedSets,
     readyMadeOnly,
+    hasSaleItems,
+    onSaleOnly,
     onToggleType,
     onToggleSet,
     onToggleReadyMade,
+    onToggleOnSale,
   }: Props = $props();
 </script>
 
@@ -68,6 +74,22 @@
     </label>
   </div>
 </fieldset>
+{#if hasSaleItems}
+  <fieldset class="mt-8">
+    <legend class="text-headings mb-2.5 text-h5">{i18n.t("filters.onSale")}</legend>
+    <div class="flex flex-col gap-1.5">
+      <label class="text-body flex cursor-pointer items-center gap-2.5 text-sm">
+        <input
+          type="checkbox"
+          checked={onSaleOnly}
+          onchange={() => onToggleOnSale()}
+          class="size-4 accent-accent"
+        />
+        {i18n.t("filters.onSaleOnly")}
+      </label>
+    </div>
+  </fieldset>
+{/if}
 <fieldset class="mt-8">
   <legend class="text-headings mb-2.5 text-h5">{i18n.t("filters.sets")}</legend>
   <div class="flex flex-col gap-1.5">

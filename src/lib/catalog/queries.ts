@@ -4,7 +4,7 @@ const PRODUCT_FIELDS = `
   name
   customFields { shortDescription tagline date popularityRank }
   featuredAsset { source focalPoint { x y } }
-  facetValues { code name facet { code } }
+  facetValues { id code name facet { code } }
   variants { id currencyCode priceWithTax stockLevel saleableStock options { id } }
   optionGroups { id name options { id name } }
   productDefinition
@@ -51,11 +51,22 @@ const THREAD_COLORS = `threadColors { id label hex swatch { source focalPoint { 
 
 const PRODUCT_GROUPS = `productGroups { id kind label discount productIds }`;
 
+const CATALOG_PROMOTIONS = `
+  catalogPromotions {
+    id name kind scope value variantIds facetValueIds
+    conditions {
+      kind amount taxInclusive minimum variantIds facetValueIds
+      amountX variantIdsX amountY variantIdsY
+    }
+  }
+`;
+
 export const CATALOG_QUERY = `
   query Catalog($skip: Int!, $take: Int!) {
     ${PRODUCTS_PAGE}
     materials { ${MATERIAL_FIELDS} }
     ${THREAD_COLORS}
     ${PRODUCT_GROUPS}
+    ${CATALOG_PROMOTIONS}
   }
 `;

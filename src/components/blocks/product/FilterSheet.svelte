@@ -17,9 +17,12 @@
     selectedTypes: ProductType[];
     selectedSets: string[];
     readyMadeOnly: boolean;
+    hasSaleItems: boolean;
+    onSaleOnly: boolean;
     onToggleType: (value: ProductType) => void;
     onToggleSet: (id: string) => void;
     onToggleReadyMade: () => void;
+    onToggleOnSale: () => void;
     onClear: () => void;
   }
 
@@ -30,14 +33,17 @@
     selectedTypes,
     selectedSets,
     readyMadeOnly,
+    hasSaleItems,
+    onSaleOnly,
     onToggleType,
     onToggleSet,
     onToggleReadyMade,
+    onToggleOnSale,
     onClear,
   }: Props = $props();
 
   const activeFilterCount = $derived(
-    selectedTypes.length + selectedSets.length + (readyMadeOnly ? 1 : 0)
+    selectedTypes.length + selectedSets.length + (readyMadeOnly ? 1 : 0) + (onSaleOnly ? 1 : 0)
   );
 
   let open = $state(false);
@@ -67,9 +73,12 @@
     {selectedTypes}
     {selectedSets}
     {readyMadeOnly}
+    {hasSaleItems}
+    {onSaleOnly}
     {onToggleType}
     {onToggleSet}
     {onToggleReadyMade}
+    {onToggleOnSale}
   />
   <div class="mt-8 flex items-center justify-between gap-4">
     {#if activeFilterCount > 0}

@@ -62,9 +62,18 @@ active order (`applyCouponCode`, case-insensitive) and remove it
 unknown, expired or used-up code with a message naming which. The
 percentage is taken from the subtotal after the set discounts and never
 from the delivery price; it stacks with the set discounts. The order
-summary lists the subtotal before coupons, one "Kedvezmény (<KÓD>)" row per
-applied code with its amount, the delivery and the total; the product cards
-keep their prices. A one-use code counts as used once its order is placed
+summary lists the subtotal before non-set discounts, one row per applied
+non-set promotion (labeled `"Kedvezmény (<KÓD>)"` for coupon codes or the
+promotion's name for automatic promotions) with its amount, the delivery (with
+original shipping struck through and the shipping promotion's name when free or
+partially discounted) and the total. When an applied coupon code currently
+yields 0 discount because its conditions are not yet met, the coupon field notes
+that under the code chip. Mini-basket and editable checkout summary render
+progress nudges for unmet conditional catalog promotions (order-amount
+thresholds, multi-buy quantities, Buy X Get Y, and unlocked cross-sell offers).
+Basket and checkout line cards show the original line price struck through next
+to the discounted line price whenever a line-level promotion reduces it. A
+one-use code counts as used once its order is placed
 (an order waiting for payment included), so a second basket cannot apply it.
 
 - **Scenario: Applying a code**

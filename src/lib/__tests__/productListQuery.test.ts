@@ -22,18 +22,22 @@ describe("parseListState", () => {
       types: [],
       sets: [],
       readyMade: false,
+      onSale: false,
       sort: "popular",
     });
   });
 
   it("parses all params (repeated keys for multi-values)", () => {
     expect(
-      parseListState("?q=minky&type=takaro&type=racsvedo&set=ovis-szett&set=babafeszek&sort=name")
+      parseListState(
+        "?q=minky&type=takaro&type=racsvedo&set=ovis-szett&set=babafeszek&sale=1&sort=name"
+      )
     ).toEqual({
       q: "minky",
       types: ["takaro", "racsvedo"],
       sets: ["ovis-szett", "babafeszek"],
       readyMade: false,
+      onSale: true,
       sort: "name",
     });
   });
@@ -44,6 +48,7 @@ describe("parseListState", () => {
       types: ["takaro"],
       sets: [],
       readyMade: false,
+      onSale: false,
       sort: "popular",
     });
   });
@@ -54,6 +59,7 @@ describe("parseListState", () => {
       types: [],
       sets: ["real-set", "ghost"],
       readyMade: false,
+      onSale: false,
       sort: "popular",
     });
   });
@@ -64,6 +70,7 @@ describe("parseListState", () => {
       types: [],
       sets: [],
       readyMade: false,
+      onSale: false,
       sort: "popular",
     });
   });
@@ -75,6 +82,7 @@ describe("serializeListState", () => {
     types: ["takaro", "racsvedo"],
     sets: ["ovis-szett"],
     readyMade: true,
+    onSale: true,
     sort: "name",
   };
 
@@ -84,7 +92,7 @@ describe("serializeListState", () => {
 
   it("serializes all state (repeated keys for multi-values)", () => {
     expect(serializeListState(state)).toBe(
-      "?q=minky&type=takaro&type=racsvedo&set=ovis-szett&ready-made=1&sort=name"
+      "?q=minky&type=takaro&type=racsvedo&set=ovis-szett&ready-made=1&sale=1&sort=name"
     );
   });
 

@@ -541,6 +541,20 @@ language as `?languageCode=` (currently `hu`).
   `related`), `label`, `discount` (sets only) and `productIds` (definition
   ids). Groups with fewer than two known members, and sets without a positive
   discount, are omitted. The collections themselves stay private.
+- `catalogPromotions` — active, non-exhausted, automatic promotions in the
+  request channel (enabled, within their start/end window, without a coupon
+  code, global `usageLimit` not reached, excluding customer-group and
+  product-set promotions): `id`, localized `name`, `kind` (`percentage` |
+  `fixed` | `freeShipping` | `buyXGetY`), `scope` (`item` | `order` |
+  `shipping`), `value`, `variantIds`, `facetValueIds` and `conditions`
+  (`minimumOrderAmount`, `containsProducts`, `hasFacetValues`, `buyXGetY`).
+  Single-item conditions (`minimum = 1`) that overlap the action's targets are
+  absorbed into `variantIds`/`facetValueIds` with `conditions: []`. Product
+  cards show a sale badge (`−N%` / `−X Ft`) and an "On sale" filter when
+  discounted items exist; product pages show a variant-aware sale badge,
+  struck-through list price alongside the discounted price, storewide notices
+  (unconditional free shipping / fixed order discount), and conditional offer
+  callouts (multi-buy, Buy X Get Y, minimum order, cross-sell).
 - `threadColors` — the values of the private thread-color facet (`id` = the
   facet value code, `label`, `hex`, `swatch`); the facet itself stays hidden
   from the shop's `facets`.

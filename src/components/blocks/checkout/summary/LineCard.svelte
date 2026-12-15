@@ -91,6 +91,11 @@
               <span class="text-xs select-none">{line.quantity} {i18n.t("common.piece")}</span>
             </div>
             <p class="text-sm font-medium text-dark">
+              {#if line.discountedLinePriceWithTax < line.linePriceWithTax}
+                <span class="mr-1.5 text-xs font-normal text-brown-400 line-through">
+                  {formatMoney(line.linePriceWithTax, currencyCode, locale)}
+                </span>
+              {/if}
               {formatMoney(line.discountedLinePriceWithTax, currencyCode, locale)}
             </p>
           </div>

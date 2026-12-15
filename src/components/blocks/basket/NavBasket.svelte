@@ -7,6 +7,7 @@
   import { basket } from "@/lib/basket/basket.svelte";
   import { paymentConfirmationUrl } from "@/lib/basket/barion";
   import { formatMoney } from "@/lib/basket/money";
+  import PromotionNudges from "./PromotionNudges.svelte";
 
   interface Props {
     locale: Locale;
@@ -113,11 +114,19 @@
                     <span class="text-xs text-brown-500">
                       {basketItem.quantity}
                       {i18n.t("common.piece")}
-                      {#if order}· {formatMoney(
+                      {#if order}
+                        ·
+                        {#if basketItem.discountedLinePriceWithTax < basketItem.linePriceWithTax}
+                          <span class="mr-1 line-through opacity-60">
+                            {formatMoney(basketItem.linePriceWithTax, order.currencyCode, locale)}
+                          </span>
+                        {/if}
+                        {formatMoney(
                           basketItem.discountedLinePriceWithTax,
                           order.currencyCode,
                           locale
-                        )}{/if}
+                        )}
+                      {/if}
                     </span>
                   </div>
                   {#if !basket.pendingPayment}
@@ -143,6 +152,11 @@
                 </li>
               {/each}
             </ul>
+            {#if !basket.pendingPayment && order}
+              <div class="mt-2">
+                <PromotionNudges {locale} {order} {i18n} />
+              </div>
+            {/if}
             {#if basket.pendingPayment && order}
               <a
                 href={paymentConfirmationUrl(order.code, locale)}

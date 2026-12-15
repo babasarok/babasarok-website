@@ -7,10 +7,11 @@
     category?: string | undefined | null;
     /** A readiness note under the title, e.g. a ready-made product's stock. */
     badge?: string | undefined;
+    saleBadge?: string | undefined;
     image?: SlimImage | undefined | null;
   }
 
-  let { href, title, category, badge, image }: Props = $props();
+  let { href, title, category, badge, saleBadge, image }: Props = $props();
 </script>
 
 <a
@@ -19,13 +20,22 @@
   data-pagefind-ignore
 >
   {#if image}
-    <img
-      src={image.src}
-      srcset={image.srcSet.attribute || undefined}
-      {...image.attributes}
-      alt={title}
-      class="aspect-square w-full rounded-[20px] object-cover transition-all duration-300 group-hover:shadow-[0_20px_40px_0_rgba(0,0,0,0.12)]"
-    />
+    <div class="relative w-full">
+      <img
+        src={image.src}
+        srcset={image.srcSet.attribute || undefined}
+        {...image.attributes}
+        alt={title}
+        class="aspect-square w-full rounded-[20px] object-cover transition-all duration-300 group-hover:shadow-[0_20px_40px_0_rgba(0,0,0,0.12)]"
+      />
+      {#if saleBadge}
+        <span
+          class="absolute right-3 top-3 rounded-full bg-success-600 px-2.5 py-1 text-xs font-semibold text-white shadow-sm"
+        >
+          {saleBadge}
+        </span>
+      {/if}
+    </div>
   {/if}
   {#if category}
     <span class="text-body mt-3.5 block text-sm leading-none">{category}</span>

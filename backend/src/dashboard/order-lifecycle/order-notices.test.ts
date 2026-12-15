@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   hasLiveGlsFulfillment,
   hasPostaShippingMethod,
+  hasProductSetDiscount,
   hasSettledCodRemainder,
   isReturnedOrder,
   isUnpaidOrder,
@@ -206,5 +207,42 @@ describe("hasSettledCodRemainder", () => {
   it("is false for entities it cannot parse", () => {
     expect(hasSettledCodRemainder(null)).toBe(false);
     expect(hasSettledCodRemainder({ payments: 3 })).toBe(false);
+  });
+});
+
+describe("hasProductSetDiscount", () => {
+  it("is true when a product-set promotion discounted at least one order line", () => {
+    const order = {
+      lines: [
+        {
+          discounts: [{ adjustmentSource: "PROMOTION:4", amountWithTax: -1500, type: "PROMOTION" }],
+        },
+      ],
+    };
+
+    expect(
+      hasProductSetDiscount(order, [
+        { id: "4", actions: [{ code: "babasarok-product-set-discount" }] },
+      ])
+    ).toBe(true);
+  });
+
+  it("is false for non-set automatic promotions even when they discount multiple lines", () => {
+    const order = {
+      lines: [
+        {
+          discounts: [{ adjustmentSource: "PROMOTION:5", amountWithTax: -2000, type: "PROMOTION" }],
+        },
+        {
+          discounts: [{ adjustmentSource: "PROMOTION:5", amountWithTax: -1500, type: "PROMOTION" }],
+        },
+      ],
+    };
+
+    expect(
+      hasProductSetDiscount(order, [
+        { id: "5", actions: [{ code: "products_percentage_discount" }] },
+      ])
+    ).toBe(false);
   });
 });

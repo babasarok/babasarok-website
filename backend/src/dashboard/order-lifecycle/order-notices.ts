@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { POSTA_METHOD_CODE } from "../../plugins/posta/posta-codes";
+import { PRODUCT_SET_ACTION_CODE } from "../../plugins/product-set/set-codes";
 import {
   orderPricingChannelRefusal,
   orderStorefrontChannel,
@@ -120,4 +121,56 @@ export function hasSettledCodRemainder(entity: unknown): boolean {
   return (parsed.data.payments ?? []).some(
     (payment) => payment.state === "Settled" && payment.method === "cod-remainder"
   );
+}
+
+export interface PromotionWithActions {
+  id: string;
+  actions: ReadonlyArray<{ code: string }>;
+}
+
+export interface DiscountedOrderLines {
+  lines?:
+    | ReadonlyArray<{
+        discounts?:
+          | ReadonlyArray<{
+              adjustmentSource: string;
+              amountWithTax: number;
+              type: string;
+            }>
+          | null
+          | undefined;
+      }>
+    | null
+    | undefined;
+}
+
+export function hasProductSetDiscount(
+  order: DiscountedOrderLines,
+  promotions: readonly PromotionWithActions[]
+): boolean {
+  const setSources = new Set(
+    promotions
+      .filter((promotion) =>
+        promotion.actions.some((action) => action.code === PRODUCT_SET_ACTION_CODE)
+      )
+      .map((promotion) => `PROMOTION:${promotion.id}`)
+  );
+
+  if (setSources.size === 0) {
+    return false;
+  }
+
+  for (const line of order.lines ?? []) {
+    for (const discount of line.discounts ?? []) {
+      if (
+        discount.type === "PROMOTION" &&
+        discount.amountWithTax < 0 &&
+        setSources.has(discount.adjustmentSource)
+      ) {
+        return true;
+      }
+    }
+  }
+
+  return false;
 }

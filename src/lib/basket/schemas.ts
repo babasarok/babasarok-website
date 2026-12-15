@@ -4,11 +4,19 @@ import { ProductDefinitionSchema } from "@babasarok/product-definition";
 import { LineVariantOptionsSchema } from "@/lib/catalog/variantOptions";
 import { SetDiscountSchema, SetStateSchema } from "./setDiscounts";
 
+const DiscountSchema = z.object({
+  description: z.string(),
+  amountWithTax: z.number(),
+  adjustmentSource: z.string(),
+});
+
 const OrderLineSchema = z.object({
   id: z.string(),
   quantity: z.number().int(),
   unitPriceWithTax: z.number(),
+  linePriceWithTax: z.number(),
   discountedLinePriceWithTax: z.number(),
+  discounts: z.array(DiscountSchema),
   customFields: z
     .object({ selections: z.string().nullable(), lengthCm: z.number().nullable() })
     .nullable(),
@@ -87,18 +95,18 @@ export const OrderSchema = z.object({
   state: z.string(),
   currencyCode: z.string(),
   totalQuantity: z.number().int(),
+  subTotal: z.number().optional(),
   subTotalWithTax: z.number(),
   shippingWithTax: z.number(),
   totalWithTax: z.number(),
-  discounts: z.array(
-    z.object({ description: z.string(), amountWithTax: z.number(), adjustmentSource: z.string() })
-  ),
+  discounts: z.array(DiscountSchema),
   couponCodes: z.array(z.string()),
   promotions: z.array(z.object({ id: z.string(), couponCode: z.string().nullable() })),
   shippingLines: z.array(
     z.object({
       priceWithTax: z.number(),
       discountedPriceWithTax: z.number(),
+      discounts: z.array(DiscountSchema).optional(),
       shippingMethod: z.object({ id: z.string() }),
     })
   ),

@@ -462,6 +462,20 @@ describe("discountSummary", () => {
       `Kosár emlékeztető: ${formatMoney(-500, money, "hu")}`
     );
   });
+
+  it("includes the coupon code on item-level coupon discounts too", () => {
+    const itemCoupon = {
+      adjustmentSource: "PROMOTION:9",
+      type: "PROMOTION",
+      description: "Termék kupon",
+      amountWithTax: -1000,
+    };
+    const lines = [line({ discounts: [itemCoupon] })];
+
+    expect(discountSummary(numbered(lines), [{ id: 9, couponCode: "ITEM10" }], money, "hu")).toBe(
+      `Termék kupon (ITEM10): ${formatMoney(-1000, money, "hu")} (1. termék)`
+    );
+  });
 });
 
 describe("depositView", () => {

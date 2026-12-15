@@ -1,4 +1,5 @@
 import { useState, type ReactElement } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import {
   Alert,
@@ -25,11 +26,26 @@ import { useLocalFormat } from "@/vdb/hooks/use-local-format.js";
 import {
   hasLiveGlsFulfillment,
   hasPostaShippingMethod,
+  hasProductSetDiscount,
   hasSettledCodRemainder,
   isReturnedOrder,
   isUnpaidOrder,
   wrongChannelMessage,
 } from "./order-notices";
+
+const orderPromotionActionsQuery = graphql(`
+  query OrderPromotionActions($orderId: ID!) {
+    order(id: $orderId) {
+      id
+      promotions {
+        id
+        actions {
+          code
+        }
+      }
+    }
+  }
+`);
 
 const cancelOrderMutation = graphql(`
   mutation CancelWholeOrder($orderId: ID!) {
@@ -47,6 +63,7 @@ const cancelOrderMutation = graphql(`
 `);
 
 const RefundOrderSchema = z.object({
+  id: z.string(),
   currencyCode: z.string(),
   promotions: z
     .array(
@@ -91,48 +108,26 @@ const RefundOrderSchema = z.object({
     .nullish(),
 });
 
-type RefundOrder = z.output<typeof RefundOrderSchema>;
-
-function hasSetDiscount(order: RefundOrder): boolean {
-  const nonCouponSources = new Set(
-    (order.promotions ?? [])
-      .filter((promotion) => !promotion.couponCode)
-      .map((promotion) => `PROMOTION:${promotion.id}`)
-  );
-
-  if (nonCouponSources.size === 0) {
-    return false;
-  }
-
-  const linesBySource = new Map<string, number>();
-
-  for (const line of order.lines ?? []) {
-    for (const discount of line.discounts ?? []) {
-      if (
-        discount.type === "PROMOTION" &&
-        discount.amountWithTax < 0 &&
-        nonCouponSources.has(discount.adjustmentSource)
-      ) {
-        linesBySource.set(
-          discount.adjustmentSource,
-          (linesBySource.get(discount.adjustmentSource) ?? 0) + 1
-        );
-      }
-    }
-  }
-
-  return Array.from(linesBySource.values()).some((count) => count >= 2);
-}
-
 function RefundPolicyBlock({ context }: { context: PageContextValue }): ReactElement {
   const { formatCurrency } = useLocalFormat();
   const parsed = RefundOrderSchema.safeParse(context.entity);
+  const order = parsed.success ? parsed.data : null;
+  const hasNonCouponPromotion =
+    order !== null && (order.promotions ?? []).some((promotion) => !promotion.couponCode);
 
-  if (!parsed.success) {
+  const promotionActions = useQuery({
+    queryKey: ["order-promotion-actions", order?.id],
+    enabled: order !== null && hasNonCouponPromotion,
+    queryFn: () =>
+      order === null
+        ? Promise.resolve({ order: null })
+        : api.query(orderPromotionActionsQuery, { orderId: order.id }),
+  });
+
+  if (order === null) {
     return <ErrorNotice message="A rendelés visszatérítési állapota nem olvasható." />;
   }
 
-  const order = parsed.data;
   const payments = order.payments ?? [];
   const settled = payments.filter((payment) => payment.state === "Settled");
   const refundableTotal = settled.reduce(
@@ -149,7 +144,9 @@ function RefundPolicyBlock({ context }: { context: PageContextValue }): ReactEle
   const pendingRefunds = payments.flatMap((payment) =>
     (payment.refunds ?? []).filter((refund) => refund.state === "Pending")
   );
-  const showSetReminder = refundableTotal > 0 && hasSetDiscount(order);
+  const showSetReminder =
+    refundableTotal > 0 &&
+    hasProductSetDiscount(order, promotionActions.data?.order?.promotions ?? []);
   const hasCodRemainder = refundableTotal > 0 && hasSettledCodRemainder(context.entity);
 
   return (

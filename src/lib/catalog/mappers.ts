@@ -4,6 +4,7 @@ import type { VendureAsset } from "@/lib/vendure/imageUrl";
 import type { ReadyMadeOrdering } from "./readyMade";
 import { toReadyMadeOrdering } from "./variantOptions";
 import type {
+  CatalogPromotionsResponseSchema,
   MaterialsResponseSchema,
   ProductGroupsResponseSchema,
   ProductResponseSchema,
@@ -35,12 +36,18 @@ export interface CatalogProduct {
   popularityRank: number | null;
   thumbnail: VendureAsset | null;
   type: { code: string; name: string } | null;
+  variantIds: string[];
+  facetValueIds: string[];
   ordering: CatalogProductOrdering;
 }
 
 export type CatalogProductGroup = z.output<
   typeof ProductGroupsResponseSchema
 >["productGroups"][number];
+
+export type CatalogPromotion = z.output<
+  typeof CatalogPromotionsResponseSchema
+>["catalogPromotions"][number];
 
 export interface CatalogProductDetail extends CatalogProduct {
   productionTimeDays: number;
@@ -89,6 +96,8 @@ export function toProduct(row: ProductRow): CatalogProduct | null {
     popularityRank: row.customFields.popularityRank,
     thumbnail: row.featuredAsset ?? null,
     type: type === undefined ? null : { code: type.code, name: type.name },
+    variantIds: row.variants.map((variant) => variant.id),
+    facetValueIds: row.facetValues.flatMap((value) => (value.id === undefined ? [] : [value.id])),
     ordering,
   };
 }

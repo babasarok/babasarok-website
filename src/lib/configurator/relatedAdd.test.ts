@@ -20,7 +20,9 @@ function line(id: string, slug: string, selections: string): OrderLine {
     id,
     quantity: 1,
     unitPriceWithTax: 0,
+    linePriceWithTax: 0,
     discountedLinePriceWithTax: 0,
+    discounts: [],
     customFields: { selections, lengthCm: null },
     invalidReason: null,
     productVariant: {

@@ -14,6 +14,8 @@
     variantForOption,
     type ReadyMadeOrdering,
   } from "@/lib/catalog/readyMade";
+  import type { CatalogPromotion } from "@/lib/catalog/mappers";
+  import { applyCatalogPromotions, promotionsForVariant } from "@/lib/catalog/promotions";
   import { countFromParams } from "@/lib/product/pageParams";
   import { localizedPath, type Locale } from "@/lib/i18n";
   import type { i18n as I18n } from "i18next";
@@ -23,9 +25,19 @@
     locale: Locale;
     slug: string;
     ordering: ReadyMadeOrdering;
+    promotions?: readonly CatalogPromotion[];
+    facetValueIds?: readonly string[];
+    onSelectVariant?: (variantId: string | undefined) => void;
   }
 
-  let { locale, slug, ordering }: Props = $props();
+  let {
+    locale,
+    slug,
+    ordering,
+    promotions = [],
+    facetValueIds = [],
+    onSelectVariant,
+  }: Props = $props();
 
   let pickedVariantId = $state<string>();
   let count = $state(1);
@@ -40,6 +52,18 @@
   let restored = false;
 
   const variant = $derived(initialVariant(ordering, pickedVariantId));
+
+  $effect(() => {
+    onSelectVariant?.(variant?.id);
+  });
+  const sale = $derived(
+    variant === undefined
+      ? null
+      : applyCatalogPromotions(
+          variant.priceWithTax,
+          promotionsForVariant(variant.id, facetValueIds, promotions)
+        )
+  );
   const isDirty = $derived(
     savedCount !== null && (count !== savedCount || variant?.id !== savedVariantId)
   );
@@ -232,7 +256,18 @@
           {#if count > 1}
             <div class="flex justify-between text-xs text-brown-600">
               <p>{i18n.t("price.perUnit")}</p>
-              <p>{formatMoney(variant.priceWithTax, ordering.currencyCode, locale)}</p>
+              <p>
+                {#if sale}
+                  <span class="mr-1.5 text-brown-400 line-through">
+                    {formatMoney(sale.originalPrice, ordering.currencyCode, locale)}
+                  </span>
+                  <span class="font-medium text-success-600">
+                    {formatMoney(sale.discountedPrice, ordering.currencyCode, locale)}
+                  </span>
+                {:else}
+                  {formatMoney(variant.priceWithTax, ordering.currencyCode, locale)}
+                {/if}
+              </p>
             </div>
           {/if}
 
@@ -246,9 +281,23 @@
               {/if}
             </p>
             <p class="text-base font-semibold text-brown-800">
-              {formatMoney(variant.priceWithTax * count, ordering.currencyCode, locale)}
+              {#if sale}
+                <span class="mr-1.5 text-sm font-normal text-brown-400 line-through">
+                  {formatMoney(sale.originalPrice * count, ordering.currencyCode, locale)}
+                </span>
+                <span class="text-success-600">
+                  {formatMoney(sale.discountedPrice * count, ordering.currencyCode, locale)}
+                </span>
+              {:else}
+                {formatMoney(variant.priceWithTax * count, ordering.currencyCode, locale)}
+              {/if}
             </p>
           </div>
+          {#if sale}
+            <p class="text-right text-xs text-success-600">
+              {sale.labels.join(", ")} (−{sale.percentOff}%)
+            </p>
+          {/if}
         </div>
       {/if}
 

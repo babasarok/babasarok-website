@@ -7,6 +7,8 @@
   import type { i18n as I18n } from "i18next";
   import I18nGate from "@/components/ui/I18nGate.svelte";
   import type { Locale } from "@/lib/i18n";
+  import type { CatalogPromotion } from "@/lib/catalog/mappers";
+  import { applyCatalogPromotions } from "@/lib/catalog/promotions";
   import { formatMoney, surcharge } from "@/lib/basket/money";
 
   interface Props {
@@ -15,13 +17,17 @@
     definition: ProductDefinition;
     /** The storefront currency the definition's prices are denominated in. */
     currencyCode: string;
+    promotions?: readonly CatalogPromotion[];
   }
 
-  const { locale, product, definition, currencyCode }: Props = $props();
+  const { locale, product, definition, currencyCode, promotions = [] }: Props = $props();
 
   const breakdown = $derived(priceBreakdown(product));
 
   const unitPrice = $derived(liveUnitPrice(definition, product.title, product) ?? undefined);
+  const sale = $derived(
+    unitPrice === undefined ? null : applyCatalogPromotions(unitPrice, promotions)
+  );
 
   const price = $derived({
     ...breakdown,
@@ -101,11 +107,25 @@
           {/if}
         </p>
         <p class="text-base font-semibold text-brown-800">
-          {price.totalPrice === undefined
-            ? "--"
-            : formatMoney(price.totalPrice, currencyCode, locale)}
+          {#if price.totalPrice === undefined}
+            --
+          {:else if sale}
+            <span class="mr-1.5 text-sm font-normal text-brown-400 line-through">
+              {formatMoney(sale.originalPrice * product.count, currencyCode, locale)}
+            </span>
+            <span class="text-success-600">
+              {formatMoney(sale.discountedPrice * product.count, currencyCode, locale)}
+            </span>
+          {:else}
+            {formatMoney(price.totalPrice, currencyCode, locale)}
+          {/if}
         </p>
       </div>
+      {#if sale}
+        <p class="text-right text-xs text-success-600">
+          {sale.labels.join(", ")} (−{sale.percentOff}%)
+        </p>
+      {/if}
     </div>
   {/snippet}
 </I18nGate>

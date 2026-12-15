@@ -8,6 +8,7 @@
   import type { Result } from "@/lib/basket/api";
   import { reasonText, type Reason } from "@/lib/basket/refusalText";
   import type { Order } from "@/lib/basket/schemas";
+  import { isCouponEffective } from "@/lib/basket/coupons";
 
   interface Props {
     locale: Locale;
@@ -58,22 +59,30 @@
   {#snippet children(i18n: I18n)}
     <div class="flex flex-col gap-2">
       {#each order.couponCodes as coupon (coupon)}
-        <div
-          class="flex items-center justify-between gap-2 rounded-full bg-sand-100 px-3 py-1 text-sm text-brown-700"
-        >
-          <span class="flex min-w-0 items-center gap-1.5">
-            <Icon icon="mdi:tag-outline" class="shrink-0 text-base" />
-            <span class="truncate">{coupon}</span>
-          </span>
-          <button
-            type="button"
-            class="shrink-0 cursor-pointer text-brown-500 transition-colors hover:text-brown-700"
-            aria-label={i18n.t("checkout.coupon.remove", { code: coupon })}
-            disabled={busy}
-            onclick={() => void remove(coupon)}
+        <div class="flex flex-col gap-1">
+          <div
+            class="flex items-center justify-between gap-2 rounded-full bg-sand-100 px-3 py-1 text-sm text-brown-700"
           >
-            <Icon icon="mdi:close" class="text-base" />
-          </button>
+            <span class="flex min-w-0 items-center gap-1.5">
+              <Icon icon="mdi:tag-outline" class="shrink-0 text-base" />
+              <span class="truncate">{coupon}</span>
+            </span>
+            <button
+              type="button"
+              class="shrink-0 cursor-pointer text-brown-500 transition-colors hover:text-brown-700"
+              aria-label={i18n.t("checkout.coupon.remove", { code: coupon })}
+              disabled={busy}
+              onclick={() => void remove(coupon)}
+            >
+              <Icon icon="mdi:close" class="text-base" />
+            </button>
+          </div>
+          {#if !isCouponEffective(order, coupon)}
+            <p class="flex items-center gap-1 px-2 text-xs text-brown-500">
+              <Icon icon="mdi:information-outline" class="size-3.5 shrink-0" />
+              <span>{i18n.t("checkout.coupon.notYetMet")}</span>
+            </p>
+          {/if}
         </div>
       {/each}
 

@@ -27,6 +27,7 @@
   import { relatedAddPlan } from "@/lib/configurator/relatedAdd";
   import { productPath } from "@/lib/product/pageParams";
   import { sanitizeItem, isItemValid, validateItem } from "@/lib/configurator/validation";
+  import type { CatalogPromotion } from "@/lib/catalog/mappers";
   import type {
     ConfiguratorThreadColor,
     ConfiguratorProduct,
@@ -49,6 +50,7 @@
     threadColors: ConfiguratorThreadColor[];
     /** The storefront currency the definition's prices are denominated in. */
     currencyCode: string;
+    promotions?: readonly CatalogPromotion[];
   }
 
   let {
@@ -61,6 +63,7 @@
     slugByProductId = {},
     threadColors,
     currencyCode,
+    promotions = [],
   }: Props = $props();
 
   let item = $state<ConfiguratorItemModel | null>(null);
@@ -379,6 +382,7 @@
           {definition}
           {threadColors}
           {currencyCode}
+          {promotions}
           bare
           onChange={(updated) => {
             item = sanitizeItem(updated);

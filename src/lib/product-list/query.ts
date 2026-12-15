@@ -11,6 +11,8 @@ export interface ProductListViewState {
   sets: string[];
   /** Only ready-made products (ordered as-is from stock, no configurator). */
   readyMade: boolean;
+  /** Only products with an active unconditional sale badge. */
+  onSale: boolean;
   sort: ListSort;
 }
 
@@ -19,6 +21,7 @@ export const DEFAULT_LIST_STATE: ProductListViewState = {
   types: [],
   sets: [],
   readyMade: false,
+  onSale: false,
   sort: "popular",
 };
 
@@ -54,9 +57,10 @@ export function parseListState(search: string): ProductListViewState {
     .filter((value) => value !== "");
 
   const readyMade = params.get("ready-made") === "1";
+  const onSale = params.get("sale") === "1";
   const sort = parseListSort(params.get("sort"));
 
-  return { q, types, sets, readyMade, sort };
+  return { q, types, sets, readyMade, onSale, sort };
 }
 
 /**
@@ -74,6 +78,8 @@ export interface ListProduct {
   sets: string[];
   /** A ready-made product: ordered as-is from stock (the ready-made filter matches it). */
   readyMade?: boolean | undefined;
+  /** Whether the product currently has an active sale badge. */
+  onSale?: boolean | undefined;
 }
 
 /**
@@ -111,6 +117,9 @@ export function applyListState<TProduct extends ListProduct>(
       return false;
     }
     if (state.readyMade && !product.readyMade) {
+      return false;
+    }
+    if (state.onSale && !product.onSale) {
       return false;
     }
     return true;
@@ -172,6 +181,10 @@ export function serializeListState(state: ProductListViewState): string {
 
   if (state.readyMade) {
     params.set("ready-made", "1");
+  }
+
+  if (state.onSale) {
+    params.set("sale", "1");
   }
 
   if (state.sort !== DEFAULT_LIST_STATE.sort) {

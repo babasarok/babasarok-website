@@ -13,6 +13,7 @@ function catalogNamed(name: string): Catalog {
     materials: [],
     threadColors: [],
     groups: [{ id: name, kind: "set", label: name, discount: null, productIds: [] }],
+    promotions: [],
   };
 }
 
