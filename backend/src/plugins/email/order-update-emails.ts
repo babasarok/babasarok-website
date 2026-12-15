@@ -44,7 +44,12 @@ export const additionalPaymentRequiredHandler = new EmailEventListener(
       deficit: formatMoney(deficit, { currencyCode: order.currencyCode }, languageCode),
       bankTransfer: await bankTransferAllowed(connection, event.ctx, order),
       barion: env.barion.mode !== "disabled",
-      orderLink: orderPageUrl(order.customFields.originDomain, order.code, languageCode),
+      orderLink: orderPageUrl(
+        order.customFields.originDomain,
+        order.code,
+        languageCode,
+        env.barion.redirectBase
+      ),
       ...(await orderEmailSettings(injector, event.ctx, order.customFields.originDomain ?? null)),
     };
   })
@@ -89,7 +94,12 @@ export const codRemainderUpdatedHandler = new EmailEventListener("cod-remainder-
       buyerEmail: order.customer?.emailAddress ?? "",
       subject: messages(orderLanguage(order)).codRemainderSubject(order.code),
       remainder: formatMoney(remainder, { currencyCode: order.currencyCode }, languageCode),
-      orderLink: orderPageUrl(order.customFields.originDomain, order.code, languageCode),
+      orderLink: orderPageUrl(
+        order.customFields.originDomain,
+        order.code,
+        languageCode,
+        env.barion.redirectBase
+      ),
       ...(await orderEmailSettings(injector, event.ctx, order.customFields.originDomain ?? null)),
     };
   })

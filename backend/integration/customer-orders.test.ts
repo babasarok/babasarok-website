@@ -536,14 +536,16 @@ describe("the confirmation email's order link", () => {
 
     const text = confirmation?.body ?? "";
 
-    expect(text).toContain(`https://babasarok.net/hu/orders/${order.code}`);
+    expect(text).toContain(`${env.barion.redirectBase}/hu/orders/${order.code}`);
     expect(text).not.toContain(`?t=`);
 
     const english = await placeOrder(server, "gls-elore-utalas", undefined, "en");
     const enEmails = await emailsFor(english.code, 2);
     const enConfirmation = enEmails.find((email) => email.recipient === "vevo@example.com");
 
-    expect(enConfirmation?.body ?? "").toContain(`https://babasarok.net/orders/${english.code}`);
+    expect(enConfirmation?.body ?? "").toContain(
+      `${env.barion.redirectBase}/orders/${english.code}`
+    );
     expect(enConfirmation?.body ?? "").not.toContain(`?t=`);
   });
 });
@@ -571,7 +573,7 @@ describe("the modification emails", () => {
     expect(email.recipient).toBe("vevo@example.com");
 
     expect(emailText(email.body)).toContain(forintText(order.totalWithTax - 6000));
-    expect(email.body).toContain(`https://babasarok.net/hu/orders/${order.code}`);
+    expect(email.body).toContain(`${env.barion.redirectBase}/hu/orders/${order.code}`);
 
     const placingShopper = newShopper(server);
     const view = await run(
@@ -650,7 +652,7 @@ describe("the modification emails", () => {
     expect(email.recipient).toBe("vevo@example.com");
 
     expect(emailText(email.body)).toContain(forintText(order.totalWithTax - 6000));
-    expect(email.body).toContain(`https://babasarok.net/hu/orders/${order.code}`);
+    expect(email.body).toContain(`${env.barion.redirectBase}/hu/orders/${order.code}`);
   });
 
   it("emails nothing when the stay leaves the remainder unchanged", async () => {

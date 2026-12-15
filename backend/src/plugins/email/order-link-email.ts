@@ -1,5 +1,6 @@
 import { Order, TransactionalConnection } from "@vendure/core";
 import { EmailEventListener } from "@vendure/email-plugin";
+import { env } from "../../env";
 import { messages, orderLanguage } from "../../shared/messages";
 import { orderPageLinkUrl } from "../customer-orders/order-page-link";
 import { CustomerOrderLinkRequestedEvent } from "../customer-orders/order-link-requested-event";
@@ -35,7 +36,13 @@ export const orderLinkHandler = new EmailEventListener("order-link")
       orderCode: order.code,
       buyerEmail: order.customer?.emailAddress ?? "",
       subject: messages(languageCode).orderLinkSubject(order.code),
-      orderLink: orderPageLinkUrl(order.customFields.originDomain, order.code, token, languageCode),
+      orderLink: orderPageLinkUrl(
+        order.customFields.originDomain,
+        order.code,
+        token,
+        languageCode,
+        env.barion.redirectBase
+      ),
       ...(await orderEmailSettings(injector, event.ctx, order.customFields.originDomain ?? null)),
     };
   })

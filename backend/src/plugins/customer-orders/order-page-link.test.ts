@@ -28,6 +28,38 @@ describe("the order page's URL", () => {
     expect(orderPageUrl(null, "AB123", "en")).toBe("https://babasarok.net/orders/AB123");
   });
 
+  it("keeps the order's brand in production when siteBase is a production brand origin", () => {
+    expect(orderPageUrl("bellacot.eu", "AB123", "sk", "https://babasarok.net")).toBe(
+      "https://bellacot.eu/sk/orders/AB123"
+    );
+    expect(orderPageUrl("babasarok.net", "AB123", "hu", "https://babasarok.net")).toBe(
+      "https://babasarok.net/hu/orders/AB123"
+    );
+  });
+
+  it("uses the preview or local siteBase instead of production brand domains outside production", () => {
+    const preview = "https://feat-customer-order-page.babasarok-website.workers.dev";
+
+    expect(orderPageUrl("babasarok.net", "AB123", "hu", preview)).toBe(
+      `${preview}/hu/orders/AB123`
+    );
+    expect(orderPageUrl("bellacot.eu", "AB123", "en", `${preview}/`)).toBe(
+      `${preview}/orders/AB123`
+    );
+    expect(
+      orderPageLinkUrl(
+        "feat-customer-order-page.babasarok-website.workers.dev",
+        "AB123",
+        "tok",
+        "hu",
+        preview
+      )
+    ).toBe(`${preview}/hu/orders/AB123?t=tok`);
+    expect(orderPageUrl("localhost", "AB123", "hu", "http://localhost:4321")).toBe(
+      "http://localhost:4321/hu/orders/AB123"
+    );
+  });
+
   it("carries the recovery token only on the capability link", () => {
     expect(orderPageLinkUrl("babasarok.net", "AB123", "tok en+x", "hu")).toBe(
       "https://babasarok.net/hu/orders/AB123?t=tok%20en%2Bx"

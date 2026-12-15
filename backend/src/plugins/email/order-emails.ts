@@ -27,7 +27,7 @@ import {
   type OrderEmailView,
 } from "./order-email-view";
 import { paymentLinkToken, paymentLinkUrl } from "../barion/payment-link";
-import { orderPageUrl } from "../customer-orders/order-page-link";
+import { orderPageBase, orderPageUrl } from "../customer-orders/order-page-link";
 import { loadEmailTransferInstructions } from "../bank-transfer/load-transfer-instructions";
 import { transferEmailView, type TransferEmailView } from "../bank-transfer/transfer-email-view";
 
@@ -179,13 +179,18 @@ function onNativeOrderPlaced(
         paymentLink:
           paymentPath === "barion"
             ? paymentLinkUrl(
-                env.barion.redirectBase,
+                orderPageBase(order.customFields.originDomain, env.barion.redirectBase),
                 order.code,
                 paymentLinkToken(env.tokenSecret, order.code),
                 languageCode
               )
             : undefined,
-        orderLink: orderPageUrl(order.customFields.originDomain, order.code, languageCode),
+        orderLink: orderPageUrl(
+          order.customFields.originDomain,
+          order.code,
+          languageCode,
+          env.barion.redirectBase
+        ),
         transfer:
           instructions === null ? undefined : transferEmailView(instructions, money, languageCode),
         ...(await orderEmailSettings(injector, ctx, order.customFields.originDomain ?? null)),
