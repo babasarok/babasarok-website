@@ -215,11 +215,13 @@ function badgeForMatched(
     return null;
   }
 
+  const label = [...new Set(matched.map((promotion) => promotion.name))].join(" + ");
+
   if (totalPercent > 0) {
     return {
       percentOff: totalPercent,
       fixedAmount: totalFixed,
-      label: matched[0].name,
+      label,
       text: `−${totalPercent}%`,
     };
   }
@@ -232,7 +234,7 @@ function badgeForMatched(
   return {
     percentOff: 0,
     fixedAmount: totalFixed,
-    label: matched[0].name,
+    label,
     text: fixedText,
   };
 }
