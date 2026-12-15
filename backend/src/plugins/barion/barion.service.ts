@@ -204,8 +204,10 @@ export class BarionService implements OnApplicationBootstrap {
       throw barionOrderState();
     }
 
-    // The buyer switched the order to bank transfer: the Barion track is closed.
-    if ((await this.latestIntentRow(ctx, order.id))?.status === "Switched") {
+    if (
+      order.state === "ArrangingPayment" &&
+      (await this.latestIntentRow(ctx, order.id))?.status === "Switched"
+    ) {
       throw barionOrderState();
     }
 
@@ -559,7 +561,11 @@ export class BarionService implements OnApplicationBootstrap {
       },
     });
 
-    if (!order || order.active || order.state !== "ArrangingPayment") {
+    if (
+      !order ||
+      order.active ||
+      (order.state !== "ArrangingPayment" && order.state !== "ArrangingAdditionalPayment")
+    ) {
       return null;
     }
 
