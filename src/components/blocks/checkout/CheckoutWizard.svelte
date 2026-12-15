@@ -13,6 +13,7 @@
   import ReviewStep from "./steps/ReviewStep.svelte";
   import SummaryColumn from "./summary/SummaryColumn.svelte";
   import MobileActionBar from "./MobileActionBar.svelte";
+  import CancelPendingOrderButton from "@/components/blocks/basket/CancelPendingOrderButton.svelte";
   import I18nGate from "@/components/ui/I18nGate.svelte";
   import type { i18n as I18n } from "i18next";
   import { localizedPath, type Locale } from "@/lib/i18n";
@@ -788,6 +789,11 @@
                           deposit={disclosure?.deposit ?? null}
                           remainder={disclosure?.remainder ?? null}
                         />
+                        {#if pending}
+                          <div class="mt-4 border-t border-brown-200 pt-4">
+                            <CancelPendingOrderButton {locale} orderCode={order.code} />
+                          </div>
+                        {/if}
                       {:else}
                         <ReviewStep
                           {locale}

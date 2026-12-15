@@ -118,6 +118,13 @@ const translation = {
     pending:
       "Objednávka je odoslaná, ale ešte nie je zaplatená. Kým platba neprebehne, položky sa nedajú meniť.",
     resumePayment: "Pokračovať v platbe",
+    cancelPending: "Zrušiť objednávku a nový košík",
+    cancelPendingTitle: "Naozaj chcete zrušiť túto objednávku?",
+    cancelPendingNote:
+      "Vaša nezaplatená objednávka {{code}} bude zrušená a košík sa vyprázdni, aby ste mohli vytvoriť novú objednávku.",
+    cancelPendingConfirm: "Zrušiť objednávku",
+    cancelPendingKeep: "Ponechať",
+    cancelPendingFailed: "Objednávku sa teraz nepodarilo zrušiť. Skúste to znova.",
     inBasket: "V košíku",
     configure: "Nastaviť",
     add: "Pridať",

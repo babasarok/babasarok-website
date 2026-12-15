@@ -233,6 +233,16 @@ class Basket {
     this.shownPrices = loadShownPrices(priceStorage(), this.#storefront);
   }
 
+  async cancelPending(orderCode: string): Promise<Result<boolean>> {
+    const result = await this.api.cancelPendingBarionOrder(orderCode);
+
+    if (result.ok) {
+      this.finish();
+    }
+
+    return result;
+  }
+
   finish(): void {
     this.order = null;
     this.pendingPayment = false;

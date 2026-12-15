@@ -7,6 +7,7 @@
   import { basket } from "@/lib/basket/basket.svelte";
   import { customerOrderUrl } from "@/lib/orders/params";
   import { formatMoney } from "@/lib/basket/money";
+  import CancelPendingOrderButton from "./CancelPendingOrderButton.svelte";
   import PromotionNudges from "./PromotionNudges.svelte";
 
   interface Props {
@@ -164,6 +165,13 @@
               >
                 {i18n.t("basket.resumePayment")}
               </a>
+              <div class="mt-2">
+                <CancelPendingOrderButton
+                  {locale}
+                  orderCode={order.code}
+                  onCancelled={() => (open = false)}
+                />
+              </div>
             {:else}
               <a
                 href={localizedPath("/checkout", locale)}

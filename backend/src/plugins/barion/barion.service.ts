@@ -466,6 +466,46 @@ export class BarionService implements OnApplicationBootstrap {
     return order.id;
   }
 
+  async cancelPendingOrder(ctx: RequestContext, orderCode: string): Promise<boolean> {
+    const order = await this.connection.getRepository(ctx, Order).findOne({
+      where: { code: orderCode },
+      relations: {
+        payments: { refunds: true },
+        customer: { user: true },
+      },
+    });
+
+    if (!order || order.active || order.state !== "ArrangingPayment" || coveredByPayments(order)) {
+      throw barionOrderState();
+    }
+
+    if (!(await this.authorizedForOrder(ctx, order))) {
+      throw barionOrderState();
+    }
+
+    const latest = await this.latestIntentRow(ctx, order.id);
+
+    if (latest === null || latest.status === "Succeeded" || latest.status === "Switched") {
+      throw barionOrderState();
+    }
+
+    const cancelled = await this.orderService.cancelOrder(ctx, {
+      orderId: order.id,
+      cancelShipping: true,
+      reason: "A vevő megszakította a függőben lévő Barion fizetést és új rendelést indított.",
+    });
+
+    if (isGraphQlErrorResult(cancelled)) {
+      Logger.warn(
+        `A(z) ${order.code} függőben lévő Barion rendelés nem törölhető: ${cancelled.message}`,
+        LOG_CONTEXT
+      );
+      throw barionOrderState();
+    }
+
+    return true;
+  }
+
   private async latestIntentRow(ctx: RequestContext, orderId: ID): Promise<BarionPayment | null> {
     return this.connection.getRepository(ctx, BarionPayment).findOne({
       where: { orderId },

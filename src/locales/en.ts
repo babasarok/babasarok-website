@@ -78,6 +78,13 @@ const translation = {
     pending:
       "The order is placed but its payment is unsettled. The lines stay as they are until it is.",
     resumePayment: "Resume payment",
+    cancelPending: "Cancel order & start new basket",
+    cancelPendingTitle: "Cancel this unpaid order?",
+    cancelPendingNote:
+      "Your unpaid order {{code}} will be cancelled, clearing your basket so you can place a new order.",
+    cancelPendingConfirm: "Cancel order",
+    cancelPendingKeep: "Keep order",
+    cancelPendingFailed: "Could not cancel the order right now. Please try again.",
     inBasket: "In basket",
     configure: "Configure",
     add: "Add",

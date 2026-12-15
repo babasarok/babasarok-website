@@ -73,6 +73,13 @@ const translation = {
     pending:
       "A rendelés leadva, a fizetés nincs lezárva. A tételek a fizetésig változatlanok maradnak.",
     resumePayment: "Fizetés folytatása",
+    cancelPending: "Rendelés törlése és új kosár",
+    cancelPendingTitle: "Biztosan törlöd ezt a rendelést?",
+    cancelPendingNote:
+      "A(z) {{code}} számú, még ki nem fizetett rendelésed törlődik, így üres kosárral új rendelést indíthatsz.",
+    cancelPendingConfirm: "Rendelés törlése",
+    cancelPendingKeep: "Mégse",
+    cancelPendingFailed: "A rendelés törlése most nem sikerült. Próbáld újra később.",
     inBasket: "Kosárban",
     configure: "Beállítom",
     add: "Hozzáadom",

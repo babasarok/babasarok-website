@@ -880,6 +880,53 @@ describe("An English buyer's gateway payment", () => {
   );
 });
 
+describe("Cancelling a pending Barion order", () => {
+  const CANCEL_PENDING = `mutation($orderCode: String!) { cancelPendingBarionOrder(orderCode: $orderCode) }`;
+  const PENDING_ORDER = `query { barionPendingOrder { code } }`;
+
+  it("cancels the buyer's unpaid pending order, clears the pending basket, and refuses strangers", async () => {
+    const { shopper, order } = await placedOrder(server);
+    const intent = await startIntent(shopper, order.code);
+
+    barion.setStatus(intent.paymentId, "Failed");
+    await postCallback(intent.paymentId);
+    await waitFor(
+      server,
+      order.code,
+      async () => (await statusFor(shopper, order.code)).status === "Failed"
+    );
+
+    const stranger = newShopper(server);
+    const refused = await run(
+      stranger.client,
+      CANCEL_PENDING,
+      { orderCode: order.code },
+      z.unknown()
+    ).catch((e: unknown) => e);
+
+    expect(refused).toBeInstanceOf(Error);
+
+    const cancelled = await run(
+      shopper.client,
+      CANCEL_PENDING,
+      { orderCode: order.code },
+      z.object({ cancelPendingBarionOrder: z.boolean() })
+    );
+
+    expect(cancelled.cancelPendingBarionOrder).toBe(true);
+
+    const pending = await run(
+      shopper.client,
+      PENDING_ORDER,
+      {},
+      z.object({ barionPendingOrder: z.object({ code: z.string() }).nullable() })
+    );
+
+    expect(pending.barionPendingOrder).toBeNull();
+    expect((await paymentsOf(server, order.code)).state).toBe("Cancelled");
+  });
+});
+
 describe("Barion money the order cannot take as-is", () => {
   const OWNER = "rendeles@babasarok.test";
 

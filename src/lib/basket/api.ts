@@ -105,6 +105,7 @@ export interface BasketApi {
    * by bank transfer instead. Resolves the order's code.
    */
   switchPendingOrderToBankTransfer(orderCode: string, token?: string): Promise<Result<string>>;
+  cancelPendingBarionOrder(orderCode: string): Promise<Result<boolean>>;
   /** The placed order's payment status, without the order being active. */
   barionPaymentStatus(
     orderCode: string,
@@ -468,6 +469,25 @@ export function createBasketApi(deps: BasketApiDeps): BasketApi {
       }
 
       return { ok: true, value: result.value.switchPendingOrderToBankTransfer };
+    },
+    async cancelPendingBarionOrder(orderCode) {
+      const result = await request(
+        `mutation CancelPendingBarionOrder($orderCode: String!) { cancelPendingBarionOrder(orderCode: $orderCode) }`,
+        { orderCode },
+        z.object({ cancelPendingBarionOrder: z.boolean() })
+      );
+
+      if (!result.ok) {
+        return {
+          ...result,
+          failure: {
+            ...result.failure,
+            reason: barionRefusalKey(result.failure.detail) ?? result.failure.reason,
+          },
+        };
+      }
+
+      return { ok: true, value: result.value.cancelPendingBarionOrder };
     },
     async barionPaymentStatus(orderCode, token) {
       const result = await request(
