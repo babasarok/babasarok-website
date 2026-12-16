@@ -86,6 +86,7 @@ describe.skipIf(apiUrl === undefined)("basket contract against the live shop API
     await api.setOrderPickupPoint("contract-test");
     await api.transitionToArrangingPayment();
     await api.startBarionPayment("contract-test");
+    await api.cancelPendingBarionOrder("contract-test");
     await api.bankTransferInstructions("contract-test");
     await api.barionPendingOrder();
     await api.barionPaymentStatus("contract-test");

@@ -37,6 +37,11 @@ const hu = {
     days >= 7 && days % 7 === 0 ? `${days / 7} hét` : `${days} nap`,
   orderConfirmationSubject: (orderCode: string): string => `Köszönjük a rendelésed: ${orderCode}`,
   orderNotificationSubject: (orderCode: string): string => `Új rendelés: ${orderCode}`,
+  orderLinkSubject: (orderCode: string): string => `A rendelésed megnyitható: ${orderCode}`,
+  additionalPaymentSubject: (orderCode: string): string =>
+    `Kiegészítő fizetés szükséges: ${orderCode}`,
+  codRemainderSubject: (orderCode: string): string =>
+    `Frissült a kézbesítéskor fizetendő összeg: ${orderCode}`,
   transferDetailsSubject: (orderCode: string): string =>
     `Utalási adatok a rendelésedhez: ${orderCode}`,
   glsShippedSubject: (orderCode: string): string => `Rendelésed úton van: ${orderCode}`,
@@ -74,6 +79,9 @@ const en: Messages = {
   },
   orderConfirmationSubject: (orderCode) => `Thank you for your order: ${orderCode}`,
   orderNotificationSubject: (orderCode) => `New order: ${orderCode}`,
+  orderLinkSubject: (orderCode) => `Your order is ready to view: ${orderCode}`,
+  additionalPaymentSubject: (orderCode) => `Additional payment required: ${orderCode}`,
+  codRemainderSubject: (orderCode) => `Your cash-on-delivery amount has been updated: ${orderCode}`,
   transferDetailsSubject: (orderCode) => `Bank transfer details for your order: ${orderCode}`,
   glsShippedSubject: (orderCode) => `Your order is on its way: ${orderCode}`,
   glsArrivedSubject: (orderCode) => `Your parcel is ready for pickup: ${orderCode}`,
@@ -104,6 +112,9 @@ const sk: Messages = {
   },
   orderConfirmationSubject: (orderCode) => `Ďakujeme za vašu objednávku: ${orderCode}`,
   orderNotificationSubject: (orderCode) => `Nová objednávka: ${orderCode}`,
+  orderLinkSubject: (orderCode) => `Vaša objednávka je pripravená na zobrazenie: ${orderCode}`,
+  additionalPaymentSubject: (orderCode) => `Je potrebný doplatok: ${orderCode}`,
+  codRemainderSubject: (orderCode) => `Suma na dobierku sa zmenila: ${orderCode}`,
   transferDetailsSubject: (orderCode) => `Platobné údaje k vašej objednávke: ${orderCode}`,
   glsShippedSubject: (orderCode) => `Vaša objednávka je na ceste: ${orderCode}`,
   glsArrivedSubject: (orderCode) => `Vaša zásielka je pripravená na vyzdvihnutie: ${orderCode}`,

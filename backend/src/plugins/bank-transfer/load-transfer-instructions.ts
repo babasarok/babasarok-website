@@ -1,10 +1,31 @@
 import type { Order, RequestContext, TransactionalConnection } from "@vendure/core";
 import { IsNull } from "typeorm";
 import { IssuedDocument } from "../invoicing/issued-document.entity";
+import { paymentsRecordedFrom } from "../invoicing/reconciliation";
 import { loadOrderStorefrontChannel } from "../storefront/order-storefront-channel";
 import { awaitTransferInstructions } from "./await-transfer-instructions";
 import { bankAccountOf } from "./bank-account";
 import { transferInstructions, type TransferInstructions } from "./transfer-instructions";
+
+/** The newest open díjbekérő whose amount has not yet been covered by recorded payments. */
+export async function findUnsatisfiedDijbekero(
+  connection: TransactionalConnection,
+  ctx: RequestContext,
+  order: Order
+): Promise<IssuedDocument | null> {
+  const open = await connection.getRepository(ctx, IssuedDocument).find({
+    where: { orderCode: order.code, kind: "dijbekero", withdrawnAt: IsNull() },
+    order: { issuedAt: "DESC" },
+  });
+
+  return (
+    open.find(
+      (doc) =>
+        // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-conversion -- pg reads bigint columns back as strings
+        paymentsRecordedFrom(order.payments, doc.documentNumber) < Number(doc.amount)
+    ) ?? null
+  );
+}
 
 /**
  * The transfer instructions for a placed order (needs its payments and
@@ -18,10 +39,7 @@ export async function loadTransferInstructions(
   now: Date
 ): Promise<TransferInstructions | null> {
   const channel = await loadOrderStorefrontChannel(connection, ctx, order.id);
-  const dijbekero = await connection.getRepository(ctx, IssuedDocument).findOne({
-    where: { orderCode: order.code, kind: "dijbekero", withdrawnAt: IsNull() },
-    order: { issuedAt: "DESC" },
-  });
+  const dijbekero = await findUnsatisfiedDijbekero(connection, ctx, order);
 
   return transferInstructions(
     order,

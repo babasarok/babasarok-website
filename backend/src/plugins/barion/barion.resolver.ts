@@ -45,6 +45,9 @@ export const barionShopSchema = gql`
 
     "Closes the pending order's Barion track: the buyer pays the placed order by bank transfer instead."
     switchPendingOrderToBankTransfer(orderCode: String!, token: String): String!
+
+    "Cancels the caller's unpaid pending Barion order so the buyer can start a fresh basket."
+    cancelPendingBarionOrder(orderCode: String!): Boolean!
   }
 
   extend type Query {
@@ -86,6 +89,14 @@ export class BarionResolver {
     const order = await this.orderService.findOne(ctx, id);
 
     return order?.code ?? orderCode;
+  }
+
+  @Mutation()
+  async cancelPendingBarionOrder(
+    @Ctx() ctx: RequestContext,
+    @Args("orderCode") orderCode: string
+  ): Promise<boolean> {
+    return this.barionService.cancelPendingOrder(ctx, orderCode);
   }
 
   @Query()

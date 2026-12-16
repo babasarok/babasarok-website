@@ -63,4 +63,41 @@ describe("modificationExitRefusal", () => {
     ).toBeUndefined();
     expect(modificationExitRefusal("ArrangingAdditionalPayment", [], 0, 0)).toBeUndefined();
   });
+
+  it("lets an unsettled increase ride the money that arrives later", () => {
+    const increase = { priceChange: 3000, hasPayment: false, hasRefund: false };
+
+    expect(modificationExitRefusal("DepositPaid", [increase], 6000, 11_300)).toBeUndefined();
+    expect(modificationExitRefusal("ArrangingPayment", [increase], 0, 11_300)).toBeUndefined();
+    expect(
+      modificationExitRefusal("ArrangingAdditionalPayment", [increase], 6000, 11_300)
+    ).toBeUndefined();
+    expect(
+      modificationExitRefusal("ArrangingAdditionalPayment", [increase], 6000, 11_300, true)
+    ).toBe("message.cannot-transition-no-additional-payments-needed");
+  });
+
+  it("still blocks an unsettled increase from a state the deficit does not reach", () => {
+    const increase = { priceChange: 3000, hasPayment: false, hasRefund: false };
+
+    expect(modificationExitRefusal("PaymentSettled", [increase], 6000, 11_300)).toBe(
+      "message.cannot-transition-without-modification-payment"
+    );
+  });
+
+  it("lets an unsettled increase through once the money paid covers the raised total", () => {
+    const increase = { priceChange: 3000, hasPayment: false, hasRefund: false };
+
+    expect(modificationExitRefusal("PaymentSettled", [increase], 11_300, 11_300)).toBeUndefined();
+    expect(modificationExitRefusal("DepositPaid", [increase], 11_300, 11_300)).toBeUndefined();
+  });
+
+  it("still blocks an owed refund beside an unsettled increase", () => {
+    const owedRefund = { priceChange: -3000, hasPayment: false, hasRefund: false };
+    const increase = { priceChange: 3000, hasPayment: false, hasRefund: false };
+
+    expect(modificationExitRefusal("DepositPaid", [increase, owedRefund], 14_300, 11_300)).toBe(
+      "message.cannot-transition-without-modification-payment"
+    );
+  });
 });

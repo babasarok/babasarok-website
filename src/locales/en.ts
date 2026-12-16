@@ -1,4 +1,5 @@
 import type hu from "./hu";
+import type { OrderStateName, PaymentStateName } from "@/lib/orders/schemas";
 
 type ShapeOf<T> = T extends string ? string : { [K in keyof T]: ShapeOf<T[K]> };
 
@@ -77,6 +78,13 @@ const translation = {
     pending:
       "The order is placed but its payment is unsettled. The lines stay as they are until it is.",
     resumePayment: "Resume payment",
+    cancelPending: "Cancel order & start new basket",
+    cancelPendingTitle: "Cancel this unpaid order?",
+    cancelPendingNote:
+      "Your unpaid order {{code}} will be cancelled, clearing your basket so you can place a new order.",
+    cancelPendingConfirm: "Cancel order",
+    cancelPendingKeep: "Keep order",
+    cancelPendingFailed: "Could not cancel the order right now. Please try again.",
     inBasket: "In basket",
     configure: "Configure",
     add: "Add",
@@ -492,6 +500,113 @@ const translation = {
   },
   rss: {
     description: "Unique, handmade baby gear",
+  },
+  orders: {
+    title: "Order",
+    loading: "Loading…",
+    placedOn: "Placed on: {{date}}",
+    linesTitle: "Products",
+    quantity: "{{quantity}} pc",
+    deposit: "Deposit",
+    outstanding: "Still to pay:",
+    codRemainder: "The courier collects {{amount}} at delivery.",
+    paymentTitle: "Payment",
+    bankTransferReceivedTitle: "Order received — awaiting bank transfer",
+    bankTransferReceivedNote:
+      "We have recorded your order. Use the transfer details below to pay, and we will update its status automatically once the payment arrives.",
+    payByCardAlternativeHint: "Prefer to pay by card instead?",
+    payByCardAlternative: "Pay by card (Barion)",
+    paymentsTitle: "Payments",
+    deliveryTitle: "Delivery",
+    billingTitle: "Billing",
+    trackShipment: "Track the parcel",
+    updatesTitle: "Order updates",
+    state: {
+      AddingItems: "Basket",
+      ArrangingPayment: "Awaiting payment",
+      ArrangingAdditionalPayment: "An additional payment is needed",
+      DepositPaid: "Deposit received",
+      PaymentSettled: "Payment settled",
+      PartiallyShipped: "Partially shipped",
+      Shipped: "Shipped",
+      PartiallyDelivered: "Partially delivered",
+      Delivered: "Delivered",
+      Cancelled: "Cancelled",
+      Modifying: "Being modified",
+      Returned: "Returned to sender",
+    } as const satisfies Record<OrderStateName, string>,
+    paymentState: {
+      Created: "Created",
+      Authorized: "Authorized",
+      Settled: "Settled",
+      Pending: "Pending",
+      Error: "Failed",
+      Declined: "Declined",
+    } as const satisfies Record<PaymentStateName, string>,
+    update: {
+      kind: {
+        state: "Status",
+        payment: "Payment",
+        modification: "Modification",
+        shipping: "Shipping",
+        note: "Message",
+      },
+      fallback: "Your order has been updated.",
+      messages: {
+        state: {
+          ArrangingPayment: "Your order has been received and awaits payment.",
+          ArrangingAdditionalPayment: "An additional payment is needed for your order.",
+          DepositPaid: "The deposit has been received.",
+          PaymentAuthorized: "Payment has been authorized.",
+          PaymentSettled: "Payment is settled.",
+          PartiallyShipped: "Part of your order has shipped.",
+          Shipped: "Your parcel is on its way.",
+          PartiallyDelivered: "Part of your order has been delivered.",
+          Delivered: "Your parcel has been delivered.",
+          Cancelled: "Your order has been cancelled.",
+          Modifying: "Your order is being modified.",
+          Returned: "Your parcel was returned to sender.",
+        },
+        payment: {
+          barion: "Barion payment ({{amount}}).",
+          "bank-transfer": "Bank transfer payment ({{amount}}).",
+          "cod-remainder": "Cash-on-delivery payment ({{amount}}).",
+          refund: "Refund ({{amount}}).",
+        },
+        modification: {
+          increase: "Your order total increased by {{priceChange}}.",
+          decrease: "Your order total decreased by {{priceChange}}.",
+        },
+        shipping: {
+          created: "Your parcel is prepared for shipment.",
+          arrived: "Your parcel has arrived at the pickup point.",
+        },
+        note: {
+          public: "{{note}}",
+        },
+      },
+    },
+    unauthorized: {
+      title: "This order cannot be viewed right now",
+      note: "The link is invalid or expired. Request a new link with your order details.",
+      recovery: "Request a link",
+    },
+    error: {
+      title: "The order cannot be loaded right now",
+      note: "A network error occurred. Please try again.",
+    },
+    recovery: {
+      title: "Find my order",
+      intro:
+        "Enter the email address and the order number you ordered with, and we will send you the link to view it.",
+      codeLabel: "Order number *",
+      submit: "Request a link",
+      sent: "The link has been sent",
+      sentNote:
+        "If these details match a placed order, the link to view it has been sent to the email address you entered.",
+      failed: "The request could not be completed right now. Please try again later.",
+      supportPrefix: "If you run into any problems, write to us:",
+    },
   },
 } as const satisfies ShapeOf<typeof hu>;
 

@@ -28,6 +28,7 @@ export interface TransferPayment {
 export interface TransferOrder extends ArrangementOrder {
   code: string;
   currencyCode: string;
+  state?: string;
   payments: ReadonlyArray<TransferPayment>;
 }
 
@@ -57,7 +58,10 @@ export function transferInstructions(
   }
 
   const arrangement = paymentArrangement(order);
-  const payable = arrangement.kind === "deposit" ? arrangement.deposit : order.totalWithTax;
+  const payable =
+    order.state !== "ArrangingAdditionalPayment" && arrangement.kind === "deposit"
+      ? arrangement.deposit
+      : order.totalWithTax;
   const paid = order.payments
     .filter((payment) => !FAILED_PAYMENT_STATES.has(payment.state))
     .reduce((sum, payment) => sum + payment.amount - settledRefundTotal(payment), 0);

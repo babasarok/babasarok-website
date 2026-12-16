@@ -1,5 +1,6 @@
 import type { OrderProcess, OrderTransitionData } from "@vendure/core";
 import { messageLanguage } from "../../shared/messages";
+import { generateOrderAccessToken } from "../customer-orders/order-access";
 import { channelVatMode } from "../tax/vat-mode";
 import { currentOriginDomain } from "./storefront-origin";
 
@@ -38,6 +39,7 @@ export class PlacementRecordProcess implements OrderProcess<string> {
     order.customFields.originDomain = currentOriginDomain();
     order.customFields.placementSessionId =
       ctx.session === undefined ? null : String(ctx.session.id);
+    order.customFields.accessToken = generateOrderAccessToken();
     order.customFields.vatMode = channelVatMode(ctx.channel);
 
     return undefined;

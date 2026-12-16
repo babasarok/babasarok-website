@@ -68,6 +68,17 @@ describe("transferInstructions", () => {
     expect(transferInstructions(deferred, ACCOUNT, PLACED, "D-BABW-46")?.amount).toBe(6000);
   });
 
+  it("asks the remaining deficit on ArrangingAdditionalPayment even on a deferred order", () => {
+    const raised = order({
+      state: "ArrangingAdditionalPayment",
+      totalWithTax: 11_500,
+      shippingLines: [{ shippingMethod: { customFields: { deposit: 6000 } } }],
+      payments: [{ state: "Settled", amount: 10_000 }],
+    });
+
+    expect(transferInstructions(raised, ACCOUNT, PLACED, "D-BABW-47")?.amount).toBe(1500);
+  });
+
   it("asks what a partial transfer left open, ignoring failed payments", () => {
     const partial = order({
       payments: [

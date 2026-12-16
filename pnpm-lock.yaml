@@ -206,8 +206,8 @@ settings:
 
 patchedDependencies:
   '@vendure-io/ui': 4b86dc081abd9c1be534e12c2ba6806c9ca3a3cc0bd6ad132d22dbde3f83fc25
-  '@vendure/core': 2649cd3acf6dd08ef9cadc9712a45c2fa504f384b5b73ca30ca1fcfe68fedf73
-  '@vendure/dashboard': dea417cf57adaad40d237d89e9ca227d2588b2fedbba71b5b1076dc86c44a753
+  '@vendure/core': 03746d47fbd8bef0e195aa3bf8785bc49fea0356e17ce08ac3fc79f197fdced0
+  '@vendure/dashboard': e4578571fd99d9c0e7e26d8d94d3d051d74ad2098d3239fb83715d2097d7ecbf
 
 importers:
 
@@ -483,10 +483,10 @@ importers:
         version: 3.8.3
       '@vendure/core':
         specifier: ^3.8.3
-        version: 3.8.3(patch_hash=2649cd3acf6dd08ef9cadc9712a45c2fa504f384b5b73ca30ca1fcfe68fedf73)(better-sqlite3@12.11.1)(crossws@0.3.5)(pg@8.23.1)(sql.js@1.14.2)(supports-color@10.2.2)(ts-morph@21.0.1)(ts-node@10.9.2(@types/node@25.9.9)(typescript@5.9.3))(typescript@5.9.3)
+        version: 3.8.3(patch_hash=03746d47fbd8bef0e195aa3bf8785bc49fea0356e17ce08ac3fc79f197fdced0)(better-sqlite3@12.11.1)(crossws@0.3.5)(pg@8.23.1)(sql.js@1.14.2)(supports-color@10.2.2)(ts-morph@21.0.1)(ts-node@10.9.2(@types/node@25.9.9)(typescript@5.9.3))(typescript@5.9.3)
       '@vendure/dashboard':
         specifier: ^3.8.3
-        version: 3.8.3(patch_hash=dea417cf57adaad40d237d89e9ca227d2588b2fedbba71b5b1076dc86c44a753)(@date-fns/tz@1.5.0)(@floating-ui/dom@1.8.0)(@sinclair/typebox@0.27.12)(@standard-schema/spec@1.1.0)(@tanstack/router-core@1.171.39)(@tiptap/core@3.32.0(@tiptap/pm@3.32.0))(@tiptap/extensions@3.32.0(@tiptap/core@3.32.0(@tiptap/pm@3.32.0))(@tiptap/pm@3.32.0))(@types/node@25.9.9)(ajv@8.20.0)(csstype@3.2.3)(esbuild@0.28.2)(eslint@9.39.5(jiti@2.7.0)(supports-color@10.2.2))(express@5.3.0(supports-color@10.2.2))(jiti@2.7.0)(less@4.2.2)(lightningcss@1.33.0)(rolldown@1.2.15)(rollup@4.65.0)(sass@1.85.0)(supports-color@10.2.2)(terser@5.39.0)(tsx@4.23.15)(typanion@3.13.0)(typescript@5.9.3)(webpack@5.105.0(cssnano@7.1.9(postcss@8.5.31))(csso@5.0.5)(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.31)(uglify-js@3.19.3))(yaml@2.9.1)(yup@1.7.1)
+        version: 3.8.3(patch_hash=e4578571fd99d9c0e7e26d8d94d3d051d74ad2098d3239fb83715d2097d7ecbf)(@date-fns/tz@1.5.0)(@floating-ui/dom@1.8.0)(@sinclair/typebox@0.27.12)(@standard-schema/spec@1.1.0)(@tanstack/router-core@1.171.39)(@tiptap/core@3.32.0(@tiptap/pm@3.32.0))(@tiptap/extensions@3.32.0(@tiptap/core@3.32.0(@tiptap/pm@3.32.0))(@tiptap/pm@3.32.0))(@types/node@25.9.9)(ajv@8.20.0)(csstype@3.2.3)(esbuild@0.28.2)(eslint@9.39.5(jiti@2.7.0)(supports-color@10.2.2))(express@5.3.0(supports-color@10.2.2))(jiti@2.7.0)(less@4.2.2)(lightningcss@1.33.0)(rolldown@1.2.15)(rollup@4.65.0)(sass@1.85.0)(supports-color@10.2.2)(terser@5.39.0)(tsx@4.23.15)(typanion@3.13.0)(typescript@5.9.3)(webpack@5.105.0(cssnano@7.1.9(postcss@8.5.31))(csso@5.0.5)(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.31)(uglify-js@3.19.3))(yaml@2.9.1)(yup@1.7.1)
       '@vendure/email-plugin':
         specifier: ^3.8.3
         version: 3.8.3(supports-color@10.2.2)(svgo@4.1.0)(terser@5.39.0)(typescript@5.9.3)
@@ -17441,7 +17441,7 @@ snapshots:
 
   '@vendure/common@3.8.3': {}
 
-  '@vendure/core@3.8.3(patch_hash=2649cd3acf6dd08ef9cadc9712a45c2fa504f384b5b73ca30ca1fcfe68fedf73)(better-sqlite3@12.11.1)(crossws@0.3.5)(pg@8.23.1)(sql.js@1.14.2)(supports-color@10.2.2)(ts-morph@21.0.1)(ts-node@10.9.2(@types/node@25.9.9)(typescript@5.9.3))(typescript@5.9.3)':
+  '@vendure/core@3.8.3(patch_hash=03746d47fbd8bef0e195aa3bf8785bc49fea0356e17ce08ac3fc79f197fdced0)(better-sqlite3@12.11.1)(crossws@0.3.5)(pg@8.23.1)(sql.js@1.14.2)(supports-color@10.2.2)(ts-morph@21.0.1)(ts-node@10.9.2(@types/node@25.9.9)(typescript@5.9.3))(typescript@5.9.3)':
     dependencies:
       '@apollo/server': 5.5.1(graphql@16.14.2)(supports-color@10.2.2)
       '@as-integrations/express5': 1.1.2(@apollo/server@5.5.1(graphql@16.14.2)(supports-color@10.2.2))(express@5.3.0(supports-color@10.2.2))
@@ -17519,7 +17519,7 @@ snapshots:
       - typescript
       - utf-8-validate
 
-  '@vendure/dashboard@3.8.3(patch_hash=dea417cf57adaad40d237d89e9ca227d2588b2fedbba71b5b1076dc86c44a753)(@date-fns/tz@1.5.0)(@floating-ui/dom@1.8.0)(@sinclair/typebox@0.27.12)(@standard-schema/spec@1.1.0)(@tanstack/router-core@1.171.39)(@tiptap/core@3.32.0(@tiptap/pm@3.32.0))(@tiptap/extensions@3.32.0(@tiptap/core@3.32.0(@tiptap/pm@3.32.0))(@tiptap/pm@3.32.0))(@types/node@25.9.9)(ajv@8.20.0)(csstype@3.2.3)(esbuild@0.28.2)(eslint@9.39.5(jiti@2.7.0)(supports-color@10.2.2))(express@5.3.0(supports-color@10.2.2))(jiti@2.7.0)(less@4.2.2)(lightningcss@1.33.0)(rolldown@1.2.15)(rollup@4.65.0)(sass@1.85.0)(supports-color@10.2.2)(terser@5.39.0)(tsx@4.23.15)(typanion@3.13.0)(typescript@5.9.3)(webpack@5.105.0(cssnano@7.1.9(postcss@8.5.31))(csso@5.0.5)(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.31)(uglify-js@3.19.3))(yaml@2.9.1)(yup@1.7.1)':
+  '@vendure/dashboard@3.8.3(patch_hash=e4578571fd99d9c0e7e26d8d94d3d051d74ad2098d3239fb83715d2097d7ecbf)(@date-fns/tz@1.5.0)(@floating-ui/dom@1.8.0)(@sinclair/typebox@0.27.12)(@standard-schema/spec@1.1.0)(@tanstack/router-core@1.171.39)(@tiptap/core@3.32.0(@tiptap/pm@3.32.0))(@tiptap/extensions@3.32.0(@tiptap/core@3.32.0(@tiptap/pm@3.32.0))(@tiptap/pm@3.32.0))(@types/node@25.9.9)(ajv@8.20.0)(csstype@3.2.3)(esbuild@0.28.2)(eslint@9.39.5(jiti@2.7.0)(supports-color@10.2.2))(express@5.3.0(supports-color@10.2.2))(jiti@2.7.0)(less@4.2.2)(lightningcss@1.33.0)(rolldown@1.2.15)(rollup@4.65.0)(sass@1.85.0)(supports-color@10.2.2)(terser@5.39.0)(tsx@4.23.15)(typanion@3.13.0)(typescript@5.9.3)(webpack@5.105.0(cssnano@7.1.9(postcss@8.5.31))(csso@5.0.5)(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.31)(uglify-js@3.19.3))(yaml@2.9.1)(yup@1.7.1)':
     dependencies:
       '@babel/core': 7.29.7(supports-color@10.2.2)
       '@babel/preset-react': 7.29.7(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2)

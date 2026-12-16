@@ -42,13 +42,13 @@ describe("paymentLinkTokenMatches", () => {
 describe("paymentLinkUrl", () => {
   it("prefixes a non-default language's path", () => {
     expect(paymentLinkUrl("https://babasarok.net/", "ORDER1", "tok", "hu")).toBe(
-      "https://babasarok.net/hu/payment/confirmation?orderCode=ORDER1&token=tok"
+      "https://babasarok.net/hu/orders/ORDER1?token=tok"
     );
   });
 
   it("keeps the default language's path unprefixed", () => {
     expect(paymentLinkUrl("https://babasarok.net", "ORDER1", "tok", "en")).toBe(
-      "https://babasarok.net/payment/confirmation?orderCode=ORDER1&token=tok"
+      "https://babasarok.net/orders/ORDER1?token=tok"
     );
   });
 });

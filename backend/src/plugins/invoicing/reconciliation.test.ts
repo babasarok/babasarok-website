@@ -171,7 +171,9 @@ describe("reconcileDocument", () => {
     state: "ArrangingPayment",
     arrangement: { kind: "full" },
     covered: 0,
+    deficit: 15_000,
     total: 15_000,
+    documentPaid: 0,
     tipus: "D",
     deadlinePassed: false,
   } as const;
@@ -268,6 +270,94 @@ describe("reconcileDocument", () => {
   it("ignores documents on orders where money can no longer be recorded", () => {
     expect(reconcileDocument({ ...full, state: "Cancelled", cumulative: 5000 })).toEqual({
       kind: "none",
+    });
+  });
+});
+
+describe("reconcileDocument in ArrangingAdditionalPayment", () => {
+  const deficit = {
+    state: "ArrangingAdditionalPayment",
+    arrangement: { kind: "full" },
+    covered: 25_000,
+    deficit: 5000,
+    total: 30_000,
+    documentPaid: 0,
+    tipus: "D",
+    deadlinePassed: false,
+  } as const;
+
+  it("records a delta díjbekérő's arrival against the document's own payments, clamped to the deficit", () => {
+    expect(reconcileDocument({ ...deficit, cumulative: 5000 })).toEqual({
+      kind: "record-full",
+      amount: 5000,
+      excess: 0,
+    });
+  });
+
+  it("adds a partial arrival's rest on the next IPN or sweep", () => {
+    expect(reconcileDocument({ ...deficit, cumulative: 2000 })).toEqual({
+      kind: "record-full",
+      amount: 2000,
+      excess: 0,
+    });
+
+    expect(reconcileDocument({ ...deficit, documentPaid: 2000, cumulative: 5000 })).toEqual({
+      kind: "record-full",
+      amount: 3000,
+      excess: 0,
+    });
+  });
+
+  it("clamps an overpaid delta díjbekérő to the deficit and names the excess", () => {
+    expect(reconcileDocument({ ...deficit, cumulative: 6000 })).toEqual({
+      kind: "record-full",
+      amount: 5000,
+      excess: 1000,
+    });
+  });
+
+  it("never records from the already-paid original díjbekérő", () => {
+    expect(
+      reconcileDocument({
+        ...deficit,
+        arrangement: { kind: "deposit", deposit: 6000 },
+        covered: 6000,
+        deficit: 7300,
+        total: 13_300,
+        documentPaid: 6000,
+        cumulative: 6000,
+      })
+    ).toEqual({ kind: "none" });
+  });
+
+  it("records money beyond the recorded deposit on the original díjbekérő, clamped", () => {
+    expect(
+      reconcileDocument({
+        ...deficit,
+        arrangement: { kind: "deposit", deposit: 6000 },
+        covered: 6000,
+        deficit: 7300,
+        total: 13_300,
+        documentPaid: 6000,
+        cumulative: 10_000,
+      })
+    ).toEqual({ kind: "record-full", amount: 4000, excess: 0 });
+  });
+
+  it("takes no action on settlement documents: their money is already on the order", () => {
+    expect(reconcileDocument({ ...deficit, tipus: "SZ", cumulative: 25_000 })).toEqual({
+      kind: "none",
+    });
+
+    expect(reconcileDocument({ ...deficit, tipus: "ES", cumulative: 6000 })).toEqual({
+      kind: "none",
+    });
+  });
+
+  it("flags a deadline-passed unpaid delta díjbekérő", () => {
+    expect(reconcileDocument({ ...deficit, cumulative: 0, deadlinePassed: true })).toEqual({
+      kind: "flag",
+      flag: "unpaid-deadline",
     });
   });
 });

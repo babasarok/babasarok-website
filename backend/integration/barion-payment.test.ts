@@ -13,6 +13,7 @@ import { z } from "zod";
 import { env } from "../dist/env";
 import { FakeBarionClient } from "../dist/plugins/barion/fake-barion-client";
 import { BARION_CLIENT } from "../dist/plugins/barion/barion-shared";
+import { orderSessionCookieValue } from "../dist/plugins/customer-orders/order-access";
 import { paymentLinkToken } from "../src/plugins/barion/payment-link";
 import { decodeRefusal } from "../src/shared/refusal";
 import { seedCatalog } from "./fixtures";
@@ -42,6 +43,7 @@ import {
   chooseShipping,
   newShopper,
   OWNER_ACCOUNT,
+  BUYER,
   setAddress,
   setChannelBankAccount,
   setCustomer,
@@ -141,7 +143,7 @@ describe("Barion full-prepay", () => {
       expect(item.total).toBeGreaterThan(0);
     }
     expect(started?.callbackUrl).toContain("/payments/barion/callback");
-    expect(started?.redirectUrl).toContain(`/hu/payment/confirmation?orderCode=${order.code}`);
+    expect(started?.redirectUrl).toContain(`/hu/orders/${order.code}`);
 
     const status = await statusFor(shopper, order.code);
 
@@ -533,6 +535,106 @@ describe("Barion full-prepay", () => {
   });
 });
 
+describe("The order page's order-scoped session cookie", () => {
+  it("authorizes the gateway intent for the cookie's device, beside the emailed link's token", async () => {
+    const { order } = await placedOrder(server);
+
+    // The recovery flow rotates and emails the order's capability token.
+    await run(
+      server.newShopSession(),
+      `mutation($email: String!, $orderCode: String!) {
+        requestCustomerOrderLink(email: $email, orderCode: $orderCode)
+      }`,
+      { email: BUYER.emailAddress, orderCode: order.code },
+      z.object({ requestCustomerOrderLink: z.boolean() })
+    );
+
+    const emails = await emailsFor(order.code, 3);
+    const linkEmail = emails.find((email) => email.subject.startsWith("A rendelésed megnyitható"));
+
+    expect(linkEmail).toBeDefined();
+
+    const accessToken = /[?&]t(?:&#x3D;|=)([A-Za-z0-9_-]+)/.exec(linkEmail?.body ?? "")?.[1];
+
+    expect(accessToken).toBeTruthy();
+
+    // Another device holds only the order-scoped session cookie: the intent
+    // is authorized by it, without the token argument.
+    const device = newShopper(server);
+
+    device.client.setHeader(
+      "Cookie",
+      `customer_order_session=${orderSessionCookieValue(
+        process.env.TOKEN_SECRET ?? "",
+        order.code,
+        accessToken ?? ""
+      )}`
+    );
+
+    const intent = await run(
+      device.client,
+      INTENT_QUERY,
+      { orderCode: order.code },
+      z.object({
+        createBarionPaymentIntent: z.object({ paymentId: z.string(), gatewayUrl: z.string() }),
+      })
+    );
+
+    expect(intent.createBarionPaymentIntent.paymentId).toMatch(/^fake-payment-/);
+  });
+
+  it("authorizes nothing when the cookie is absent or minted from a stale token", async () => {
+    const { order } = await placedOrder(server);
+
+    await run(
+      server.newShopSession(),
+      `mutation($email: String!, $orderCode: String!) {
+        requestCustomerOrderLink(email: $email, orderCode: $orderCode)
+      }`,
+      { email: BUYER.emailAddress, orderCode: order.code },
+      z.object({ requestCustomerOrderLink: z.boolean() })
+    );
+
+    const emails = await emailsFor(order.code, 3);
+    const accessToken = /[?&]t(?:&#x3D;|=)([A-Za-z0-9_-]+)/.exec(
+      emails.find((email) => email.subject.startsWith("A rendelésed megnyitható"))?.body ?? ""
+    )?.[1];
+
+    expect(accessToken).toBeTruthy();
+
+    // A fresh rotation invalidates a cookie minted from the older token.
+    await run(
+      server.newShopSession(),
+      `mutation($email: String!, $orderCode: String!) {
+        requestCustomerOrderLink(email: $email, orderCode: $orderCode)
+      }`,
+      { email: BUYER.emailAddress, orderCode: order.code },
+      z.object({ requestCustomerOrderLink: z.boolean() })
+    );
+
+    const device = newShopper(server);
+
+    device.client.setHeader(
+      "Cookie",
+      `customer_order_session=${orderSessionCookieValue(
+        process.env.TOKEN_SECRET ?? "",
+        order.code,
+        accessToken ?? ""
+      )}`
+    );
+
+    const stale = await run(
+      device.client,
+      INTENT_QUERY,
+      { orderCode: order.code },
+      z.unknown()
+    ).catch((e: unknown) => e);
+
+    expect(stale).toBeInstanceOf(Error);
+    expect(decodeRefusal((stale as Error).message)?.code).toBe("BARION_ORDER_STATE");
+  });
+});
+
 const LINK_INTENT = `mutation($orderCode: String!, $token: String) {
   createBarionPaymentIntent(orderCode: $orderCode, token: $token) { paymentId gatewayUrl }
 }`;
@@ -744,9 +846,7 @@ describe("An English buyer's gateway payment", () => {
 
     const request = barion.requestsFor(placed.order.code).at(0);
 
-    expect(request?.redirectUrl).toMatch(
-      new RegExp(String.raw`/payment/confirmation\?orderCode=${placed.order.code}$`)
-    );
+    expect(request?.redirectUrl).toMatch(new RegExp(String.raw`/orders/${placed.order.code}$`));
   });
 
   it.each([
@@ -778,6 +878,53 @@ describe("An English buyer's gateway payment", () => {
       expect(items.at(0)?.description).toContain(expected);
     }
   );
+});
+
+describe("Cancelling a pending Barion order", () => {
+  const CANCEL_PENDING = `mutation($orderCode: String!) { cancelPendingBarionOrder(orderCode: $orderCode) }`;
+  const PENDING_ORDER = `query { barionPendingOrder { code } }`;
+
+  it("cancels the buyer's unpaid pending order, clears the pending basket, and refuses strangers", async () => {
+    const { shopper, order } = await placedOrder(server);
+    const intent = await startIntent(shopper, order.code);
+
+    barion.setStatus(intent.paymentId, "Failed");
+    await postCallback(intent.paymentId);
+    await waitFor(
+      server,
+      order.code,
+      async () => (await statusFor(shopper, order.code)).status === "Failed"
+    );
+
+    const stranger = newShopper(server);
+    const refused = await run(
+      stranger.client,
+      CANCEL_PENDING,
+      { orderCode: order.code },
+      z.unknown()
+    ).catch((e: unknown) => e);
+
+    expect(refused).toBeInstanceOf(Error);
+
+    const cancelled = await run(
+      shopper.client,
+      CANCEL_PENDING,
+      { orderCode: order.code },
+      z.object({ cancelPendingBarionOrder: z.boolean() })
+    );
+
+    expect(cancelled.cancelPendingBarionOrder).toBe(true);
+
+    const pending = await run(
+      shopper.client,
+      PENDING_ORDER,
+      {},
+      z.object({ barionPendingOrder: z.object({ code: z.string() }).nullable() })
+    );
+
+    expect(pending.barionPendingOrder).toBeNull();
+    expect((await paymentsOf(server, order.code)).state).toBe("Cancelled");
+  });
 });
 
 describe("Barion money the order cannot take as-is", () => {

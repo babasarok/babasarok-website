@@ -25,6 +25,13 @@ export const onDemandPageAllowlist = [
   String.raw`src/pages/material/\[slug\].astro`,
   String.raw`src/pages/hu/material/\[slug\].astro`,
   String.raw`src/pages/en/material/\[slug\].astro`,
+  // The order page's codes are per-order, so they cannot be enumerated at
+  // build time; the route still renders no data (ADR 0028, the island fetches
+  // in the browser).
+  String.raw`src/pages/orders/\[code\].astro`,
+  String.raw`src/pages/hu/orders/\[code\].astro`,
+  String.raw`src/pages/en/orders/\[code\].astro`,
+  String.raw`src/pages/sk/orders/\[code\].astro`,
 ];
 
 export const onDemandPageSelectors = [

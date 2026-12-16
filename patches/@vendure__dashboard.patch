@@ -295,6 +295,20 @@ index 86d2dc811beed8164ab15dc5193c3ee347a511d4..96b95dbd703b3108e7bbff969a4c1508
                      cell: ({ cell, row }) => {
                          const value = cell.getValue() as string;
                          const id = row.original.id;
+diff --git a/src/app/routes/_authenticated/_orders/orders_.$id_.modify.tsx b/src/app/routes/_authenticated/_orders/orders_.$id_.modify.tsx
+index 474732c96d65b9199a45caf1fc617dbe391d61bd..4735fda7807d482e1af228746ca59c657088e11d 100644
+--- a/src/app/routes/_authenticated/_orders/orders_.$id_.modify.tsx
++++ b/src/app/routes/_authenticated/_orders/orders_.$id_.modify.tsx
+@@ -183,7 +183,8 @@ function ModifyOrderPage() {
+         } else {
+             const transitionError =
+                 priceDifference > 0
+-                    ? await transitionToState('ArrangingAdditionalPayment')
++                    ? (await transitionToState('ArrangingAdditionalPayment')) &&
++                      (await transitionToPreModifyingState())
+                     : await transitionToPreModifyingState();
+             if (!transitionError) {
+                 const queryKey = getDetailQueryOptions(orderDetailDocument, { id: entity.id }).queryKey;
 diff --git a/src/app/routes/_authenticated/_orders/utils/order-utils.ts b/src/app/routes/_authenticated/_orders/utils/order-utils.ts
 index 77abe69a81ba5c0c558c190d5813b91f1c972ce9..a96004eb17e208e942b23eb3ef6d42cac3a3cc97 100644
 --- a/src/app/routes/_authenticated/_orders/utils/order-utils.ts
