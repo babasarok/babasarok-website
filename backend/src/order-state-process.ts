@@ -167,12 +167,14 @@ class LifecycleOrderProcess implements OrderProcess<LifecycleOrderState> {
     });
 
     const paid = totalCoveredByPayments(new Order({ payments }));
-    let depositCovered = false;
+    let skipAdditionalPayment = false;
 
     if (toState === "ArrangingAdditionalPayment") {
       const previous = await this.stateBeforeModifying(ctx, order.id);
 
-      if (previous === "DepositPaid") {
+      if (previous === "ArrangingPayment") {
+        skipAdditionalPayment = true;
+      } else if (previous === "DepositPaid") {
         const loaded = await this.connection.getRepository(ctx, Order).findOne({
           where: { id: order.id },
           relations: { shippingLines: { shippingMethod: true } },
@@ -181,7 +183,7 @@ class LifecycleOrderProcess implements OrderProcess<LifecycleOrderState> {
         if (loaded !== null) {
           const arrangement = paymentArrangement(loaded);
 
-          depositCovered = arrangement.kind === "deposit" && paid >= arrangement.deposit;
+          skipAdditionalPayment = arrangement.kind === "deposit" && paid >= arrangement.deposit;
         }
       }
     }
@@ -195,7 +197,7 @@ class LifecycleOrderProcess implements OrderProcess<LifecycleOrderState> {
       })),
       paid,
       order.totalWithTax,
-      depositCovered
+      skipAdditionalPayment
     );
   }
 

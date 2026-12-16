@@ -214,6 +214,9 @@ describe("an order modification that raises the total", () => {
 
     await transitionOrder(server, order, "Modifying");
     await raiseAndReportTotal(order, 3);
+    await expect(transitionOrder(server, order, "ArrangingAdditionalPayment")).rejects.toThrow(
+      "transition to ArrangingAdditionalPayment refused"
+    );
     expect(await transitionOrder(server, order, "ArrangingPayment")).toBe("ArrangingPayment");
 
     const raised = (await adminOrder(order.code)).totalWithTax;

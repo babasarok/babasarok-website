@@ -68,14 +68,14 @@ export function modificationExitRefusal(
   modifications: ModificationFacts[],
   paid: number,
   orderTotal: number,
-  depositCovered = false
+  skipAdditionalPayment = false
 ): ModificationExitRefusal | undefined {
   const settled = modifications.map((modification) =>
     modificationSettled(modification, paid, orderTotal)
   );
 
   if (toState === "ArrangingAdditionalPayment") {
-    if (depositCovered) {
+    if (skipAdditionalPayment) {
       return "message.cannot-transition-no-additional-payments-needed";
     }
 
