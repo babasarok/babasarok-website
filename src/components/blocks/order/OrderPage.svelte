@@ -240,6 +240,7 @@
             orderCode={code}
             token={paymentToken}
             {supportEmail}
+            suppressSucceeded={order.state === "ArrangingAdditionalPayment"}
             onSettled={() => void refreshAfterPayment()}
           />
         {/if}

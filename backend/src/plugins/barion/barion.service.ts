@@ -1,3 +1,4 @@
+import { HistoryEntryType } from "@vendure/common/lib/generated-types";
 import { Inject, Injectable, OnApplicationBootstrap } from "@nestjs/common";
 import {
   ChannelService,
@@ -8,6 +9,7 @@ import {
   LanguageCode,
   Logger,
   Order,
+  OrderHistoryEntry,
   OrderModification,
   OrderService,
   PaymentMethod,
@@ -33,7 +35,10 @@ import { orderLanguage } from "../../shared/messages";
 import { executeBarionRefund } from "./barion-refund";
 import { bankTransferDemand } from "../../bank-transfer-handler";
 import { OrderDemandChosenEvent } from "../invoicing/order-demand-chosen-event";
-import { loadTransferInstructions } from "../bank-transfer/load-transfer-instructions";
+import {
+  findUnsatisfiedDijbekero,
+  loadTransferInstructions,
+} from "../bank-transfer/load-transfer-instructions";
 import { loadOrderStorefrontChannel } from "../storefront/order-storefront-channel";
 import { OrderSwitchedToTransferEvent } from "../bank-transfer/order-switched-to-transfer-event";
 import type { TransferInstructions } from "../bank-transfer/transfer-instructions";
@@ -74,6 +79,11 @@ import {
 } from "./barion-shared";
 
 export const BARION_CONFIG: symbol = Symbol("BARION_CONFIG");
+
+const TransitionToSchema = z.object({ to: z.string() });
+const OrderNoteSchema = z.object({ note: z.string() });
+const DEFICIT_TRANSFER_NOTE =
+  "A vevő átutalást választott a pótfizetéshez: a különbözetről pótdíjbekérő megy ki automatikusan, a beérkező átutalást a Számlázz.hu értesítése rögzíti.";
 
 /** The status poll's answer, as far as the confirmation page cares. */
 export interface BarionPaymentStatusResult {
@@ -411,7 +421,12 @@ export class BarionService implements OnApplicationBootstrap {
       },
     });
 
-    if (!order || order.active || order.state !== "ArrangingPayment" || coveredByPayments(order)) {
+    if (
+      !order ||
+      order.active ||
+      (order.state !== "ArrangingPayment" && order.state !== "ArrangingAdditionalPayment") ||
+      coveredByPayments(order)
+    ) {
       throw barionOrderState();
     }
 
@@ -427,9 +442,13 @@ export class BarionService implements OnApplicationBootstrap {
       throw new UserInputError(BANK_TRANSFER_UNAVAILABLE_MESSAGE);
     }
 
-    const latest = await this.latestIntentRow(ctx, order.id);
+    if (order.state === "ArrangingPayment") {
+      const latest = await this.latestIntentRow(ctx, order.id);
 
-    if (latest?.status === "Switched") {
+      if (latest?.status === "Switched") {
+        throw barionOrderState();
+      }
+    } else if (await this.deficitBankTransferRequested(ctx, order)) {
       throw barionOrderState();
     }
 
@@ -438,19 +457,28 @@ export class BarionService implements OnApplicationBootstrap {
       .update({ orderId: order.id, status: "Processing" }, { status: "Switched" });
 
     // The díjbekérő's amount is the arrangement's payable: the deposit for a
-    // deferred variant. The invoicing service issues it from the demand event,
-    // and the IPN records the arriving transfer.
-    const arrangement = paymentArrangement(order);
-    const note =
-      arrangement.kind === "deposit"
-        ? `A vevő lemondta a Barion-előleg fizetését, és átutalást választott: a ${formatMoney(arrangement.deposit, order.currencyCode, "hu-HU")} előlegről díjbekérő megy ki automatikusan, a beérkező átutalást a Számlázz.hu értesítése rögzíti.`
-        : "A vevő lemondta a Barion-fizetést, és átutalást választott: a díjbekérő automatikusan megy ki, a beérkező átutalást a Számlázz.hu értesítése rögzíti.";
+    // deferred variant, or the remaining deficit in ArrangingAdditionalPayment.
+    // The invoicing service issues it from the demand event, and the IPN
+    // records the arriving transfer.
+    if (order.state === "ArrangingAdditionalPayment") {
+      await this.orderService.addNoteToOrder(ctx, {
+        id: order.id,
+        note: DEFICIT_TRANSFER_NOTE,
+        isPublic: false,
+      });
+    } else {
+      const arrangement = paymentArrangement(order);
+      const note =
+        arrangement.kind === "deposit"
+          ? `A vevő lemondta a Barion-előleg fizetését, és átutalást választott: a ${formatMoney(arrangement.deposit, order.currencyCode, "hu-HU")} előlegről díjbekérő megy ki automatikusan, a beérkező átutalást a Számlázz.hu értesítése rögzíti.`
+          : "A vevő lemondta a Barion-fizetést, és átutalást választott: a díjbekérő automatikusan megy ki, a beérkező átutalást a Számlázz.hu értesítése rögzíti.";
 
-    await this.orderService.addNoteToOrder(ctx, {
-      id: order.id,
-      note,
-      isPublic: false,
-    });
+      await this.orderService.addNoteToOrder(ctx, {
+        id: order.id,
+        note,
+        isPublic: false,
+      });
+    }
 
     // The switch is where the buyer's bank-transfer choice becomes a
     // server-side fact: the demand seam's event hands the option's instrument
@@ -619,9 +647,45 @@ export class BarionService implements OnApplicationBootstrap {
       if (order.customFields.paymentChoice !== "bank-transfer" && !switched) {
         return null;
       }
+    } else if (!(await this.deficitBankTransferRequested(ctx, order))) {
+      return null;
     }
 
     return loadTransferInstructions(this.connection, ctx, order, new Date());
+  }
+
+  private async deficitBankTransferRequested(ctx: RequestContext, order: Order): Promise<boolean> {
+    if ((await findUnsatisfiedDijbekero(this.connection, ctx, order)) !== null) {
+      return true;
+    }
+
+    const entries = await this.connection.getRepository(ctx, OrderHistoryEntry).find({
+      where: {
+        order: { id: order.id },
+        type: In([HistoryEntryType.ORDER_STATE_TRANSITION, HistoryEntryType.ORDER_NOTE]),
+      },
+      order: { id: "DESC" },
+    });
+
+    for (const entry of entries) {
+      if (entry.type === HistoryEntryType.ORDER_STATE_TRANSITION) {
+        const parsed = TransitionToSchema.safeParse(entry.data);
+
+        if (parsed.success && parsed.data.to === "ArrangingAdditionalPayment") {
+          return false;
+        }
+
+        continue;
+      }
+
+      const note = OrderNoteSchema.safeParse(entry.data);
+
+      if (note.success && note.data.note === DEFICIT_TRANSFER_NOTE) {
+        return true;
+      }
+    }
+
+    return false;
   }
 
   /**
