@@ -18,6 +18,12 @@
   import type { i18n as I18n } from "i18next";
   import { localizedPath, type Locale } from "@/lib/i18n";
   import { basket } from "@/lib/basket/basket.svelte";
+  import {
+    readBrowserMetaContext,
+    trackMetaAddPaymentInfo,
+    trackMetaInitiateCheckout,
+    trackMetaPurchase,
+  } from "@/lib/metaEvents";
   import { createCheckoutSaves } from "@/lib/basket/checkoutSaves";
   import type { PickupPointSave } from "@/lib/basket/checkoutSaves";
   import { createPointsCache } from "@/lib/basket/pickupPoints";
@@ -179,6 +185,10 @@
 
     if (globalThis.location.hash.slice(1) !== step) {
       replaceUrl(`#${step}`);
+    }
+
+    if (!pending && order.lines.length > 0) {
+      trackMetaInitiateCheckout(order);
     }
   });
 
@@ -376,6 +386,10 @@
       await stepSave(id, data);
     } finally {
       advancing = false;
+    }
+
+    if (id === "payment" && order !== null) {
+      trackMetaAddPaymentInfo(order);
     }
 
     const next = nextStep(wizardSteps, id);
@@ -600,14 +614,16 @@
     sending = true;
     await saves.settled();
 
+    const formValues = valuesFromForms();
     const result = await placeOrder(
       basket.api,
       {
-        values: valuesFromForms(),
+        values: formValues,
         shippingMethod: method,
         paymentChoice: paymentMethod,
         termsAccepted,
         orderCode: order?.code ?? "",
+        meta: readBrowserMetaContext(),
       },
       (report) => reportClientError({ kind: "order", ...report })
     );
@@ -622,17 +638,7 @@
     const value = majorUnits(result.order.totalWithTax, result.order.currencyCode);
     const currency = result.order.currencyCode;
 
-    if (globalThis.window.fbq) {
-      try {
-        globalThis.window.fbq("track", "Purchase", {
-          currency,
-          value,
-          num_items: result.order.lines.length,
-        });
-      } catch (e) {
-        console.error("Failed to record purchase", e);
-      }
-    }
+    trackMetaPurchase(result.order, formValues.contact.email);
 
     try {
       gtag("event", "conversion", { value, currency, transaction_id: result.order.code });

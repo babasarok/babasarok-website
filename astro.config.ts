@@ -143,6 +143,9 @@ export default defineConfig({
         "@babasarok/languages": fileURLToPath(
           new URL("backend/src/shared/languages.ts", import.meta.url)
         ),
+        "@babasarok/meta-handle": fileURLToPath(
+          new URL("backend/src/shared/meta-handle.ts", import.meta.url)
+        ),
       },
     },
     // Bundle @tinacms/astro into the SSR build instead of resolving it

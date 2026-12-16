@@ -74,7 +74,7 @@ A kapcsolat-oldal csupán elérhetőségeinket mutatja, az oldal látogatása ö
 Az oldal a látogatást és a rendelési konverziókat méri. Ha kifejezetten hozzájárulsz, az alábbi eszközök töltődnek be:
 
 - **Google Analytics / Google Ads** (Google LLC) — Google Tag Manager segítségével látogatást és rendelési konverziót mér.
-- **Meta-pixel** (Meta Platforms Inc.) — az oldal látogatását és a rendelési konverziókat méri.
+- **Meta-pixel és Meta Conversions API** (Meta Platforms Inc.) — az oldal látogatását és a rendelési konverziókat méri. Marketing-hozzájárulás esetén a rendelés leadásakor a böngésző Meta-azonosítói (`_fbp`, illetve ha rendelkezésre áll, `_fbc`), a böngésző típusa (`User-Agent`), valamint az e-mail címed egyirányúan kivonatolt (SHA-256) formája szerveroldalon is továbbításra kerül a Meta felé a vásárlási konverzió pontos hozzárendelése érdekében; a böngésző-azonosítók és a `User-Agent` a rendelés rekordjával együtt tárolódnak.
 
 A mérés jogalapja a hozzájárulásod. Ezek az eszközök cookie-t tárolnak az eszközödön, és a látogató IP-címét, készülékadatait a szolgáltatóknak továbbítják. Mindkét szolgáltató amerikai cég, ezért az adatok nemzetközi átvitelét az Európai Bizottság standard szerződési rendelkezései (SCC) és a szolgáltatókkal kötött adatvédelmi kiegészítő megállapodás (DPA) alapján végezzük. Ha nem adod meg a hozzájárulást, a mérőeszközök nem töltődnek be.
 
@@ -110,7 +110,7 @@ Ha a mérőeszközökhöz hozzájárulsz, az alábbi cookie-k kerülhetnek az es
 
 ## 5. Mennyi ideig tároljuk
 
-- **Rendelés és számlázási adatok:** ha a rendelés teljesül, 8 évig őrizzük (kötelező számviteli és adójogi megőrzési idő), ezután töröljük; ha az árajánlat nem vezetett rendeléshez, 12 hónap elteltével töröljük.
+- **Rendelés és számlázási adatok:** ha a rendelés teljesül, 8 évig őrizzük (kötelező számviteli és adójogi megőrzési idő), ezután töröljük; ha az árajánlat nem vezetett rendeléshez, 12 hónap elteltével töröljük. A marketing-hozzájárulás esetén a rendeléshez rögzített Meta-azonosítók (`_fbp`, `_fbc`) és böngésző-azonosító (`User-Agent`) a rendelés megőrzési idejéig maradnak meg.
 - **Hozzájárulás:** a böngésződben tárolva, a választás módosításakor azonnal frissül/törlődik.
 - **Működéshez szükséges és mérőcookie-k:** a 3. pontban feltüntetett időtartamig, illetve a Barion adatkezelési tájékoztatója szerint.
 - **Cloudflare kérés- és hibanapló-adatok:** a Cloudflare nyilvános adatmegőrzési politikája szerint, rövid ideig.

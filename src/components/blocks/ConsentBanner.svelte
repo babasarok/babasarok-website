@@ -5,6 +5,7 @@
   import I18nGate from "@/components/ui/I18nGate.svelte";
   import type { Locale } from "@/lib/i18n";
   import Toggle from "@/components/ui/Toggle.svelte";
+  import { basket } from "@/lib/basket/basket.svelte";
   import type { CookieCategory } from "@/lib/cookie";
   import {
     CONSENT_RESET_EVENT,
@@ -54,13 +55,37 @@
     }
   }
 
+  function clearActiveOrderMetaHandles(): Promise<void> {
+    if (!basket.order) {
+      return Promise.resolve();
+    }
+
+    return basket.api
+      .setOrderCustomFields({ metaFbp: null, metaFbc: null, metaUserAgent: null })
+      .then(
+        () => {},
+        () => {}
+      );
+  }
+
   function apply(next: Choice): boolean {
     const previous = readConsent();
     saveConsent(next);
+
     if (needsReload(previous, next)) {
+      const withdrewMarketing = previous?.marketing === true && !next.marketing;
+
+      if (withdrewMarketing) {
+        void clearActiveOrderMetaHandles().finally(() => {
+          globalThis.location.reload();
+        });
+        return true;
+      }
+
       globalThis.location.reload();
       return true;
     }
+
     loadTrackers(next);
     return false;
   }

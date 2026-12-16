@@ -102,18 +102,42 @@ pageview tracking covers soft navigations.
   - THEN the trackers keep running and a `virtualPageview` is pushed for each
     navigation
 
-### Conversion events
+### Conversion and funnel events
 
-When the backend accepts an order submission, the system SHALL push a Google
-Ads conversion into the data layer (order total in HUF and the submission's
-transaction identifier, see the order-submission spec), and SHALL send a Meta
-`Purchase` event with the same total (`currency: "HUF"`, `value`,
-`num_items`) when the pixel is loaded.
+Under `marketing` consent (when the Meta Pixel is loaded), the site SHALL send
+Meta funnel events using native `productVariant` ids:
 
-- **Scenario: Purchase event without a loaded pixel**
-  - WHEN the submission succeeds but the Meta Pixel never loaded (no consent
-    or blocked by the visitor)
-  - THEN no `Purchase` event is sent and the submission succeeds regardless
+- `ViewContent` on product detail pages (once per viewed product)
+- `AddToCart` when a line is added to the basket
+- `InitiateCheckout` when the checkout wizard opens on an active, non-empty
+  order (carrying `num_items`)
+- `AddPaymentInfo` when advancing past the payment step
+
+When the backend accepts an order submission (`AddingItems → ArrangingPayment`),
+the system SHALL:
+
+- push a Google Ads `conversion` event into the data layer (order total in the
+  order's currency and the order code)
+- send a client-side Meta `Purchase` event with `content_type: "product"`,
+  `content_ids`, `contents[]` (`id`, `quantity`, `item_price`), `currency`,
+  `value`, and `eventID` set to the order code (plus manual advanced matching
+  with the buyer's email and `external_id` on `fbq("init", …)`) when the pixel
+  is loaded
+- record the Meta browser/click identifiers (`metaFbp`, `metaFbc`) and browser
+  `User-Agent` (`metaUserAgent`) on the order **only** when `marketing` consent
+  is granted, and clear them from the active order if `marketing` consent is
+  withdrawn
+- send a server-side Meta Conversions API `Purchase` event on the first
+  `AddingItems → ArrangingPayment` transition with the same `event_id` (order
+  code) for deduplication, SHA-256 hashed email and `external_id`, raw
+  `fbp`/`fbc`/`client_user_agent`, and per-domain pixel routing by
+  `originDomain`; orders without a Meta handle or older than 7 days are skipped
+
+- **Scenario: Purchase event without marketing consent**
+  - WHEN the submission succeeds without `marketing` consent
+  - THEN no client-side Meta `Purchase` event is sent, no Meta handle is stored
+    on the order, no server-side Conversions API event is sent, and the
+    submission succeeds regardless
 - **Scenario: Submission failure**
   - WHEN the backend rejects the submission
   - THEN no conversion event is recorded

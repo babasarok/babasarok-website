@@ -82,6 +82,9 @@ describe.skipIf(apiUrl === undefined)("basket contract against the live shop API
       message: "m",
       termsAccepted: true,
       taxNumber: "12345678-2-42",
+      metaFbp: "fb.1.1596403881668.1116446470",
+      metaFbc: "fb.1.1554763741205.IwAR0_ContractTest",
+      metaUserAgent: "Mozilla/5.0 (ContractTest)",
     });
     await api.setOrderPickupPoint("contract-test");
     await api.transitionToArrangingPayment();

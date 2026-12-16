@@ -56,6 +56,9 @@ export interface OrderCustomFieldsInput {
   termsAccepted?: boolean;
   taxNumber?: string;
   paymentChoice?: "barion" | "bank-transfer";
+  metaFbp?: string | null;
+  metaFbc?: string | null;
+  metaUserAgent?: string | null;
 }
 
 /** The structured delivery/billing address; the house number rides streetLine2. */

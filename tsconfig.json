@@ -30,7 +30,8 @@
       "@babasarok/currency": ["./backend/src/shared/currency.ts"],
       "@babasarok/storefront": ["./backend/src/shared/storefront.ts"],
       "@babasarok/brand": ["./backend/src/shared/brand.ts"],
-      "@babasarok/languages": ["./backend/src/shared/languages.ts"]
+      "@babasarok/languages": ["./backend/src/shared/languages.ts"],
+      "@babasarok/meta-handle": ["./backend/src/shared/meta-handle.ts"]
     }
   }
 }

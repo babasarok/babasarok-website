@@ -1,3 +1,4 @@
+import type { BrowserMetaContext } from "@/lib/metaEvents";
 import type { BasketApi, Result } from "./api";
 import type { Reason } from "./refusalText";
 import { requiresAddress, type Order, type ShippingQuote } from "./schemas";
@@ -17,6 +18,7 @@ export interface SubmitInput {
   termsAccepted: boolean;
   /** The active order's code — the buyer-facing failure reference. */
   orderCode: string;
+  meta?: BrowserMetaContext;
 }
 
 export type SubmitResult = { ok: true; order: Order } | { ok: false; failure: SubmitFailure };
@@ -72,6 +74,13 @@ async function runSequence(api: BasketApi, input: SubmitInput): Promise<Result<O
     message: values.message,
     termsAccepted: input.termsAccepted,
     paymentChoice: input.paymentChoice,
+    ...(input.meta
+      ? {
+          metaFbp: input.meta.metaFbp,
+          metaFbc: input.meta.metaFbc,
+          metaUserAgent: input.meta.metaUserAgent,
+        }
+      : {}),
   });
 
   if (!fields.ok) {

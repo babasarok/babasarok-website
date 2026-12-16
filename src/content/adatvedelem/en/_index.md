@@ -74,7 +74,7 @@ The contact page only shows our contact details; visiting the page in itself doe
 The site measures visits and order conversions. If you expressly consent, the following tools are loaded:
 
 - **Google Analytics / Google Ads** (Google LLC) — measures visits and order conversions via Google Tag Manager.
-- **Meta pixel** (Meta Platforms Inc.) — measures visits to the site and the order conversions.
+- **Meta Pixel and Meta Conversions API** (Meta Platforms Inc.) — measures visits to the site and order conversions. When marketing consent is given, placing an order also records the Meta browser/click identifiers (`_fbp`, and `_fbc` if present) and your browser `User-Agent` on the order, and sends them together with a one-way SHA-256 hash of your e-mail address to Meta from our server for accurate purchase attribution.
 
 The legal basis for the measurement is your consent. These tools store cookies on your device and forward the visitor's IP address and device data to the providers. Both providers are US companies, therefore the international transfer of the data is carried out on the basis of the European Commission's standard contractual clauses (SCC) and a data protection addendum (DPA) concluded with the providers. If you do not give your consent, the measurement tools are not loaded.
 
@@ -110,7 +110,7 @@ If you consent to the measurement tools, the following cookies may end up on you
 
 ## 5. How long we store the data
 
-- **Orders and invoicing data:** if the order is fulfilled, we keep it for 8 years (the mandatory accounting and tax record retention period) and delete it afterwards; if a quote does not lead to an order, we delete it after 12 months.
+- **Orders and invoicing data:** if the order is fulfilled, we keep it for 8 years (the mandatory accounting and tax record retention period) and delete it afterwards; if a quote does not lead to an order, we delete it after 12 months. Any Meta identifiers (`_fbp`, `_fbc`) and browser `User-Agent` recorded on the order under marketing consent are retained for the lifetime of the order.
 - **Consent:** stored in your browser and updated/deleted immediately when you change your choice.
 - **Necessary and measurement cookies:** for the periods listed in section 3, and under Barion's Privacy Notice.
 - **Cloudflare request and error-log data:** for a short period, according to Cloudflare's publicly available retention policy.
