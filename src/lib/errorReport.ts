@@ -6,8 +6,30 @@ export interface ClientErrorReport {
   reference?: string;
 }
 
+export function shouldIgnoreClientError(report: ClientErrorReport): boolean {
+  if (report.kind !== "uncaught") {
+    return false;
+  }
+
+  if (report.message === "Script error." && !report.stack) {
+    return true;
+  }
+
+  if (report.stack?.includes("iabjs://")) {
+    return true;
+  }
+
+  return report.message.startsWith(
+    "InvalidStateError: Transition was aborted because of invalid state"
+  );
+}
+
 /** Fire-and-forget to the site's own origin, which stays reachable when the API host is not. */
 export function reportClientError(report: ClientErrorReport): void {
+  if (shouldIgnoreClientError(report)) {
+    return;
+  }
+
   const body = JSON.stringify({
     ...report,
     url: globalThis.location.href,
