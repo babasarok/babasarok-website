@@ -401,6 +401,15 @@ export class InvoicingService implements OnApplicationBootstrap {
       return;
     }
 
+    const arrangement = paymentArrangement(order);
+
+    if (
+      arrangement.kind === "deposit" &&
+      open.every((dijbekero) => documentAmountOf(dijbekero) === arrangement.deposit)
+    ) {
+      return;
+    }
+
     await this.runWithFinalAlert(ctx, order, "a díjbekérő újrakiállítását", attempt, async () => {
       for (const dijbekero of open) {
         const what = `a(z) ${dijbekero.documentNumber} díjbekérő törlését`;
