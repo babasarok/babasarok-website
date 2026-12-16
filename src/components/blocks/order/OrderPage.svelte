@@ -132,6 +132,15 @@
     void load();
   });
 
+  $effect(() => {
+    if (basket.cancelledOrderCode !== code) {
+      return;
+    }
+
+    paymentId = undefined;
+    void loadWithSession();
+  });
+
   /** The bank-transfer option's panel: the díjbekérő's data when it exists, the switch otherwise. */
   $effect(() => {
     if (transferOption === null || instructionsFetched) {

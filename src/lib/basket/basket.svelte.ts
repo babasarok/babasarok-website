@@ -32,6 +32,8 @@ class Basket {
   loadFailed = $state(false);
   /** The rendered order is the caller's placed-but-unpaid Barion order: immutable, payment pending. */
   pendingPayment = $state(false);
+  /** Code of the pending order most recently cancelled from the header/checkout basket. */
+  cancelledOrderCode = $state<string | null>(null);
   shownPrices = $state<ShownPrices>({});
   #started = false;
   #storefront: StorefrontCode | null = null;
@@ -237,6 +239,7 @@ class Basket {
     const result = await this.api.cancelPendingBarionOrder(orderCode);
 
     if (result.ok) {
+      this.cancelledOrderCode = orderCode;
       this.finish();
     }
 

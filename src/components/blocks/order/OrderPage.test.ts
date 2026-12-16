@@ -309,4 +309,35 @@ describe("OrderPage's rendered order", () => {
     expect(paymentSection).toContain("6000 Ft");
     expect(paymentSection).not.toContain("14 500 Ft");
   });
+
+  it("refreshes the order view when the same pending order is cancelled from the basket", async () => {
+    const cancelled = CustomerOrderSchema.parse({
+      ...order,
+      state: "Cancelled",
+      outstandingAmount: 0,
+      paymentOptions: [],
+    });
+    const cancelMock = vi
+      .spyOn(basket.api, "cancelPendingBarionOrder")
+      .mockResolvedValue({ ok: true, value: true });
+    orderMock
+      .mockImplementationOnce(() => viewOf(order))
+      .mockImplementationOnce(() => viewOf(cancelled));
+
+    render(OrderPage, { props: { locale: "hu", code: "ABC123", supportEmail: null } });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("order-payment-options")).toBeDefined();
+    });
+
+    await basket.cancelPending("ABC123");
+
+    await waitFor(() => {
+      expect(screen.queryByTestId("order-payment-options")).toBeNull();
+    });
+    expect(textOf(screen.getByTestId("order-status-card"))).toContain("Törölve");
+
+    cancelMock.mockRestore();
+    basket.cancelledOrderCode = null;
+  });
 });
