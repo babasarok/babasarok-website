@@ -29,8 +29,8 @@ const QUERY_PACE_MS = 2000;
 /**
  * The reconciliation sweep (ADR 0021 §5): the correctness mechanism behind
  * the IPN's fast path. It walks the payment-relevant orders (placed orders
- * with issued documents still in `ArrangingPayment` — the only state where
- * Számlázz-side money can still move), re-queries each order's newest
+ * with issued documents still waiting for money — `ArrangingPayment` and the
+ * deficit state `ArrangingAdditionalPayment`), re-queries each order's newest
  * document by order number and converges through the shared
  * `applyDocumentState`. Triggers: the worker's startup (documents whose paid
  * state may have changed while we were down) and a low-frequency schedule.
@@ -88,7 +88,11 @@ export class SzamlazzSweepService implements OnApplicationBootstrap {
         relations: { payments: true, shippingLines: { shippingMethod: true } },
       });
 
-      if (order && !order.active && order.state === "ArrangingPayment") {
+      if (
+        order &&
+        !order.active &&
+        (order.state === "ArrangingPayment" || order.state === "ArrangingAdditionalPayment")
+      ) {
         candidates.push(order);
       }
     }

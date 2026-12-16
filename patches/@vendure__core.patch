@@ -61,7 +61,7 @@ diff --git a/dist/service/services/order.service.js b/dist/service/services/orde
 index cecf983dccb0944ae5caac5d5b694dcb843c7a31..6ace6fa39609f6fb60583e115d471f6975e100be 100644
 --- a/dist/service/services/order.service.js
 +++ b/dist/service/services/order.service.js
-@@ -1349,7 +1349,14 @@ let OrderService = class OrderService {
+@@ -1349,7 +1349,17 @@ let OrderService = class OrderService {
          freshManualOrder.payments = existingPayments;
          const amount = freshManualOrder.totalWithTax - (0, order_utils_1.totalCoveredByPayments)(freshManualOrder);
          const modifications = await this.getOrderModifications(ctx, freshManualOrder.id);
@@ -69,14 +69,18 @@ index cecf983dccb0944ae5caac5d5b694dcb843c7a31..6ace6fa39609f6fb60583e115d471f69
 +        // babasarok patch: a decrease settled without a refund — the money
 +        // paid stays within the order's new total (the deposit-aware rule
 +        // the lifecycle order process implements) — does not block a
-+        // payment recording.
++        // payment recording. An unsettled INCREASE does not block one either
++        // when the amount covers at least its total: the outstanding may
++        // exceed it on an order that already owed money before the
++        // modification (the COD remainder the courier collects).
 +        const paid = (0, order_utils_1.totalCoveredByPayments)(freshManualOrder);
 +        const unsettledModifications = modifications.filter(
 +            m => !m.isSettled && !(m.priceChange < 0 && paid <= freshManualOrder.totalWithTax)
 +        );
          if (0 < unsettledModifications.length) {
              const outstandingModificationsTotal = (0, shared_utils_1.summate)(unsettledModifications, 'priceChange');
-             if (outstandingModificationsTotal !== amount) {
+-            if (outstandingModificationsTotal !== amount) {
++            if (outstandingModificationsTotal > amount) {
 diff --git a/dist/service/services/role.service.js b/dist/service/services/role.service.js
 index 63b1519d5fedfdcd87888fa998daa03d5e89065e..2bd50324091114e42a28e26537bffc046f3fe16e 100644
 --- a/dist/service/services/role.service.js

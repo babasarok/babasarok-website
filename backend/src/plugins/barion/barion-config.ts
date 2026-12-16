@@ -40,16 +40,17 @@ const TEST_KEYS = { posKey: "TEST_BARION_POS_KEY", payeeEmail: "TEST_BARION_PAYE
 
 const UrlSchema = z.url();
 
-/** The site origin the gateway redirects back to (Barion appends the paymentId). */
-const REDIRECT_PATH = "/payment/confirmation";
+/** The site's order page for a placed order (the customer order page; Barion appends the paymentId). */
+const REDIRECT_PATH = "/orders";
 
 /** The backend route Barion POSTs its state-change signal to. */
 const BARION_CALLBACK_PATH = "/payments/barion/callback";
 
 /**
- * The site's confirmation page for the order, in the buyer's language: the
- * default language unprefixed, others under their prefix (ADR 0024 routing);
- * a language the site has no pages for falls back to the default.
+ * The site's order page for the order, in the buyer's language: the default
+ * language unprefixed, others under their prefix (ADR 0024 routing); a
+ * language the site has no pages for falls back to the default. Barion
+ * appends the paymentId, and the page polls the status from it.
  */
 export function barionRedirectUrl(
   redirectBase: string,
@@ -59,7 +60,7 @@ export function barionRedirectUrl(
   const language = messageLanguage(languageCode);
   const prefix = language === "en" ? "" : `/${language}`;
 
-  return `${redirectBase.replace(/\/$/, "")}${prefix}${REDIRECT_PATH}?orderCode=${encodeURIComponent(orderCode)}`;
+  return `${redirectBase.replace(/\/$/, "")}${prefix}${REDIRECT_PATH}/${encodeURIComponent(orderCode)}`;
 }
 
 /**

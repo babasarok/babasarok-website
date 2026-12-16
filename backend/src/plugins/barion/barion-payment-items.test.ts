@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  barionAdditionalPaymentStartRequest,
   barionDepositStartRequest,
   barionLocale,
   barionPhoneNumber,
@@ -49,7 +50,12 @@ describe("barionSettlePlan", () => {
     id: string;
     state: string;
     totalWithTax: number;
-    payments: { state: string; amount: number; transactionId: string | null }[];
+    payments: {
+      state: string;
+      amount: number;
+      transactionId: string | null;
+      refunds?: { state: string; total: number }[];
+    }[];
   };
 
   function order(overrides: Partial<PlanOrder> = {}): PlanOrder {
@@ -117,6 +123,55 @@ describe("barionSettlePlan", () => {
     expect(barionSettlePlan(cancelled, "full", paymentId)).toEqual({
       kind: "unrecordableState",
       orderState: "Cancelled",
+    });
+  });
+
+  it("records the deficit payment into an ArrangingAdditionalPayment order", () => {
+    const collecting = order({
+      state: "ArrangingAdditionalPayment",
+      payments: [{ state: "Settled", amount: 6000, transactionId: "pay-1" }],
+    });
+
+    expect(barionSettlePlan(collecting, "additional", paymentId)).toEqual({
+      kind: "record",
+      order: collecting,
+      deposit: false,
+    });
+  });
+
+  it("refuses a payment into an ArrangingAdditionalPayment order that is covered again", () => {
+    const covered = order({
+      state: "ArrangingAdditionalPayment",
+      payments: [
+        { state: "Settled", amount: 6000, transactionId: "pay-deposit" },
+        { state: "Settled", amount: 15_500, transactionId: "pay-part" },
+      ],
+    });
+
+    expect(barionSettlePlan(covered, "additional", paymentId)).toEqual({
+      kind: "notNeeded",
+      orderState: "ArrangingAdditionalPayment",
+    });
+  });
+
+  it("reads the refund-adjusted coverage: a settled refund's deficit is still collectable", () => {
+    const refunded = order({
+      state: "ArrangingAdditionalPayment",
+      totalWithTax: 21_500,
+      payments: [
+        {
+          state: "Settled",
+          amount: 21_500,
+          transactionId: "pay-1",
+          refunds: [{ state: "Settled", total: 3000 }],
+        },
+      ],
+    });
+
+    expect(barionSettlePlan(refunded, "additional", paymentId)).toEqual({
+      kind: "record",
+      order: refunded,
+      deposit: false,
     });
   });
 
@@ -201,6 +256,64 @@ describe("barionDepositStartRequest", () => {
 
     expect(request.items[0]?.description).toContain("ABCD1234");
     expect(request.items[0]?.description?.length).toBeGreaterThan(0);
+  });
+});
+
+describe("barionAdditionalPaymentStartRequest", () => {
+  const options = {
+    orderCode: "ABCD1234",
+    attempt: 1,
+    payeeEmail: "bolt@babasarok.test",
+    redirectUrl: "https://babasarok.net/hu/orders/ABCD1234",
+    callbackUrl: "https://api.babasarok.net/payments/barion/callback",
+    brandName: "Babasarok",
+  };
+
+  const order = {
+    code: "ABCD1234",
+    currencyCode: "HUF",
+    languageCode: "hu",
+    totalWithTax: 21_500,
+    shippingWithTax: 3500,
+    lines: [
+      { name: "Párna", description: "Anyag: pamut", quantity: 1, proratedLinePriceWithTax: 18_000 },
+    ],
+    customer: {
+      emailAddress: "vevo@example.com",
+      fullName: "Kovács Béla",
+      phoneNumber: "+36301234567",
+    },
+    shippingAddress: null,
+  };
+
+  it("charges the deficit as the single bare line naming the order", () => {
+    const request = barionAdditionalPaymentStartRequest(order, 5500, options);
+
+    expect(request.total).toBe(5500);
+    expect(request.items).toHaveLength(1);
+    expect(request.items[0]?.name).toContain("Kiegészítő fizetés");
+    expect(request.items[0]?.name).toContain("ABCD1234");
+    expect(request.items[0]?.total).toBe(5500);
+    expect(request.items[0]?.description).toContain("ABCD1234");
+    expect(request.items[0]?.description?.length).toBeGreaterThan(0);
+  });
+
+  it("words the line in the order's language", () => {
+    const english = barionAdditionalPaymentStartRequest(
+      { ...order, languageCode: "en" },
+      5500,
+      options
+    );
+
+    expect(english.items[0]?.name).toContain("Additional payment");
+
+    const slovak = barionAdditionalPaymentStartRequest(
+      { ...order, languageCode: "sk" },
+      5500,
+      options
+    );
+
+    expect(slovak.items[0]?.name).toContain("Doplatok");
   });
 });
 

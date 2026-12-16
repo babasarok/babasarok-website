@@ -15,6 +15,7 @@ import {
   RefundStateTransitionEvent,
   RequestContext,
   RequestContextService,
+  totalCoveredByPayments,
   TransactionalConnection,
   translateEntity,
 } from "@vendure/core";
@@ -22,7 +23,7 @@ import type { InjectionToken } from "@nestjs/common";
 import type { ID, JobQueue } from "@vendure/core";
 import { In, IsNull } from "typeorm";
 import { z } from "zod";
-import { BANK_TRANSFER_DEADLINE_DAYS } from "../../bank-transfer-handler";
+import { BANK_TRANSFER_DEADLINE_DAYS, bankTransferAllowed } from "../../bank-transfer-handler";
 import { paymentArrangement } from "../../shared/arrangement";
 import { VENDURE_LANGUAGE_CODES } from "../../language-codes";
 import { brandNameForOrder } from "../../shared/brand";
@@ -31,12 +32,17 @@ import { loadTransferInstructions } from "../bank-transfer/load-transfer-instruc
 import { OrderSwitchedToTransferEvent } from "../bank-transfer/order-switched-to-transfer-event";
 import { OrderDemandChosenEvent } from "./order-demand-chosen-event";
 import { buildStornoXml } from "./storno-xml";
-import { refundCorrectionLine, refundDocumentKind } from "./refund-document";
+import {
+  increaseCorrectionLine,
+  refundCorrectionLine,
+  refundDocumentKind,
+} from "./refund-document";
 import {
   COD_FIZMOD,
   deadlineIn,
   demandJobData,
   depositLine,
+  deficitLine,
   fizmodForMethod,
   invoiceBuyer,
   isInvoiceSkipped,
@@ -55,6 +61,7 @@ import {
   buildInvoiceXml,
   type InvoiceBuyer,
   type InvoiceKind,
+  type InvoiceLine,
   type InvoiceRequest,
 } from "./invoice-xml";
 import { IssuedDocument } from "./issued-document.entity";
@@ -65,6 +72,7 @@ import {
   type AgentDocumentFailure,
   type SzamlazzAgent,
 } from "./szamlazz-agent";
+import { paymentsRecordedFrom } from "./reconciliation";
 import { SzamlazzFlagEvent } from "./szamlazz-flag-event";
 import { SzamlazzBusy, SzamlazzTransportError } from "./retry-later";
 import type { SzamlazzConfig } from "./szamlazz-config";
@@ -94,6 +102,8 @@ const REFUND_QUEUE_NAME = "refund-document";
 const WITHDRAW_QUEUE_NAME = "withdraw-dijbekero";
 
 const REISSUE_QUEUE_NAME = "reissue-dijbekero";
+
+const REISSUE_DEFICIT_QUEUE_NAME = "reissue-deficit-dijbekero";
 
 interface ReissueJobData {
   orderCode: string;
@@ -167,6 +177,9 @@ const DOCUMENT_NAMES: Record<InvoiceKind, string> = {
   helyesbito: "helyesbítő számla",
 };
 
+/** The documents whose amounts carry the order's settled money (the paid increase's correction reads them). */
+const SETTLEMENT_KINDS = new Set(["szamla", "vegszamla", "helyesbito"]);
+
 const TIPUS_BY_KIND: Record<InvoiceKind, string> = {
   szamla: "SZ",
   dijbekero: "D",
@@ -204,6 +217,8 @@ export class InvoicingService implements OnApplicationBootstrap {
   private withdrawQueue: JobQueue<WithdrawJobData> | null = null;
 
   private reissueQueue: JobQueue<ReissueJobData> | null = null;
+
+  private reissueDeficitQueue: JobQueue<ReissueJobData> | null = null;
 
   constructor(
     private readonly connection: TransactionalConnection,
@@ -246,6 +261,13 @@ export class InvoicingService implements OnApplicationBootstrap {
       },
     });
 
+    this.reissueDeficitQueue = await this.jobQueueService.createQueue({
+      name: REISSUE_DEFICIT_QUEUE_NAME,
+      process: async (job) => {
+        await this.reissueDeficitDijbekero(REISSUE_JOB_SCHEMA.parse(job.data), attemptOf(job));
+      },
+    });
+
     this.eventBus.ofType(OrderStateTransitionEvent).subscribe((event) => {
       this.handleTransition(event);
     });
@@ -267,6 +289,11 @@ export class InvoicingService implements OnApplicationBootstrap {
 
     if (event.fromState === "Modifying" && event.toState === "ArrangingPayment") {
       void this.enqueueReissueDijbekero({ orderCode: event.order.code });
+      return;
+    }
+
+    if (event.fromState === "Modifying" && event.toState === "ArrangingAdditionalPayment") {
+      void this.enqueueReissueDeficitDijbekero({ orderCode: event.order.code });
       return;
     }
 
@@ -345,6 +372,14 @@ export class InvoicingService implements OnApplicationBootstrap {
     await this.reissueQueue.add(data, { retries: MAX_ATTEMPTS - 1 });
   }
 
+  async enqueueReissueDeficitDijbekero(data: ReissueJobData): Promise<void> {
+    if (!this.reissueDeficitQueue) {
+      throw new Error("A pótdíjbekérő-újrakiállítási sor még nem áll rendelkezésre.");
+    }
+
+    await this.reissueDeficitQueue.add(data, { retries: MAX_ATTEMPTS - 1 });
+  }
+
   private async reissueDijbekero(data: ReissueJobData, attempt: JobAttempt): Promise<void> {
     const ctx = await this.jobContext();
     const order = await this.loadOrder(ctx, data.orderCode);
@@ -363,6 +398,15 @@ export class InvoicingService implements OnApplicationBootstrap {
     }
 
     if (!(await this.wasModifiedInLastSession(ctx, order.id))) {
+      return;
+    }
+
+    const arrangement = paymentArrangement(order);
+
+    if (
+      arrangement.kind === "deposit" &&
+      open.every((dijbekero) => documentAmountOf(dijbekero) === arrangement.deposit)
+    ) {
       return;
     }
 
@@ -404,6 +448,85 @@ export class InvoicingService implements OnApplicationBootstrap {
         notifyTransfer: true,
       });
     });
+  }
+
+  /**
+   * The deficit states' re-issue (the parked-order re-issue machinery's
+   * mirror): a raise on an order whose delta díjbekérő is still open
+   * withdraws the stale demand and issues a fresh one for the new deficit —
+   * idempotency for `dijbekero` treats satisfied (transfer-paid) díjbekérők
+   * as the owner's kept pairing records and blocks only on an unpaid one.
+   */
+  private async reissueDeficitDijbekero(data: ReissueJobData, attempt: JobAttempt): Promise<void> {
+    const ctx = await this.jobContext();
+    const order = await this.loadOrder(ctx, data.orderCode);
+
+    if (!order || order.state !== "ArrangingAdditionalPayment") {
+      return;
+    }
+
+    const open = await this.connection.getRepository(ctx, IssuedDocument).find({
+      where: { orderCode: order.code, kind: "dijbekero", withdrawnAt: IsNull() },
+      order: { issuedAt: "DESC" },
+    });
+
+    const deficit = Math.max(0, order.totalWithTax - totalCoveredByPayments(order));
+    const stale = open.filter(
+      (dijbekero) => !dijbekeroSatisfied(order, dijbekero) && dijbekero.amount !== deficit
+    );
+
+    if (stale.length === 0) {
+      return;
+    }
+
+    if (!(await this.wasModifiedInLastSession(ctx, order.id))) {
+      return;
+    }
+
+    await this.runWithFinalAlert(
+      ctx,
+      order,
+      "a pótdíjbekérő újrakiállítását",
+      attempt,
+      async () => {
+        for (const dijbekero of stale) {
+          const what = `a(z) ${dijbekero.documentNumber} díjbekérő törlését`;
+          const response = await this.callAgent(ctx, order, what, attempt, () =>
+            this.agent.deleteProForma({
+              agentKey: this.agentKey(),
+              documentNumber: dijbekero.documentNumber,
+            })
+          );
+
+          if (response === undefined) {
+            return;
+          }
+
+          if (!response.ok && response.errorCode !== PRO_FORMA_NOT_FOUND) {
+            await this.reportRefusal(ctx, order, what, response, attempt);
+            return;
+          }
+
+          await this.connection
+            .getRepository(ctx, IssuedDocument)
+            .update({ id: dijbekero.id }, { withdrawnAt: new Date() });
+
+          await this.orderService.addNoteToOrder(ctx, {
+            id: order.id,
+            note: `A(z) ${dijbekero.documentNumber} pótdíjbekérőt a rendszer törölte a Számlázz.hu-ban, mert a rendelést ismét módosították; az új különbözetről új díjbekérő megy ki.`,
+            isPublic: false,
+          });
+        }
+
+        await this.enqueue({
+          orderCode: order.code,
+          kind: "dijbekero",
+          fizmod: stale[0].fizmod,
+          deadlineDays: BANK_TRANSFER_DEADLINE_DAYS,
+          notifyTransfer: true,
+        });
+      }
+    );
   }
 
   private async wasModifiedInLastSession(ctx: RequestContext, orderId: ID): Promise<boolean> {
@@ -605,9 +728,13 @@ export class InvoicingService implements OnApplicationBootstrap {
       attempt,
       async () => {
         const resolved = await this.resolveKind(ctx, order, data.kind);
-        const documentNumber = await this.issuedNumber(ctx, order.code, resolved.kind);
+        const documentNumber = await this.issuedNumber(ctx, order, resolved.kind);
 
         if (documentNumber !== null) {
+          if (resolved.kind === "szamla" || resolved.kind === "vegszamla") {
+            await this.maybeIssueIncreaseCorrection(ctx, order, attempt);
+          }
+
           return;
         }
 
@@ -699,7 +826,11 @@ export class InvoicingService implements OnApplicationBootstrap {
       return;
     }
 
-    if (fresh.ok && fresh.state.tipus === TIPUS_BY_KIND[request.kind]) {
+    if (
+      fresh.ok &&
+      fresh.state.tipus === TIPUS_BY_KIND[request.kind] &&
+      fresh.state.gross === documentTotalOf(request)
+    ) {
       await this.saveDocument(ctx, order, request, fresh.state.documentNumber);
 
       Logger.info(
@@ -891,15 +1022,122 @@ export class InvoicingService implements OnApplicationBootstrap {
     refund: Refund,
     attempt: JobAttempt
   ): Promise<void> {
-    const fizmod = fizmodForMethod(refund.method);
+    const { mode, standardRate: ratePercent } = await this.orderVat(ctx, order);
+
+    await this.issueHelyesbitoDocument(
+      ctx,
+      order,
+      target,
+      refund.method,
+      refundCorrectionLine(
+        order.code,
+        refund.total,
+        invoiceVat(mode, ratePercent),
+        brandNameForOrder(order.customFields.originDomain),
+        orderLanguage(order)
+      ),
+      -refund.total,
+      { refundId: Number(refund.id) },
+      attempt
+    );
+  }
+
+  /**
+   * The paid increase's correction (the order-lifecycle spec): when the
+   * increase's payment settles against a settlement document that already
+   * exists, one positive helyesbítő references it — idempotent per settled
+   * payment, the correction's amount the money the issued documents do not
+   * cover yet. A stornózott document is never corrected; the owner handles
+   * the documents by hand.
+   */
+  private async maybeIssueIncreaseCorrection(
+    ctx: RequestContext,
+    order: Order,
+    attempt: JobAttempt
+  ): Promise<void> {
+    const rows = await this.connection.getRepository(ctx, IssuedDocument).find({
+      where: { orderCode: order.code },
+    });
+
+    if (rows.some((row) => row.kind === "storno")) {
+      await this.flagOrder(
+        ctx,
+        order,
+        `A(z) ${order.code} rendeléshez stornó dokumentum is tartozik, és új fizetés rögzült — a pótfizetés dokumentumát kézzel kell kiállítani (a stornózott dokumentumra helyesbítő nem építhető).`
+      );
+      return;
+    }
+
+    const settlement = rows
+      .filter((row) => row.kind === "szamla" || row.kind === "vegszamla")
+      .toSorted((a, b) => b.issuedAt.getTime() - a.issuedAt.getTime())
+      .at(0);
+
+    if (settlement === undefined) {
+      return;
+    }
+
+    const completing = settledPayment(order);
+
+    if (completing === undefined) {
+      return;
+    }
+
+    const existing = await this.connection.getRepository(ctx, IssuedDocument).findOne({
+      where: { paymentId: Number(completing.id) },
+    });
+
+    if (existing !== null) {
+      return;
+    }
+
+    const documented = rows
+      .filter((row) => SETTLEMENT_KINDS.has(row.kind))
+      .reduce((sum, row) => sum + documentAmountOf(row), 0);
+    const uncovered = totalCoveredByPayments(order) - documented;
+
+    if (uncovered <= 0) {
+      return;
+    }
+
+    const { mode, standardRate: ratePercent } = await this.orderVat(ctx, order);
+
+    await this.issueHelyesbitoDocument(
+      ctx,
+      order,
+      settlement,
+      completing.method,
+      increaseCorrectionLine(
+        order.code,
+        uncovered,
+        invoiceVat(mode, ratePercent),
+        brandNameForOrder(order.customFields.originDomain),
+        orderLanguage(order)
+      ),
+      uncovered,
+      { paymentId: Number(completing.id) },
+      attempt
+    );
+  }
+
+  private async issueHelyesbitoDocument(
+    ctx: RequestContext,
+    order: Order,
+    target: IssuedDocument,
+    method: string,
+    line: InvoiceLine,
+    amount: number,
+    row: { refundId?: number; paymentId?: number },
+    attempt: JobAttempt
+  ): Promise<void> {
+    const fizmod = fizmodForMethod(method);
 
     if (fizmod === undefined) {
-      await this.flagUnknownFizmod(ctx, order, "helyesbito", refund.method);
+      await this.flagUnknownFizmod(ctx, order, "helyesbito", method);
       return;
     }
 
     const now = new Date();
-    const { mode, standardRate: ratePercent } = await this.orderVat(ctx, order);
     const request: InvoiceRequest = {
       kind: "helyesbito",
       currencyCode: order.currencyCode,
@@ -910,15 +1148,7 @@ export class InvoicingService implements OnApplicationBootstrap {
       deadline: isoDate(now),
       buyer: this.buyerOf(order),
       language: orderLanguage(order),
-      lines: [
-        refundCorrectionLine(
-          order.code,
-          refund.total,
-          invoiceVat(mode, ratePercent),
-          brandNameForOrder(order.customFields.originDomain),
-          orderLanguage(order)
-        ),
-      ],
+      lines: [line],
       helyesbitettSzamlaszam: target.documentNumber,
       agentKey: this.agentKey(),
     };
@@ -946,9 +1176,10 @@ export class InvoicingService implements OnApplicationBootstrap {
         kind: "helyesbito",
         documentNumber: response.documentNumber,
         fizmod,
-        amount: -refund.total,
+        amount,
         issuedAt: now,
-        refundId: Number(refund.id),
+        refundId: row.refundId ?? null,
+        paymentId: row.paymentId ?? null,
       })
     );
 
@@ -1051,13 +1282,54 @@ export class InvoicingService implements OnApplicationBootstrap {
         return null;
       }
 
-      if (order.state !== "ArrangingPayment") {
+      if (order.state !== "ArrangingPayment" && order.state !== "ArrangingAdditionalPayment") {
         // The demand was satisfied on another path while the job waited.
         Logger.info(
           `A(z) ${order.code} rendelés már nem vár fizetésre (${order.state}) — díjbekérő nem kellett.`,
           LOG_CONTEXT
         );
         return null;
+      }
+
+      if (order.state === "ArrangingAdditionalPayment") {
+        const deficit = order.totalWithTax - totalCoveredByPayments(order);
+
+        if (deficit <= 0) {
+          // The demand was satisfied on another path while the job waited.
+          Logger.info(
+            `A(z) ${order.code} rendelés különbözete közben kiegyenlült — pótdíjbekérő nem kellett.`,
+            LOG_CONTEXT
+          );
+          return null;
+        }
+
+        // The transfer pipeline settles HUF orders only (bank-transfer-handler):
+        // the option can only be chosen where it is eligible, and the gate
+        // keeps a leaked choice from minting a demand the pipeline cannot settle.
+        if (!(await bankTransferAllowed(this.connection, ctx, order))) {
+          Logger.info(
+            `A(z) ${order.code} rendelés számára nem érhető el átutalás — pótdíjbekérő nem készül.`,
+            LOG_CONTEXT
+          );
+          return null;
+        }
+
+        return {
+          ...base,
+          kind: "dijbekero",
+          fizmod: data.fizmod,
+          paid: false,
+          deadline: deadlineIn(data.deadlineDays, now),
+          lines: [
+            deficitLine(
+              order.code,
+              deficit,
+              invoiceVat(mode, standardRate),
+              brandNameForOrder(order.customFields.originDomain),
+              base.language
+            ),
+          ],
+        };
       }
 
       const arrangement = paymentArrangement(order);
@@ -1228,15 +1500,25 @@ export class InvoicingService implements OnApplicationBootstrap {
 
   private async issuedNumber(
     ctx: RequestContext,
-    orderCode: string,
+    order: Order,
     kind: InvoiceKind
   ): Promise<string | null> {
-    const existing = await this.connection.getRepository(ctx, IssuedDocument).findOne({
-      where:
-        kind === "dijbekero" ? { orderCode, kind, withdrawnAt: IsNull() } : { orderCode, kind },
+    if (kind !== "dijbekero") {
+      const existing = await this.connection.getRepository(ctx, IssuedDocument).findOne({
+        where: { orderCode: order.code, kind },
+      });
+
+      return existing?.documentNumber ?? null;
+    }
+
+    const open = await this.connection.getRepository(ctx, IssuedDocument).find({
+      where: { orderCode: order.code, kind, withdrawnAt: IsNull() },
+      order: { issuedAt: "DESC" },
     });
 
-    return existing?.documentNumber ?? null;
+    const outstanding = open.find((dijbekero) => !dijbekeroSatisfied(order, dijbekero));
+
+    return outstanding?.documentNumber ?? null;
   }
 
   private async loadOrder(ctx: RequestContext, orderCode: string): Promise<Order | null> {
@@ -1247,6 +1529,9 @@ export class InvoicingService implements OnApplicationBootstrap {
         customer: true,
         payments: { refunds: true },
         shippingLines: { shippingMethod: true },
+        // The transfer-capability gate reads the order's own channels (the
+        // storefront that may offer bank transfer), not the job's channel.
+        channels: true,
       },
     });
   }
@@ -1269,7 +1554,27 @@ function settledDepositPayment(order: Order): Payment | undefined {
 }
 
 function settledPayment(order: Order): Payment | undefined {
-  return order.payments.findLast((payment) => payment.state === "Settled");
+  return order.payments
+    .filter((payment) => payment.state === "Settled")
+    .toSorted((a, b) => Number(b.id) - Number(a.id))
+    .at(0);
+}
+
+/**
+ * Whether the díjbekérő's demand is already satisfied: covering payments
+ * recorded from it reach its own amount. A satisfied díjbekérő stays (the
+ * owner's pairing record) and stops blocking a fresh demand; an unsatisfied
+ * one still stands.
+ */
+function dijbekeroSatisfied(order: Order, dijbekero: IssuedDocument): boolean {
+  return (
+    paymentsRecordedFrom(order.payments, dijbekero.documentNumber) >= documentAmountOf(dijbekero)
+  );
+}
+
+/** The document total the request asks the Agent to issue (the lines' gross sum). */
+function documentTotalOf(request: InvoiceRequest): number {
+  return request.lines.reduce((sum, line) => sum + line.gross, 0);
 }
 
 function triggeringPayment(order: Order, kind: InvoiceKind): Payment | undefined {

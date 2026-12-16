@@ -1,0 +1,9 @@
+---
+import OrderViewPage from "@/components/pages/OrderViewPage.astro";
+
+export const prerender = false;
+
+const code = Astro.params.code ?? "";
+---
+
+<OrderViewPage {code} />

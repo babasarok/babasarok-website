@@ -5,8 +5,9 @@
   import { onMount } from "svelte";
   import Icon from "@iconify/svelte";
   import { basket } from "@/lib/basket/basket.svelte";
-  import { paymentConfirmationUrl } from "@/lib/basket/barion";
+  import { customerOrderUrl } from "@/lib/orders/params";
   import { formatMoney } from "@/lib/basket/money";
+  import CancelPendingOrderButton from "./CancelPendingOrderButton.svelte";
   import PromotionNudges from "./PromotionNudges.svelte";
 
   interface Props {
@@ -159,11 +160,18 @@
             {/if}
             {#if basket.pendingPayment && order}
               <a
-                href={paymentConfirmationUrl(order.code, locale)}
+                href={customerOrderUrl(order.code, locale)}
                 class="mt-3 flex h-10 items-center justify-center rounded-md bg-brown-500 font-medium uppercase text-white transition-colors hover:bg-brown-700"
               >
                 {i18n.t("basket.resumePayment")}
               </a>
+              <div class="mt-2">
+                <CancelPendingOrderButton
+                  {locale}
+                  orderCode={order.code}
+                  onCancelled={() => (open = false)}
+                />
+              </div>
             {:else}
               <a
                 href={localizedPath("/checkout", locale)}

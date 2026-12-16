@@ -98,6 +98,13 @@ class LifecycleOrderProcess implements OrderProcess<LifecycleOrderState> {
       // The way back to the state the modification was entered from
       // (the default process offers only its own states).
       to: [...MODIFYING_RETURN_STATES],
+      // The exit into ArrangingAdditionalPayment is NOT listed here on
+      // purpose: the default process already carries it (the process
+      // transition lists are concat-merged), and listing it again would
+      // duplicate the target in the order's `nextStates`. It is the one
+      // Modifying exit the return-state rule below never restricts — the
+      // deficit's money reaches it later (the customer order page's
+      // payment, the COD remainder collected at delivery).
     },
   };
 
@@ -159,6 +166,28 @@ class LifecycleOrderProcess implements OrderProcess<LifecycleOrderState> {
       relations: { refunds: true },
     });
 
+    const paid = totalCoveredByPayments(new Order({ payments }));
+    let skipAdditionalPayment = false;
+
+    if (toState === "ArrangingAdditionalPayment") {
+      const previous = await this.stateBeforeModifying(ctx, order.id);
+
+      if (previous === "ArrangingPayment") {
+        skipAdditionalPayment = true;
+      } else if (previous === "DepositPaid") {
+        const loaded = await this.connection.getRepository(ctx, Order).findOne({
+          where: { id: order.id },
+          relations: { shippingLines: { shippingMethod: true } },
+        });
+
+        if (loaded !== null) {
+          const arrangement = paymentArrangement(loaded);
+
+          skipAdditionalPayment = arrangement.kind === "deposit" && paid >= arrangement.deposit;
+        }
+      }
+    }
+
     return modificationExitRefusal(
       toState,
       modifications.map((modification) => ({
@@ -166,8 +195,9 @@ class LifecycleOrderProcess implements OrderProcess<LifecycleOrderState> {
         hasPayment: modification.payment != null,
         hasRefund: modification.refund != null,
       })),
-      totalCoveredByPayments(new Order({ payments })),
-      order.totalWithTax
+      paid,
+      order.totalWithTax,
+      skipAdditionalPayment
     );
   }
 

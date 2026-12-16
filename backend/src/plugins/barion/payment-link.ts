@@ -36,12 +36,12 @@ export function paymentLinkTokenMatches(
   return timingSafeEqual(expected, given);
 }
 
-/** The site's payment page for the order in the email's language, opened by the link's token. */
+/** The order page for the order in the email's language, opened by the link's token (the page polls the payment from it). */
 export function paymentLinkUrl(
   siteBase: string,
   orderCode: string,
   token: string,
   languageCode: string
 ): string {
-  return `${barionRedirectUrl(siteBase, orderCode, languageCode)}&token=${encodeURIComponent(token)}`;
+  return `${barionRedirectUrl(siteBase, orderCode, languageCode)}?token=${encodeURIComponent(token)}`;
 }

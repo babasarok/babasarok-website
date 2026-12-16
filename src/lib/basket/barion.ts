@@ -7,7 +7,6 @@
  */
 
 import { z } from "zod";
-import { localizedPath, type Locale } from "@/lib/i18n";
 import type { PaymentMethodQuote } from "./schemas";
 
 const PAYMENT_METHODS = ["barion", "bank-transfer"] as const;
@@ -60,11 +59,6 @@ const ConfirmationParamsSchema = z.object({
 });
 
 export type ConfirmationParams = z.output<typeof ConfirmationParamsSchema>;
-
-/** The confirmation page's address for the order: the failure/retry hub. */
-export function paymentConfirmationUrl(orderCode: string, locale: Locale): string {
-  return `${localizedPath("/payment/confirmation", locale)}?orderCode=${encodeURIComponent(orderCode)}`;
-}
 
 /** The query (`orderCode`, optional `paymentId` and `token`), or undefined without an order code. */
 export function parseConfirmationParams(params: URLSearchParams): ConfirmationParams | undefined {

@@ -1,7 +1,5 @@
 import { z } from "zod";
 import { decodeRefusal } from "@babasarok/pricing";
-import type { Reason } from "./refusalText";
-import { isTokenRejection } from "./tokenRejection";
 import { barionRefusalKey, BarionIntentSchema, BarionPaymentStatusSchema } from "./barion";
 import { SET_LINE_FIELDS, SET_ORDER_FIELDS } from "./setDiscounts";
 import {
@@ -17,13 +15,15 @@ import {
 } from "./schemas";
 import type { BarionGateway, BarionIntent, BarionPaymentStatus } from "./barion";
 import { TransferInstructionsSchema, type TransferInstructions } from "./transfer";
-import type { StorefrontCode, StorefrontSelection } from "@/lib/storefront/policy";
+import {
+  createShopRequest,
+  type Failure,
+  type Result,
+  type TokenStore,
+} from "../vendure/shopRequest";
+import type { StorefrontSelection } from "@/lib/storefront/policy";
 
-export interface TokenStore {
-  get(storefront: StorefrontCode): string | null;
-  set(storefront: StorefrontCode, token: string): void;
-  clear(storefront: StorefrontCode): void;
-}
+export type { Failure, Result, TokenStore };
 
 export interface BasketApiDeps {
   fetch: typeof fetch;
@@ -37,15 +37,6 @@ export interface BasketApiDeps {
   getStorefront: () => Promise<StorefrontSelection>;
   tokens: TokenStore;
 }
-
-interface Failure {
-  reason: Reason;
-  detail: string;
-  stack?: string | undefined;
-  tokenRejected?: boolean;
-}
-
-export type Result<T> = { ok: true; value: T } | { ok: false; failure: Failure };
 
 export interface LineInput {
   productVariantId: string;
@@ -114,6 +105,7 @@ export interface BasketApi {
    * by bank transfer instead. Resolves the order's code.
    */
   switchPendingOrderToBankTransfer(orderCode: string, token?: string): Promise<Result<string>>;
+  cancelPendingBarionOrder(orderCode: string): Promise<Result<boolean>>;
   /** The placed order's payment status, without the order being active. */
   barionPaymentStatus(
     orderCode: string,
@@ -209,124 +201,8 @@ const SetPickupPointResultSchema = z.object({
   }),
 });
 
-const EnvelopeSchema = z.object({
-  data: z.unknown().optional(),
-  errors: z
-    .array(
-      z.object({
-        message: z.string(),
-        extensions: z.object({ code: z.string().optional() }).optional(),
-      })
-    )
-    .optional(),
-});
-
-function asFailure(error: unknown): Failure {
-  if (error instanceof Error) {
-    return {
-      reason: "errors.network",
-      detail: `${error.name}: ${error.message}`,
-      stack: error.stack,
-    };
-  }
-
-  return { reason: "errors.network", detail: String(error) };
-}
-
 export function createBasketApi(deps: BasketApiDeps): BasketApi {
-  function language(): string {
-    return typeof deps.languageCode === "function" ? deps.languageCode() : deps.languageCode;
-  }
-
-  async function request<Schema extends z.ZodType>(
-    query: string,
-    variables: Record<string, unknown>,
-    schema: Schema
-  ): Promise<Result<z.output<Schema>>> {
-    let storefront: StorefrontSelection;
-
-    try {
-      storefront = await deps.getStorefront();
-    } catch (error) {
-      return { ok: false, failure: asFailure(error) };
-    }
-
-    const headers: Record<string, string> = {
-      "Content-Type": "application/json",
-      "Accept-Language": language(),
-      "vendure-token": storefront.token,
-    };
-    const token = deps.tokens.get(storefront.storefront);
-
-    if (token !== null) {
-      headers.Authorization = `Bearer ${token}`;
-    }
-
-    let response: Response;
-
-    try {
-      response = await deps.fetch(
-        `${deps.apiUrl}/shop-api?languageCode=${encodeURIComponent(language())}`,
-        { method: "POST", headers, body: JSON.stringify({ query, variables }) }
-      );
-    } catch (error) {
-      return { ok: false, failure: asFailure(error) };
-    }
-
-    const issued = response.headers.get("vendure-auth-token");
-
-    if (issued !== null) {
-      deps.tokens.set(storefront.storefront, issued);
-    }
-
-    const status = `HTTP ${response.status.toString()}`;
-    let body: unknown;
-
-    try {
-      body = await response.json();
-    } catch (error) {
-      const failure = asFailure(error);
-
-      return {
-        ok: false,
-        failure: { ...failure, reason: "errors.server", detail: `${status}: ${failure.detail}` },
-      };
-    }
-
-    const envelope = EnvelopeSchema.safeParse(body);
-
-    if (!envelope.success) {
-      return {
-        ok: false,
-        failure: { reason: "errors.server", detail: `${status}: ${JSON.stringify(body)}` },
-      };
-    }
-
-    if (envelope.data.errors !== undefined && envelope.data.errors.length > 0) {
-      return {
-        ok: false,
-        failure: {
-          reason: "errors.server",
-          detail: `${status}: ${envelope.data.errors.map((e) => e.message).join("; ")}`,
-          tokenRejected: isTokenRejection(
-            response.status,
-            envelope.data.errors.flatMap((e) => e.extensions?.code ?? [])
-          ),
-        },
-      };
-    }
-
-    const data = schema.safeParse(envelope.data.data);
-
-    if (!data.success) {
-      return {
-        ok: false,
-        failure: { reason: "errors.server", detail: `${status}: ${data.error.message}` },
-      };
-    }
-
-    return { ok: true, value: data.data };
-  }
+  const request = createShopRequest(deps);
 
   /**
    * The two payment-menu sources, aliased to one response shape: the active
@@ -593,6 +469,25 @@ export function createBasketApi(deps: BasketApiDeps): BasketApi {
       }
 
       return { ok: true, value: result.value.switchPendingOrderToBankTransfer };
+    },
+    async cancelPendingBarionOrder(orderCode) {
+      const result = await request(
+        `mutation CancelPendingBarionOrder($orderCode: String!) { cancelPendingBarionOrder(orderCode: $orderCode) }`,
+        { orderCode },
+        z.object({ cancelPendingBarionOrder: z.boolean() })
+      );
+
+      if (!result.ok) {
+        return {
+          ...result,
+          failure: {
+            ...result.failure,
+            reason: barionRefusalKey(result.failure.detail) ?? result.failure.reason,
+          },
+        };
+      }
+
+      return { ok: true, value: result.value.cancelPendingBarionOrder };
     },
     async barionPaymentStatus(orderCode, token) {
       const result = await request(

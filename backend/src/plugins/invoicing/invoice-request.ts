@@ -64,6 +64,22 @@ export function depositLine(
   };
 }
 
+/** The delta díjbekérő's one line: the deficit the buyer still owes. */
+export function deficitLine(
+  orderCode: string,
+  gross: number,
+  vat: InvoiceVat,
+  brandName: string,
+  language: MessageLanguage
+): InvoiceLine {
+  return {
+    name: INVOICE_TEXT[language].deficitLineName(orderCode, brandName),
+    quantity: 1,
+    gross,
+    vat,
+  };
+}
+
 export function orderInvoiceLines(
   lines: readonly OrderLineSlice[],
   language: MessageLanguage,

@@ -4,8 +4,8 @@
  * only into its own states, so an order entering it from our `DepositPaid`
  * had no way back. The way back is the state the order entered `Modifying`
  * from (its history) — never another custom state. A modification that
- * would raise the order's total is refused before anything is saved (the
- * owner cancels with a full refund and the buyer orders again instead).
+ * raises the total is covered by `modification-increase.test.ts` (the guard
+ * lift and the deficit's collection paths).
  */
 import { ChannelService, RequestContextService, TransactionalConnection } from "@vendure/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -29,17 +29,6 @@ import { IssuedDocument } from "../dist/plugins/invoicing/issued-document.entity
 
 let server: IntegrationServer;
 let gls: FakeGlsClient;
-
-async function orderTotal(order: Placed): Promise<number> {
-  const data = await run(
-    server.admin,
-    `query($id: ID!) { order(id: $id) { totalWithTax } }`,
-    { id: order.id },
-    z.object({ order: z.object({ totalWithTax: z.number() }) })
-  );
-
-  return data.order.totalWithTax;
-}
 
 async function orderStateAndPayments(order: Placed): Promise<{
   state: string;
@@ -171,28 +160,7 @@ function lineWith(order: Placed, quantity: number): string {
   return line.id;
 }
 
-describe("an order modification that raises the total", () => {
-  it("is refused at the preview and at the save, and the order stays as it was", async () => {
-    const order = await placeOrder(server, "gls-elore-utalas", [szalag(120, 2)]);
-
-    await recordBankTransfer(server, order);
-    await transitionOrder(server, order, "Modifying");
-
-    for (const dryRun of [true, false]) {
-      const refused = await modify(
-        order,
-        [{ orderLineId: lineWith(order, 2), quantity: 3 }],
-        dryRun
-      );
-
-      expect(refused).toBeInstanceOf(Error);
-      expect((refused as Error).message).toContain("nem emelheti");
-    }
-
-    expect(await transitionOrder(server, order, "PaymentSettled")).toBe("PaymentSettled");
-    expect(await orderTotal(order)).toBe(order.totalWithTax);
-  });
-
+describe("an order modification on a placed order", () => {
   it("lets a modification that lowers the total through", async () => {
     const order = await placeOrder(server, "gls-elore-utalas", [szalag(120, 2)]);
 

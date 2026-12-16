@@ -67,6 +67,12 @@ import {
 } from "./plugins/email/order-emails";
 import { MaterialPlugin } from "./plugins/material/material.plugin";
 import { CheckoutPlugin } from "./plugins/checkout/checkout.plugin";
+import { CustomerOrdersPlugin } from "./plugins/customer-orders/customer-orders.plugin";
+import { orderLinkHandler } from "./plugins/email/order-link-email";
+import {
+  additionalPaymentRequiredHandler,
+  codRemainderUpdatedHandler,
+} from "./plugins/email/order-update-emails";
 import { captureStorefrontOrigin } from "./plugins/checkout/storefront-origin";
 import { PricingPlugin } from "./plugins/pricing/pricing.plugin";
 import { MAX_LINE_LENGTH_CM } from "./shared/pricing/index";
@@ -114,6 +120,9 @@ function emailPluginOptions(): EmailPluginOptions | EmailPluginDevModeOptions {
       barionAlertHandler,
       transferDetailsHandler,
       postaOrderNotificationHandler,
+      orderLinkHandler,
+      additionalPaymentRequiredHandler,
+      codRemainderUpdatedHandler,
     ],
     globalTemplateVars: { fromAddress: env.orderEmailFrom },
   };
@@ -301,6 +310,9 @@ export const config: VendureConfig = {
     CheckoutPlugin,
     GlsPlugin,
     PostaPlugin,
+    // The customer order page's view, access seam and recovery flow
+    // (docs/specs/customer-order-page.md).
+    CustomerOrdersPlugin,
     // Payments (ADR 0021 slice 1: full prepay) — orders are placed at
     // ArrangingPayment submission (QuoteOrderPlacedStrategy) and the Barion
     // callback records the money afterwards.
@@ -411,6 +423,20 @@ export const config: VendureConfig = {
         type: "string",
         nullable: true,
         internal: true,
+      },
+      {
+        name: "accessToken",
+        type: "string",
+        nullable: true,
+        internal: true,
+        label: [{ languageCode: LanguageCode.hu, value: "Rendelés hivatkozási token" }],
+        description: [
+          {
+            languageCode: LanguageCode.hu,
+            value:
+              "Véletlenszerű, rendelésenkénti hozzáférési token a rendelés oldalához (docs/specs/customer-order-page.md). A helyreállítási folyamat adja ki és forgatja; az e-mailben lévő hivatkozás cseréje rövid élű, rendelés-szintű munkamenet-sütivé válik. A régebbi hivatkozások a forgatással érvényüket veszítik.",
+          },
+        ],
       },
       {
         name: "vatMode",

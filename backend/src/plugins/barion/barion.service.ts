@@ -1,3 +1,4 @@
+import { HistoryEntryType } from "@vendure/common/lib/generated-types";
 import { Inject, Injectable, OnApplicationBootstrap } from "@nestjs/common";
 import {
   ChannelService,
@@ -8,11 +9,14 @@ import {
   LanguageCode,
   Logger,
   Order,
+  OrderHistoryEntry,
+  OrderModification,
   OrderService,
   PaymentMethod,
   PaymentMethodService,
   RequestContext,
   RequestContextService,
+  totalCoveredByPayments,
   TransactionalConnection,
   TranslatorService,
   UserInputError,
@@ -24,13 +28,17 @@ import type { ID } from "@vendure/core";
 import type { PaymentMethodQuote } from "@vendure/common/lib/generated-shop-types";
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
-import { paymentArrangement } from "../../shared/arrangement";
+import { paymentArrangement, type PaymentArrangement } from "../../shared/arrangement";
 import { brandNameForOrder } from "../../shared/brand";
 import { formatMoney } from "../../shared/currency";
+import { orderLanguage } from "../../shared/messages";
 import { executeBarionRefund } from "./barion-refund";
 import { bankTransferDemand } from "../../bank-transfer-handler";
 import { OrderDemandChosenEvent } from "../invoicing/order-demand-chosen-event";
-import { loadTransferInstructions } from "../bank-transfer/load-transfer-instructions";
+import {
+  findUnsatisfiedDijbekero,
+  loadTransferInstructions,
+} from "../bank-transfer/load-transfer-instructions";
 import { loadOrderStorefrontChannel } from "../storefront/order-storefront-channel";
 import { OrderSwitchedToTransferEvent } from "../bank-transfer/order-switched-to-transfer-event";
 import type { TransferInstructions } from "../bank-transfer/transfer-instructions";
@@ -43,6 +51,7 @@ import {
   type BarionConfig,
 } from "./barion-config";
 import {
+  barionAdditionalPaymentStartRequest,
   barionDepositStartRequest,
   barionStartRequest,
   barionReconcilePlan,
@@ -51,9 +60,11 @@ import {
   type BarionOrderSnapshot,
   type BarionStatus,
 } from "./barion-payment-items";
+import type { BarionStartPaymentRequest } from "./barion-client";
 import { BarionAlertEvent } from "./barion-alert-event";
 import { BarionPayment } from "./barion-payment.entity";
 import { paymentLinkTokenMatches } from "./payment-link";
+import { orderAccessCookieAuthorizes } from "./order-access-cookie";
 import { lineConfigurationText } from "../product/line-configuration";
 import { STOREFRONTS } from "../../shared/storefront";
 import {
@@ -68,6 +79,11 @@ import {
 } from "./barion-shared";
 
 export const BARION_CONFIG: symbol = Symbol("BARION_CONFIG");
+
+const TransitionToSchema = z.object({ to: z.string() });
+const OrderNoteSchema = z.object({ note: z.string() });
+const DEFICIT_TRANSFER_NOTE =
+  "A vevő átutalást választott a pótfizetéshez: a különbözetről pótdíjbekérő megy ki automatikusan, a beérkező átutalást a Számlázz.hu értesítése rögzíti.";
 
 /** The status poll's answer, as far as the confirmation page cares. */
 export interface BarionPaymentStatusResult {
@@ -147,13 +163,17 @@ export class BarionService implements OnApplicationBootstrap {
   }
 
   /**
-   * Starts an Immediate Barion payment for the placed order's full total and
+   * Starts an Immediate Barion payment for the placed order's payable and
    * returns the gateway URL. The order is addressed by its code and the caller
    * is authorized by the session (the fresh placement pointer, this session's
-   * own intent row, or the order's registered buyer) — Vendure evicts a
-   * session's pointer when it comes to rest on a placed order, so the pointer
-   * alone cannot carry a retried payment. Refusals travel as coded refusals:
-   * the site owns the wording.
+   * own intent row, or the order's registered buyer), the order page's
+   * order-scoped cookie, or the emailed payment link's token — Vendure evicts
+   * a session's pointer when it comes to rest on a placed order, so the
+   * pointer alone cannot carry a retried payment. The payable is the full
+   * total or the deposit for an order parked in `ArrangingPayment` (ADR 0021
+   * §1), and the outstanding deficit for one in `ArrangingAdditionalPayment`
+   * (a modification raised the total; the customer order page collects it).
+   * Refusals travel as coded refusals: the site owns the wording.
    */
   async createPaymentIntent(
     ctx: RequestContext,
@@ -169,12 +189,24 @@ export class BarionService implements OnApplicationBootstrap {
       relations: {
         lines: { productVariant: true },
         customer: { user: true },
-        payments: true,
+        payments: { refunds: true },
         shippingLines: { shippingMethod: true },
       },
     });
 
-    if (!order || order.active || order.state !== "ArrangingPayment" || coveredByPayments(order)) {
+    if (!order || order.active) {
+      throw barionOrderState();
+    }
+
+    if (order.state === "ArrangingPayment") {
+      if (coveredByPayments(order)) {
+        throw barionOrderState();
+      }
+    } else if (order.state === "ArrangingAdditionalPayment") {
+      if (deficitOf(order) <= 0) {
+        throw barionOrderState();
+      }
+    } else {
       throw barionOrderState();
     }
 
@@ -182,8 +214,10 @@ export class BarionService implements OnApplicationBootstrap {
       throw barionOrderState();
     }
 
-    // The buyer switched the order to bank transfer: the Barion track is closed.
-    if ((await this.latestIntentRow(ctx, order.id))?.status === "Switched") {
+    if (
+      order.state === "ArrangingPayment" &&
+      (await this.latestIntentRow(ctx, order.id))?.status === "Switched"
+    ) {
       throw barionOrderState();
     }
 
@@ -191,14 +225,6 @@ export class BarionService implements OnApplicationBootstrap {
       .getRepository(ctx, BarionPayment)
       .count({ where: { orderId: order.id } });
 
-    // The arrangement decides what the gateway charges (ADR 0021 §1): the
-    // full total for a prepay variant, the deposit alone for a deferred one.
-    const arrangement = paymentArrangement(order);
-
-    // Unique per attempt: a retried payment after a failure gets its own id;
-    // the client derives the gateway request id from the order code + attempt.
-    // The line's configText is the owner's Hungarian summary; the gateway
-    // describes each line in the buyer's language.
     const lines = await Promise.all(
       order.lines.map(async (line) => ({
         // The entity load carries no translations: the variant name column is
@@ -211,10 +237,10 @@ export class BarionService implements OnApplicationBootstrap {
     );
 
     const snapshot = orderSnapshot(order, lines, ctx.languageCode);
-    const amount = arrangement.kind === "deposit" ? arrangement.deposit : order.totalWithTax;
     // RedirectUrl echoes the origin the buyer started from (the multi-domain
     // rule: cookies are per-domain); the env base is the fallback for
-    // non-HTTP callers.
+    // non-HTTP callers. The landing page is the order page in the order's own
+    // language; Barion appends the paymentId.
     const redirectOrigin = barionOriginFromRequest(ctx.req);
     const startOptions = {
       orderCode: order.code,
@@ -224,17 +250,14 @@ export class BarionService implements OnApplicationBootstrap {
       redirectUrl: barionRedirectUrl(
         redirectOrigin ?? this.config.redirectBase,
         order.code,
-        ctx.languageCode
+        orderLanguage(order)
       ),
       callbackUrl: barionCallbackUrl(this.config.callbackBase),
     };
 
-    const request =
-      arrangement.kind === "deposit"
-        ? barionDepositStartRequest(snapshot, arrangement.deposit, startOptions)
-        : barionStartRequest(snapshot, startOptions);
+    const payable = payableIntent(order, paymentArrangement(order), snapshot, startOptions);
 
-    const started = await this.client.startPayment(request).catch((error: unknown) => {
+    const started = await this.client.startPayment(payable.request).catch((error: unknown) => {
       Logger.error(
         `A(z) ${order.code} rendelés Barion fizetésindítása meghiúsult: ${errorText(error)}`,
         LOG_CONTEXT
@@ -249,8 +272,8 @@ export class BarionService implements OnApplicationBootstrap {
         orderCode: order.code,
         sessionId: String(ctx.session?.id),
         status: "Processing",
-        role: arrangement.kind === "deposit" ? "deposit" : "full",
-        amount,
+        role: payable.role,
+        amount: payable.amount,
         currencyCode: order.currencyCode,
         redirectOrigin: redirectOrigin ?? null,
       })
@@ -398,7 +421,12 @@ export class BarionService implements OnApplicationBootstrap {
       },
     });
 
-    if (!order || order.active || order.state !== "ArrangingPayment" || coveredByPayments(order)) {
+    if (
+      !order ||
+      order.active ||
+      (order.state !== "ArrangingPayment" && order.state !== "ArrangingAdditionalPayment") ||
+      coveredByPayments(order)
+    ) {
       throw barionOrderState();
     }
 
@@ -414,9 +442,13 @@ export class BarionService implements OnApplicationBootstrap {
       throw new UserInputError(BANK_TRANSFER_UNAVAILABLE_MESSAGE);
     }
 
-    const latest = await this.latestIntentRow(ctx, order.id);
+    if (order.state === "ArrangingPayment") {
+      const latest = await this.latestIntentRow(ctx, order.id);
 
-    if (latest?.status === "Switched") {
+      if (latest?.status === "Switched") {
+        throw barionOrderState();
+      }
+    } else if (await this.deficitBankTransferRequested(ctx, order)) {
       throw barionOrderState();
     }
 
@@ -425,19 +457,28 @@ export class BarionService implements OnApplicationBootstrap {
       .update({ orderId: order.id, status: "Processing" }, { status: "Switched" });
 
     // The díjbekérő's amount is the arrangement's payable: the deposit for a
-    // deferred variant. The invoicing service issues it from the demand event,
-    // and the IPN records the arriving transfer.
-    const arrangement = paymentArrangement(order);
-    const note =
-      arrangement.kind === "deposit"
-        ? `A vevő lemondta a Barion-előleg fizetését, és átutalást választott: a ${formatMoney(arrangement.deposit, order.currencyCode, "hu-HU")} előlegről díjbekérő megy ki automatikusan, a beérkező átutalást a Számlázz.hu értesítése rögzíti.`
-        : "A vevő lemondta a Barion-fizetést, és átutalást választott: a díjbekérő automatikusan megy ki, a beérkező átutalást a Számlázz.hu értesítése rögzíti.";
+    // deferred variant, or the remaining deficit in ArrangingAdditionalPayment.
+    // The invoicing service issues it from the demand event, and the IPN
+    // records the arriving transfer.
+    if (order.state === "ArrangingAdditionalPayment") {
+      await this.orderService.addNoteToOrder(ctx, {
+        id: order.id,
+        note: DEFICIT_TRANSFER_NOTE,
+        isPublic: false,
+      });
+    } else {
+      const arrangement = paymentArrangement(order);
+      const note =
+        arrangement.kind === "deposit"
+          ? `A vevő lemondta a Barion-előleg fizetését, és átutalást választott: a ${formatMoney(arrangement.deposit, order.currencyCode, "hu-HU")} előlegről díjbekérő megy ki automatikusan, a beérkező átutalást a Számlázz.hu értesítése rögzíti.`
+          : "A vevő lemondta a Barion-fizetést, és átutalást választott: a díjbekérő automatikusan megy ki, a beérkező átutalást a Számlázz.hu értesítése rögzíti.";
 
-    await this.orderService.addNoteToOrder(ctx, {
-      id: order.id,
-      note,
-      isPublic: false,
-    });
+      await this.orderService.addNoteToOrder(ctx, {
+        id: order.id,
+        note,
+        isPublic: false,
+      });
+    }
 
     // The switch is where the buyer's bank-transfer choice becomes a
     // server-side fact: the demand seam's event hands the option's instrument
@@ -451,6 +492,46 @@ export class BarionService implements OnApplicationBootstrap {
     }
 
     return order.id;
+  }
+
+  async cancelPendingOrder(ctx: RequestContext, orderCode: string): Promise<boolean> {
+    const order = await this.connection.getRepository(ctx, Order).findOne({
+      where: { code: orderCode },
+      relations: {
+        payments: { refunds: true },
+        customer: { user: true },
+      },
+    });
+
+    if (!order || order.active || order.state !== "ArrangingPayment" || coveredByPayments(order)) {
+      throw barionOrderState();
+    }
+
+    if (!(await this.authorizedForOrder(ctx, order))) {
+      throw barionOrderState();
+    }
+
+    const latest = await this.latestIntentRow(ctx, order.id);
+
+    if (latest === null || latest.status === "Succeeded" || latest.status === "Switched") {
+      throw barionOrderState();
+    }
+
+    const cancelled = await this.orderService.cancelOrder(ctx, {
+      orderId: order.id,
+      cancelShipping: true,
+      reason: "A vevő megszakította a függőben lévő Barion fizetést és új rendelést indított.",
+    });
+
+    if (isGraphQlErrorResult(cancelled)) {
+      Logger.warn(
+        `A(z) ${order.code} függőben lévő Barion rendelés nem törölhető: ${cancelled.message}`,
+        LOG_CONTEXT
+      );
+      throw barionOrderState();
+    }
+
+    return true;
   }
 
   private async latestIntentRow(ctx: RequestContext, orderId: ID): Promise<BarionPayment | null> {
@@ -487,8 +568,9 @@ export class BarionService implements OnApplicationBootstrap {
    * The caller may act on the order: it is the session that placed it, the
    * session's fresh placement (the pointer Vendure has not evicted yet), the
    * session already started an intent on it, the caller is the order's
-   * registered buyer, or the caller holds the order's emailed payment link
-   * (any device).
+   * registered buyer, the caller holds the order's emailed payment link
+   * (any device), or the request carries the order page's order-scoped
+   * session cookie for this order.
    */
   private async authorizedForOrder(
     ctx: RequestContext,
@@ -496,6 +578,10 @@ export class BarionService implements OnApplicationBootstrap {
     linkToken?: string | null
   ): Promise<boolean> {
     if (paymentLinkTokenMatches(this.linkSecret, order.code, linkToken)) {
+      return true;
+    }
+
+    if (orderAccessCookieAuthorizes(ctx, order)) {
       return true;
     }
 
@@ -543,7 +629,11 @@ export class BarionService implements OnApplicationBootstrap {
       },
     });
 
-    if (!order || order.active || order.state !== "ArrangingPayment") {
+    if (
+      !order ||
+      order.active ||
+      (order.state !== "ArrangingPayment" && order.state !== "ArrangingAdditionalPayment")
+    ) {
       return null;
     }
 
@@ -551,7 +641,51 @@ export class BarionService implements OnApplicationBootstrap {
       return null;
     }
 
+    if (order.state === "ArrangingPayment") {
+      const switched = (await this.latestIntentRow(ctx, order.id))?.status === "Switched";
+
+      if (order.customFields.paymentChoice !== "bank-transfer" && !switched) {
+        return null;
+      }
+    } else if (!(await this.deficitBankTransferRequested(ctx, order))) {
+      return null;
+    }
+
     return loadTransferInstructions(this.connection, ctx, order, new Date());
+  }
+
+  private async deficitBankTransferRequested(ctx: RequestContext, order: Order): Promise<boolean> {
+    if ((await findUnsatisfiedDijbekero(this.connection, ctx, order)) !== null) {
+      return true;
+    }
+
+    const entries = await this.connection.getRepository(ctx, OrderHistoryEntry).find({
+      where: {
+        order: { id: order.id },
+        type: In([HistoryEntryType.ORDER_STATE_TRANSITION, HistoryEntryType.ORDER_NOTE]),
+      },
+      order: { id: "DESC" },
+    });
+
+    for (const entry of entries) {
+      if (entry.type === HistoryEntryType.ORDER_STATE_TRANSITION) {
+        const parsed = TransitionToSchema.safeParse(entry.data);
+
+        if (parsed.success && parsed.data.to === "ArrangingAdditionalPayment") {
+          return false;
+        }
+
+        continue;
+      }
+
+      const note = OrderNoteSchema.safeParse(entry.data);
+
+      if (note.success && note.data.note === DEFICIT_TRANSFER_NOTE) {
+        return true;
+      }
+    }
+
+    return false;
   }
 
   /**
@@ -579,7 +713,10 @@ export class BarionService implements OnApplicationBootstrap {
 
     const linked = paymentLinkTokenMatches(this.linkSecret, order.code, linkToken);
 
-    if (!row || !(linked || accessible(ctx, order, row))) {
+    if (
+      !row ||
+      !(linked || accessible(ctx, order, row) || orderAccessCookieAuthorizes(ctx, order))
+    ) {
       return { paymentId: null, status: "Processing", currencyCode: null, bankTransfer: null };
     }
 
@@ -758,7 +895,7 @@ export class BarionService implements OnApplicationBootstrap {
     await this.connection.withTransaction(ctx, async (txCtx) => {
       const order = await this.connection
         .getRepository(txCtx, Order)
-        .findOne({ where: { id: row.orderId }, relations: { payments: true } });
+        .findOne({ where: { id: row.orderId }, relations: { payments: { refunds: true } } });
 
       const plan = barionSettlePlan(order, row.role, row.paymentId);
 
@@ -812,7 +949,9 @@ export class BarionService implements OnApplicationBootstrap {
       // A deposit-role payment leaves the un-shippable ArrangingPayment: the
       // deposit is on the order, the branch proceeds (ADR 0021 §4). The
       // payment-method-agnostic rule: every deposit is equivalent, whoever
-      // recorded it.
+      // recorded it. A deficit payment rides the unsettled increase
+      // modifications and settles the covered order — the payment process
+      // never transitions out of ArrangingAdditionalPayment on its own.
       if (plan.deposit) {
         const transition = await this.orderService.transitionToState(
           txCtx,
@@ -825,6 +964,8 @@ export class BarionService implements OnApplicationBootstrap {
             `A(z) ${row.orderCode} rendelés nem mozdítható DepositPaid-ba: ${transition.message}`
           );
         }
+      } else if (plan.order.state === "ArrangingAdditionalPayment") {
+        await this.settleRecordedDeficit(txCtx, plan.order.id, row.paymentId);
       }
 
       await this.connection
@@ -842,6 +983,64 @@ export class BarionService implements OnApplicationBootstrap {
         );
       }
     });
+  }
+
+  /**
+   * The recorded deficit payment rides the unsettled increase modifications
+   * (the dashboard's manual recording attaches them the same way) and settles
+   * the covered order — the payment process never transitions out of
+   * `ArrangingAdditionalPayment` on its own. A still-uncovered order (a
+   * stale, smaller gateway payment) keeps collecting: the buyer starts the
+   * next deficit intent.
+   */
+  private async settleRecordedDeficit(
+    ctx: RequestContext,
+    orderId: ID,
+    paymentId: string
+  ): Promise<void> {
+    const order = await this.connection.getRepository(ctx, Order).findOne({
+      where: { id: orderId },
+      relations: { payments: { refunds: true } },
+    });
+
+    if (order === null) {
+      return;
+    }
+
+    const payment = order.payments.find((candidate) => candidate.transactionId === paymentId);
+
+    if (payment !== undefined) {
+      const modifications = await this.connection.getRepository(ctx, OrderModification).find({
+        where: { order: { id: order.id } },
+        relations: { payment: true, refund: true },
+      });
+      const unsettledIncreases = modifications.filter(
+        (modification) => !modification.isSettled && modification.priceChange > 0
+      );
+
+      if (
+        unsettledIncreases.length > 0 &&
+        unsettledIncreases.reduce((sum, modification) => sum + modification.priceChange, 0) ===
+          payment.amount
+      ) {
+        for (const modification of unsettledIncreases) {
+          modification.payment = payment;
+          await this.connection.getRepository(ctx, OrderModification).save(modification);
+        }
+      }
+    }
+
+    if (totalCoveredByPayments(order) < order.totalWithTax) {
+      return;
+    }
+
+    const transition = await this.orderService.transitionToState(ctx, order.id, "PaymentSettled");
+
+    if (isGraphQlErrorResult(transition)) {
+      throw new Error(
+        `A(z) ${order.code} rendelés pótfizetése rögzült, de nem mozdítható PaymentSettled-be: ${transition.message}`
+      );
+    }
   }
 
   /**
@@ -1031,4 +1230,61 @@ function orderSnapshot(
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/** The order's outstanding deficit, refund-adjusted — the `ArrangingAdditionalPayment` exit guard's own arithmetic. */
+function deficitOf(order: Order): number {
+  return order.totalWithTax - totalCoveredByPayments(order);
+}
+
+/** What the gateway charges for one intent: the request, its amount and the recorded role. */
+interface PayableIntent {
+  request: BarionStartPaymentRequest;
+  amount: number;
+  role: "full" | "deposit" | "additional";
+}
+
+/**
+ * The arrangement decides what the gateway charges (ADR 0021 §1): the full
+ * total for a prepay variant, the deposit alone for a deferred one, the
+ * outstanding deficit for an order collecting the money a modification
+ * raised. Unique per attempt: a retried payment after a failure gets its own
+ * id; the client derives the gateway request id from the order code + attempt.
+ */
+function payableIntent(
+  order: Order,
+  arrangement: PaymentArrangement,
+  snapshot: BarionOrderSnapshot,
+  options: {
+    orderCode: string;
+    attempt: number;
+    payeeEmail: string;
+    redirectUrl: string;
+    callbackUrl: string;
+    brandName: string;
+  }
+): PayableIntent {
+  if (order.state === "ArrangingAdditionalPayment") {
+    const deficit = deficitOf(order);
+
+    return {
+      request: barionAdditionalPaymentStartRequest(snapshot, deficit, options),
+      amount: deficit,
+      role: "additional",
+    };
+  }
+
+  if (arrangement.kind === "deposit") {
+    return {
+      request: barionDepositStartRequest(snapshot, arrangement.deposit, options),
+      amount: arrangement.deposit,
+      role: "deposit",
+    };
+  }
+
+  return {
+    request: barionStartRequest(snapshot, options),
+    amount: order.totalWithTax,
+    role: "full",
+  };
 }
