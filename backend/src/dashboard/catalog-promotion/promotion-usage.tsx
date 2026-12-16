@@ -10,6 +10,7 @@ import {
 import { graphql } from "@/gql";
 import { useLocalFormat } from "@/vdb/hooks/use-local-format.js";
 import { ErrorNotice } from "../shared";
+import { PromotionGuideBlock } from "./promotion-guide";
 import { formatUsageSummary, orderStateLabel } from "./promotion-usage-view";
 
 const promotionUsageQuery = graphql(`
@@ -236,6 +237,16 @@ defineDashboardExtension({
       requiresPermission: ["ReadPromotion", "ReadOrder"],
       shouldRender: (context) => PromotionEntitySchema.safeParse(context.entity).success,
       component: PromotionUsageBlock,
+    },
+    {
+      id: "promotion-guide",
+      location: {
+        pageId: "promotion-detail",
+        column: "main",
+        position: { blockId: "actions", order: "after" },
+      },
+      requiresPermission: ["ReadPromotion"],
+      component: PromotionGuideBlock,
     },
   ],
   dataTables: [

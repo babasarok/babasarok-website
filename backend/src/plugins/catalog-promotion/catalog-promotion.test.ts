@@ -417,4 +417,63 @@ describe("projectCatalogPromotions", () => {
 
     expect(projectCatalogPromotions(promotions, 3, NOW)).toEqual([]);
   });
+
+  it("projects minimum_order_amount = 0 free shipping and rejects negative amounts", () => {
+    const promotions = [
+      candidate({
+        id: 40,
+        name: "Mindenkinek ingyenes szállítás",
+        conditions: [
+          {
+            code: "minimum_order_amount",
+            args: [
+              { name: "amount", value: "0" },
+              { name: "taxInclusive", value: "true" },
+            ],
+          },
+        ],
+        actions: [{ code: "free_shipping", args: [] }],
+      }),
+      candidate({
+        id: 41,
+        name: "Negatív küszöb",
+        conditions: [
+          {
+            code: "minimum_order_amount",
+            args: [
+              { name: "amount", value: "-100" },
+              { name: "taxInclusive", value: "true" },
+            ],
+          },
+        ],
+        actions: [{ code: "free_shipping", args: [] }],
+      }),
+    ];
+
+    expect(projectCatalogPromotions(promotions, 3, NOW)).toEqual([
+      {
+        id: "40",
+        name: "Mindenkinek ingyenes szállítás",
+        kind: "freeShipping",
+        scope: "shipping",
+        value: 0,
+        variantIds: [],
+        facetValueIds: [],
+        conditions: [
+          {
+            kind: "minimumOrderAmount",
+            amount: 0,
+            taxInclusive: true,
+            minimum: null,
+            variantIds: [],
+            facetValueIds: [],
+            amountX: null,
+            variantIdsX: [],
+            amountY: null,
+            variantIdsY: [],
+          },
+        ],
+      },
+    ]);
+  });
 });
