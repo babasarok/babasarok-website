@@ -55,6 +55,8 @@ import { BarionPlugin } from "./plugins/barion/barion.plugin";
 import { barionReconcileTask } from "./plugins/barion/barion-reconcile-task";
 import { barionHandler } from "./plugins/barion/barion.handler";
 import { InvoicingPlugin } from "./plugins/invoicing/invoicing.plugin";
+import { MetaCapiPlugin } from "./plugins/meta-capi/meta-capi.plugin";
+import { META_ORDER_FIELDS } from "./plugins/meta-capi/meta-order-fields";
 import { szamlazzFlagHandler } from "./plugins/invoicing/szamlazz-flag-email";
 import { barionAlertHandler } from "./plugins/barion/barion-alert-email";
 import { szamlazzSweepTask } from "./plugins/invoicing/szamlazz-sweep.task";
@@ -318,6 +320,7 @@ export const config: VendureConfig = {
     // callback records the money afterwards.
     BarionPlugin,
     InvoicingPlugin,
+    MetaCapiPlugin,
     OrderLifecyclePlugin,
     CatalogPromotionPlugin,
     ChannelSetupPlugin,
@@ -455,6 +458,7 @@ export const config: VendureConfig = {
         ],
       },
       GLS_PICKUP_POINT_FIELD,
+      ...META_ORDER_FIELDS,
     ],
     OrderLine: [
       { name: "configText", type: "text", readonly: true },

@@ -36,15 +36,15 @@ primary source is marked **unverified** rather than guessed.
 
 **Fields of each event object in `data`** ([Server Event Parameters](https://developers.facebook.com/docs/marketing-api/conversions-api/parameters/server-event)):
 
-| Field | Required? | Notes |
-| --- | --- | --- |
-| `event_name` | Required | Standard or custom event name; used with `event_id` for deduplication. |
-| `event_time` | Required | Unix timestamp **in seconds** (integer) of when the event actually occurred; must be sent in the **GMT timezone**. May be up to **7 days in the past**; if any event in the request has an older `event_time`, the entire request errors and no events are processed. |
-| `event_id` | Optional (recommended) | Any unique advertiser-chosen string; used with `event_name` for deduplication. Order number or transaction ID are suggested values. |
-| `event_source_url` | Optional generally; **required for website events** | Browser URL where the event happened; should match the verified domain. |
-| `action_source` | Required | Enum, see below. You agree it is accurate to the best of your knowledge. |
-| `user_data` | Required | Map of customer information parameters (see section 2). |
-| `custom_data` | Optional | Map of additional business data (see below). |
+| Field              | Required?                                           | Notes                                                                                                                                                                                                                                                                 |
+| ------------------ | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `event_name`       | Required                                            | Standard or custom event name; used with `event_id` for deduplication.                                                                                                                                                                                                |
+| `event_time`       | Required                                            | Unix timestamp **in seconds** (integer) of when the event actually occurred; must be sent in the **GMT timezone**. May be up to **7 days in the past**; if any event in the request has an older `event_time`, the entire request errors and no events are processed. |
+| `event_id`         | Optional (recommended)                              | Any unique advertiser-chosen string; used with `event_name` for deduplication. Order number or transaction ID are suggested values.                                                                                                                                   |
+| `event_source_url` | Optional generally; **required for website events** | Browser URL where the event happened; should match the verified domain.                                                                                                                                                                                               |
+| `action_source`    | Required                                            | Enum, see below. You agree it is accurate to the best of your knowledge.                                                                                                                                                                                              |
+| `user_data`        | Required                                            | Map of customer information parameters (see section 2).                                                                                                                                                                                                               |
+| `custom_data`      | Optional                                            | Map of additional business data (see below).                                                                                                                                                                                                                          |
 
 Other optional event fields: `data_processing_options` / `_country` / `_state` (Limited Data Use, `LDU`), `referrer_url`, `original_event_data` (for delayed events), `customer_segmentation`; `app_data` (with `extinfo`) is required for app events ([Server Event Parameters](https://developers.facebook.com/docs/marketing-api/conversions-api/parameters/server-event)).
 
@@ -73,25 +73,25 @@ Meta does not accept unhashed Contact Information unless noted; the Business SDK
 
 **Hashing required:** `em` (email), `ph` (phone), `fn` (first name), `ln` (last name), `ge` (gender), `db` (date of birth), `ct` (city), `st` (state), `zp` (zip), `country`.
 **Hashing recommended:** `external_id`.
-**Do not hash (sent raw):** `client_ip_address` (must *never* be hashed; valid IPv4/IPv6, IPv6 preferable), `client_user_agent` (required for website events), `fbc`, `fbp`, `subscription_id`, `fb_login_id`, `lead_id`, `anon_id`, `madid`, `page_id`, `page_scoped_user_id`, `ctwa_clid`, `ig_account_id`, `ig_sid` ([Customer Information Parameters](https://developers.facebook.com/docs/marketing-api/conversions-api/parameters/customer-information-parameters), [Parameters overview](https://developers.facebook.com/docs/marketing-api/conversions-api/parameters)).
+**Do not hash (sent raw):** `client_ip_address` (must _never_ be hashed; valid IPv4/IPv6, IPv6 preferable), `client_user_agent` (required for website events), `fbc`, `fbp`, `subscription_id`, `fb_login_id`, `lead_id`, `anon_id`, `madid`, `page_id`, `page_scoped_user_id`, `ctwa_clid`, `ig_account_id`, `ig_sid` ([Customer Information Parameters](https://developers.facebook.com/docs/marketing-api/conversions-api/parameters/customer-information-parameters), [Parameters overview](https://developers.facebook.com/docs/marketing-api/conversions-api/parameters)).
 
 **Normalization rules per field** (all from the normalization table in [Customer Information Parameters](https://developers.facebook.com/docs/marketing-api/conversions-api/parameters/customer-information-parameters); values are normalized first, then SHA-256 hashed):
 
-| Field | Rule |
-| --- | --- |
-| `em` | Trim leading/trailing spaces; convert all characters to lowercase. `John_Smith@gmail.com` → `john_smith@gmail.com`. |
-| `ph` | Remove symbols, letters, and leading zeros; **must include country code** (e.g. `1` for US), even if all data is from one country. `(650)555-1212` → `16505551212`. |
-| `fn` / `ln` | Roman alphabet a–z recommended; lowercase only, no punctuation; special characters must be UTF-8 encoded. `Mary` → `mary`; `Valéry` → `valéry`. |
-| `db` | `YYYYMMDD` (year 1900–current, `MM` 01–12, `DD` 01–31), with or without punctuation in input. `2/16/1997` → `19970216`. |
-| `ge` | Lowercase initial only: `f` / `m`. |
-| `ct` | Lowercase, no punctuation, no special characters, no spaces (`newyork`); UTF-8 for special characters. |
-| `st` | US: 2-character ANSI abbreviation code in lowercase (`az`, `ca`); outside US: lowercase, no punctuation/special characters/spaces. |
-| `zp` | Lowercase, no spaces, no dash; only the first 5 digits for US zips; area+district+sector format for UK (`m11ae`). |
-| `country` | Lowercase 2-letter ISO 3166-1 alpha-2 code (`us`); always include it even for a single country. |
-| `external_id` | Any unique advertiser ID; hashing recommended; format must be consistent across channels. |
-| `client_ip_address` | Raw valid IPv4/IPv6, no spaces, never hashed. |
-| `fbc` | Raw; format `fb.${subdomain_index}.${creation_time}.${fbclid}`. |
-| `fbp` | Raw; format `fb.${subdomain_index}.${creation_time}.${random_number}`. |
+| Field               | Rule                                                                                                                                                                |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `em`                | Trim leading/trailing spaces; convert all characters to lowercase. `John_Smith@gmail.com` → `john_smith@gmail.com`.                                                 |
+| `ph`                | Remove symbols, letters, and leading zeros; **must include country code** (e.g. `1` for US), even if all data is from one country. `(650)555-1212` → `16505551212`. |
+| `fn` / `ln`         | Roman alphabet a–z recommended; lowercase only, no punctuation; special characters must be UTF-8 encoded. `Mary` → `mary`; `Valéry` → `valéry`.                     |
+| `db`                | `YYYYMMDD` (year 1900–current, `MM` 01–12, `DD` 01–31), with or without punctuation in input. `2/16/1997` → `19970216`.                                             |
+| `ge`                | Lowercase initial only: `f` / `m`.                                                                                                                                  |
+| `ct`                | Lowercase, no punctuation, no special characters, no spaces (`newyork`); UTF-8 for special characters.                                                              |
+| `st`                | US: 2-character ANSI abbreviation code in lowercase (`az`, `ca`); outside US: lowercase, no punctuation/special characters/spaces.                                  |
+| `zp`                | Lowercase, no spaces, no dash; only the first 5 digits for US zips; area+district+sector format for UK (`m11ae`).                                                   |
+| `country`           | Lowercase 2-letter ISO 3166-1 alpha-2 code (`us`); always include it even for a single country.                                                                     |
+| `external_id`       | Any unique advertiser ID; hashing recommended; format must be consistent across channels.                                                                           |
+| `client_ip_address` | Raw valid IPv4/IPv6, no spaces, never hashed.                                                                                                                       |
+| `fbc`               | Raw; format `fb.${subdomain_index}.${creation_time}.${fbclid}`.                                                                                                     |
+| `fbp`               | Raw; format `fb.${subdomain_index}.${creation_time}.${random_number}`.                                                                                              |
 
 You must provide at least one of the `user_data` parameters with correct formatting; a downloadable CSV of normalized/hashed examples is offered on the page ([Customer Information Parameters](https://developers.facebook.com/docs/marketing-api/conversions-api/parameters/customer-information-parameters)). The same set of customer information parameters should be applied consistently on browser and server sides (Pixel Advanced Matching is the browser counterpart).
 
@@ -140,10 +140,10 @@ Source unless noted: [Handling Duplicate Pixel and Conversions API Events](https
 **Manual advanced matching.** Visitor data is passed as a JSON object in the **third parameter of `fbq('init')`** in the pixel base code; parameters must be placed in the base code or the values are not treated as manual advanced matching values ([Advanced Matching](https://developers.facebook.com/docs/facebook-pixel/advanced/advanced-matching)). The call shape is:
 
 ```js
-fbq('init', '283859598862258', {
-  em: 'email@email.com',   // values are hashed automatically by the pixel using SHA-256
-  fn: 'first_name',
-  ln: 'last_name'
+fbq("init", "283859598862258", {
+  em: "email@email.com", // values are hashed automatically by the pixel using SHA-256
+  fn: "first_name",
+  ln: "last_name",
 });
 ```
 
@@ -151,7 +151,7 @@ Meta accepts **both lowercase unhashed and normalized SHA-256 hashed email addre
 
 **Automatic advanced matching.** "To automatically implement advanced matching use the Events Manager" ([Advanced Matching](https://developers.facebook.com/docs/facebook-pixel/advanced/advanced-matching), which links to the Help Center article "Set up Automatic Advanced Matching"). The Help Center article itself (`business/help/1993001664341800`) is login-gated in every live and archived capture we checked, so its toggle-level details are **unverified**. The literal init option string `enableAutoAdvancedMatching` is **unverified**: it does not appear in the live advanced-matching page nor in its 2021-12-05 archived version ([Wayback snapshot](https://web.archive.org/web/20211205204315/https://developers.facebook.com/docs/facebook-pixel/advanced/advanced-matching/)).
 
-**What data it sends.** When advanced matching fields are filled, the pixel sends those field values (hashed to SHA-256 by the pixel when unhashed) alongside pixel events, so they can be matched to Meta accounts. Meta's GDPR doc lists what the pixel receives generally (HTTP headers incl. IP, pixel ID + Facebook cookie, button click data, optional conversion values, form field *names*) and states: "We don't capture field values unless you include them as part of Advanced Matching, or conversion tracking" ([GDPR — Meta Pixel](https://developers.facebook.com/documentation/meta-pixel/implementation/gdpr)). The server-side mirror of the same identifiers is the CAPI `user_data` parameters (`em`, `ph`, `fn`, `ln`, …), which **require SHA-256 hashing when sent via the Conversions API** (the Business SDK hashes automatically) ([Customer Information Parameters](https://developers.facebook.com/docs/marketing-api/conversions-api/parameters/customer-information-parameters)).
+**What data it sends.** When advanced matching fields are filled, the pixel sends those field values (hashed to SHA-256 by the pixel when unhashed) alongside pixel events, so they can be matched to Meta accounts. Meta's GDPR doc lists what the pixel receives generally (HTTP headers incl. IP, pixel ID + Facebook cookie, button click data, optional conversion values, form field _names_) and states: "We don't capture field values unless you include them as part of Advanced Matching, or conversion tracking" ([GDPR — Meta Pixel](https://developers.facebook.com/documentation/meta-pixel/implementation/gdpr)). The server-side mirror of the same identifiers is the CAPI `user_data` parameters (`em`, `ph`, `fn`, `ln`, …), which **require SHA-256 hashing when sent via the Conversions API** (the Business SDK hashes automatically) ([Customer Information Parameters](https://developers.facebook.com/docs/marketing-api/conversions-api/parameters/customer-information-parameters)).
 
 **Consent.** The pixel has a documented consent API: call `fbq('consent', 'revoke')` before `fbq('init')` — "You need to call revoke on every page" — which pauses sending pixel fires to Facebook, then `fbq('consent', 'grant')` once affirmative cookie consent is granted ([GDPR — Meta Pixel](https://developers.facebook.com/documentation/meta-pixel/implementation/gdpr)). On the cookie-disclosure side, Meta's Business Help Center article "About cookie settings for the Meta Pixel" states the business tools terms "require you to clearly disclose to your website visitors how you use cookies and how you share data collected on your websites with third parties," and that the pixel by default uses both first- and third-party cookies (a third-party-cookies-only mode exists) ([About cookie settings for the Meta Pixel](https://www.facebook.com/business/help/471978536642445) — via [Wayback snapshot 2023-02-16](https://web.archive.org/web/20230216150227/https://www.facebook.com/business/help/471978536642445); page now login-gated). How advanced matching specifically interacts with consent platforms (CMPs) is **unverified** from a retrievable primary source.
 
@@ -191,8 +191,8 @@ Documented example: `fb.1.1596403881668.1116446470` ([fbp-and-fbc](https://devel
 
 **CAPI-specific token flows (both documented as permission-free).** The [Conversions API get-started page](https://developers.facebook.com/docs/marketing-api/conversions-api/get-started) documents two ways to get a token:
 
-- *Events Manager (recommended):* choose the pixel → Settings tab → Conversions API section → **Generate access token** (visible only to users with developer privileges). Clicking **Manage** next to Conversions API under Manage Integrations "automatically creates a Conversions API app and Conversions API system user for you. There is no need to go through App Review or request any permissions."
-- *Your own app + system user:* in Business **Settings**, assign a Pixel to your system user (or create one there), select it, and click **Generate Token**. "Your app does not need to go through App Review. You do not need to request any permissions."
+- _Events Manager (recommended):_ choose the pixel → Settings tab → Conversions API section → **Generate access token** (visible only to users with developer privileges). Clicking **Manage** next to Conversions API under Manage Integrations "automatically creates a Conversions API app and Conversions API system user for you. There is no need to go through App Review or request any permissions."
+- _Your own app + system user:_ in Business **Settings**, assign a Pixel to your system user (or create one there), select it, and click **Generate Token**. "Your app does not need to go through App Review. You do not need to request any permissions."
 
 **Assets the token needs.** The documented asset requirement is **pixel/dataset access**: the pixel must be assigned to the system user ([get-started](https://developers.facebook.com/docs/marketing-api/conversions-api/get-started)), and the Dataset Quality API's setup guide describes the same flow as assigning the **Pixels** asset with the **Manage Pixel** permission to the CAPI system user ([Dataset Quality API — Ownership and access](https://developers.facebook.com/documentation/ads-commerce/conversions-api/dataset-quality-api)). None of the fetched CAPI setup pages list ad-account access as a requirement for sending events — whether an ad-account assignment is ever needed is **unverified** (not documented for this flow in the sources fetched).
 
@@ -200,7 +200,7 @@ Documented example: `fb.1.1596403881668.1116446470` ([fbp-and-fbc](https://devel
 
 **Expiry, invalidation, and `debug_token`.** "Facebook will not notify you that an access token has become invalid" — unless the app tracks expiry itself, it learns of invalidation only when a call fails, and tokens "may be invalidated before the expected expiration time" due to security-related events ([Debugging and Error Handling](https://developers.facebook.com/docs/facebook-login/access-tokens/debugging-and-error-handling)). Invalid tokens surface as `OAuthException` code **190**, with subcodes 463 (expired), 460 (logged out), 458 (de-authorized), 467 (invalid) ([Debugging and Error Handling](https://developers.facebook.com/docs/facebook-login/access-tokens/debugging-and-error-handling), [Handle Errors](https://developers.facebook.com/docs/graph-api/guides/error-handling)). To inspect a token, call `GET https://graph.facebook.com/debug_token?input_token={token-to-inspect}&access_token={valid-token}` (both tokens must be from the same app); the response includes `is_valid`, `type`, `scopes`/`granular_scopes`, `expires_at`, `data_access_expires_at`, and (for long-lived tokens) `issued_at`. There is also a [debug tool UI](https://developers.facebook.com/tools/debug) ([Debugging and Error Handling](https://developers.facebook.com/docs/facebook-login/access-tokens/debugging-and-error-handling)).
 
-**Minimum permissions/scopes.** The documented requirement for sending CAPI events is effectively **none**: both documented token flows explicitly require no App Review and no requested permissions ([get-started](https://developers.facebook.com/docs/marketing-api/conversions-api/get-started)); what matters is the asset assignment (pixel, with **Manage Pixel**) on the system user ([Dataset Quality API — setup](https://developers.facebook.com/documentation/ads-commerce/conversions-api/dataset-quality-api)). No CAPI-specific scope (e.g. an `ads_management` requirement for `/events`) is stated anywhere in the fetched CAPI docs. The `ads_management` association exists only for adjacent surfaces: the Marketing API generally requires the `ads_management` permission on *user* tokens ([SDK readme on npm](https://www.npmjs.com/package/facebook-nodejs-business-sdk)), and the **Dataset Quality API** requires `ads_read` plus (`ads_management` **or** `business_management`) app permissions at basic level (advanced-level `ads_management` + the Marketing API Access Tier feature for high-volume partners), with the user permission "Partial access → Use events dataset" ([Dataset Quality API](https://developers.facebook.com/documentation/ads-commerce/conversions-api/dataset-quality-api)). We are not adopting the Dataset Quality API, so no Marketing API scope is needed for the planned integration.
+**Minimum permissions/scopes.** The documented requirement for sending CAPI events is effectively **none**: both documented token flows explicitly require no App Review and no requested permissions ([get-started](https://developers.facebook.com/docs/marketing-api/conversions-api/get-started)); what matters is the asset assignment (pixel, with **Manage Pixel**) on the system user ([Dataset Quality API — setup](https://developers.facebook.com/documentation/ads-commerce/conversions-api/dataset-quality-api)). No CAPI-specific scope (e.g. an `ads_management` requirement for `/events`) is stated anywhere in the fetched CAPI docs. The `ads_management` association exists only for adjacent surfaces: the Marketing API generally requires the `ads_management` permission on _user_ tokens ([SDK readme on npm](https://www.npmjs.com/package/facebook-nodejs-business-sdk)), and the **Dataset Quality API** requires `ads_read` plus (`ads_management` **or** `business_management`) app permissions at basic level (advanced-level `ads_management` + the Marketing API Access Tier feature for high-volume partners), with the user permission "Partial access → Use events dataset" ([Dataset Quality API](https://developers.facebook.com/documentation/ads-commerce/conversions-api/dataset-quality-api)). We are not adopting the Dataset Quality API, so no Marketing API scope is needed for the planned integration.
 
 ## 8. Rate limits and error handling
 
@@ -214,16 +214,16 @@ Documented example: `fb.1.1596403881668.1116446470` ([fbp-and-fbc](https://devel
 
 **Common error codes relevant to CAPI sends** ([Handle Errors](https://developers.facebook.com/docs/graph-api/guides/error-handling), [Rate Limits — Error Codes](https://developers.facebook.com/docs/graph-api/overview/rate-limiting), [Debugging and Error Handling](https://developers.facebook.com/docs/facebook-login/access-tokens/debugging-and-error-handling)):
 
-| Code | Meaning | Recovery |
-| --- | --- | --- |
-| 190 (+ subcodes 458/460/463/467) | Access token expired, revoked, or invalid | Get a new token (regenerate in Events Manager) |
-| 102 | Session/token invalid | Get a new token |
-| 10, 200–299 | Permission denied or removed | Handle missing permissions |
-| 1, 2 | Unknown / service — temporary issue, downtime | Wait and retry |
-| 4, 17 | App/user throttle | Wait and retry; examine request volume |
-| 341 | Application limit reached (downtime or throttling) | Wait and retry |
-| 368 | Temporarily blocked for policy violations | Wait and retry |
-| 80004 (+subcode 2446079) | BUC rate limit — Ads Management | Back off; see `estimated_time_to_regain_access` |
+| Code                             | Meaning                                            | Recovery                                        |
+| -------------------------------- | -------------------------------------------------- | ----------------------------------------------- |
+| 190 (+ subcodes 458/460/463/467) | Access token expired, revoked, or invalid          | Get a new token (regenerate in Events Manager)  |
+| 102                              | Session/token invalid                              | Get a new token                                 |
+| 10, 200–299                      | Permission denied or removed                       | Handle missing permissions                      |
+| 1, 2                             | Unknown / service — temporary issue, downtime      | Wait and retry                                  |
+| 4, 17                            | App/user throttle                                  | Wait and retry; examine request volume          |
+| 341                              | Application limit reached (downtime or throttling) | Wait and retry                                  |
+| 368                              | Temporarily blocked for policy violations          | Wait and retry                                  |
+| 80004 (+subcode 2446079)         | BUC rate limit — Ads Management                    | Back off; see `estimated_time_to_regain_access` |
 
 **Documented retry guidance.** Batch retries are explicitly safe when `event_id` is set: "If any event in a batch is invalid, the request returns an error — but valid events with an `event_id` are still accepted. Fix the invalid events and resend the whole batch; the events we already stored are dropped as duplicates, with no double-counting" ([Using the API — Batch Requests](https://developers.facebook.com/documentation/ads-commerce/conversions-api/using-the-api)). Deduplication keys on `event_id` + `event_name`, keeping the first copy ([Using the API](https://developers.facebook.com/documentation/ads-commerce/conversions-api/using-the-api)). Two hard failure modes to respect: an `event_time` older than 7 days errors the **entire** request and no events in it are processed, and offline/physical-store events should be uploaded within 62 days ([Using the API — Upload Time versus Event Transaction Time](https://developers.facebook.com/documentation/ads-commerce/conversions-api/using-the-api)). Temporary errors (1/2) and throttle errors (4/17/341) should be retried after waiting ([Handle Errors](https://developers.facebook.com/docs/graph-api/guides/error-handling)); permission and token errors are not retryable and need new tokens/permissions. Beyond these, no endpoint-specific retry/backoff algorithm is published for CAPI — anything more prescriptive is **unverified**.
 
@@ -241,7 +241,7 @@ Documented example: `fb.1.1596403881668.1116446470` ([fbp-and-fbc](https://devel
 
 **Assessment for this repo.** The integration surface we need is small and fully documented: one endpoint (`POST /v27.0/{pixel_id}/events`), SHA-256 hashing of customer-information parameters (native `node:crypto`), an `event_id` for dedup, and the error/backoff rules in section 8 — a ~100-line typed client on native `fetch` with zod-validated payloads matches the repo's existing hand-rolled Barion/Számlázz.hu pattern and its values (no-JS-first, minimal deps, strict typing without casts). Adopting the SDK instead would add `axios` plus six more runtime packages, ~37.8 MB of unpacked generated code we would barely touch, and a third-party `@types` package of unknown fidelity — while the features that genuinely add value (auto-hashing/normalization, request-context autofill, concurrent batching helpers) duplicate logic we would rather own and type ourselves. It is not unmaintained — if we ever want Meta's exact normalization behavior (e.g. the Parameter Builder's email/phone canonicalization) without maintaining it ourselves, the SDK is the documented way to get it — but for a purchase-event sender the hand-rolled client is the better fit.
 
-*Not independently verified:* GitHub issue-response health, dependents' usage patterns, or bundle-size impact on install time (npm page counts and manifest data are the evidence used here).
+_Not independently verified:_ GitHub issue-response health, dependents' usage patterns, or bundle-size impact on install time (npm page counts and manifest data are the evidence used here).
 
 ## 10. Implications for issue #135
 

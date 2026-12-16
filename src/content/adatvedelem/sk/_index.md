@@ -74,7 +74,7 @@ Stránka kontaktu zobrazuje iba naše kontaktné údaje; samotná návšteva str
 Stránka meria návštevnosť a konverzie objednávok. Ak výslovne súhlasíte, načítajú sa nasledujúce nástroje:
 
 - **Google Analytics / Google Ads** (Google LLC) — meria návštevnosť a konverzie objednávok prostredníctvom nástroja Google Tag Manager.
-- **Meta pixel** (Meta Platforms Inc.) — meria návštevnosť stránky a konverzie objednávok.
+- **Meta pixel a Meta Conversions API** (Meta Platforms Inc.) — meria návštevnosť stránky a konverzie objednávok. Ak udelíte marketingový súhlas, pri odoslaní objednávky sa k objednávke uložia aj identifikátory Meta z prehliadača (`_fbp`, a ak je k dispozícii, `_fbc`) a údaj `User-Agent` prehliadača a spolu s jednosmerným hashom vašej e-mailovej adresy (SHA-256) sa odošlú spoločnosti Meta zo servera na presné priradenie konverzie.
 
 Právnym základom merania je váš súhlas. Tieto nástroje ukladajú do vášho zariadenia cookies a poskytovateľom preposielajú IP adresu návštevníka a údaje o zariadení. Obidvaja poskytovatelia sú americké spoločnosti, a preto sa medzinárodný prenos údajov uskutočňuje na základe štandardných zmluvných doložiek Európskej komisie (SCC) a dohody o ochrane údajov (DPA) uzatvorenej s poskytovateľmi. Ak súhlas nedáte, meracie nástroje sa nenačítajú.
 
@@ -110,7 +110,7 @@ Ak súhlasíte s meracími nástrojmi, do vášho zariadenia sa môžu uložiť 
 
 ## 5. Ako dlho údaje uchovávame
 
-- **Objednávky a fakturačné údaje:** ak sa objednávka vybaví, uchovávame ju 8 rokov (povinná lehota na uchovávanie účtovných a daňových záznamov) a následne ju vymažeme; ak žiadosť o cenovú ponuku nevedie k objednávke, vymažeme ju po 12 mesiacoch.
+- **Objednávky a fakturačné údaje:** ak sa objednávka vybaví, uchovávame ju 8 rokov (povinná lehota na uchovávanie účtovných a daňových záznamov) a následne ju vymažeme; ak žiadosť o cenovú ponuku nevedie k objednávke, vymažeme ju po 12 mesiacoch. Identifikátory Meta (`_fbp`, `_fbc`) a údaj `User-Agent` zaznamenané pri objednávke na základe marketingového súhlasu sa uchovávajú po dobu uchovávania objednávky.
 - **Súhlas:** uložený vo vašom prehliadači, pri zmene voľby sa okamžite aktualizuje/vymaže.
 - **Nevyhnutné a meracie cookies:** po dobu uvedenú v bode 3, resp. podľa zásad ochrany osobných údajov spoločnosti Barion.
 - **Údaje o požiadavkách a záznamy chýb v Cloudflare:** na krátku dobu, podľa verejne dostupnej politiky uchovávania údajov spoločnosti Cloudflare.

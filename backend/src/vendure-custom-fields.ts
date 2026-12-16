@@ -36,6 +36,9 @@ declare module "@vendure/core/dist/entity/custom-entity-fields" {
     accessToken: string | null;
     vatMode: string | null;
     pickupPoint: PickupPointSnapshot | null;
+    metaFbp: string | null;
+    metaFbc: string | null;
+    metaUserAgent: string | null;
   }
 
   interface CustomShippingMethodFields {

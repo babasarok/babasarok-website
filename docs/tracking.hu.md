@@ -19,24 +19,27 @@ háttér.
   Google-hoz és/vagy a Metához (Facebook). Amit az oldalon bárhol beírsz, az nem
   kerül bele.
 - **Rendeléskor:** amikor leadod a rendelést, a Google és a Meta értesül róla,
-  hogy vásárlás történt, a rendelés végösszegével és a tételek számával együtt –
-  kizárólag akkor, ha hozzájárultál a marketing célú követéshez. A személyes
-  adataid nem részei ennek.
+  hogy vásárlás történt, a rendelés végösszegével, pénznemével és tételbontásával
+  együtt – kizárólag akkor, ha hozzájárultál a marketing célú követéshez. A Meta
+  felé a böngészős Pixel mellett a szerverünk is küld egy deduplikált `Purchase`
+  eseményt (Meta Conversions API), amely a Meta böngésző-/kattintás-azonosítókat
+  (`_fbp`/`_fbc`), a böngésző `User-Agent` adatát és az e-mail címed egyirányúan
+  kivonatolt (SHA-256) formáját tartalmazza.
 - **A rendelésed maga** (név, e-mail, telefon, szállítási mód és szállítási cím,
   üzenet, tételek, végösszeg) a saját üzemeltetésű webáruház-rendszerünkben
-  (Vendure) tárolódik. Kizárólag ide kerülnek a személyes adataid.
-- Nem működtetünk saját analitikai szoftvert; a követést teljes egészében a
-  Google Tag Manager és a Meta (Facebook) Pixel végzi, amelyeket a
-  `src/lib/tracking.ts` csak hozzájárulás után tölt be.
+  (Vendure) tárolódik.
+- Nem működtetünk saját analitikai szoftvert; a követést a Google Tag Manager, a
+  Meta (Facebook) Pixel és a szerveroldali Meta Conversions API végzi, amelyeket
+  a `src/lib/tracking.ts` csak hozzájárulás után engedélyez.
 
 ## Ki milyen adatot kap
 
-| Címzett                         | Mit kap                                                                                                                                                                                                                                 | Mikor                                                                 |
-| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| Google (Google Ads / GA4)       | Oldalmegtekintések (`PageView` / `virtualPageview`); rendelés esetén `conversion` esemény a rendelés végösszegével és standard hirdetési azonosítókkal, plusz form begin/submit jelzések                                                | Minden oldalon (hozzájárulással); leadott rendelés esetén (marketing) |
-| Meta (Facebook)                 | Oldalmegtekintések (`PageView`); rendelés esetén `Purchase` esemény a rendelés végösszegével és a tételek számával                                                                                                                      | Minden oldalon (marketing hozzájárulással); leadott rendelés esetén   |
-| Google és Meta (űrlapesemények) | Hogyan épül fel a rendelési űrlap – gombszöveg, mezőfeliratok (pl. `Név *`, `Email cím *`, `Telefonszám`) és beviteli mezőtípusok –, de soha nem az, amit bárki beírt                                                                   | Automatikusan, a rendelési űrlapon (hozzájárulással)                  |
-| Saját rendszerünk (Vendure)     | A teljes rendelés: név, e-mail, telefon, szállítási mód és szállítási cím, üzenet, termékenkénti bontás, végösszeg, valamint egy rendelésazonosító, amely alapján a rendelést össze tudjuk vetni a hozzá tartozó hirdetési konverzióval | Csak amikor leadod a rendelést                                        |
+| Címzett                         | Mit kap                                                                                                                                                                                                                                                                                       | Mikor                                                                                 |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Google (Google Ads / GA4)       | Oldalmegtekintések (`PageView` / `virtualPageview`); rendelés esetén `conversion` esemény a rendelés végösszegével és standard hirdetési azonosítókkal, plusz form begin/submit jelzések                                                                                                      | Minden oldalon (hozzájárulással); leadott rendelés esetén (marketing)                 |
+| Meta (Facebook)                 | Oldalmegtekintések (`PageView`), tölcsér-események (`ViewContent`, `AddToCart`, `InitiateCheckout`, `AddPaymentInfo`); rendelés esetén böngészős + szerveroldali `Purchase` esemény tételbontással, pénznemmel, végösszeggel, `_fbp`/`_fbc`, `User-Agent` és SHA-256 kivonatolt e-mail címmel | Minden oldalon / tölcsérlépésnél (marketing hozzájárulással); leadott rendelés esetén |
+| Google és Meta (űrlapesemények) | Hogyan épül fel a rendelési űrlap – gombszöveg, mezőfeliratok (pl. `Név *`, `Email cím *`, `Telefonszám`) és beviteli mezőtípusok –, de soha nem az, amit bárki beírt                                                                                                                         | Automatikusan, a rendelési űrlapon (hozzájárulással)                                  |
+| Saját rendszerünk (Vendure)     | A teljes rendelés: név, e-mail, telefon, szállítási mód és szállítási cím, üzenet, termékenkénti bontás, végösszeg, valamint egy rendelésazonosító, amely alapján a rendelést össze tudjuk vetni a hozzá tartozó hirdetési konverzióval                                                       | Csak amikor leadod a rendelést                                                        |
 
 ## A követés által beállított cookie-k
 

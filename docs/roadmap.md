@@ -147,29 +147,16 @@ to an English default ([ADR 0024](adr/0024-english-default-locale.md)).
 
 ## Epic 7 design notes (Meta purchase tracking)
 
-Analysis parked until the payment work touches conversions, so it isn't
-re-derived. Today the Meta `Purchase` event fires client-side when the order
-is _placed_ (`CheckoutWizard.svelte`), before any payment. Once Barion
-redirects buyers to the gateway, that overstates conversions — the honest
-signal is a server-side Conversions-API purchase on payment confirmation,
-and it can only attribute to a Meta user if the order carries the Meta
-browser ids. The follow-up (issue #135) should:
-
-- store the Meta tracking handle (`_fbp` cookie, optionally `_fbc` from the
-  landing `fbclid`) on the order — only when the buyer gave `marketing`
-  consent (the pixel itself loads only after consent, `src/lib/tracking.ts`)
-- dedupe the client- and server-side Purchase events with a shared
-  `event_id`
-- update the privacy notice before shipping: it discloses `_fbp`/`_fbc` as
-  ad-measurement cookies (30 days / at most 365 days); persisting the handle
-  on long-retained orders is a processing detail that must be stated, with a
-  retention story
-
-Storing the handle without a server-side consumer buys nothing, so per
-ADR 0021 §8 epic 7 ships no Meta changes: the handle storage, the
-server-side Conversions-API consumer, `event_id` dedupe, item-level
-payload, basket tracking and the privacy-notice update are all issue
-#135 — the client-side Purchase event stays as-is until then.
+Meta tracking (issue #135) runs both client-side (Meta Pixel funnel events
+`ViewContent`, `AddToCart`, `InitiateCheckout`, `AddPaymentInfo`, and `Purchase`
+at order placement with `contents[]`, order currency, manual advanced matching,
+and `eventID = order.code`) and server-side (Meta Conversions API `Purchase`
+from `backend/src/plugins/meta-capi/` on the first `AddingItems → ArrangingPayment`
+transition, deduped via `event_id = order.code`). Meta browser/click handles
+(`metaFbp`, `metaFbc`) and `metaUserAgent` are stored on the order only under
+`marketing` consent, cleared from the active basket on withdrawal, and disclosed
+in the privacy notice in all three locales. Per-domain pixels (`babasarok.net`,
+`bellacot.eu`) are selected by `order.customFields.originDomain`.
 
 ## Owner post-order flow (epics 5, 6 and 7)
 

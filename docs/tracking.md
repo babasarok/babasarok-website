@@ -15,22 +15,25 @@ needed. Normative behavior lives in
   (Facebook) according to your choice. Nothing you type anywhere on the site is
   included.
 - **Ordering:** when you submit an order, Google and Meta are told that a
-  purchase happened, along with the order total and the number of items — only
-  if you consented to marketing. Your personal details are not part of that.
+  purchase happened, along with the order total, currency and item breakdown —
+  only if you consented to marketing. For Meta, both the browser Pixel and our
+  server (Meta Conversions API) report the purchase with a shared order code for
+  deduplication, including your Meta browser/click identifiers (`_fbp`/`_fbc`),
+  browser `User-Agent`, and a one-way SHA-256 hash of your email address.
 - **Your order itself** (name, email, phone, delivery method and address,
-  message, items, total) is stored in our own order system (Vendure). That is
-  the only place your personal data goes.
-- We don't run our own analytics software; tracking is handled entirely by
-  Google Tag Manager and the Meta (Facebook) Pixel, gated by `src/lib/tracking.ts`.
+  message, items, total) is stored in our own order system (Vendure).
+- We don't run our own analytics software; tracking is handled by Google Tag
+  Manager, the Meta (Facebook) Pixel, and the server-side Meta Conversions API,
+  gated by `src/lib/tracking.ts`.
 
 ## Who receives what
 
-| Recipient                   | What they receive                                                                                                                                                                | When                                                        |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| Google (Google Ads / GA4)   | Page views (`PageView` / `virtualPageview`); on an order: a `conversion` event with the order total and standard ad identifiers, plus form begin/submit signals                  | Every page (with consent); on a submitted order (marketing) |
-| Meta (Facebook)             | Page views (`PageView`); on an order: a `Purchase` event with the order total and the item count                                                                                 | Every page (with marketing consent); on a submitted order   |
-| Google & Meta (form events) | How the order form is built — button text, field labels (e.g. `Név *`, `Email cím *`, `Telefonszám`) and input types — but never what anyone typed                               | Automatically, around the order form (with consent)         |
-| Us (Vendure order system)   | The full order: name, email, phone, delivery method and address, message, per-item breakdown, total, plus an order reference that lets us match the order with its ad conversion | Only when you submit an order                               |
+| Recipient                   | What they receive                                                                                                                                                                                                                                      | When                                                                    |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
+| Google (Google Ads / GA4)   | Page views (`PageView` / `virtualPageview`); on an order: a `conversion` event with the order total and standard ad identifiers, plus form begin/submit signals                                                                                        | Every page (with consent); on a submitted order (marketing)             |
+| Meta (Facebook)             | Page views (`PageView`), funnel events (`ViewContent`, `AddToCart`, `InitiateCheckout`, `AddPaymentInfo`); on an order: browser + server `Purchase` events with item breakdown, currency, total, `_fbp`/`_fbc`, `User-Agent`, and SHA-256 hashed email | Every page / funnel step (with marketing consent); on a submitted order |
+| Google & Meta (form events) | How the order form is built — button text, field labels (e.g. `Név *`, `Email cím *`, `Telefonszám`) and input types — but never what anyone typed                                                                                                     | Automatically, around the order form (with consent)                     |
+| Us (Vendure order system)   | The full order: name, email, phone, delivery method and address, message, per-item breakdown, total, plus an order reference that lets us match the order with its ad conversion                                                                       | Only when you submit an order                                           |
 
 ## Cookies set by tracking
 

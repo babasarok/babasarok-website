@@ -823,19 +823,15 @@ request ids from the persisted attempt count.
 
 ### 8. Meta purchase tracking
 
-**Follow-up, not bundled with epic 7 — tracked in
-[issue #135](https://github.com/babasarok/babasarok-website/issues/135).**
-Tracking changes need extra care, and the rework is bigger than the
-timing fix: the current Purchase payload doesn't represent Vendure order
-items and baskets aren't tracked at all. Epic 7 ships no Meta changes:
-the Meta handle (`_fbp`, optionally `_fbc`, stored on the order under
-`marketing` consent) belongs to the issue too, because nothing reads it
-before the server-side consumer exists and holding an unused tracking id
-goes against data minimisation. Until the rework, the client-side
-Purchase keeps firing at placement (pre-Barion behavior). The handle
-storage, the server-side Conversions-API event, `event_id` dedupe,
-item-level payload, basket tracking and the privacy-notice update all
-live in the issue.
+Implemented in issue #135 (`backend/src/plugins/meta-capi/` + `src/lib/metaEvents.ts`).
+Under `marketing` consent, checkout stores `metaFbp`, `metaFbc`, and
+`metaUserAgent` on the order, fires the client-side `Purchase` event at order
+placement with `eventID = order.code`, `contents[]`, order currency, and manual
+advanced matching, and the backend sends the deduplicated server-side
+Conversions API `Purchase` event on the first `AddingItems → ArrangingPayment`
+transition (per-domain pixel chosen via `order.customFields.originDomain`).
+Client-side funnel events (`ViewContent`, `AddToCart`, `InitiateCheckout`,
+`AddPaymentInfo`) and the three-locale privacy notice updates ship alongside it.
 
 ### 9. Multi-market boundary (epic 9)
 

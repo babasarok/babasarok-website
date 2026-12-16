@@ -20,6 +20,7 @@
   import { remoteValue } from "@/lib/catalog/remote.svelte";
   import { bothReady, catalogStore } from "@/lib/catalog/store";
   import type { Locale } from "@/lib/i18n";
+  import { trackMetaViewContent } from "@/lib/metaEvents";
   import { productionTimeLabel } from "@/lib/productionTime";
   import { translateMessage } from "@/lib/i18next-client";
   import { storefrontState } from "@/lib/storefront/client";
@@ -144,12 +145,33 @@
     product.retry();
   }
 
+  let viewedProductSlug: string | undefined;
+
   $effect(() => {
     if (product.current.status !== "ready" || product.current.value === null) {
       return;
     }
 
-    document.title = product.current.value.name;
+    const loaded = product.current.value;
+
+    document.title = loaded.name;
+
+    if (currencyCode === undefined || loaded.slug === viewedProductSlug) {
+      return;
+    }
+
+    const contentId = selectedVariantId ?? loaded.variantIds[0];
+
+    if (!contentId) {
+      return;
+    }
+
+    viewedProductSlug = loaded.slug;
+    trackMetaViewContent({
+      contentId,
+      currency: currencyCode,
+      contentName: loaded.name,
+    });
   });
 </script>
 

@@ -1,4 +1,5 @@
 import { PUBLIC_VENDURE_API_URL } from "astro:env/client";
+import { trackMetaAddToCart } from "@/lib/metaEvents";
 import { pageLanguageCode } from "@/lib/vendure/client";
 import { storefrontState, waitForStorefrontSelection } from "@/lib/storefront/client";
 import type { StorefrontCode } from "@/lib/storefront/policy";
@@ -182,8 +183,22 @@ class Basket {
     const storefront = this.#storefront;
     const generation = this.#generation;
     const result = await this.api.addItem(input);
+    const applied = this.apply(result, storefront, generation);
 
-    return this.apply(result, storefront, generation);
+    if (applied.ok) {
+      const addedLine = applied.value.lines.findLast(
+        (line) => line.productVariant.id === input.productVariantId
+      );
+
+      trackMetaAddToCart({
+        contentId: input.productVariantId,
+        quantity: input.quantity,
+        currency: applied.value.currencyCode,
+        valueMinor: addedLine ? addedLine.unitPriceWithTax * input.quantity : 0,
+      });
+    }
+
+    return applied;
   }
 
   async adjust(orderLineId: string, quantity: number): Promise<Result<Order>> {
