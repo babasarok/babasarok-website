@@ -9,7 +9,9 @@ import {
   entryIdForLocale,
   localeFromEntryId,
   localeFromPathname,
+  locales,
 } from "../lib/i18n";
+import { LOCALE_STORAGE_KEY } from "@/lib/browser-locale";
 import "../styles/global.css";
 
 import { ClientRouter } from "astro:transitions";
@@ -74,6 +76,41 @@ const altTitle = title.replaceAll(brand.name, altBrand.name);
     <meta charset="utf-8" />
     <meta http-equiv="x-ua-compatible" content="ie=edge" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script is:inline define:vars={{ locales, defaultLocale, localeStorageKey: LOCALE_STORAGE_KEY }}
+    >
+      (function () {
+        var segment = location.pathname.split("/")[1];
+
+        if (locales.indexOf(segment) !== -1) {
+          return;
+        }
+
+        var preferred;
+
+        try {
+          var stored = localStorage.getItem(localeStorageKey);
+
+          if (stored && locales.indexOf(stored) !== -1) {
+            preferred = stored;
+          }
+        } catch {}
+
+        if (!preferred && navigator.languages) {
+          for (var i = 0; i < navigator.languages.length; i++) {
+            var candidate = navigator.languages[i].toLowerCase().split("-")[0];
+
+            if (locales.indexOf(candidate) !== -1) {
+              preferred = candidate;
+              break;
+            }
+          }
+        }
+
+        if (preferred && preferred !== defaultLocale) {
+          location.replace("/" + preferred + location.pathname + location.search + location.hash);
+        }
+      })();
+    </script>
     <!-- gtag shim: the GTM container (loaded only after consent, see
          ConsentBanner) pushes its calls into this shared dataLayer, but does
          not define gtag(). Keep the shim so unconsented pages stay no-ops. -->
@@ -173,19 +210,13 @@ const altTitle = title.replaceAll(brand.name, altBrand.name);
     <Font cssVariable="--font-base" preload />
     <Font cssVariable="--font-heading" preload />
     <ClientRouter />
-    <!-- Language negotiation (ADR 0024): on full loads and ClientRouter
-         navigations alike, a bare URL sends a Hungarian visitor to its /hu/
-         twin. History traversals are left alone: the browser has already
-         committed the entry's URL, and the router swaps without a new one. -->
+    <!-- Language negotiation (ADR 0024): full loads redirect synchronously in
+         <head>; this listener handles ClientRouter navigations. History
+         traversals are left alone: the browser has already committed the
+         entry's URL, and the router swaps without a new one. -->
     <script>
       import { preferredLocale } from "@/lib/browser-locale";
       import { negotiatedUrl } from "@/lib/i18n";
-
-      const target = negotiatedUrl(new URL(globalThis.location.href), preferredLocale());
-
-      if (target) {
-        globalThis.location.replace(target);
-      }
 
       document.addEventListener("astro:before-preparation", (event) => {
         if (event.navigationType === "traverse") {
