@@ -13,6 +13,7 @@ import {
 import { HistoryEntryType } from "@vendure/common/lib/generated-types";
 import type { RequestContext } from "@vendure/core";
 import { VENDURE_LANGUAGE_CODES } from "../../language-codes";
+import { paymentArrangement } from "../../shared/arrangement";
 import { orderLanguage } from "../../shared/messages";
 import {
   CustomerAdditionalPaymentRequiredEvent,
@@ -54,7 +55,11 @@ export class CustomerOrderUpdateRelay implements OnApplicationBootstrap {
       return;
     }
 
-    if (event.toState !== "ArrangingAdditionalPayment" && event.toState !== "DepositPaid") {
+    if (
+      event.toState !== "ArrangingAdditionalPayment" &&
+      event.toState !== "DepositPaid" &&
+      event.toState !== "ArrangingPayment"
+    ) {
       return;
     }
 
@@ -72,7 +77,7 @@ export class CustomerOrderUpdateRelay implements OnApplicationBootstrap {
   private async publish(event: OrderStateTransitionEvent): Promise<void> {
     const order = await this.connection.getRepository(event.ctx, Order).findOne({
       where: { id: event.order.id },
-      relations: { payments: { refunds: true } },
+      relations: { payments: { refunds: true }, shippingLines: { shippingMethod: true } },
     });
 
     if (order === null) {
@@ -103,7 +108,10 @@ export class CustomerOrderUpdateRelay implements OnApplicationBootstrap {
       );
     }
 
-    if (event.toState === "DepositPaid" && codRemainderUpdateWanted(stay)) {
+    const codDepositUnpaid =
+      event.toState === "ArrangingPayment" && paymentArrangement(order).kind === "deposit";
+
+    if ((event.toState === "DepositPaid" || codDepositUnpaid) && codRemainderUpdateWanted(stay)) {
       await this.eventBus.publish(
         new CustomerCodRemainderUpdatedEvent(orderCtx, orderId, order.code)
       );

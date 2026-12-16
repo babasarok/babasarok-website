@@ -1,6 +1,7 @@
 import { Order, TransactionalConnection, totalCoveredByPayments } from "@vendure/core";
 import { EmailEventListener } from "@vendure/email-plugin";
 import { bankTransferAllowed } from "../../bank-transfer-handler";
+import { paymentArrangement } from "../../shared/arrangement";
 import { messages, orderLanguage } from "../../shared/messages";
 import { orderPageEmailUrl } from "../customer-orders/order-page-link";
 import {
@@ -88,7 +89,12 @@ export const codRemainderUpdatedHandler = new EmailEventListener("cod-remainder-
     });
 
     const languageCode = event.ctx.languageCode;
-    const remainder = Math.max(0, order.totalWithTax - totalCoveredByPayments(order));
+    const arrangement = paymentArrangement(order);
+    const covered = Math.max(
+      totalCoveredByPayments(order),
+      arrangement.kind === "deposit" ? arrangement.deposit : 0
+    );
+    const remainder = Math.max(0, order.totalWithTax - covered);
 
     return {
       orderCode: order.code,
