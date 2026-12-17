@@ -14,6 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import type { SimpleGraphQLClient } from "@vendure/testing";
 import { env } from "../dist/env";
+import { STOREFRONTS } from "../dist/shared/storefront";
 import { FakeGlsClient } from "../dist/plugins/gls/fake-gls-client";
 import { GLS_CLIENT, GlsService } from "../dist/plugins/gls/gls.service";
 import { ORDER_SESSION_COOKIE_NAME } from "../src/plugins/customer-orders/order-access";
@@ -214,6 +215,41 @@ async function rawExchange(
   };
 }
 
+/**
+ * Logs into the admin API with a raw request and returns the session cookies
+ * the login sets, so a test can replay a browser that holds a dashboard login
+ * beside its shop session (both APIs share the host, so the browser sends
+ * every cookie to both).
+ */
+async function dashboardLoginCookies(): Promise<string[]> {
+  const response = await fetch(`${apiBaseUrl()}/admin-api`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Apollo-Require-Preflight": "true" },
+    body: JSON.stringify({
+      query:
+        "mutation($username: String!, $password: String!) { login(username: $username, password: $password) { __typename } }",
+      variables: { username: env.superadmin.email, password: env.superadmin.password },
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`The dashboard login HTTP request failed with ${String(response.status)}`);
+  }
+
+  const parsed = z
+    .object({ data: z.object({ login: z.object({ __typename: z.string() }) }) })
+    .parse(await response.json());
+
+  if (parsed.data.login.__typename !== "CurrentUser") {
+    throw new Error("The dashboard login was refused.");
+  }
+
+  return response.headers
+    .getSetCookie()
+    .map((cookie) => cookie.split(";").at(0) ?? "")
+    .filter((cookie) => cookie !== "");
+}
+
 async function allEmailsFor(code: string): Promise<EmailFile[]> {
   const files = (await readdir(EMAIL_OUT_DIR).catch(() => [])).filter((file) =>
     file.includes(code.toLowerCase())
@@ -367,6 +403,42 @@ describe("the order view's access seam", () => {
     );
 
     expect(unknown.customerOrder).toBeNull();
+  });
+
+  it("keeps the placing session's view working beside a dashboard login", async () => {
+    const dashboardCookies = await dashboardLoginCookies();
+
+    // The prod incident (order 4BXYQRNLGBW4XFHG): the dashboard's login
+    // cookie shared the shop's `session` name on the same host, so the order
+    // page's credentials-included view call arrived with the admin session,
+    // which Vendure discards cross-API — the bearer never got read and the
+    // view refused its own placing session.
+    expect(dashboardCookies.some((cookie) => cookie.startsWith("session="))).toBe(false);
+
+    const { shopper, order } = await placedOrder(server);
+    // The client captures the shop session's bearer token from the responses.
+    const token = shopper.client.getAuthToken();
+
+    const shadowed = await fetch(shopApiUrl(), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Apollo-Require-Preflight": "true",
+        Authorization: `Bearer ${token}`,
+        "vendure-token": STOREFRONTS.hu.channel.token,
+        Cookie: dashboardCookies.join("; "),
+      },
+      body: JSON.stringify({
+        query: ORDER_VIEW,
+        variables: { orderCode: order.code, accessToken: null },
+      }),
+    });
+
+    expect(shadowed.ok).toBe(true);
+
+    const view = z.object({ data: ViewSchema }).parse(await shadowed.json());
+
+    expect(view.data.customerOrder?.code).toBe(order.code);
   });
 
   it("shows the line's configuration summary in the order's language", async () => {

@@ -229,7 +229,11 @@ export const config: VendureConfig = {
     // previews, cross-site to the API), authenticate without third-party
     // cookies.
     tokenMethod: ["cookie", "bearer"],
-    cookieOptions: { secret: env.tokenSecret },
+    // Distinct names: both APIs share the api host, so a same-named cookie
+    // pair would shadow the shop session on the site's credentials-included
+    // calls (the order page's view refused its own placing session whenever
+    // the browser also held a dashboard login — prod order 4BXYQRNLGBW4XFHG).
+    cookieOptions: { secret: env.tokenSecret, name: { shop: "session", admin: "admin_session" } },
     superadminCredentials: {
       identifier: env.superadmin.email ?? "admin@babasarok.local",
       // Vendure's own superadmin bootstrap (AdministratorService.initAdministrators)
