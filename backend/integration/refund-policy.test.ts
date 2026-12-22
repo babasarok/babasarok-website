@@ -16,8 +16,9 @@ import { InvoicingService, SZAMLAZZ_AGENT } from "../dist/plugins/invoicing/invo
 import type { DocumentKind } from "../dist/plugins/invoicing/invoice-xml";
 import "../src/order-state-process";
 import { seedCatalog } from "./fixtures";
+import { transitionOrder } from "./gls-flow";
 import { apiBaseUrl, run, startServer, type IntegrationServer } from "./harness";
-import { szalag } from "./lines";
+import { parna, szalag } from "./lines";
 import {
   addLine,
   chooseShipping,
@@ -26,6 +27,7 @@ import {
   setCustomer,
   setOrderNotes,
   transitionTo,
+  type LineSpec,
   type Order as ShopOrder,
 } from "./shop";
 
@@ -53,7 +55,12 @@ const ADMIN_ORDER_QUERY = `query($code: String!) {
   orders(options: { filter: { code: { eq: $code } } }) {
     items {
       id code state totalWithTax
-      payments { id amount method state metadata }
+      lines { id quantity }
+      payments {
+        id amount method state metadata
+        refunds { id state total }
+      }
+      modifications { id priceChange refund { id } }
     }
   }
 }`;
@@ -66,6 +73,7 @@ const AdminOrderSchema = z.object({
         code: z.string(),
         state: z.string(),
         totalWithTax: z.number(),
+        lines: z.array(z.object({ id: z.string(), quantity: z.number() })),
         payments: z.array(
           z.object({
             id: z.string(),
@@ -73,6 +81,14 @@ const AdminOrderSchema = z.object({
             method: z.string(),
             state: z.string(),
             metadata: z.record(z.string(), z.unknown()),
+            refunds: z.array(z.object({ id: z.string(), state: z.string(), total: z.number() })),
+          })
+        ),
+        modifications: z.array(
+          z.object({
+            id: z.string(),
+            priceChange: z.number(),
+            refund: z.object({ id: z.string() }).nullable(),
           })
         ),
       })
@@ -96,7 +112,7 @@ async function adminOrder(code: string): Promise<AdminOrder> {
 const REFUND_MUTATION = `mutation($input: RefundOrderInput!) {
   refundOrder(input: $input) {
     __typename
-    ... on Refund { id state total }
+    ... on Refund { id state total lines { orderLineId quantity } }
     ... on ErrorResult { errorCode message }
   }
 }`;
@@ -108,6 +124,7 @@ const RefundResultSchema = z.object({
       id: z.string(),
       state: z.string(),
       total: z.number(),
+      lines: z.array(z.object({ orderLineId: z.string(), quantity: z.number() })),
     }),
     z.object({ __typename: z.string(), message: z.string().optional() }),
   ]),
@@ -115,11 +132,29 @@ const RefundResultSchema = z.object({
 
 type RefundResult = z.output<typeof RefundResultSchema>["refundOrder"];
 
-async function refundOrder(paymentId: string, amount: number): Promise<RefundResult> {
+interface RefundInput {
+  amount?: number;
+  shipping?: number;
+  lines?: { orderLineId: string; quantity: number }[];
+}
+
+async function refundOrder(paymentId: string, input: RefundInput): Promise<RefundResult> {
   return (
-    await run(server.admin, REFUND_MUTATION, { input: { paymentId, amount } }, RefundResultSchema)
+    await run(server.admin, REFUND_MUTATION, { input: { paymentId, ...input } }, RefundResultSchema)
   ).refundOrder;
 }
+
+const MODIFY_MUTATION = `mutation($input: ModifyOrderInput!) {
+  modifyOrder(input: $input) {
+    __typename
+    ... on Order { totalWithTax }
+    ... on ErrorResult { message }
+  }
+}`;
+
+const ModifyResultSchema = z.object({
+  modifyOrder: z.object({ __typename: z.string(), totalWithTax: z.number().optional() }),
+});
 
 const SETTLE_REFUND_MUTATION = `mutation($input: SettleRefundInput!) {
   settleRefund(input: $input) {
@@ -181,12 +216,42 @@ function stornoRequest(documentNumber: string): { action: string; xml: string } 
   );
 }
 
+function helyesbitoRequest(code: string): { action: string; xml: string } | undefined {
+  return invoiceRequests(code).findLast((request) =>
+    request.xml.includes("<helyesbitoszamla>true</helyesbitoszamla>")
+  );
+}
+
+function tetelBlocks(xml: string): string[] {
+  return [...xml.matchAll(/<tetel>[\s\S]*?<\/tetel>/g)].map((match) => match[0]);
+}
+
+function tetelNamed(xml: string, name: string): string {
+  const block = tetelBlocks(xml).find((candidate) =>
+    candidate.includes(`<megnevezes>${name}</megnevezes>`)
+  );
+
+  if (block === undefined) {
+    throw new Error(`No "${name}" line in the document: ${xml}`);
+  }
+
+  return block;
+}
+
+function lineGrosses(xml: string): number[] {
+  return [...xml.matchAll(/<bruttoErtek>(-?\d+)<\/bruttoErtek>/g)].map((match) => Number(match[1]));
+}
+
 async function placedOrder(
-  shippingCode: string
+  shippingCode: string,
+  lines: LineSpec[] = [szalag(150)]
 ): Promise<{ shopper: ReturnType<typeof newShopper>; order: ShopOrder }> {
   const shopper = newShopper(server);
 
-  await addLine(shopper, szalag(150));
+  for (const line of lines) {
+    await addLine(shopper, line);
+  }
+
   await setCustomer(shopper);
   await setAddress(shopper);
   await chooseShipping(shopper, shippingCode);
@@ -275,7 +340,7 @@ describe("deposit refund", () => {
 
     expect(payment?.metadata["role"]).toBe("deposit");
 
-    const result = await refundOrder(payment?.id ?? "", 6000);
+    const result = await refundOrder(payment?.id ?? "", { amount: 6000 });
 
     expect("__typename" in result && result.__typename).toBe("Refund");
     expect("state" in result && result.state).toBe("Pending");
@@ -295,7 +360,7 @@ describe("the settled refund's document follow-up", () => {
     expect(eloleg?.documentNumber).toMatch(/^FAKE-2026-/);
 
     const fresh = await adminOrder(order.code);
-    const refund = await refundOrder(fresh.payments[0]?.id ?? "", 6000);
+    const refund = await refundOrder(fresh.payments[0]?.id ?? "", { amount: 6000 });
 
     expect("id" in refund).toBe(true);
 
@@ -344,7 +409,7 @@ describe("the settled refund's document follow-up", () => {
 
     expect(szamla?.documentNumber).toMatch(/^FAKE-2026-/);
 
-    const refund = await refundOrder(paymentId ?? "", 5000);
+    const refund = await refundOrder(paymentId ?? "", { amount: 5000 });
 
     expect("state" in refund && refund.state).toBe("Settled");
 
@@ -354,13 +419,184 @@ describe("the settled refund's document follow-up", () => {
     expect(correction?.refundId).toBe(Number("id" in refund ? refund.id : ""));
     expect(Number(correction?.amount)).toBe(-5000);
 
-    const request = invoiceRequests(order.code).at(-1);
+    const request = helyesbitoRequest(order.code);
+    const xml = request?.xml ?? "";
 
-    expect(request?.xml).toContain("<helyesbitoszamla>true</helyesbitoszamla>");
-    expect(request?.xml).toContain(
+    expect(xml).toContain("<helyesbitoszamla>true</helyesbitoszamla>");
+    expect(xml).toContain(
       `<helyesbitettSzamlaszam>${szamla?.documentNumber}</helyesbitettSzamlaszam>`
     );
-    expect(request?.xml).toContain("<bruttoErtek>-5000</bruttoErtek>");
+    expect(tetelBlocks(xml)).toHaveLength(1);
+    expect(tetelNamed(xml, `Visszatérítés — Babasarok rendelés #${order.code}`)).toContain(
+      "<bruttoErtek>-5000</bruttoErtek>"
+    );
+  });
+
+  it("itemizes the refunded product and shipping lines on the helyesbítő", async () => {
+    const { shopper, order } = await placedOrder("gls-elore-utalas", [
+      parna({ material: "int-pamut" }),
+      szalag(150),
+    ]);
+    const placed = await adminOrder(order.code);
+
+    expect(placed.totalWithTax).toBe(10_500);
+
+    await settleBarion(shopper, order, placed.totalWithTax);
+
+    const settled = await adminOrder(order.code);
+    const paymentId = settled.payments[0]?.id;
+    const parnaLine = order.lines.find((line) => line.productVariant.sku === "int-parna");
+
+    expect(paymentId).toBeDefined();
+    expect(parnaLine).toBeDefined();
+
+    if (paymentId === undefined || parnaLine === undefined) {
+      throw new Error("the placed order lacks its Barion payment or párna line");
+    }
+
+    const szamla = (await settledRows(order.code, "szamla")).at(0);
+    const refund = await refundOrder(paymentId, {
+      lines: [{ orderLineId: parnaLine.id, quantity: 1 }],
+      shipping: 2500,
+    });
+
+    if (!("state" in refund)) {
+      throw new Error(`the refund was refused: ${refund.message ?? "ismeretlen hiba"}`);
+    }
+
+    expect(refund.state).toBe("Settled");
+    expect(refund.total).toBe(7500);
+    expect(refund.lines).toEqual([{ orderLineId: parnaLine.id, quantity: 1 }]);
+
+    const correction = (await settledRows(order.code, "helyesbito")).at(0);
+
+    expect(correction?.refundId).toBe(Number(refund.id));
+    expect(Number(correction?.amount)).toBe(-7500);
+
+    const xml = helyesbitoRequest(order.code)?.xml ?? "";
+
+    expect(xml).toContain("<helyesbitoszamla>true</helyesbitoszamla>");
+    expect(xml).toContain(
+      `<helyesbitettSzamlaszam>${szamla?.documentNumber}</helyesbitettSzamlaszam>`
+    );
+    expect(tetelBlocks(xml)).toHaveLength(2);
+
+    const product = tetelNamed(xml, "Párna");
+
+    expect(product).toContain("<mennyiseg>1</mennyiseg>");
+    expect(product).toContain("<afakulcs>AAM</afakulcs>");
+    expect(product).toContain("<bruttoErtek>-5000</bruttoErtek>");
+
+    const shipping = tetelNamed(xml, "Szállítás");
+
+    expect(shipping).toContain("<mennyiseg>1</mennyiseg>");
+    expect(shipping).toContain("<bruttoErtek>-2500</bruttoErtek>");
+    expect(lineGrosses(xml).reduce((sum, gross) => sum + gross, 0)).toBe(-7500);
+  });
+
+  it("itemizes the helyesbítő for an order-modification reduction refund", async () => {
+    const { shopper, order } = await placedOrder("gls-elore-utalas", [szalag(120, 2)]);
+    const placed = await adminOrder(order.code);
+
+    await settleBarion(shopper, order, placed.totalWithTax);
+
+    const settled = await adminOrder(order.code);
+    const szamla = (await settledRows(order.code, "szamla")).at(0);
+    const payment = settled.payments[0];
+    const line = settled.lines[0];
+
+    expect(szamla?.documentNumber).toMatch(/^FAKE-2026-/);
+    expect(payment?.state).toBe("Settled");
+    expect(line?.quantity).toBe(2);
+
+    if (payment === undefined || line === undefined) {
+      throw new Error("the settled order lacks its payment or line");
+    }
+
+    expect(await transitionOrder(server, placed, "Modifying")).toBe("Modifying");
+
+    const modified = await run(
+      server.admin,
+      MODIFY_MUTATION,
+      {
+        input: {
+          orderId: placed.id,
+          dryRun: false,
+          adjustOrderLines: [{ orderLineId: line.id, quantity: 1 }],
+          refunds: [{ paymentId: payment.id, amount: 2400 }],
+        },
+      },
+      ModifyResultSchema
+    );
+
+    expect(modified.modifyOrder).toMatchObject({ __typename: "Order", totalWithTax: 4900 });
+
+    const afterModify = await adminOrder(order.code);
+    const modification = afterModify.modifications.at(0);
+
+    expect(modification?.priceChange).toBe(-2400);
+    expect(modification?.refund).not.toBeNull();
+
+    const correction = (await settledRows(order.code, "helyesbito")).at(0);
+
+    expect(correction?.refundId).toBe(Number(modification?.refund?.id));
+    expect(Number(correction?.amount)).toBe(-2400);
+
+    const xml = helyesbitoRequest(order.code)?.xml ?? "";
+
+    expect(xml).toContain(
+      `<helyesbitettSzamlaszam>${szamla?.documentNumber}</helyesbitettSzamlaszam>`
+    );
+    expect(xml).not.toContain("Visszatérítés");
+    expect(tetelBlocks(xml)).toHaveLength(1);
+
+    const product = tetelNamed(xml, "Szalag");
+
+    expect(product).toContain("<mennyiseg>1</mennyiseg>");
+    expect(product).toContain("<bruttoErtek>-2400</bruttoErtek>");
+  });
+
+  it("keeps the generic correction line when an override amount undershoots the refunded lines", async () => {
+    const { shopper, order } = await placedOrder("gls-elore-utalas", [
+      parna({ material: "int-pamut" }),
+      szalag(150),
+    ]);
+    const placed = await adminOrder(order.code);
+
+    await settleBarion(shopper, order, placed.totalWithTax);
+
+    const settled = await adminOrder(order.code);
+    const paymentId = settled.payments[0]?.id;
+    const parnaLine = order.lines.find((line) => line.productVariant.sku === "int-parna");
+
+    if (paymentId === undefined || parnaLine === undefined) {
+      throw new Error("the placed order lacks its Barion payment or párna line");
+    }
+
+    const refund = await refundOrder(paymentId, {
+      amount: 2000,
+      lines: [{ orderLineId: parnaLine.id, quantity: 1 }],
+    });
+
+    if (!("state" in refund)) {
+      throw new Error(`the refund was refused: ${refund.message ?? "ismeretlen hiba"}`);
+    }
+
+    expect(refund.state).toBe("Settled");
+    expect(refund.total).toBe(2000);
+    expect(refund.lines).toEqual([{ orderLineId: parnaLine.id, quantity: 1 }]);
+
+    const correction = (await settledRows(order.code, "helyesbito")).at(0);
+
+    expect(correction?.refundId).toBe(Number(refund.id));
+    expect(Number(correction?.amount)).toBe(-2000);
+
+    const xml = helyesbitoRequest(order.code)?.xml ?? "";
+
+    expect(tetelBlocks(xml)).toHaveLength(1);
+    expect(tetelNamed(xml, `Visszatérítés — Babasarok rendelés #${order.code}`)).toContain(
+      "<bruttoErtek>-2000</bruttoErtek>"
+    );
   });
 
   it("storno's the számla when the settled Barion refund covers the order", async () => {
@@ -377,7 +613,7 @@ describe("the settled refund's document follow-up", () => {
     const szamlaRows = await settledRows(order.code, "szamla");
     const szamla = szamlaRows.at(0);
 
-    const refund = await refundOrder(paymentId ?? "", placed.totalWithTax);
+    const refund = await refundOrder(paymentId ?? "", { amount: placed.totalWithTax });
 
     expect("state" in refund && refund.state).toBe("Settled");
 

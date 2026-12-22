@@ -434,10 +434,23 @@ remainder — no online payment; courier collects updated amount
   `role: "deposit"` payment → issued előlegszámla, or számla/végszámla) and
   issues:
 
-| Refund vs. the document it corrects | Document                                                                                                                                                                                                                                       |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| refund covers the document          | **stornó** (`xmlszamlast`, `<tipus>SS</tipus>`, `<szamlaszam>` = voided document number), recorded as kind `storno` with voided document's amount negated                                                                                      |
-| partial                             | **helyesbítő számla** (`helyesbitoszamla` + `helyesbitettSzamlaszam` = issued document number) with one negative line for refunded amount under order's VAT mode (same per-line arithmetic for negated amounts), recorded as kind `helyesbito` |
+| Refund vs. the document it corrects | Document                                                                                                                                                                                                                                                                          |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| refund covers the document          | **stornó** (`xmlszamlast`, `<tipus>SS</tipus>`, `<szamlaszam>` = voided document number), recorded as kind `storno` with voided document's amount negated                                                                                                                         |
+| partial                             | **helyesbítő számla** (`helyesbitoszamla` + `helyesbitettSzamlaszam` = issued document number) with itemized negative product/shipping lines, a generic negative remainder line on a shortfall, or one generic negative line when it can't itemize; recorded as kind `helyesbito` |
+
+- **Itemized helyesbítő:** positive `RefundLine` → negative product line (localized
+  variant name, refunded quantity, negated `proratedUnitPriceWithTax × quantity`
+  gross, order line VAT rate/fallback; zero-gross skipped); a linked
+  `OrderModification` supplies negative quantity deltas when there are no positive
+  `RefundLine`s. `refund.shipping > 0` → one negative shipping line at the shipping
+  line's VAT rate (even if current shipping is zero). Reconcile to `refund.total`:
+  exact → itemized; shortfall → itemized + generic remainder line; overshoot →
+  generic line (except a whole single-payment reductions-only modification refund
+  with one product line, rescaled to the refunded item amount). Amount-only/override
+  refunds, mixed/split modification refunds and előlegszámla corrections → one
+  generic negative line under order VAT mode; same per-line arithmetic holds for
+  negated amounts.
 
 - COD deposit's kept money never fires document: gate blocked refund; előlegszámla
   stays valid. Refund settling against deposit payment (fulfillment not started —
@@ -470,7 +483,10 @@ remainder — no online payment; courier collects updated amount
   one `storno` IssuedDocument row stamped with refund id exists.
 - **Scenario: The partial refund issues the helyesbítő** — WHEN settled refund
   does not cover document it corrects → helyesbítő számla issued paired to
-  document number with one negative line for refunded amount.
+  document number with negative lines for refunded product lines and shipping,
+  plus a generic negative remainder line when those total less than the refund —
+  or one generic negative line for an amount-only/override refund, előlegszámla
+  correction or unreconciled itemization.
 - **Scenario: One document per refund** — WHEN same settled refund fires follow-up
   twice → Agent received one request; one IssuedDocument row exists.
 - **Scenario: The kept deposit issues nothing** — WHEN started order's deposit

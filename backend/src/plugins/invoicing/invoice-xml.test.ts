@@ -29,6 +29,12 @@ describe("netOf", () => {
     expect(netOf(2400, 27)).toBe(1890);
     expect(netOf(6000, 27)).toBe(4724);
   });
+
+  it("rounds negative amounts symmetrically", () => {
+    expect(netOf(-2400, 27)).toBe(-1890);
+    expect(netOf(-8000, 27)).toBe(-6299);
+    expect(netOf(-3, 20)).toBe(-3);
+  });
 });
 
 describe("buildInvoiceXml", () => {
@@ -294,6 +300,41 @@ describe("buildInvoiceXml", () => {
     expect(xml).toContain("<nettoErtek>-3937</nettoErtek>");
     expect(xml).toContain("<afaErtek>-1063</afaErtek>");
     expect(xml).toContain("<bruttoErtek>-5000</bruttoErtek>");
+  });
+
+  it("mirrors a positive multi-quantity line's rounding on the negative correction", () => {
+    const xml = buildInvoiceXml({
+      ...PAID_SZAMLA,
+      kind: "helyesbito",
+      helyesbitettSzamlaszam: "BAB-2026-6200",
+      lines: [{ name: "Párna", quantity: 2, gross: -8000, vat: { kind: "rate", percent: 27 } }],
+    });
+
+    expect(xml).toContain("<nettoEgysegar>-3150</nettoEgysegar>");
+    expect(xml).toContain("<nettoErtek>-6300</nettoErtek>");
+    expect(xml).toContain("<afaErtek>-1700</afaErtek>");
+    expect(xml).toContain("<bruttoErtek>-8000</bruttoErtek>");
+    expectLineArithmetic(xml);
+  });
+
+  it("splits a negative AAM correction whose total does not divide by its quantity", () => {
+    const xml = buildInvoiceXml({
+      ...PAID_SZAMLA,
+      kind: "helyesbito",
+      helyesbitettSzamlaszam: "BAB-2026-6200",
+      lines: [{ name: "Párna", quantity: 3, gross: -10_000, vat: { kind: "aam" } }],
+    });
+
+    expect(xml.match(/<tetel>/g)).toHaveLength(2);
+    expect(xml).toContain("<mennyiseg>1</mennyiseg>");
+    expect(xml).toContain("<nettoEgysegar>-3334</nettoEgysegar>");
+    expect(xml).toContain("<nettoErtek>-3334</nettoErtek>");
+    expect(xml).toContain("<mennyiseg>2</mennyiseg>");
+    expect(xml).toContain("<nettoEgysegar>-3333</nettoEgysegar>");
+    expect(xml).toContain("<nettoErtek>-6666</nettoErtek>");
+    expect(xml).toContain("<bruttoErtek>-3334</bruttoErtek>");
+    expect(xml).toContain("<bruttoErtek>-6666</bruttoErtek>");
+    expectLineArithmetic(xml);
   });
 });
 

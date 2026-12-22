@@ -83,7 +83,7 @@ const COUNTRY_NAMES: Record<string, string> = {
  * unit.
  */
 export function netOf(gross: number, vatPercent: number): number {
-  return Math.round((gross * 100) / (100 + vatPercent));
+  return symmetricRound((gross * 100) / (100 + vatPercent));
 }
 
 /** Számlázz.hu's szamlaNyelve codes (its own list, e.g. Czech is `cz`, not `cs`). */
@@ -163,7 +163,7 @@ function invoiceLineXml(line: InvoiceLine, format: LineFormat): string {
   }
 
   const netTotal = netOf(line.gross, line.vat.percent);
-  const unitNet = line.quantity === 1 ? netTotal : Math.round(netTotal / line.quantity);
+  const unitNet = line.quantity === 1 ? netTotal : symmetricRound(netTotal / line.quantity);
   const productNet = unitNet * line.quantity;
 
   return tetelXml(
@@ -226,6 +226,10 @@ function amountOf(minor: number, currencyCode: string): string {
 
 function isoDate(date: Date): string {
   return date.toISOString().slice(0, 10);
+}
+
+function symmetricRound(value: number): number {
+  return Math.sign(value) * Math.round(Math.abs(value));
 }
 
 function escape(value: string): string {
