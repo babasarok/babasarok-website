@@ -1,119 +1,100 @@
 # Consent-gated tracking
 
-Lets visitors decide whether measurement tools may run, for two purposes:
-**analytics** (GA4 via Google Tag Manager) and **marketing** (Google Ads
-conversion + Meta Pixel). No measurement script is part of the initial
-document; each purpose loads only after explicit consent, stored per browser.
+Visitors choose whether measurement tools run: **analytics** (GA4 via Google Tag
+Manager) and **marketing** (Google Ads conversion + Meta Pixel). No measurement
+script is in the initial document; each purpose loads only after explicit
+consent, stored per browser.
 
 ## Requirements
 
 ### Consent banner
 
-The system SHALL show a consent banner on every page until the visitor chooses.
-It offers **Összes elfogadása** (accept all) and **Beállítások** (open
-settings); there is no direct reject on the banner.
-
-The choice SHALL be stored in `localStorage` under `dataProtectionConsent` as
-`{ analytics: boolean, marketing: boolean, at: ISO timestamp }`. A pre-split
-value (`{ marketing, at }`, no `analytics`) SHALL migrate by treating
-`analytics` as the stored `marketing` value. Absent, malformed or unreadable
-values SHALL be treated as "no decision".
+- Banner on every page until the visitor chooses.
+- Offers **Összes elfogadása** (accept all) and **Beállítások** (open settings);
+  no direct reject on banner.
+- Choice stored in `localStorage` key `dataProtectionConsent` as
+  `{ analytics: boolean, marketing: boolean, at: ISO timestamp }`.
+- Pre-split value (`{ marketing, at }`, no `analytics`) migrates by treating
+  `analytics` as stored `marketing`.
+- Absent, malformed or unreadable value = "no decision".
 
 ### Settings dialog
 
-**Beállítások** SHALL open a dialog listing cookie categories — locked
-_necessary_ (always on; stores the consent choice), _analytics_ toggle and
-_marketing_ toggle — each with an expandable per-cookie table (name, domain,
-lifetime). The dialog offers **Mindent elutasít** (reject all) and
-**Beállítások mentése** (save toggles). Saving SHALL show "Beállítások mentve".
+- **Beállítások** opens dialog listing cookie categories: locked _necessary_
+  (always on; stores consent), _analytics_ toggle, _marketing_ toggle — each
+  with expandable per-cookie table (name, domain, lifetime).
+- Offers **Mindent elutasít** (reject all) and **Beállítások mentése** (save
+  toggles); saving shows "Beállítások mentve".
 
-- **Scenario: First visit**
-  - WHEN a visitor with no stored decision opens any page
-  - THEN the consent banner is shown
-- **Scenario: Accept all**
-  - WHEN the visitor clicks "Összes elfogadása"
-  - THEN both purposes are stored as consented, the GTM container and Meta
-    Pixel start loading immediately on the current page, and the banner closes
-- **Scenario: Reject all**
-  - WHEN the visitor opens settings and clicks "Mindent elutasít"
-  - THEN both purposes are stored as not consented, nothing is loaded, and the
-    banner stays closed on later pages
-- **Scenario: Save a custom choice**
-  - WHEN the visitor sets toggles and clicks "Beállítások mentése"
-  - THEN the choice is stored, the confirmation is shown, and trackers load
-    (or the page reloads if a loaded tracker is withdrawn) to match it
-- **Scenario: Storage unavailable**
-  - WHEN `localStorage` is unavailable (e.g. private mode)
-  - THEN the choice applies to the current page load only and no error is shown
+- **Scenario: First visit** — WHEN visitor with no stored decision opens any
+  page → consent banner shown.
+- **Scenario: Accept all** — WHEN visitor clicks "Összes elfogadása" → both
+  purposes stored consented; GTM container and Meta Pixel start loading
+  immediately on current page; banner closes.
+- **Scenario: Reject all** — WHEN visitor opens settings and clicks "Mindent
+  elutasít" → both purposes stored not consented; nothing loads; banner stays
+  closed on later pages.
+- **Scenario: Save a custom choice** — WHEN visitor sets toggles and clicks
+  "Beállítások mentése" → choice stored; confirmation shown; trackers load (or
+  page reloads if a loaded tracker is withdrawn) to match it.
+- **Scenario: Storage unavailable** — WHEN `localStorage` unavailable (e.g.
+  private mode) → choice applies to current page load only; no error shown.
 
 ### Changing the decision
 
-The privacy page (`/adatvedelem`) SHALL offer a button that re-opens the
-consent banner.
+Privacy page (`/adatvedelem`) offers a button re-opening the consent banner.
 
-- **Scenario: Withdrawal**
-  - WHEN a visitor who consented to a purpose withdraws it via reopened settings
-  - THEN the page reloads once to unload the already-loaded tracker, and the
-    banner does not re-open after the reload
-- **Scenario: Accept after rejection**
-  - WHEN a visitor who rejected a purpose consents via reopened settings
-  - THEN the tracker starts loading without a reload
+- **Scenario: Withdrawal** — WHEN a consenting visitor withdraws a purpose via
+  reopened settings → page reloads once to unload the loaded tracker; banner
+  does not re-open after reload.
+- **Scenario: Accept after rejection** — WHEN a visitor who rejected a purpose
+  consents via reopened settings → tracker starts loading without reload.
 
 ### Gated loading
 
-The system SHALL load the GTM container (`gtm.js`) only when
-`analytics || marketing` and the Meta Pixel (`fbevents.js`) only when
-`marketing`, each at most once per page load. On load, consent states SHALL be
-pushed to the data layer as
-`consent: { analytics: boolean, marketing: boolean }` so GTM tags can gate on
-them.
+- Load GTM container (`gtm.js`) only when `analytics || marketing`; Meta Pixel
+  (`fbevents.js`) only when `marketing`; each at most once per page load.
+- On load push `consent: { analytics: boolean, marketing: boolean }` to the
+  data layer so GTM tags can gate on it.
+- One build serves both shop domains: Meta pixel id picked by hostname —
+  `bellacot.eu` gets its own pixel; every other hostname (incl. babasarok.net
+  and previews) gets babasarok.net's pixel. GTM container (GA4, Google Ads
+  conversion) is shared.
+- **GTM container requirement (external):** GA4 tag fires only when
+  `consent.analytics` is true; Google Ads conversion tag only when
+  `consent.marketing` is true (e.g. data-layer variables in triggers). Until
+  configured, GA4 + Google Ads conversion run together whenever container loads.
+- Keep `virtualPageview` data-layer push (carrying consent states) on every
+  client-side (`astro:after-swap`) navigation so GA4 pageviews cover soft
+  navigations.
 
-One build serves both shop domains, so the Meta pixel id SHALL be picked by
-hostname: `bellacot.eu` gets its own pixel, every other hostname (including
-babasarok.net and previews) the babasarok.net pixel. The GTM container (GA4,
-Google Ads conversion) is shared.
-
-**GTM container requirement (external to this repo):** the GA4 tag SHALL fire
-only when `consent.analytics` is true, and the Google Ads conversion tag only
-when `consent.marketing` is true (e.g. via data-layer variables in tag
-triggers). Until configured, GA4 and Google Ads conversion run together
-whenever the container loads.
-
-The system SHALL keep the `virtualPageview` data-layer push (carrying consent
-states) on every client-side (`astro:after-swap`) navigation so GA4 pageviews
-cover soft navigations.
-
-- **Scenario: No consent, no requests**
-  - WHEN a visitor without consent browses the site
-  - THEN no request is made to `googletagmanager.com`, `connect.facebook.net`
-    or `www.facebook.com`
-- **Scenario: Consent across client-side navigations**
-  - WHEN a consenting visitor navigates via the client-side router
-  - THEN trackers keep running and a `virtualPageview` is pushed per navigation
+- **Scenario: No consent, no requests** — WHEN visitor without consent browses
+  → no request to `googletagmanager.com`, `connect.facebook.net` or
+  `www.facebook.com`.
+- **Scenario: Consent across client-side navigations** — WHEN consenting
+  visitor navigates via client-side router → trackers keep running;
+  `virtualPageview` pushed per navigation.
 
 ### Conversion events
 
-When the backend accepts an order submission, the system SHALL push a Google
-Ads conversion into the data layer (order total in HUF and the submission's
-transaction identifier, see the order-submission spec), and SHALL send a Meta
-`Purchase` event with the same total (`currency: "HUF"`, `value`, `num_items`)
-when the pixel is loaded.
+- On backend accepting an order submission: push Google Ads conversion into
+  data layer (order total in HUF + submission's transaction identifier, see
+  order-submission spec).
+- Send Meta `Purchase` event with same total (`currency: "HUF"`, `value`,
+  `num_items`) when pixel loaded.
 
-- **Scenario: Purchase event without a loaded pixel**
-  - WHEN submission succeeds but the Meta Pixel never loaded (no consent or
-    blocked)
-  - THEN no `Purchase` event is sent and the submission succeeds regardless
-- **Scenario: Submission failure**
-  - WHEN the backend rejects the submission
-  - THEN no conversion event is recorded
+- **Scenario: Purchase event without a loaded pixel** — WHEN submission
+  succeeds but Meta Pixel never loaded (no consent or blocked) → no `Purchase`
+  event; submission succeeds regardless.
+- **Scenario: Submission failure** — WHEN backend rejects submission → no
+  conversion event recorded.
 
 ### Privacy page content
 
-The privacy page SHALL render its body from the `adatvedelem` CMS collection,
-and SHALL render section 1 (data controller's address, phone, email) from site
-config so the contact page, footer and privacy notice share one source.
+- Privacy page body renders from `adatvedelem` CMS collection.
+- Section 1 (data controller's address, phone, email) renders from site config
+  so contact page, footer and privacy notice share one source.
 
-- **Scenario: Address change in the CMS**
-  - WHEN the editor updates the site address in Tina
-  - THEN the privacy page's section 1 shows the new address on the next build
-    without a content edit
+- **Scenario: Address change in the CMS** — WHEN editor updates site address in
+  Tina → privacy page section 1 shows new address on next build without content
+  edit.
