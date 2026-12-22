@@ -15,8 +15,8 @@ Records who changed what in the catalog, and when, on dashboard page
 - Row carries time; entity type and business key (material slug, definition
   product id, native product id, promotion id); action; optional human summary
   (name where known); source (`admin`, `sync` or `system`).
-- Promotion entity type names its kind at save: `set-promotion` (set condition
-  + action), `coupon-promotion` (coupon code), `other-promotion` (anything else,
+- Promotion entity type names its kind at save: `set-promotion` (set condition +
+  action), `coupon-promotion` (coupon code), `other-promotion` (anything else,
   e.g. free shipping). Coupon summary: `<név> (<KÓD>)`.
 
 - **Scenario: Label-only material edit** — WHEN owner changes only a material

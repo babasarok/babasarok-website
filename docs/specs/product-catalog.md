@@ -108,8 +108,8 @@ descriptions), base price, `can_be_ordered` flag.
   search/filter/sort parameters → list displayed with those applied.
 - **Scenario: No matching products** — WHEN no product matches active search +
   filters → empty state with affordance to clear filters.
-- **Scenario: Backend unreachable** — WHEN catalog cannot load → list shows error
-  + retry button instead of products.
+- **Scenario: Backend unreachable** — WHEN catalog cannot load → list shows error +
+  retry button instead of products.
 
 ### Material pages and home product block
 
@@ -206,8 +206,8 @@ descriptions), base price, `can_be_ordered` flag.
 
 - **Scenario: Conditional field** — WHEN field depends on unselected field → not
   visible; does not affect item price or submitted order.
-- **Scenario: Embroidery option** — WHEN buyer enables embroidery field with text
-  + thread color → contributes price (per word or flat); text + resolved color
+- **Scenario: Embroidery option** — WHEN buyer enables embroidery field with text +
+  thread color → contributes price (per word or flat); text + resolved color
   label appear in order.
 
 ### Product availability for ordering

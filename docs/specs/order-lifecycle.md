@@ -22,7 +22,7 @@ guards. `Order.state` is plain `String!` in both APIs.
 | `DepositPaid`      | `PaymentSettled`, `PartiallyShipped`, `Shipped`, `PartiallyDelivered`, `Delivered`, `Cancelled`, `Modifying`, `ArrangingAdditionalPayment` |
 | `Shipped`          | + `Returned`                                                                                                                               |
 | `Returned`         | `Cancelled`, `Shipped`, `Modifying`                                                                                                        |
-| `Modifying`        | + `DepositPaid`, `Returned`, `ArrangingPayment` — those three only into state modification was entered from (order history)                 |
+| `Modifying`        | + `DepositPaid`, `Returned`, `ArrangingPayment` — those three only into state modification was entered from (order history)                |
 
 - **Scenario: A modification returns to the deposit branch** — WHEN owner opens
   modification on `DepositPaid` (or `Returned`) order and leaves it with no
@@ -50,8 +50,7 @@ guards. `Order.state` is plain `String!` in both APIs.
 ## Payment recording
 
 - **Barion deposit payment** — deferred variant's gateway payment charges deposit
-  alone; gateway shows one bare deposit line ("Előleg — Babasarok rendelés
-  #<order code>"), no itemized context. Intent row + recorded Payment carry
+  alone; gateway shows one bare deposit line ("Előleg — Babasarok rendelés #<order code>"), no itemized context. Intent row + recorded Payment carry
   `role: "deposit"`.
 - **Barion full payment** — gateway shows order lines (after every promotion) +
   shipping line in order's language ("Szállítás"/"Shipping"/"Doprava"), summing
@@ -77,8 +76,8 @@ guards. `Order.state` is plain `String!` in both APIs.
   delivers utánvét only against courier collection;
   [gls-labels spec](gls-labels.md)): from `Shipped` through empty `Modifying` hop,
   or `DepositPaid` directly,
-  `ArrangingAdditionalPayment → deficit as settled cod-remainder payment (parcel
-  number as transaction id) → PaymentSettled`, in one transaction, then
+  `ArrangingAdditionalPayment → deficit as settled cod-remainder payment (parcel number as transaction id) → PaymentSettled`,
+  in one transaction, then
   `Delivered` with fulfillment. Stock dashboard cannot walk this leg from
   `Shipped` (Modify page offers no exit to `ArrangingAdditionalPayment` without
   modification), so no owner action is part of it.
@@ -113,13 +112,13 @@ guards. `Order.state` is plain `String!` in both APIs.
   (`<eszamla>true</eszamla>`), as ÁSZF Számlázás clause tells buyer; Számlázz.hu
   notification email is its delivery.
 
-| Event                                                                                                                          | Document fired                                                                                                                                                                                      |
-| ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| transition into `DepositPaid`                                                                                                  | előlegszámla (paid, one "Előleg — …" line carrying recorded deposit amount under order's VAT mode, deposit payment's method as `fizmod`: barion → Bankkártya, bank-transfer → Átutalás)          |
-| transition into `PaymentSettled` (COD branch)                                                                                  | végszámla (paid, `fizmod` Utánvét, full order lines, paired to issued előlegszámla's number)                                                                                                        |
-| transition into `PaymentSettled` (no issued előlegszámla)                                                                      | számla (paid, settling payment's method as `fizmod`)                                                                                                                                                |
-| a fresh Átutalás placement (saved `paymentChoice`) or buyer's bank-transfer switch on pending order's payment page | díjbekérő (unpaid, demand instrument's `fizmod`, deadline today + 8 days)                                                                                                                           |
-| buyer choosing bank transfer for deficit (`ArrangingAdditionalPayment`, order page)                                            | delta díjbekérő (unpaid, deficit amount, demand instrument's `fizmod`, deadline today + 8 days)                                                                                                     |
+| Event                                                                                                              | Document fired                                                                                                                                                                          |
+| ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| transition into `DepositPaid`                                                                                      | előlegszámla (paid, one "Előleg — …" line carrying recorded deposit amount under order's VAT mode, deposit payment's method as `fizmod`: barion → Bankkártya, bank-transfer → Átutalás) |
+| transition into `PaymentSettled` (COD branch)                                                                      | végszámla (paid, `fizmod` Utánvét, full order lines, paired to issued előlegszámla's number)                                                                                            |
+| transition into `PaymentSettled` (no issued előlegszámla)                                                          | számla (paid, settling payment's method as `fizmod`)                                                                                                                                    |
+| a fresh Átutalás placement (saved `paymentChoice`) or buyer's bank-transfer switch on pending order's payment page | díjbekérő (unpaid, demand instrument's `fizmod`, deadline today + 8 days)                                                                                                               |
+| buyer choosing bank transfer for deficit (`ArrangingAdditionalPayment`, order page)                                | delta díjbekérő (unpaid, deficit amount, demand instrument's `fizmod`, deadline today + 8 days)                                                                                         |
 
 **Díjbekérő withdrawal and re-issue:** once order no longer owes its díjbekérő —
 cancelled, or reaches `DepositPaid`/`PaymentSettled` with no non-failed
@@ -194,8 +193,8 @@ remains test-account question for HUF + foreign-currency lines
 - **Idempotency (two layers):** (order code, kind) pair issues once — job skips
   when IssuedDocument row exists; Agent's own `rendelesSzam` duplicate protection
   (errors 71/152, one végszámla per előlegszámla rule) second layer.
-- **Off mode:** without Agent key plugin boots with in-process fake, so local dev
-  + integration suite exercise flow (documents land as fake-numbered rows).
+- **Off mode:** without Agent key plugin boots with in-process fake, so local dev +
+  integration suite exercise flow (documents land as fake-numbered rows).
   Production without key fires nothing: fired document would be fake row claiming
   real Számlázz.hu number; Agent duplicate protection would refuse real issuance.
 - **Bank-transfer choice rides order:** submission's `setOrderCustomFields` saves
@@ -435,9 +434,9 @@ remainder — no online payment; courier collects updated amount
   `role: "deposit"` payment → issued előlegszámla, or számla/végszámla) and
   issues:
 
-| Refund vs. the document it corrects | Document                                                                                                                                                            |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| refund covers the document          | **stornó** (`xmlszamlast`, `<tipus>SS</tipus>`, `<szamlaszam>` = voided document number), recorded as kind `storno` with voided document's amount negated          |
+| Refund vs. the document it corrects | Document                                                                                                                                                                                                                                       |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| refund covers the document          | **stornó** (`xmlszamlast`, `<tipus>SS</tipus>`, `<szamlaszam>` = voided document number), recorded as kind `storno` with voided document's amount negated                                                                                      |
 | partial                             | **helyesbítő számla** (`helyesbitoszamla` + `helyesbitettSzamlaszam` = issued document number) with one negative line for refunded amount under order's VAT mode (same per-line arithmetic for negated amounts), recorded as kind `helyesbito` |
 
 - COD deposit's kept money never fires document: gate blocked refund; előlegszámla
@@ -533,15 +532,15 @@ never pushed amounts) and converge through one `applyDocumentState` function.
 
 ### What a document state means (the routing)
 
-| Fresh document (`<tipus>`)                                | Order state, coverage                                                                                         | Action                                                                                                                                                                                                                |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| végszámla (`VS`, issued paid at GLS delivery)             | any                                                                                                           | nothing — remainder recorded at delivery; document carries no news; never Payment, never flag                                                                                                                       |
-| any, cumulative ≤ 0, deadline passed                      | `ArrangingPayment` or `ArrangingAdditionalPayment`                                                            | flag (unpaid deadline)                                                                                                                                                                                                |
-| díjbekérő / számla / előlegszámla, deposit arrangement    | `ArrangingPayment`, cumulative ≥ deposit                                                                      | record via `recordDepositPayment` (shared payment-method-agnostic deposit recording) → `DepositPaid`; if cumulative > deposit, record private order note + fire `SzamlazzFlagEvent` naming excess                      |
-| díjbekérő / számla, deposit arrangement                   | `ArrangingPayment`, 0 < cumulative < deposit                                                                  | flag (partial transfer; deposit branch cannot express partial deposit)                                                                                                                                               |
-| díjbekérő / számla (deficit's delta díjbekérő included)   | `ArrangingPayment` or `ArrangingAdditionalPayment`, cumulative > covered                                      | record delta as settled `bank-transfer` payment (clamped to deficit; excess logged) — partial arrival holds order; next IPN/sweep adds rest                                                                         |
-| any                                                       | covered ≥ cumulative, or order left payable states (`ArrangingPayment`, `ArrangingAdditionalPayment`)         | nothing (idempotency guard: cumulative amounts overwrite, never add — duplicates collapse)                                                                                                                            |
-| a document we didn't issue (no IssuedDocument row)        | order is known                                                                                                | private ORDER_NOTE, no state change; order we cannot name at all logged only                                                                                                                                          |
+| Fresh document (`<tipus>`)                              | Order state, coverage                                                                                 | Action                                                                                                                                                                                            |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| végszámla (`VS`, issued paid at GLS delivery)           | any                                                                                                   | nothing — remainder recorded at delivery; document carries no news; never Payment, never flag                                                                                                     |
+| any, cumulative ≤ 0, deadline passed                    | `ArrangingPayment` or `ArrangingAdditionalPayment`                                                    | flag (unpaid deadline)                                                                                                                                                                            |
+| díjbekérő / számla / előlegszámla, deposit arrangement  | `ArrangingPayment`, cumulative ≥ deposit                                                              | record via `recordDepositPayment` (shared payment-method-agnostic deposit recording) → `DepositPaid`; if cumulative > deposit, record private order note + fire `SzamlazzFlagEvent` naming excess |
+| díjbekérő / számla, deposit arrangement                 | `ArrangingPayment`, 0 < cumulative < deposit                                                          | flag (partial transfer; deposit branch cannot express partial deposit)                                                                                                                            |
+| díjbekérő / számla (deficit's delta díjbekérő included) | `ArrangingPayment` or `ArrangingAdditionalPayment`, cumulative > covered                              | record delta as settled `bank-transfer` payment (clamped to deficit; excess logged) — partial arrival holds order; next IPN/sweep adds rest                                                       |
+| any                                                     | covered ≥ cumulative, or order left payable states (`ArrangingPayment`, `ArrangingAdditionalPayment`) | nothing (idempotency guard: cumulative amounts overwrite, never add — duplicates collapse)                                                                                                        |
+| a document we didn't issue (no IssuedDocument row)      | order is known                                                                                        | private ORDER_NOTE, no state change; order we cannot name at all logged only                                                                                                                      |
 
 - Recorded full-prepay payment settles order through normal state process
   (Vendure payment process), also fires számla hook; recorded deposit moves order
@@ -567,8 +566,8 @@ never pushed amounts) and converge through one `applyDocumentState` function.
   while backend down → sweep re-query records payment (settles order) exactly as
   IPN would.
 - **Scenario: A deadline-passed unpaid díjbekérő is flagged, not recorded** — WHEN
-  sweep re-queries document whose deadline passed with no payments → owner noted
-  + emailed once per document.
+  sweep re-queries document whose deadline passed with no payments → owner noted +
+  emailed once per document.
 - **Scenario: A duplicate IPN converges** — WHEN same IPN (or re-query) processes
   twice → covered total collapses it: no second Payment, no second document.
 - **Scenario: The receiver never answers non-200 on failure** — WHEN re-query or

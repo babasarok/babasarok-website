@@ -117,8 +117,8 @@ once, clamped to covered units' charged subtotal.
 - Shop API SHALL expose this from same allocation set promotion applies (never
   second computation): `Order.setDiscounts` lists formed instances (group id,
   Hungarian title, amount actually removed after clamp, member order lines with unit
-  counts); `OrderLine.setState` carries each line's state (`ACTIVE` with winning set
-  + covered units; `PENDING_PARTNER`; `PENDING_MATERIAL` with
+  counts); `OrderLine.setState` carries each line's state (`ACTIVE` with winning set +
+  covered units; `PENDING_PARTNER`; `PENDING_MATERIAL` with
   `materialSyncFromLineId` set when partner line's material picks all offered on
   line, else null; null for lines in no set).
 - Fields reflect every active set promotion whose member products disjoint; while
@@ -137,8 +137,8 @@ once, clamped to covered units' charged subtotal.
   page → nothing saved; sibling page opens with added product's latest basket line
   materials preselected; basket still holds exactly that line.
 - **Scenario: Basket-level instance list** — WHEN set instances formed in basket →
-  checkout lists each instance with set title, forint amount removed, member lines
-  + unit counts.
+  checkout lists each instance with set title, forint amount removed, member lines +
+  unit counts.
 - **Scenario: Pending partner hint** — WHEN set member in basket but no matching
   partner → line shows hint set discount pending + offers set's related members,
   each linking to page with line's materials preselected on same-named fields.

@@ -90,8 +90,8 @@ never invents options. Derived:
 ### The /orders recovery flow
 
 - `/orders` (English default; `/hu/orders`, `/sk/orders` per locale): form for
-  buyer's email + order code, submitting `requestCustomerOrderLink(email,
-  orderCode)`.
+  buyer's email + order code, submitting
+  `requestCustomerOrderLink(email, orderCode)`.
 - Always shows same generic confirmation whatever matched — leaks nothing about
   existing orders.
 - On match, backend emails order's buyer address capability link

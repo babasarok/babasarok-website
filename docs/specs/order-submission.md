@@ -119,8 +119,8 @@ shop-API validation.
 
 ### Checkout details follow the active order
 
-- Active order is checkout's only state. Form stays uneditable until active order
-  + eligible shipping methods load; then shows each field's value from order.
+- Active order is checkout's only state. Form stays uneditable until active order +
+  eligible shipping methods load; then shows each field's value from order.
 - While basket in progress, checkout SHALL save each step onto active order via
   same native mutations submission uses (`setCustomerForOrder` only when name +
   email valid; `setOrderShippingAddress` with structured fields;
@@ -170,8 +170,8 @@ shop-API validation.
 
 ### Billing address
 
-- Számlázás step collects billing address with same structured shape as delivery
-  + required `Név` (native `fullName`) — not company form.
+- Számlázás step collects billing address with same structured shape as delivery +
+  required `Név` (native `fullName`) — not company form.
 - Address-requiring methods: toggle `Azonos a szállítási címmel` (default on, and
   on whenever order has no billing address) keeps billing off order
   (`unsetOrderBillingAddress`); off reveals billing fields, which then must be
@@ -207,8 +207,9 @@ unavailable to it:
   number as reference (conversion tracking fires at placement, per
   [ADR 0021](../adr/0021-barion-payment-integration.md) §8 / issue #135). Deferred
   variant option note names deposit as díjbekérő amount.
-- Server refuses `paymentChoice: "bank-transfer"` at `AddingItems →
-  ArrangingPayment` transition when order channel has no enabled bank-transfer
+- Server refuses `paymentChoice: "bank-transfer"` at
+  `AddingItems → ArrangingPayment` transition when order channel has no enabled
+  bank-transfer
   assignment, or transfer pipeline cannot settle currency (HUF only until
   Számlázz.hu pipeline reads cents). EUR storefront refusal:
   `Bank transfer settles HUF orders only — the EUR storefront pays by Barion.`
@@ -250,8 +251,8 @@ unavailable to it:
 - **Scenario: Bank transfer choice the order cannot use** — WHEN shop API submits
   `paymentChoice: "bank-transfer"` for order whose channel lacks enabled
   bank-transfer assignment or currency bank transfer can't settle → placement
-  refused with `Bank transfer settles HUF orders only — the EUR storefront pays
-  by Barion.`; no díjbekérő demand fires.
+  refused with `Bank transfer settles HUF orders only — the EUR storefront pays by Barion.`;
+  no díjbekérő demand fires.
 
 ### Payment confirmation page
 
@@ -385,8 +386,8 @@ before next:
    (basket spec);
 2. `setCustomerForOrder` — email, first/last name (surname first), `phoneNumber`;
 3. `setOrderShippingAddress` — structured address (street `streetLine1`, house
-   number `streetLine2`, postcode, city, shop `countryCode`, recipient `fullName`
-   + `phoneNumber`); required only when method `requiresAddress`;
+   number `streetLine2`, postcode, city, shop `countryCode`, recipient `fullName` +
+   `phoneNumber`); required only when method `requiresAddress`;
 4. `setOrderShippingMethod` — one of `eligibleShippingMethods`;
 5. `setOrderBillingAddress` — billing step's own address with `fullName`, or
    `unsetOrderBillingAddress` when toggle keeps billing off (billing section);
@@ -465,8 +466,8 @@ pricing strategy + promotions, ADR 0002).
   orders' variants 0-priced placeholders, so notes are only place data existed.
   `configText`, `selections`, `lengthCm` stay custom fields. No code re-resolves or
   re-prices placed order line.
-- Dashboard order-detail table shows each line's product (linked to product page)
-  + configuration (`configText`) — configurable product has one variant; choices
+- Dashboard order-detail table shows each line's product (linked to product page) +
+  configuration (`configText`) — configurable product has one variant; choices
   live on line (ADR 0016). `configText` = owner summary, always Hungarian,
   whatever buyer language. Server computes + stores `configText` in background
   write shortly after line transaction commits, never inside buyer request, so

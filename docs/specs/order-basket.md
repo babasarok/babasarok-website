@@ -155,8 +155,8 @@ and revisits and every amount comes from server
 - After successful add from fresh page: configurator resets to fresh item (default
   options, quantity 1); `?line=` / `?syncFrom=` drop from URL.
 - When already editing line (opened via `?line=`): saving keeps page as placed
-  line's edit page — quantity + URL follow placed line; button reads `Kosár
-  frissítése` again.
+  line's edit page — quantity + URL follow placed line; button reads
+  `Kosár frissítése` again.
 
 - **Scenario: Fresh configurator after adding** — WHEN buyer adds line from
   product page not editing line → configurator resets to fresh item; URL has no

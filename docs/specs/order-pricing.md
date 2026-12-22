@@ -145,8 +145,8 @@ optional; length source field of length-priced product judged by per-meter price
 > by site build (today) + Vendure product-definition validation on every
 > definition save (`backend/src/plugins/product/`). Native variant price never
 > charged: server prices configured order lines itself — custom
-> `OrderItemPriceCalculationStrategy` computes unit price from canonical definition
-> + line selections (length cm + per-field picks: materials with colours,
+> `OrderItemPriceCalculationStrategy` computes unit price from canonical definition +
+> line selections (length cm + per-field picks: materials with colours,
 > embroidery text + thread colour, input texts, colour picks); length-priced line
 > without length rejected at add/adjust, strategy refusing to price it as
 > backstop. Never 0 Ft line. Non-length line unit price = base + option prices of
