@@ -1,5 +1,11 @@
 import Handlebars from "handlebars";
-import type { EmailGenerator, EmailPluginOptions } from "@vendure/email-plugin";
+import type { EmailGenerator, EmailPluginOptions, Partial } from "@vendure/email-plugin";
+
+export function registerTemplatePartials(partials: readonly Partial[]): void {
+  for (const { name, content } of partials) {
+    Handlebars.registerPartial(name, content);
+  }
+}
 
 // Same handlebars pipeline as HandlebarsMjmlGenerator, minus the MJML step:
 // our templates are plain HTML.
@@ -7,9 +13,7 @@ export class HandlebarsHtmlGenerator implements EmailGenerator {
   async onInit(options: EmailPluginOptions): Promise<void> {
     const partials = await options.templateLoader?.loadPartials?.();
     if (partials) {
-      for (const { name, content } of partials) {
-        Handlebars.registerPartial(name, content);
-      }
+      registerTemplatePartials(partials);
     }
   }
 

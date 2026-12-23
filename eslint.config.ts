@@ -216,6 +216,8 @@ export default defineConfig([
       "backend/src/env.ts",
       // Compiled to CommonJS, where __dirname is the idiomatic path source.
       "backend/src/vendure-config.ts",
+      // Same compiled-CJS path anchor for the adjacent email template root.
+      "backend/src/plugins/email/localized-template-loader.ts",
     ],
     rules: {
       // Process entry points: exiting with a status code is the contract, and
