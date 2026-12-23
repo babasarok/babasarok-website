@@ -27,7 +27,11 @@ import { DashboardPlugin } from "@vendure/dashboard/plugin";
 import { EmailPlugin } from "@vendure/email-plugin";
 import { GraphiqlPlugin } from "@vendure/graphiql-plugin";
 import { DefaultSchedulerPlugin } from "@vendure/core";
-import { LocaleTemplateLoader } from "./plugins/email/localized-template-loader";
+import {
+  emailTemplatesPath,
+  LocaleTemplateLoader,
+} from "./plugins/email/localized-template-loader";
+import { EmailTemplatePreviewPlugin } from "./plugins/email/email-preview.plugin";
 import type { EmailPluginDevModeOptions, EmailPluginOptions } from "@vendure/email-plugin";
 import { ASSET_PRESETS, ASSET_QUALITY } from "./shared/asset-presets";
 import { PresetOrOriginalStrategy } from "./preset-or-original-strategy";
@@ -106,7 +110,7 @@ class ForintMoneyStrategy extends DefaultMoneyStrategy {
 
 function emailPluginOptions(): EmailPluginOptions | EmailPluginDevModeOptions {
   const base = {
-    templateLoader: new LocaleTemplateLoader(path.join(__dirname, "..", "email-templates")),
+    templateLoader: new LocaleTemplateLoader(emailTemplatesPath()),
     // Plain-HTML handlebars templates, not MJML.
     emailGenerator: new HandlebarsHtmlGenerator(),
     handlers: [
@@ -356,6 +360,7 @@ export const config: VendureConfig = {
     // quality (boosting, facets) is a later milestone.
     DefaultSearchPlugin.init({ indexStockStatus: false }),
     EmailPlugin.init(emailPluginOptions()),
+    EmailTemplatePreviewPlugin,
     // Provides the dashboard's admin API (metrics, settings store, saved
     // views). Not init()-ed, so it serves no UI: the app is built by the
     // site's Astro build and served by the site's Worker (ADR 0008).
