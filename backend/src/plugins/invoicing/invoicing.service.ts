@@ -8,10 +8,12 @@ import {
   Logger,
   Order,
   OrderHistoryEntry,
+  OrderModification,
   OrderService,
   OrderStateTransitionEvent,
   Payment,
   Refund,
+  RefundLine,
   RefundStateTransitionEvent,
   RequestContext,
   RequestContextService,
@@ -34,8 +36,9 @@ import { OrderDemandChosenEvent } from "./order-demand-chosen-event";
 import { buildStornoXml } from "./storno-xml";
 import {
   increaseCorrectionLine,
-  refundCorrectionLine,
+  refundCorrectionLines,
   refundDocumentKind,
+  type RefundCorrectionModification,
 } from "./refund-document";
 import {
   COD_FIZMOD,
@@ -1022,24 +1025,107 @@ export class InvoicingService implements OnApplicationBootstrap {
     refund: Refund,
     attempt: JobAttempt
   ): Promise<void> {
-    const { mode, standardRate: ratePercent } = await this.orderVat(ctx, order);
+    const { mode, standardRate } = await this.orderVat(ctx, order);
+    const genericVat = invoiceVat(mode, standardRate);
+    const brandName = brandNameForOrder(order.customFields.originDomain);
+    const language = orderLanguage(order);
+    const lines =
+      target.kind === "elolegszamla"
+        ? refundCorrectionLines({
+            orderCode: order.code,
+            brandName,
+            language,
+            genericVat,
+            shippingVat: genericVat,
+            total: refund.total,
+            shipping: 0,
+            items: [],
+            modification: undefined,
+            genericOnly: true,
+          })
+        : await this.itemizedRefundCorrectionLines(ctx, order, refund, mode, standardRate);
 
     await this.issueHelyesbitoDocument(
       ctx,
       order,
       target,
       refund.method,
-      refundCorrectionLine(
-        order.code,
-        refund.total,
-        invoiceVat(mode, ratePercent),
-        brandNameForOrder(order.customFields.originDomain),
-        orderLanguage(order)
-      ),
+      lines,
       -refund.total,
       { refundId: Number(refund.id) },
       attempt
     );
+  }
+
+  private async itemizedRefundCorrectionLines(
+    ctx: RequestContext,
+    order: Order,
+    refund: Refund,
+    mode: VatMode,
+    standardRate: number
+  ): Promise<InvoiceLine[]> {
+    const refundLines = await this.connection.getRepository(ctx, RefundLine).find({
+      where: { refund: { id: refund.id } },
+      relations: { orderLine: { productVariant: true } },
+    });
+    const modification = await this.connection.getRepository(ctx, OrderModification).findOne({
+      where: { refund: { id: refund.id } },
+      relations: {
+        lines: { orderLine: { productVariant: true } },
+        surcharges: true,
+      },
+    });
+
+    return refundCorrectionLines({
+      orderCode: order.code,
+      brandName: brandNameForOrder(order.customFields.originDomain),
+      language: orderLanguage(order),
+      genericVat: invoiceVat(mode, standardRate),
+      shippingVat: this.shippingVatOf(order, mode, standardRate),
+      total: refund.total,
+      shipping: refundShipping(refund),
+      items: this.refundItemSlices(ctx, order, refundLines, modification, mode, standardRate),
+      modification: modificationSummary(modification),
+      genericOnly: false,
+    });
+  }
+
+  private refundItemSlices(
+    ctx: RequestContext,
+    order: Order,
+    refundLines: readonly RefundLine[],
+    modification: OrderModification | null,
+    mode: VatMode,
+    standardRate: number
+  ): OrderLineSlice[] {
+    const languages = this.documentLanguages(ctx, order);
+    const positiveLines = refundLines.filter((line) => line.quantity > 0);
+
+    if (positiveLines.length > 0) {
+      return positiveLines.map((line) => ({
+        name: translateEntity(line.orderLine.productVariant, languages).name,
+        quantity: line.quantity,
+        gross: line.orderLine.proratedUnitPriceWithTax * line.quantity,
+        vat: orderLineVat(line.orderLine.taxLines, mode, standardRate),
+      }));
+    }
+
+    if (modification === null) {
+      return [];
+    }
+
+    return modification.lines
+      .filter((line) => line.quantity < 0)
+      .map((line) => {
+        const quantity = Math.abs(line.quantity);
+
+        return {
+          name: translateEntity(line.orderLine.productVariant, languages).name,
+          quantity,
+          gross: line.orderLine.proratedUnitPriceWithTax * quantity,
+          vat: orderLineVat(line.orderLine.taxLines, mode, standardRate),
+        };
+      });
   }
 
   /**
@@ -1107,13 +1193,15 @@ export class InvoicingService implements OnApplicationBootstrap {
       order,
       settlement,
       completing.method,
-      increaseCorrectionLine(
-        order.code,
-        uncovered,
-        invoiceVat(mode, ratePercent),
-        brandNameForOrder(order.customFields.originDomain),
-        orderLanguage(order)
-      ),
+      [
+        increaseCorrectionLine(
+          order.code,
+          uncovered,
+          invoiceVat(mode, ratePercent),
+          brandNameForOrder(order.customFields.originDomain),
+          orderLanguage(order)
+        ),
+      ],
       uncovered,
       { paymentId: Number(completing.id) },
       attempt
@@ -1125,7 +1213,7 @@ export class InvoicingService implements OnApplicationBootstrap {
     order: Order,
     target: IssuedDocument,
     method: string,
-    line: InvoiceLine,
+    lines: InvoiceLine[],
     amount: number,
     row: { refundId?: number; paymentId?: number },
     attempt: JobAttempt
@@ -1148,7 +1236,7 @@ export class InvoicingService implements OnApplicationBootstrap {
       deadline: isoDate(now),
       buyer: this.buyerOf(order),
       language: orderLanguage(order),
-      lines: [line],
+      lines,
       helyesbitettSzamlaszam: target.documentNumber,
       agentKey: this.agentKey(),
     };
@@ -1452,17 +1540,22 @@ export class InvoicingService implements OnApplicationBootstrap {
     mode: VatMode,
     standardRate: number
   ): OrderLineSlice[] {
-    const languages: [LanguageCode, LanguageCode] = [
-      VENDURE_LANGUAGE_CODES[orderLanguage(order)],
-      ctx.channel.defaultLanguageCode,
-    ];
+    const languages = this.documentLanguages(ctx, order);
 
     return order.lines.map((line) => ({
       name: translateEntity(line.productVariant, languages).name,
       quantity: line.quantity,
       gross: line.proratedLinePriceWithTax,
-      vat: invoiceVat(mode, vatPercentOf(line.taxLines) ?? standardRate),
+      vat: orderLineVat(line.taxLines, mode, standardRate),
     }));
+  }
+
+  private documentLanguages(ctx: RequestContext, order: Order): [LanguageCode, LanguageCode] {
+    return [VENDURE_LANGUAGE_CODES[orderLanguage(order)], ctx.channel.defaultLanguageCode];
+  }
+
+  private shippingVatOf(order: Order, mode: VatMode, standardRate: number): InvoiceVat {
+    return invoiceVat(mode, vatPercentOf(order.shippingLines[0]?.taxLines) ?? standardRate);
   }
 
   private shippingSlice(
@@ -1476,7 +1569,7 @@ export class InvoicingService implements OnApplicationBootstrap {
 
     return {
       gross: order.shippingWithTax,
-      vat: invoiceVat(mode, vatPercentOf(order.shippingLines[0]?.taxLines) ?? standardRate),
+      vat: this.shippingVatOf(order, mode, standardRate),
     };
   }
 
@@ -1587,4 +1680,31 @@ function triggeringPayment(order: Order, kind: InvoiceKind): Payment | undefined
   }
 
   return undefined;
+}
+
+function orderLineVat(
+  taxLines: readonly { taxRate: number }[],
+  mode: VatMode,
+  standardRate: number
+): InvoiceVat {
+  return invoiceVat(mode, vatPercentOf(taxLines) ?? standardRate);
+}
+
+function modificationSummary(
+  modification: OrderModification | null
+): RefundCorrectionModification | undefined {
+  if (modification === null) {
+    return undefined;
+  }
+
+  return {
+    priceChange: modification.priceChange,
+    reductionsOnly:
+      modification.surcharges.length === 0 && !modification.lines.some((line) => line.quantity > 0),
+  };
+}
+
+function refundShipping(refund: Refund): number {
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- Vendure still stores Refund.shipping from the deprecated RefundOrderInput.shipping field, the only source for the shipping correction line.
+  return refund.shipping;
 }

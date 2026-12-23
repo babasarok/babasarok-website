@@ -2,7 +2,7 @@
 
 Code-verified map of what the backend handles, what is **already guarded** (crossed out with `~~…~~`), and what is **unguarded / silently broken** across order modifications, additional payments, partial/full refunds, COD + deposits, GLS labels, and Számlázz.hu invoicing.
 
-Related open issues: **#176** (non-HUF transfer IPN), **#221** (manual Számlázz.hu amendment after post-invoice buyer edits), **#222** (itemized helyesbítő lines). Fixed: **#184** (Barion wallet-funded refunds, PR #220), **#173** (customer order page & additional payments after up-modification).
+Related open issues: **#176** (non-HUF transfer IPN), **#221** (manual Számlázz.hu amendment after post-invoice buyer edits). Fixed: **#222** (itemized helyesbítő lines), **#184** (Barion wallet-funded refunds, PR #220), **#173** (customer order page & additional payments after up-modification).
 
 ---
 
@@ -98,7 +98,7 @@ Legend: **✅ Handled** · **⚠️ Partial / Manual** · **🛡️ Guarded (blo
 - **Dashboard manual invoicing actions:** read-only **Számlák** block exists (`orderIssuedDocuments`), but no manual stornó/reissue/proforma mutations (#221).
 - **Payment recording (`kifiz` / `creditEntry`) on open documents:** declared in `szamlazz-agent.ts`, never invoked.
 - ~~**Additional-payment (`ArrangingAdditionalPayment`) invoicing:**~~ fixed (#173): delta díjbekérő per deficit occurrence, IPN/sweep reconciliation in `ArrangingAdditionalPayment`, and positive helyesbítő számla referencing the original settlement invoice with per-payment idempotency.
-- **Helyesbítő line detail:** always one generic negative line (`-refund.total`), not itemized per line (#222).
+- ~~**Helyesbítő line detail:** always one generic negative line (`-refund.total`), not itemized per line (#222).~~ — **Fixed (#222):** partial helyesbítők emit negative lines for the refunded product lines and shipping, with a generic negative remainder line on a shortfall; amount-only/override refunds, előlegszámla corrections and unreconciled overshoots keep one generic line.
 - **PDF storage/download:** disabled (`<szamlaLetoltes>false</szamlaLetoltes>`).
 
 ---
